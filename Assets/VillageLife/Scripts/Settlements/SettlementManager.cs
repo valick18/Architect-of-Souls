@@ -351,6 +351,8 @@ namespace VillageLife.Settlements
             TickHearths(minutes);     // Stage 25: the campfire, small fires, arson
             TickCaravans(minutes);
             TickCampaigns(minutes);   // Stage 10: warbands, battles, fistfights
+            TickCaptives(minutes);    // prisoners at the stake, freed prisoners walking home
+            SeparateCrowds();         // Stage 25: people never stand inside each other (fights included)
             _hourTimer += minutes;
             if (_hourTimer >= 60f)
             {
@@ -374,6 +376,7 @@ namespace VillageLife.Settlements
                 }
                 HourlyDiplomacy();
                 HourlyWar();
+                HourlyCaptives();   // prisoners: food and water from the captors, no house, the stake
             }
             if (time.Day != _lastDay)
             {
@@ -382,6 +385,7 @@ namespace VillageLife.Settlements
                 DailyDiplomacy(time.Day); // may found settlements: must stay outside the loop over _runtimes
                 DailyWars(time.Day);       // Stage 8: peace, tribute, conquest (may move villagers)
                 DailyCouncil(time.Day);    // Stage 8: chiefs, policy, research, alliances, declarations of war
+                DailyCaptives(time.Day);   // ransoms, forced labour, escapes; the council's war draft
                 for (int i = 0; i < _runtimes.Count; i++) DailySociety(_runtimes[i]);
                 DailyAllies();             // Stage 10: dynastic marriages and feasts
                 DailyAbandoned(time.Day);  // Stage 14: plundered, resettled or vanishing empty villages

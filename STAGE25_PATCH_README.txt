@@ -31,5 +31,22 @@ New in v3:
   prayers, technologies/journal/building, goals, god powers bar, cemetery, life creation, settings, save menu,
   right-click menu, time control.
 
+New in v4:
+- Swords are bigger and brighter (bronze short sword ~0.7, iron sword ~0.95 with a steel fuller instead of the brown one
+  that made it look wooden; brighter bronze and steel, a slight sheen), so the weapon named in the fight HUD is the one seen.
+- People never stand inside each other (Settlements/SettlementManager.Separation.cs): standing people and every fighter
+  (battles, fistfights, the god's brawls) are pushed apart after each tick; gaps 0.62, 0.95 in a fight, 1.05 between
+  two fistfight opponents, 0.5 for two people talking; the god's body only pushes; never into the water.
+
+New in v5:
+- War draft per settlement (Diplomacy, god's will, "who goes to war"): village custom (default), men only, women only,
+  men and women, all but children, everyone incl. children; the council may call everyone up when the enemy is much stronger.
+- Prisoners: wounded losers of battles and raids are taken prisoner, bound at a stake by the captors' fire (ropes),
+  fed by the captors; ransom in coins demanded from the home village; unpaid after 4 days -> forced labour (may escape);
+  peace frees all prisoners; freed / escaped people walk home. Diplomacy section "Prisoners" (ransom / labour / release),
+  the villager card shows the captivity and a "Free" action. Prisoners are excluded from marriage, romance and conception.
+- Houses: building window section "Who is inside" (residents and workers, what they do, card / wake up / call outside)
+  and the toggle "Look inside": the roof and upper walls are cut away and sleepers are shown lying inside.
+
 Still IMGUI: HudPanel (top bar), MainMenuPanel, world overlays (thought bubbles, floating text, world map).
 Not compiled here (no Unity).

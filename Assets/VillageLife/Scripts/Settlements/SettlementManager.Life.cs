@@ -55,6 +55,7 @@ namespace VillageLife.Settlements
 
         public void Marry(SettlementRuntime rt, VillagerData man, VillagerData woman, bool announce)
         {
+            if (man == null || woman == null || man.IsCaptive || woman.IsCaptive) return;   // prisoners never marry
             if (man.Gender == Gender.Female) { var t = man; man = woman; woman = t; }
             man.SpouseId = woman.Id;
             woman.SpouseId = man.Id;
@@ -88,13 +89,13 @@ namespace VillageLife.Settlements
         /// <summary>Chance per game hour; boost &gt; 1 from the god's blessing. Returns true if she conceived.</summary>
         bool TryConceive(SettlementRuntime rt, VillagerData wife, SpeciesDefinition sp, float boost)
         {
-            if (wife.Pregnant || wife.BirthCooldownYears > 0f) return false;
+            if (wife.Pregnant || wife.BirthCooldownYears > 0f || wife.IsCaptive) return false;   // never a prisoner
             if (wife.AgeYears < sp.AdultAge || wife.AgeYears > sp.FertileMaxAge) return false;
             var wifeHome = rt.GetBuilding(wife.HomeBuildingId);
             if (wifeHome != null && wifeHome.Residents.Count >= BuildingCatalog.HouseCapacity) return false;   // Stage 23: no room for a baby
             foreach (var o in rt.Residents) if (o.Alive && IsParentOf(wife, o) && SpeciesRegistry.Get(o.SpeciesId).IsInfant(o.AgeYears)) return false;   // still nursing
             var husband = rt.GetVillager(wife.SpouseId);
-            if (husband == null || !husband.Alive || husband.AgeYears < sp.AdultAge) return false;
+            if (husband == null || !husband.Alive || husband.AgeYears < sp.AdultAge || husband.IsCaptive) return false;
             float food = rt.Stock.Food / Mathf.Max(1, rt.Population);
             float wellbeing = Mathf.Clamp01((wife.Need(NeedType.Food) - 25f) / 50f) * Mathf.Clamp01(wife.Health / 70f);
             float housing = rt.Data.Beds > rt.Population || wife.HomeBuildingId >= 0 ? 1f : rt.Population < 4 ? 0.8f : 0.4f;

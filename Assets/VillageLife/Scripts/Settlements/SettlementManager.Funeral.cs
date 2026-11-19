@@ -870,7 +870,7 @@ namespace VillageLife.Settlements
             {
                 if (o == except) continue;
                 bool urgent = now - c.DiedAt > UrgentBurialMinutes;   // a body never lies for ever
-                if (!o.Alive || o.Possessed || o.Carried || o.Brawling || o.Undertaker || o.CampaignId != 0 || o.BurnMinutes > 0f || o.Health < (urgent ? 15f : 30f)) continue;
+                if (!o.Alive || o.IsBound || o.Possessed || o.Carried || o.Brawling || o.Undertaker || o.CampaignId != 0 || o.BurnMinutes > 0f || o.Health < (urgent ? 15f : 30f)) continue;
                 var stage = SpeciesRegistry.Get(o.SpeciesId).StageOf(o.AgeYears);
                 if (stage < LifeStage.Adult && !(urgent && stage >= LifeStage.Teen)) continue;
                 if (!urgent && (o.Need(NeedType.Safety) < 25f || VillageLife.Villagers.AI.VillagerBrain.HasCriticalNeed(o))) continue;

@@ -66,6 +66,7 @@ namespace VillageLife.Settlements
         public void ClearAll()
         {
             ClearCampaigns();
+            ClearCaptives();   // prisoners: walkers far from home, stakes
             foreach (var pair in _roots)
             {
                 var go = pair.Value;

@@ -128,8 +128,8 @@ namespace VillageLife.Settlements
             {
                 var v = rt.Residents[i];
                 if (!v.Alive || v.Carried || v.Traits == null) continue;
-                var stage = SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears);
-                float w = stage == LifeStage.Adult ? 1f : stage == LifeStage.Teen ? 0.4f : stage == LifeStage.Elder ? 0.3f : 0f;
+                if (v.IsCaptive || v.ReturningHome) continue;   // prisoners do not fight for their captors
+                float w = DraftWeight(v, DraftRule(rt.Data));   // war draft (rule 0 = the old weights)
                 if (w <= 0f) continue;
                 w *= (0.6f + 0.4f * v.Traits.Bravery + 0.3f * v.Traits.Aggression) * Mathf.Clamp01(v.Health / 100f) * (v.Sick ? 0.5f : 1f);
                 if (v.Profession == Profession.Hunter) w *= 1.3f;
@@ -248,6 +248,7 @@ namespace VillageLife.Settlements
             }
             a.WarWeariness = Mathf.Max(0f, a.WarWeariness - 30f);
             b.WarWeariness = Mathf.Max(0f, b.WarWeariness - 30f);
+            FreeCaptivesBetween(a, b);   // peace (and conquest) frees the prisoners of both sides
         }
 
         public bool FormAlliance(SettlementData a, SettlementData b, string how)
@@ -390,6 +391,7 @@ namespace VillageLife.Settlements
             Wound(loser, 1 + _rng.Next(3));
             Wound(winner, _rng.Next(2));
             Hero(winner, ld);
+            string captives = RaidCaptives(winner, loser, ratio);   // prisoners of war
 
             var defRecord = WarWith(def.Data, att.Data.Id);
             int attDead = attackerWins ? wd : ld, defDead = attackerWins ? ld : wd;
@@ -416,7 +418,7 @@ namespace VillageLife.Settlements
             }
             Notifications.Post("БИТВА: воїни «" + att.Data.Name + "» напали на «" + def.Data.Name + "» і " +
                                (attackerWins ? "перемогли" : "були відбиті") + ". Загинуло: «" + att.Data.Name + "» " + attDead +
-                               ", «" + def.Data.Name + "» " + defDead + "." + loot);
+                               ", «" + def.Data.Name + "» " + defDead + "." + loot + captives);
         }
 
         static void RecordBattle(WarRecord r, bool won, int ownDead, int enemyDead)
@@ -436,8 +438,10 @@ namespace VillageLife.Settlements
             foreach (var v in rt.Residents)
             {
                 if (!v.Alive || v.Carried || v.Traits == null) continue;
+                if (!MayFight(v, true, false, false)) continue;   // war draft; prisoners never fight
                 var stage = SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears);
-                if (stage == LifeStage.Adult || (stage == LifeStage.Teen && _rng.NextDouble() < 0.3)) _warScratch.Add(v);
+                bool front = stage == LifeStage.Adult || (stage == LifeStage.Teen && DraftRule(rt.Data) >= DraftNoChildren);
+                if (front || _rng.NextDouble() < 0.3) _warScratch.Add(v);
             }
             int killed = 0;
             for (int k = 0; k < n && _warScratch.Count > 0; k++)
@@ -473,7 +477,7 @@ namespace VillageLife.Settlements
             if (victories <= 0 || rt.Residents.Count == 0) return;
             VillagerData best = null;
             foreach (var v in rt.Residents)
-                if (v.Alive && v.Traits != null && SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Adult &&
+                if (v.Alive && !v.IsCaptive && v.Traits != null && SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Adult &&
                     (best == null || v.Traits.Bravery > best.Traits.Bravery)) best = v;
             if (best == null) return;
             best.Victories += victories;

@@ -1083,7 +1083,7 @@ namespace VillageLife.Graphics
             return _pick;
         }
         static readonly Color Wood = new Color(0.55f, 0.38f, 0.22f), WoodDark = new Color(0.42f, 0.28f, 0.16f);
-        static readonly Color Iron = new Color(0.58f, 0.60f, 0.63f), Edge = new Color(0.84f, 0.86f, 0.89f);
+        static readonly Color Iron = new Color(0.62f, 0.65f, 0.70f), Edge = new Color(0.90f, 0.92f, 0.96f);   // Stage 25 (v4): brighter
 
         /// <summary>Axe along local -Y from the grip; the blade faces local -Z (the swing direction of a raised arm).</summary>
         public static AssetMesh AxeProp()
@@ -1214,7 +1214,7 @@ namespace VillageLife.Graphics
 
         // ---------- Stage 25: metal weapons ----------
 
-        static readonly Color Bronze = new Color(0.78f, 0.53f, 0.26f), BronzeEdge = new Color(0.92f, 0.72f, 0.42f);
+        static readonly Color Bronze = new Color(0.86f, 0.62f, 0.28f), BronzeEdge = new Color(1f, 0.83f, 0.5f);   // Stage 25 (v4): brighter
         static readonly Color GripLeather = new Color(0.36f, 0.22f, 0.13f);
         static AssetMesh _bronzeSpear, _ironSpear, _shortSword, _ironSword, _shield;
 
@@ -1241,14 +1241,15 @@ namespace VillageLife.Graphics
         {
             if (_shortSword != null && _shortSword.Mesh != null) return _shortSword;
             var b = new MeshBuilder();
-            int grip = b.Col(GripLeather, 0.1f), metal = b.Col(Bronze, 0.6f), edge = b.Col(BronzeEdge, 0.75f);
-            b.Beam(new Vector3(0f, 0.06f, 0f), new Vector3(0f, -0.06f, 0f), 0.017f, 6, grip);
-            b.Octa(new Vector3(0f, 0.075f, 0f), 0.024f, metal);                                  // pommel
-            b.Box(new Vector3(0f, -0.07f, 0f), new Vector3(0.026f, 0.025f, 0.09f), metal);      // guard
-            b.Box(new Vector3(0f, -0.22f, 0f), new Vector3(0.01f, 0.28f, 0.05f), edge);
-            b.Box(new Vector3(0f, -0.22f, 0f), new Vector3(0.016f, 0.28f, 0.016f), metal);     // midrib
-            b.SetTRS(new Vector3(0f, -0.38f, 0f), Quaternion.identity, new Vector3(0.25f, 2.0f, 1.0f));
-            b.Octa(Vector3.zero, 0.04f, edge);                                                    // leaf point
+            // Stage 25 (v4): bigger and brighter so it reads as a bronze sword, not a stick, from the game camera
+            int grip = b.Col(GripLeather, 0.1f), metal = b.Col(Bronze, 0.75f, 0.08f), edge = b.Col(BronzeEdge, 0.9f, 0.18f);
+            b.Beam(new Vector3(0f, 0.07f, 0f), new Vector3(0f, -0.07f, 0f), 0.02f, 6, grip);
+            b.Octa(new Vector3(0f, 0.09f, 0f), 0.032f, metal);                                   // pommel
+            b.Box(new Vector3(0f, -0.08f, 0f), new Vector3(0.036f, 0.032f, 0.15f), metal);       // guard
+            b.Box(new Vector3(0f, -0.36f, 0f), new Vector3(0.016f, 0.52f, 0.085f), edge);       // leaf blade
+            b.Box(new Vector3(0f, -0.34f, 0f), new Vector3(0.024f, 0.46f, 0.022f), metal);      // midrib
+            b.SetTRS(new Vector3(0f, -0.64f, 0f), Quaternion.identity, new Vector3(0.3f, 2.0f, 1.7f));
+            b.Octa(Vector3.zero, 0.045f, edge);                                                   // point
             b.ResetTransform();
             _shortSword = b.Build("ShortSword");
             return _shortSword;
@@ -1259,16 +1260,17 @@ namespace VillageLife.Graphics
         {
             if (_ironSword != null && _ironSword.Mesh != null) return _ironSword;
             var b = new MeshBuilder();
-            int grip = b.Col(GripLeather, 0.1f), iron = b.Col(Iron, 0.6f), edge = b.Col(Edge, 0.85f), dark = b.Col(WoodDark, 0.2f);
-            b.Beam(new Vector3(0f, 0.08f, 0f), new Vector3(0f, -0.06f, 0f), 0.016f, 6, grip);
-            b.Octa(new Vector3(0f, 0.1f, 0f), 0.028f, iron);                                     // pommel
-            b.Box(new Vector3(0f, -0.075f, 0f), new Vector3(0.03f, 0.03f, 0.2f), iron);          // crossguard
-            b.Octa(new Vector3(0f, -0.075f, 0.1f), 0.02f, iron);
-            b.Octa(new Vector3(0f, -0.075f, -0.1f), 0.02f, iron);
-            b.Box(new Vector3(0f, -0.38f, 0f), new Vector3(0.012f, 0.58f, 0.048f), edge);
-            b.Box(new Vector3(0f, -0.36f, 0f), new Vector3(0.018f, 0.5f, 0.012f), dark);        // fuller
-            b.SetTRS(new Vector3(0f, -0.67f, 0f), Quaternion.identity, new Vector3(0.25f, 1.6f, 1.0f));
-            b.Octa(Vector3.zero, 0.025f, edge);                                                   // point
+            // Stage 25 (v4): a long bright steel blade (the old one was thin and had a brown fuller: it looked wooden)
+            int grip = b.Col(GripLeather, 0.1f), iron = b.Col(Iron, 0.75f, 0.05f), edge = b.Col(Edge, 0.95f, 0.22f), steel = b.Col(new Color(Iron.r * 0.8f, Iron.g * 0.8f, Iron.b * 0.8f), 0.8f, 0.02f);
+            b.Beam(new Vector3(0f, 0.1f, 0f), new Vector3(0f, -0.07f, 0f), 0.019f, 6, grip);
+            b.Octa(new Vector3(0f, 0.12f, 0f), 0.034f, iron);                                     // pommel
+            b.Box(new Vector3(0f, -0.085f, 0f), new Vector3(0.036f, 0.036f, 0.27f), iron);         // crossguard
+            b.Octa(new Vector3(0f, -0.085f, 0.135f), 0.024f, iron);
+            b.Octa(new Vector3(0f, -0.085f, -0.135f), 0.024f, iron);
+            b.Box(new Vector3(0f, -0.48f, 0f), new Vector3(0.016f, 0.76f, 0.075f), edge);         // blade
+            b.Box(new Vector3(0f, -0.44f, 0f), new Vector3(0.02f, 0.62f, 0.018f), steel);         // fuller
+            b.SetTRS(new Vector3(0f, -0.88f, 0f), Quaternion.identity, new Vector3(0.28f, 1.8f, 1.55f));
+            b.Octa(Vector3.zero, 0.04f, edge);                                                    // point
             b.ResetTransform();
             _ironSword = b.Build("IronSword");
             return _ironSword;

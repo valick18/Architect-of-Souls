@@ -52,7 +52,7 @@ namespace VillageLife.Settlements
             for (int i = 0; i < n; i++)
             {
                 var v = rt.Residents[i];
-                if (!v.Alive || v.Possessed || v.Carried || v.Traits == null || IsChild(v)) continue;
+                if (!v.Alive || v.Possessed || v.Carried || v.Traits == null || IsChild(v) || v.IsCaptive) continue;
 
                 float mischief = v.Traits.Aggression * 0.6f + v.Traits.Curiosity * 0.3f + (1f - v.Traits.Friendliness) * 0.4f - 0.35f;
                 if (v.Happiness < 35f) mischief += 0.2f;
@@ -231,7 +231,7 @@ namespace VillageLife.Settlements
             {
                 if (r.Value < best || r.OtherId == v.SpouseId) continue;
                 var o = rt.GetVillager(r.OtherId);
-                if (o == null || !o.Alive || o.Gender == v.Gender || o.LoverId >= 0 || !IsGrownUp(o) || SocialUtil.Related(v, o)) continue;
+                if (o == null || !o.Alive || o.Gender == v.Gender || o.LoverId >= 0 || !IsGrownUp(o) || SocialUtil.Related(v, o) || o.IsCaptive) continue;
                 best = r.Value;
                 lover = o;
             }
@@ -241,6 +241,7 @@ namespace VillageLife.Settlements
 
         void StartAffair(SettlementRuntime rt, VillagerData a, VillagerData b)
         {
+            if (a == null || b == null || a.IsCaptive || b.IsCaptive) return;   // never with a prisoner
             a.LoverId = b.Id;
             b.LoverId = a.Id;
             SocialUtil.Change(a, b, 10f);
@@ -301,7 +302,7 @@ namespace VillageLife.Settlements
             SocialUtil.Change(spouse, lover, -45f);
             spouse.Happiness = Mathf.Max(0f, spouse.Happiness - 30f);
             if (spouse.Traits != null && spouse.Traits.Aggression > 0.5f && _rng.NextDouble() < 0.6) Brawl(rt, spouse, lover, "зради");
-            bool divorce = SocialUtil.ValueOf(spouse, cheater) < -10f || _rng.NextDouble() < 0.5;
+            bool divorce = SocialUtil.ValueOf(spouse, cheater.Id) < -10f || _rng.NextDouble() < 0.5;
             if (divorce)
             {
                 Divorce(rt, cheater, spouse, false);
@@ -590,7 +591,7 @@ namespace VillageLife.Settlements
                 message = "Ви одружилися з " + o.FirstName + "!";
                 return true;
             }
-            if ((v.IsMarried || o.IsMarried) && rel >= 50f && v.LoverId < 0 && o.LoverId < 0 && o.SettlementId == v.SettlementId && rtV != null)
+            if ((v.IsMarried || o.IsMarried) && rel >= 50f && v.LoverId < 0 && o.LoverId < 0 && o.SettlementId == v.SettlementId && rtV != null && !v.IsCaptive && !o.IsCaptive)
             {
                 StartAffair(rtV, v, o);
                 LastAvatarRomance = RomanceResult.Affair;

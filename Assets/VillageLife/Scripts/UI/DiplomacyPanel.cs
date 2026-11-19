@@ -161,6 +161,7 @@ namespace VillageLife.UI
                 DrawSettlement(s);
                 DrawSociety(s);
                 DrawGodRule(s);   // Stage 21
+                DrawPrisoners(s);   // prisoners of war held here and our people held elsewhere
                 DrawNeighbours(s);
             }
             DrawWorldWars();
@@ -323,6 +324,27 @@ namespace VillageLife.UI
                 UiToolkitRoot.SetOn(b, cur == i);
                 focusRow.Add(b);
             }
+            // war draft: who goes to war (warbands, defenders, raids)
+            var draftRow = ButtonRow(c);
+            var draftHead = UiToolkitRoot.Label("На війну йдуть:", 13, UiToolkitRoot.TextDim);
+            draftHead.style.width = 110;
+            draftHead.style.flexShrink = 0;
+            draftRow.Add(draftHead);
+            int draft = SettlementManager.EffectiveDraft(s);
+            for (int i = SettlementManager.DraftMen; i <= SettlementManager.DraftEveryone; i++)
+            {
+                int di = i;
+                var b = Btn(SettlementManager.DraftNames[i], null, () =>
+                {
+                    if (s.WarDraft == di && !s.WarDraftByCouncil) return;
+                    _settlements.GodSetDraft(s, di);
+                    _dirty = true;
+                }, 24f);
+                UiToolkitRoot.SetOn(b, draft == i);
+                draftRow.Add(b);
+            }
+            if (s.WarDraftByCouncil) SmallLine(c, "Призов обрала рада поселення: ворог сильніший. Бог може змінити.");
+            else if (SettlementManager.DraftRule(s) == SettlementManager.DraftCustom) SmallLine(c, "Звичай громади: на війну йдуть дорослі чоловіки й жінки.");
             var actRow = ButtonRow(c);
             actRow.Add(Btn(s.GodNoExiles ? "Вигнанців не приймають" : "Вигнанців приймають", "exile", () =>
             {
@@ -363,7 +385,7 @@ namespace VillageLife.UI
             // a new leader: the three most respected grown-ups
             var cands = new List<VillagerData>();
             foreach (var v in rt.Residents)
-                if (v.Alive && v.Id != s.LeaderId && v.AgeYears >= 18f) cands.Add(v);
+                if (v.Alive && !v.IsCaptive && v.Id != s.LeaderId && v.AgeYears >= 18f) cands.Add(v);
             cands.Sort((a, b) => (b.Victories * 2 - b.Misdeeds * 3 + SocialUtil.CountFriends(b)).CompareTo(a.Victories * 2 - a.Misdeeds * 3 + SocialUtil.CountFriends(a)));
             if (cands.Count > 0)
             {
@@ -383,6 +405,63 @@ namespace VillageLife.UI
                 }
             }
             Gap(c);
+        }
+
+        readonly List<VillagerData> _held = new List<VillagerData>();
+        readonly List<VillagerData> _ours = new List<VillagerData>();
+
+        /// <summary>Prisoners of war held by the settlement (ransom, forced labour, release) and its own people held elsewhere.</summary>
+        void DrawPrisoners(SettlementData s)
+        {
+            var c = _content;
+            Header(c, "Полонені");
+            _settlements.CaptivesHeldBy(s, _held);
+            _settlements.CaptivesFrom(s, _ours);
+            if (_held.Count == 0) SmallLine(c, "«" + s.Name + "» не тримає полонених.");
+            foreach (var v in _held)
+            {
+                var p = v;
+                var home = _settlements.GetSettlement(p.HomeSettlementBeforeCapture);
+                var card = Card(c);
+                Line(card, p.FullName + " (" + Mathf.FloorToInt(p.AgeYears) + " р.) з «" + (home != null ? home.Name : "?") + "» · здоров'я " + Mathf.RoundToInt(p.Health));
+                SmallLine(card, _settlements.CaptiveStatus(p) ?? "");
+                var row = ButtonRow(card);
+                var ransom = Btn("Вимагати викуп", null, () => QueueCaptive(p, 0), 24f);
+                UiToolkitRoot.SetOn(ransom, p.CaptiveMode == SettlementManager.CaptiveHeld);
+                row.Add(ransom);
+                var labour = Btn("На роботи", null, () => QueueCaptive(p, 1), 24f);
+                UiToolkitRoot.SetOn(labour, p.CaptiveMode == SettlementManager.CaptiveLabour);
+                row.Add(labour);
+                row.Add(Btn("Відпустити", "reconcile", () => QueueCaptive(p, 2), 24f));
+            }
+            if (_ours.Count > 0)
+            {
+                string line = "";
+                foreach (var v in _ours)
+                {
+                    var where = _settlements.GetSettlement(v.SettlementId);
+                    line += (line.Length > 0 ? "; " : "") + v.FirstName + " у «" + (where != null ? where.Name : "?") + "»" +
+                            (v.CaptiveMode == SettlementManager.CaptiveLabour ? " (примусова праця)" : " (викуп " + v.RansomAsked + " монет)");
+                }
+                WarnLine(c, "Наші люди в полоні: " + line);
+            }
+            _held.Clear();
+            _ours.Clear();
+            Gap(c);
+        }
+
+        void QueueCaptive(VillagerData v, int act)
+        {
+            _pending = () =>
+            {
+                string m;
+                bool ok;
+                if (act == 0) ok = _settlements.CaptorDemandRansom(v, out m);
+                else if (act == 1) ok = _settlements.CaptorSendToLabour(v, out m);
+                else ok = _settlements.CaptorRelease(v, out m);
+                if (!ok && !string.IsNullOrEmpty(m)) Notifications.Post(m);
+            };
+            _dirty = true;
         }
 
         static int FocusOf(SettlementData s) =>

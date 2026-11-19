@@ -336,7 +336,7 @@ namespace VillageLife.Possession
             for (int i = 0; i < all.Count && joined < 2 && _brawlers.Count < MaxBrawlers; i++)
             {
                 var w = all[i];
-                if (w == me || w == victim || !w.Alive || w.Brawling || w.Possessed || w.Traits == null || IsChildOf(w)) continue;
+                if (w == me || w == victim || !w.Alive || w.Brawling || w.Possessed || w.Traits == null || !_settlements.MayFight(w, true, true, false)) continue;   // war draft
                 if (SphericalMath.ArcDistance(w.Position, victim.Position, R) > 10f) continue;
                 bool family = w.Id == victim.SpouseId || SocialUtil.Related(w, victim);
                 bool friend = SocialUtil.ValueOf(w, victim.Id) >= 40f;
@@ -369,7 +369,7 @@ namespace VillageLife.Possession
                     for (int i = 0; i < all.Count && _brawlers.Count < MaxBrawlers; i++)
                     {
                         var w = all[i];
-                        if (w == me || !w.Alive || w.Brawling || w.Possessed || w.Traits == null || w.Traits.Bravery < 0.45f) continue;
+                        if (w == me || !w.Alive || w.Brawling || w.Possessed || w.Traits == null || w.Traits.Bravery < 0.45f || !_settlements.MayFight(w, true, true, true)) continue;
                         if (SphericalMath.ArcDistance(w.Position, me.Position, R) > 12f) continue;
                         var ws = _settlements.GetSettlement(w.SettlementId);
                         if (!_settlements.AtWar(mine, ws)) continue;

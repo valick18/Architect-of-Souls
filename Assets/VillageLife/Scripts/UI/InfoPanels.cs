@@ -9,6 +9,8 @@ using VillageLife.Interaction;
 using VillageLife.Settlements;
 using VillageLife.Technologies;
 using VillageLife.UI.Toolkit;
+using VillageLife.Villagers;
+using VillageLife.World;
 
 namespace VillageLife.UI
 {
@@ -341,22 +343,50 @@ namespace VillageLife.UI
     /// <summary>
     /// Selected building: state, residents, and the god's help (rebuild, speed up, priority).
     /// Stage 26: UI Toolkit, in the right column (where VillagerPanel stands), elements kept and refreshed.
+    /// «Хто всередині»: everyone inside now (asleep at home, hiding at home, the worker of a workshop) and the residents who
+    /// are out (greyed, where they are and what they do), with «Картка», «Розбудити» and «Покликати надвір». One row per person is built
+    /// once and refreshed every 0.5 s. «Зазирнути всередину» cuts the roof away (HousePeek) while the window is open.
     /// </summary>
     public sealed class BuildingPanel : MonoBehaviour
     {
         const float WinWidth = 370f, WinHeight = 380f, ContentWidth = 338f;
         static readonly Color BuildColor = new Color(1f, 0.75f, 0.35f);
         static readonly Color WoodColor = new Color(0.75f, 0.55f, 0.35f);
+        const float RowWidth = ContentWidth - 16f, PhotoSize = 36f, PeopleRefresh = 0.5f;
+        static readonly Color InsideBg = new Color(1f, 1f, 1f, 0.07f);
+        static readonly Color OutsideBg = new Color(1f, 1f, 1f, 0.02f);
+        static readonly Color InsideInfo = new Color(0.72f, 0.9f, 0.68f);
+
+        /// <summary>One person of the «Хто всередині» list (built once, texts refreshed).</summary>
+        sealed class PersonRow
+        {
+            public int Id;
+            public VisualElement Box;
+            public Image Photo;
+            public bool HasPhoto;
+            public Label Name, Info;
+            public Button Card, Wake, Out;
+            public int Look = -1;   // 1 inside, 0 out: the colours change only when it flips
+        }
 
         InteractionController _interaction;
         SettlementManager _settlements;
         bool _visible;
         BuildingView _shownView;
-        float _next;
+        float _next, _nextPeople;
 
-        VisualElement _win, _buildBar, _buildFill, _woodBar, _woodFill;
-        Label _title, _describe, _residents, _stoneHint;
-        Button _speed, _priority, _upgrade;
+        VisualElement _win, _buildBar, _buildFill, _woodBar, _woodFill, _peopleBox;
+        Label _title, _describe, _stoneHint, _peopleHead, _peopleEmpty;
+        Button _speed, _priority, _upgrade, _peek;
+        ScrollView _peopleScroll;
+
+        readonly Dictionary<int, PersonRow> _rows = new Dictionary<int, PersonRow>();
+        readonly List<int> _order = new List<int>();
+        readonly List<int> _wantOrder = new List<int>();
+        readonly List<VillagerData> _people = new List<VillagerData>();
+        readonly List<bool> _peopleInside = new List<bool>();
+        readonly List<int> _stale = new List<int>();
+        int _rowsFor = -1;
 
         public void Init(InteractionController interaction, SettlementManager settlements)
         {
@@ -375,11 +405,27 @@ namespace VillageLife.UI
             _visible = !MainMenuPanel.IsBlocking && view != null && view.Data != null && _settlements != null &&
                        _interaction.Mode == InteractionMode.Normal && !UiPanels.IsHidden("building");
             _win.style.display = _visible ? DisplayStyle.Flex : DisplayStyle.None;
-            if (!_visible) { _shownView = null; return; }
-            if (view != _shownView) { _shownView = view; _next = 0f; }
+            if (!_visible) { _shownView = null; StopPeek(); return; }   // the peek ends with the window
+            if (view != _shownView)
+            {
+                _shownView = view;
+                _next = 0f;
+                _nextPeople = 0f;
+                if (!HousePeek.IsPeeking(view.Data.Id)) StopPeek();   // another building: the old one gets its roof back
+            }
+            if (Time.unscaledTime >= _nextPeople)
+            {
+                _nextPeople = Time.unscaledTime + PeopleRefresh;
+                FillPeople(view.Data);
+            }
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 0.2f;
             Fill(view);
+        }
+
+        static void StopPeek()
+        {
+            if (HousePeek.PeekBuildingId >= 0) HousePeek.Clear();
         }
 
         void Build()
@@ -398,8 +444,24 @@ namespace VillageLife.UI
             _win.Add(_buildBar);
             _woodBar = InfoPanelsToolkitUi.BarRow("Деревина", WoodColor, ContentWidth, out _woodFill);
             _win.Add(_woodBar);
-            _residents = InfoPanelsToolkitUi.Text("", 13, InfoPanelsToolkitUi.SmallColor, ContentWidth);
-            _win.Add(_residents);
+            _peek = UiToolkitRoot.Button("Зазирнути всередину", null, TogglePeek);
+            _peek.style.marginTop = 6;
+            _peek.style.marginBottom = 3;
+            _win.Add(_peek);
+
+            _peopleBox = new VisualElement();
+            _peopleBox.style.flexShrink = 0;
+            _peopleHead = InfoPanelsToolkitUi.Text("Хто всередині", 15, InfoPanelsToolkitUi.HeaderColor, ContentWidth, true);
+            _peopleHead.style.marginTop = 6;
+            _peopleHead.style.marginBottom = 2;
+            _peopleBox.Add(_peopleHead);
+            _peopleEmpty = InfoPanelsToolkitUi.Text("Зараз усередині нікого немає.", 13, InfoPanelsToolkitUi.SmallColor, ContentWidth);
+            _peopleEmpty.style.marginBottom = 3;
+            _peopleBox.Add(_peopleEmpty);
+            _peopleScroll = UiToolkitRoot.Scroll(300f);
+            _peopleScroll.style.width = ContentWidth;
+            _peopleBox.Add(_peopleScroll);
+            _win.Add(_peopleBox);
 
             var help = InfoPanelsToolkitUi.Text("Допомога бога", 15, InfoPanelsToolkitUi.HeaderColor, ContentWidth, true);
             help.style.marginTop = 8;
@@ -496,17 +558,10 @@ namespace VillageLife.UI
                 InfoPanelsToolkitUi.SetBar(_buildFill, b.Progress01);
                 InfoPanelsToolkitUi.SetBar(_woodFill, b.WoodDelivered / Mathf.Max(1f, b.WoodRequired));
             }
-            if (b.Residents.Count > 0)
-            {
-                string names = "";
-                foreach (int id in b.Residents)
-                {
-                    var v = _settlements.GetVillager(id);
-                    if (v != null) names += (names.Length > 0 ? ", " : "") + v.FirstName;
-                }
-                _residents.text = "Живуть: " + names;
-            }
-            InfoPanelsToolkitUi.Show(_residents, b.Residents.Count > 0);
+            bool canPeek = HousePeek.CanPeek(b);
+            if (!canPeek && HousePeek.IsPeeking(b.Id)) HousePeek.Clear();
+            InfoPanelsToolkitUi.Show(_peek, canPeek);
+            if (canPeek) UiToolkitRoot.SetOn(_peek, HousePeek.IsPeeking(b.Id));
 
             InfoPanelsToolkitUi.Show(_speed, uc);
             InfoPanelsToolkitUi.Show(_priority, uc);
@@ -527,6 +582,314 @@ namespace VillageLife.UI
                 InfoPanelsToolkitUi.SetEnabledLook(_upgrade, god != null && god.Faith >= price);
             }
             InfoPanelsToolkitUi.Show(_stoneHint, !uc && !up && b.Type == BuildingType.Hut && b.Level == 2);
+        }
+
+        // ---------------------------------------------------------------- «Зазирнути всередину»
+
+        void TogglePeek()
+        {
+            var b = Current();
+            if (b == null) return;
+            if (HousePeek.IsPeeking(b.Id)) HousePeek.Clear();
+            else if (HousePeek.CanPeek(b)) HousePeek.PeekBuildingId = b.Id;
+            _next = 0f;
+            _nextPeople = 0f;
+        }
+
+        // ---------------------------------------------------------------- «Хто всередині»
+
+        float PlanetRadius()
+        {
+            var w = _settlements != null ? _settlements.World : null;
+            return w != null && w.Data != null ? w.Data.Radius : 600f;
+        }
+
+        void AddPerson(VillagerData v)
+        {
+            if (v == null || !v.Alive || _people.Contains(v)) return;
+            _people.Add(v);
+        }
+
+        /// <summary>Residents (the list of the building and everyone whose home it is) and the worker of a workshop.</summary>
+        void CollectPeople(BuildingData b)
+        {
+            _people.Clear();
+            for (int i = 0; i < b.Residents.Count; i++) AddPerson(_settlements.GetVillager(b.Residents[i]));
+            var rt = _settlements.GetRuntime(b.SettlementId);
+            if (rt != null)
+                for (int i = 0; i < rt.Residents.Count; i++)
+                {
+                    var o = rt.Residents[i];
+                    if (o != null && o.HomeBuildingId == b.Id) AddPerson(o);
+                }
+            if (b.WorkerId >= 0) AddPerson(_settlements.GetVillager(b.WorkerId));
+        }
+
+        static bool Asleep(VillagerData v) => v.Action == ActionType.Sleep && v.Phase == ActionPhase.Performing;
+
+        /// <summary>
+        /// Indoors the way the game decides it: asleep at home (VillagerView hides the sleeper: Sleep, Performing, a home),
+        /// hiding at home (Flee ends at the home door) or the worker kept at this workshop (SettlementManager.TendBuilding).
+        /// </summary>
+        bool IsInside(VillagerData v, BuildingData b, out string info)
+        {
+            info = null;
+            if (v.Carried || v.Possessed) return false;
+            float R = PlanetRadius();
+            bool performing = v.Phase == ActionPhase.Performing;
+            if (v.HomeBuildingId == b.Id && performing)
+            {
+                if (v.Action == ActionType.Sleep) { info = "Вдома · " + ActionInfo.GetName(v.Action); return true; }
+                Vector3 door = b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition : b.Position;
+                if (v.Action == ActionType.Flee && SphericalMath.ArcDistance(v.Position, door, R) <= 2f) { info = "Ховається вдома"; return true; }
+            }
+            if (b.WorkerId == v.Id && SphericalMath.ArcDistance(v.Position, b.Position, R) <= BuildingCatalog.Footprint(b.Type) + 3f)
+            {
+                info = Asleep(v) ? "Усередині · " + ActionInfo.GetName(v.Action) : "Усередині · працює";
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Where a resident who is out is now, in a few words.</summary>
+        string WhereIs(VillagerData v, BuildingData b)
+        {
+            if (v.Carried) return "у руці бога";
+            if (v.Possessed) return "під вашим керуванням";
+            if (v.SettlementId != b.SettlementId)
+            {
+                var other = _settlements.GetSettlement(v.SettlementId);
+                return other != null ? "у поселенні «" + other.Name + "»" : "далеко звідси";
+            }
+            float R = PlanetRadius();
+            bool home = b.Type == BuildingType.Hut;
+            float dHome = SphericalMath.ArcDistance(v.Position, b.Position, R);
+            if (dHome <= BuildingCatalog.Footprint(b.Type) + 3f) return home ? "біля дому" : "біля будівлі";
+            var rt = _settlements.GetRuntime(b.SettlementId);
+            if (rt != null)
+            {
+                if (v.Action == ActionType.Build && v.TargetBuildingId >= 0)
+                {
+                    var site = rt.GetBuilding(v.TargetBuildingId);
+                    if (site != null) return "на будові «" + site.Name + "»";
+                }
+                var list = rt.Data.Buildings;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var o = list[i];
+                    if (o != null && o != b && o.WorkerId == v.Id) return "у будівлі «" + o.Name + "»";
+                }
+                float dCamp = SphericalMath.ArcDistance(v.Position, rt.Camp, R);
+                if (dCamp < 7f) return "біля вогнища";
+                if (dCamp > rt.Radius * 1.5f) return "за межами поселення";
+            }
+            return "за " + Mathf.RoundToInt(dHome) + " м від " + (home ? "дому" : "будівлі");
+        }
+
+        void ClearRows(int buildingId)
+        {
+            _rows.Clear();
+            _order.Clear();
+            if (_peopleScroll != null) _peopleScroll.Clear();
+            _rowsFor = buildingId;
+        }
+
+        void FillPeople(BuildingData b)
+        {
+            if (b == null || _settlements == null || _peopleScroll == null) return;
+            if (_rowsFor != b.Id) ClearRows(b.Id);
+            CollectPeople(b);
+
+            // inside first, then the residents who are out (each group in the order of the residents list)
+            _wantOrder.Clear();
+            _peopleInside.Clear();
+            int inside = 0;
+            for (int i = 0; i < _people.Count; i++)
+            {
+                bool ins = IsInside(_people[i], b, out _);
+                _peopleInside.Add(ins);
+                if (ins) inside++;
+            }
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < _people.Count; i++)
+                    if (_peopleInside[i] == (pass == 0)) _wantOrder.Add(_people[i].Id);
+
+            for (int i = 0; i < _people.Count; i++)
+            {
+                var v = _people[i];
+                if (!_rows.TryGetValue(v.Id, out var row))
+                {
+                    row = CreateRow(v);
+                    _rows[v.Id] = row;
+                }
+                UpdateRow(row, v, b);
+            }
+
+            // rows of people who left (moved out, died, the worker changed)
+            _stale.Clear();
+            foreach (var kv in _rows) if (!_wantOrder.Contains(kv.Key)) _stale.Add(kv.Key);
+            for (int i = 0; i < _stale.Count; i++) _rows.Remove(_stale[i]);
+
+            bool same = _order.Count == _wantOrder.Count && _stale.Count == 0;
+            for (int i = 0; same && i < _order.Count; i++) same = _order[i] == _wantOrder[i];
+            if (!same)
+            {
+                _peopleScroll.Clear();   // the rows are only re-attached in the new order, never rebuilt
+                for (int i = 0; i < _wantOrder.Count; i++) _peopleScroll.Add(_rows[_wantOrder[i]].Box);
+                _order.Clear();
+                _order.AddRange(_wantOrder);
+            }
+
+            _peopleHead.text = inside > 0 ? "Хто всередині (" + inside + ")" : "Хто всередині";
+            InfoPanelsToolkitUi.Show(_peopleEmpty, inside == 0);
+            InfoPanelsToolkitUi.Show(_peopleScroll, _people.Count > 0);
+            InfoPanelsToolkitUi.Show(_peopleBox, _people.Count > 0 || HousePeek.CanPeek(b));
+        }
+
+        PersonRow CreateRow(VillagerData v)
+        {
+            var r = new PersonRow { Id = v.Id };
+            var box = new VisualElement();
+            box.style.width = RowWidth;
+            box.style.flexShrink = 0;
+            box.style.marginBottom = 4;
+            box.style.paddingLeft = box.style.paddingRight = 5;
+            box.style.paddingTop = box.style.paddingBottom = 4;
+            box.style.borderTopLeftRadius = box.style.borderTopRightRadius = box.style.borderBottomLeftRadius = box.style.borderBottomRightRadius = 6;
+            var head = UiToolkitRoot.Row();
+            head.style.alignItems = Align.FlexStart;
+            r.Photo = new Image { scaleMode = ScaleMode.ScaleAndCrop };
+            r.Photo.style.width = PhotoSize;
+            r.Photo.style.height = PhotoSize;
+            r.Photo.style.marginRight = 6;
+            r.Photo.style.flexShrink = 0;
+            r.Photo.style.borderTopLeftRadius = r.Photo.style.borderTopRightRadius = r.Photo.style.borderBottomLeftRadius = r.Photo.style.borderBottomRightRadius = 5;
+            r.Photo.pickingMode = PickingMode.Ignore;
+            SetPhoto(r, v, true);
+            head.Add(r.Photo);
+            var text = new VisualElement();
+            text.style.width = RowWidth - 10f - PhotoSize - 8f;
+            text.style.flexShrink = 0;
+            r.Name = UiToolkitRoot.Label("", 14, null, true);
+            r.Info = UiToolkitRoot.Label("", 12, UiToolkitRoot.TextDim);
+            text.Add(r.Name);
+            text.Add(r.Info);
+            head.Add(text);
+            box.Add(head);
+            var buttons = UiToolkitRoot.Row();
+            buttons.style.flexWrap = Wrap.Wrap;
+            buttons.style.marginTop = 4;
+            int id = v.Id;
+            r.Card = Small("Картка", () => OpenCard(id));
+            r.Wake = Small("Розбудити", () => WakeUp(id));
+            r.Out = Small("Покликати надвір", () => CallOut(id));
+            buttons.Add(r.Card);
+            buttons.Add(r.Wake);
+            buttons.Add(r.Out);
+            box.Add(buttons);
+            r.Box = box;
+            return r;
+        }
+
+        static Button Small(string text, System.Action click)
+        {
+            var b = UiToolkitRoot.Button(text, null, click);
+            b.style.height = 24;
+            b.style.fontSize = 12;
+            b.style.marginTop = 1;
+            b.style.marginBottom = 1;
+            b.style.paddingLeft = b.style.paddingRight = 6;
+            return b;
+        }
+
+        /// <summary>The photograph from PortraitStudio when it is ready, the painted portrait until then.</summary>
+        static void SetPhoto(PersonRow r, VillagerData v, bool first)
+        {
+            Texture tex = PortraitStudio.Get(v);
+            if (tex != null)
+            {
+                if (r.Photo.image != tex) r.Photo.image = tex;
+                r.HasPhoto = true;
+                return;
+            }
+            if (!first && r.Photo.image != null) return;
+            var sp = SpeciesRegistry.Get(v.SpeciesId);
+            r.Photo.image = Icons.Portrait(v.Appearance, v.Gender == Gender.Female, (int)sp.StageOf(v.AgeYears), v.Sick);
+            r.HasPhoto = false;
+        }
+
+        static void SetText(Label l, string text)
+        {
+            if (l.text != text) l.text = text;
+        }
+
+        void UpdateRow(PersonRow r, VillagerData v, BuildingData b)
+        {
+            bool inside = IsInside(v, b, out string info);
+            bool resident = v.HomeBuildingId == b.Id || b.Residents.Contains(v.Id);
+            SetText(r.Name, v.FullName + " · " + Mathf.FloorToInt(v.AgeYears) + " р." + (!resident && b.WorkerId == v.Id ? " · працівник" : ""));
+            if (!inside)
+            {
+                string where = WhereIs(v, b);
+                if (where.Length > 0) where = char.ToUpper(where[0]) + where.Substring(1);
+                info = where + " · " + ActionInfo.GetName(v.Action) + (v.Phase == ActionPhase.Moving ? " (у дорозі)" : "");
+            }
+            SetText(r.Info, info ?? "");
+            int look = inside ? 1 : 0;
+            if (r.Look != look)
+            {
+                r.Look = look;
+                r.Box.style.backgroundColor = inside ? InsideBg : OutsideBg;
+                r.Box.style.opacity = inside ? 1f : 0.55f;   // residents who are out are greyed
+                r.Info.style.color = inside ? InsideInfo : UiToolkitRoot.TextDim;
+            }
+            InfoPanelsToolkitUi.Show(r.Wake, inside && Asleep(v));
+            InfoPanelsToolkitUi.Show(r.Out, inside);
+            SetPhoto(r, v, false);
+        }
+
+        void OpenCard(int id)
+        {
+            if (_settlements == null || _interaction == null) return;
+            var view = _settlements.GetView(id);
+            if (view == null || view.Data == null || !view.Data.Alive) { _nextPeople = 0f; return; }
+            _interaction.Select(view);   // the villager card opens (the building window closes, the peek ends)
+        }
+
+        /// <summary>«Розбудити»: an ordered rest (at least half an hour, VillagerBrain.Perform) so the next decision does not send
+        /// the person straight back to bed; when the order is refused the sleep is just stopped (StopCurrent).</summary>
+        void WakeUp(int id)
+        {
+            var v = _settlements != null ? _settlements.GetVillager(id) : null;
+            if (v == null || !v.Alive || !Asleep(v) || v.Carried || v.Possessed) { _nextPeople = 0f; return; }
+            bool female = v.Gender == Gender.Female;
+            if (!_settlements.Command(v, ActionType.Rest, out _)) _settlements.Stop(v);
+            bool tired = v.Need(NeedType.Sleep) < NeedInfo.Critical;
+            Notifications.Post(v.FirstName + (female ? " прокинулася" : " прокинувся") +
+                               (tired ? ", але ледве тримається на ногах" : ""));
+            _nextPeople = 0f;
+        }
+
+        /// <summary>«Покликати надвір»: the god's move order to a spot a step in front of the door (side by side for several).</summary>
+        void CallOut(int id)
+        {
+            var v = _settlements != null ? _settlements.GetVillager(id) : null;
+            var b = Current();
+            if (v == null || !v.Alive || b == null) { _nextPeople = 0f; return; }
+            if (v.Carried || v.Possessed) { Notifications.Post(v.FirstName + " зараз не може вийти"); return; }
+            float R = PlanetRadius();
+            Vector3 center = b.Position.normalized;
+            Vector3 door = b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition.normalized : center;
+            Vector3 spot = SphericalMath.MoveTowards(door, center, -1.4f / R);   // negative: a step away from the walls
+            int slot = Mathf.Max(0, _order.IndexOf(id));
+            Vector3 side = SphericalMath.ProjectTangent(Vector3.Cross(door, center), spot, Vector3.forward);
+            spot = SphericalMath.Rotate(spot, side, ((slot % 3) - 1) * 0.8f / R);
+            var world = _settlements.World;
+            if (world != null && world.Data != null && world.Data.IsWater(spot)) spot = door;
+            bool ok = _settlements.GodOrderMove(v, spot) || _settlements.OrderMove(v, spot);
+            bool female = v.Gender == Gender.Female;
+            Notifications.Post(ok ? v.FirstName + (female ? " виходить" : " виходить") + " надвір" : v.FirstName + ": туди неможливо вийти");
+            _nextPeople = 0f;
         }
     }
 

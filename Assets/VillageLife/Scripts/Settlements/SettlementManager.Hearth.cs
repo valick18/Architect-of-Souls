@@ -164,7 +164,7 @@ namespace VillageLife.Settlements
             float bestScore = float.MaxValue;
             foreach (var v in rt.Residents)
             {
-                if (!KeeperFree(v, now, false)) continue;
+                if (v.IsBound || !KeeperFree(v, now, false)) continue;
                 float d = SphericalMath.ArcDistance(v.Position, rt.Data.Center, R);
                 if (d > rt.Data.Radius * 1.3f) continue;
                 float score = d - v.Traits.Diligence * 15f;

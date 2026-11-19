@@ -133,6 +133,7 @@ namespace VillageLife.Settlements
             if (woman.Gender != Gender.Female) { message = "Благословити дитям можна жінку"; return false; }
             if (sp.StageOf(woman.AgeYears) != LifeStage.Adult) { message = woman.FirstName + ": для цього потрібна доросла жінка (не дитина і не літня)"; return false; }
             if (woman.Pregnant) { message = woman.FirstName + " вже чекає дитину"; return false; }
+            if (woman.IsCaptive) { message = woman.FirstName + " у полоні: це благословення неможливе"; return false; }
             int father = woman.SpouseId >= 0 && GetVillager(woman.SpouseId) != null ? woman.SpouseId :
                          woman.LoverId >= 0 && GetVillager(woman.LoverId) != null ? woman.LoverId :
                          godBody != null && godBody.Gender == Gender.Male ? godBody.Id : -1;

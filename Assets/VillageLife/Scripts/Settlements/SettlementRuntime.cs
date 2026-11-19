@@ -123,18 +123,6 @@ namespace VillageLife.Settlements
         public VillagerData GetVillager(int id) => id >= 0 && _villagerById.TryGetValue(id, out var v) ? v : null;
         public BuildingData GetBuilding(int id) => id >= 0 && _buildingById.TryGetValue(id, out var b) ? b : null;
 
-        bool PathCrossesWater(Vector3 from, Vector3 to, float distance)
-        {
-            int steps = Mathf.Clamp(Mathf.RoundToInt(distance / 5f), 2, 6);
-            float angle = distance / _planet.Radius;
-            for (int s = 1; s < steps; s++)
-            {
-                Vector3 p = SphericalMath.MoveTowards(from, to, (s * angle) / steps);
-                if (_planet.IsWater(p)) return true;
-            }
-            return false;
-        }
-
         public ResourceNode FindNode(ResourceType type, Vector3 from, float maxDistance, VillagerData forVillager, bool forWork)
         {
             ResourceNode best = null;
@@ -147,12 +135,7 @@ namespace VillageLife.Settlements
                 if (forWork && n.Workers >= n.MaxWorkers) continue;
                 if (!brave && DangerAt(n.Position) > 0f) continue;
                 float d = SphericalMath.ArcDistance(from, n.Position, _planet.Radius);
-                if (d < bestDist)
-                {
-                    if (PathCrossesWater(from, n.Position, d)) continue;
-                    best = n;
-                    bestDist = d;
-                }
+                if (d < bestDist) { best = n; bestDist = d; }
             }
             return best;
         }
@@ -176,7 +159,7 @@ namespace VillageLife.Settlements
             for (int i = 0; i < Residents.Count; i++)
             {
                 var o = Residents[i];
-                if (o == v || !o.Alive || o.PartnerId >= 0 || o.Carried || o.Possessed) continue;
+                if (o == v || !o.Alive || o.PartnerId >= 0 || o.Carried || o.Possessed || o.IsBound) continue;
                 if (o.Action != ActionType.Idle && o.Action != ActionType.Wander && o.Action != ActionType.Rest && o.Action != ActionType.Play) continue;
                 if (o.Need(NeedType.Social) > 85f) continue;
                 float d = SphericalMath.ArcDistance(v.Position, o.Position, _planet.Radius);

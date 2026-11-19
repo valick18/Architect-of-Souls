@@ -73,7 +73,8 @@ namespace VillageLife.UI
         VisualElement[] _pages;
         Label _tip;
         // «Стан»
-        Label _now, _task, _sick, _inspired;
+        Label _now, _task, _sick, _inspired, _captive;   // _captive: prisoner of war
+        VisualElement _captiveRow;
         BarRef _health, _happy;
         BarRef[] _needs;
         // «Родина»
@@ -375,6 +376,11 @@ namespace VillageLife.UI
         void BuildState(VisualElement p)
         {
             _now = Text(p, 15, LabelColor, false, ScrollWidth);
+            _captive = Text(p, 14, WarnColor, false, ScrollWidth);   // prisoner of war
+            _captiveRow = WrapRow(p, ScrollWidth);
+            _captiveRow.Add(FateButton("pardon", "Звільнити", (VillagerData x, out string m) => _settlements.GodFreeCaptive(x, out m), out _));
+            _captiveRow.Add(FateButton("home", "Лишити вільним тут", (VillagerData x, out string m) => _settlements.GodSettleCaptive(x, out m), out _));
+            _captiveRow.style.display = DisplayStyle.None;
             _task = Text(p, 13, SmallColor, false, ScrollWidth);
             _sick = Text(p, 14, WarnColor, false, ScrollWidth);
             _inspired = Text(p, 13, SmallColor, false, ScrollWidth);
@@ -586,6 +592,8 @@ namespace VillageLife.UI
 
             // «Стан»
             SetLine(_now, "Зараз: " + ActionInfo.GetName(v.Action) + (v.CarryAmount > 0f ? " (несе " + Economy.ResourceInfo.GetName(v.CarryType).ToLower() + ")" : ""));
+            SetLine(_captive, _settlements.CaptiveStatus(v));   // prisoner of war
+            Show(_captiveRow, v.IsCaptive);
             SetLine(_task, v.Task.Active ? "Завдання від бога · пріоритет " + PriorityInfo.GetName(v.Task.Priority) : null);
             SetLine(_sick, v.Sick ? "Хворіє вже " + Mathf.RoundToInt(v.SickHours) + " год." : null);
             SetLine(_inspired, _clock != null && _clock.State.TotalMinutes < v.InspiredUntil ? "Натхнення бога: працює швидше" : null);

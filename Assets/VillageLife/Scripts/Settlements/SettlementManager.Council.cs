@@ -52,7 +52,7 @@ namespace VillageLife.Settlements
             int pop = Mathf.Max(1, rt.Population);
             foreach (var v in rt.Residents)
             {
-                if (!v.Alive || v.Traits == null) continue;
+                if (!v.Alive || v.Traits == null || v.IsCaptive) continue;   // a prisoner is never chief
                 var stage = SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears);
                 if (stage != LifeStage.Adult && stage != LifeStage.Elder) continue;
                 float respect = 0f;
@@ -255,7 +255,7 @@ namespace VillageLife.Settlements
             int limit = law ? 3 : 6;
             VillagerData worst = null;
             foreach (var v in rt.Residents)
-                if (v.Alive && v.CampaignId == 0 && !v.Brawling && v.Misdeeds >= limit && (worst == null || v.Misdeeds > worst.Misdeeds)) worst = v;
+                if (v.Alive && !v.IsCaptive && v.CampaignId == 0 && !v.Brawling && v.Misdeeds >= limit && (worst == null || v.Misdeeds > worst.Misdeeds)) worst = v;
             if (worst == null || worst.Possessed) return;
             var leader = LeaderOf(s);
             // exile to a friendly neighbour when the chief is strict, otherwise a public punishment

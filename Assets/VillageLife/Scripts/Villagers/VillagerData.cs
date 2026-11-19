@@ -137,10 +137,27 @@ namespace VillageLife.Villagers
         /// <summary>Stage 23: years the god took away (rejuvenation), for the life story and the card.</summary>
         public float YearsGiven;
 
+        // Prisoners of war (SettlementManager.Captives): plain fields, saved with the villager
+        /// <summary>Id of the settlement holding this person prisoner (-1 = free; settlement ids start at 1).</summary>
+        public int CaptorSettlementId = -1;
+        public int CaptiveSinceDay;
+        /// <summary>0 held for ransom (bound at the stake), 1 forced labour.</summary>
+        public int CaptiveMode;
+        /// <summary>Ransom in coins the captors demand from the home village.</summary>
+        public int RansomAsked;
+        /// <summary>The home settlement to return to (-1 = none).</summary>
+        public int HomeSettlementBeforeCapture = -1;
+        /// <summary>Freed (ransomed, released, escaped) and walking home.</summary>
+        public bool ReturningHome;
+
         public string FullName => FirstName + " " + FamilyName;
         public float Need(NeedType n) => Needs[(int)n];
         public void SetNeed(NeedType n, float value) => Needs[(int)n] = Mathf.Clamp(value, 0f, 100f);
         public bool IsMarried => SpouseId >= 0;
+        /// <summary>A prisoner of war (held or at forced labour).</summary>
+        public bool IsCaptive => CaptorSettlementId > 0;
+        /// <summary>A prisoner bound at the stake (held for ransom): no work, no walking, no fighting.</summary>
+        public bool IsBound => CaptorSettlementId > 0 && CaptiveMode == 0;
         public int SkillLevel(SkillType s) => SkillInfo.LevelOf(SkillXp[(int)s]);
         public void AddXp(SkillType s, float xp) => SkillXp[(int)s] += xp * (0.6f + 0.8f * Traits.LearningAptitude);
     }

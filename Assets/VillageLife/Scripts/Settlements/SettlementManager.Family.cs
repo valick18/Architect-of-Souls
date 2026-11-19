@@ -30,9 +30,9 @@ namespace VillageLife.Settlements
         /// <summary>The head of a household: the husband of a couple living together, else the adult himself.</summary>
         VillagerData HeadOf(SettlementRuntime rt, VillagerData v)
         {
-            if (v == null || !v.Alive || IsMinor(v)) return null;
+            if (v == null || !v.Alive || IsMinor(v) || v.IsCaptive) return null;   // a prisoner heads no household
             var s = rt.GetVillager(v.SpouseId);
-            if (s != null && s.Alive && s.Gender == Gender.Male && v.Gender == Gender.Female) return s;
+            if (s != null && s.Alive && !s.IsCaptive && s.Gender == Gender.Male && v.Gender == Gender.Female) return s;
             return v;
         }
 
@@ -43,10 +43,10 @@ namespace VillageLife.Settlements
             if (head == null) return list;
             list.Add(head);
             var spouse = rt.GetVillager(head.SpouseId);
-            if (spouse != null && spouse.Alive) list.Add(spouse);
+            if (spouse != null && spouse.Alive && !spouse.IsCaptive) list.Add(spouse);
             foreach (var c in rt.Residents)
             {
-                if (c == null || !c.Alive || list.Contains(c) || !IsMinor(c)) continue;
+                if (c == null || !c.Alive || list.Contains(c) || !IsMinor(c) || c.IsCaptive) continue;
                 if (IsParentOf(head, c) || IsParentOf(spouse, c)) list.Add(c);
             }
             return list;
@@ -146,7 +146,7 @@ namespace VillageLife.Settlements
             // 4. homeless people: children to their parents, single grown-ups to their parents or a relative with room
             foreach (var v in rt.Residents)
             {
-                if (!v.Alive || (v.HomeBuildingId >= 0 && rt.GetBuilding(v.HomeBuildingId) != null)) continue;
+                if (!v.Alive || v.IsCaptive || (v.HomeBuildingId >= 0 && rt.GetBuilding(v.HomeBuildingId) != null)) continue;
                 if (v.IsMarried && !IsMinor(v)) continue;   // a couple waits for its own home
                 BuildingData target = null;
                 foreach (int pid in new[] { v.MotherId, v.FatherId })

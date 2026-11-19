@@ -254,9 +254,12 @@ namespace VillageLife.Buildings
         {
             AnimatePlacing();
             _timer -= Time.deltaTime;
-            if (_timer > 0f) return;
-            _timer = 0.25f;
-            Refresh();
+            if (_timer <= 0f)
+            {
+                _timer = 0.25f;
+                Refresh();
+            }
+            UpdatePeek();   // «Зазирнути всередину»: roof and upper walls cut away (BuildingView.Peek, HousePeek)
         }
 
         void Refresh()

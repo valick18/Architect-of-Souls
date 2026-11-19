@@ -72,9 +72,9 @@ namespace VillageLife.Settlements
             int adults = 0;
             foreach (var v in att.Residents)
             {
-                if (!v.Alive || IsChild(v)) continue;
-                adults++;
-                if (!IsGrownUp(v) || v.Sick || v.Health < 50f || v.Possessed || v.Carried || v.Brawling || v.CampaignId != 0 || v.Traits == null) continue;
+                if (!v.Alive || v.IsCaptive) continue;
+                if (!IsChild(v)) adults++;
+                if (!MayFight(v, false, false, false) || v.Sick || v.Health < 50f || v.Possessed || v.Carried || v.Brawling || v.CampaignId != 0 || v.Traits == null) continue;
                 if (CarriesBaby(v)) continue;   // Stage 24: a mother with a baby stays at home
                 if (SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Elder) continue;
                 fighters.Add(v);
@@ -207,7 +207,7 @@ namespace VillageLife.Settlements
             int want = wb.Members.Count + 2;
             var pool = new List<VillagerData>();
             foreach (var v in def.Residents)
-                if (v.Alive && IsGrownUp(v) && !v.Possessed && !v.Carried && !v.Brawling && v.CampaignId == 0 && v.Traits != null && v.Health > 25f && !CarriesBaby(v)) pool.Add(v);
+                if (MayFight(v, false, true, false) && !v.Possessed && !v.Carried && !v.Brawling && v.CampaignId == 0 && v.Traits != null && v.Health > 25f && !CarriesBaby(v)) pool.Add(v);   // war draft
             pool.Sort((a, b) => b.Traits.Bravery.CompareTo(a.Traits.Bravery));
             for (int i = 0; i < pool.Count && wb.Defenders.Count < want; i++)
             {
@@ -329,9 +329,10 @@ namespace VillageLife.Settlements
                 if (wb.Loot.Food + wb.Loot.Wood >= 1f) loot = " Несуть здобич: " + DescribeGoods(wb.Loot) + ".";
                 if (_rng.NextDouble() < 0.15) loot += StealTechnology(def.Data, att.Data);
             }
+            string captives = CampaignCaptives(wb, attWins, winnerRt, loserRt, ratio);   // prisoners of war
             string godText = god != 0 ? " Бог у людському тілі бився на боці «" + (god > 0 ? att.Data.Name : def.Data.Name) + "»." : "";
             Notifications.Post("БИТВА біля «" + def.Data.Name + "»: " + (attWins ? "загін «" + att.Data.Name + "» переміг" : "захисники відбили загін «" + att.Data.Name + "»") +
-                               ". Загинуло: нападники " + attDead + ", захисники " + defDead + "." + loot + godText);
+                               ". Загинуло: нападники " + attDead + ", захисники " + defDead + "." + loot + godText + captives);
             ReleaseDefenders(wb);
             TurnHome(wb);
         }
@@ -387,7 +388,7 @@ namespace VillageLife.Settlements
             bool loot = wb.Loot.Food + wb.Loot.Wood >= 1f;
             foreach (var m in wb.Members) ReleaseMember(m, home);
             if (loot) foreach (var v in home.Residents) if (v.Alive) v.Happiness = Mathf.Min(100f, v.Happiness + 4f);
-            Notifications.Post("Загін повернувся до «" + home.Data.Name + "» (" + wb.Members.Count + " воїнів)" + (loot ? " зі здобиччю: " + DescribeGoods(wb.Loot) : "") + ".");
+            Notifications.Post("Загін повернувся до «" + home.Data.Name + "» (" + CountWarriors(wb) + " воїнів" + CaptivesInBand(wb) + ")" + (loot ? " зі здобиччю: " + DescribeGoods(wb.Loot) : "") + ".");
         }
 
         void ReleaseMember(VillagerData m, SettlementRuntime home)
@@ -438,7 +439,7 @@ namespace VillageLife.Settlements
 
         void StartFistfight(VillagerData a, VillagerData b)
         {
-            if (a == null || b == null || a.Possessed || b.Possessed || a.Brawling || b.Brawling || a.CampaignId != 0 || b.CampaignId != 0) return;
+            if (a == null || b == null || a.Possessed || b.Possessed || a.Brawling || b.Brawling || a.CampaignId != 0 || b.CampaignId != 0 || a.IsBound || b.IsBound) return;
             var rt = GetRuntime(a.SettlementId);
             if (rt == null) return;
             _brain.StopCurrent(a, rt);
@@ -563,7 +564,7 @@ namespace VillageLife.Settlements
         }
 
         static bool Eligible(VillagerData v, Gender g) =>
-            v.Alive && v.Gender == g && !v.IsMarried && v.LoverId < 0 && !v.Possessed && !v.Brawling && v.CampaignId == 0 && IsGrownUp(v) &&
+            v.Alive && !v.IsCaptive && v.Gender == g && !v.IsMarried && v.LoverId < 0 && !v.Possessed && !v.Brawling && v.CampaignId == 0 && IsGrownUp(v) &&
             SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Adult;
 
         void DynasticMarriage(SettlementRuntime a, SettlementRuntime b)

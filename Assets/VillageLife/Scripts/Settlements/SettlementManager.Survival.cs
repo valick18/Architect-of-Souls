@@ -152,7 +152,7 @@ namespace VillageLife.Settlements
                     if (ob != null && ob.Type == BuildingType.Well && ob.Usable && SphericalMath.ArcDistance(ob.Position, b.Position, R) < 25f) { well = true; break; }
                 foreach (var v in owner.Residents)
                 {
-                    if (!v.Alive || v.Possessed || v.Carried || v.Undertaker || v.Brawling || v.CampaignId != 0 || v.BurnMinutes > 0f) continue;
+                    if (!v.Alive || v.IsBound || v.Possessed || v.Carried || v.Undertaker || v.Brawling || v.CampaignId != 0 || v.BurnMinutes > 0f) continue;
                     if (SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) < LifeStage.Teen) continue;
                     float d = SphericalMath.ArcDistance(v.Position, b.Position, R);
                     if (d <= foot + 2.8f) { helpers++; ThrowWater(v, b); continue; }

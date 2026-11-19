@@ -29,7 +29,7 @@ namespace VillageLife.Villagers
             return r != null ? r.Value : 0f;
         }
 
-        public static float ValueOf(VillagerData v, VillagerData other) => other != null ? ValueOf(v, other.Id) : 0f;
+        public static float ValueOf(VillagerData v, VillagerData other) => other == null ? 0f : ValueOf(v, other.Id);
 
         /// <summary>One conversation step. Friendly pairs bond, two aggressive villagers may quarrel.</summary>
         public static void Interact(VillagerData a, VillagerData b, float minutes, System.Random rng)
@@ -61,6 +61,7 @@ namespace VillageLife.Villagers
         public static bool CanCourt(VillagerData a, VillagerData b)
         {
             if (a.Gender == b.Gender || a.IsMarried || b.IsMarried) return false;
+            if (a.IsCaptive || b.IsCaptive) return false;   // prisoners of war are never courted
             if (a.AgeYears < 16f || b.AgeYears < 16f) return false;
             return !Related(a, b);
         }

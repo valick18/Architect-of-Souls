@@ -75,7 +75,7 @@ namespace VillageLife.Settlements
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 var v = list[i];
-                if (v == null || !v.Alive || v.Possessed) continue;
+                if (v == null || !v.Alive || v.Possessed || v.IsCaptive) continue;
                 if (v.Verdict == 0)
                 {
                     // Stage 21: the god's law sets how strict the village is

@@ -71,6 +71,7 @@ namespace VillageLife.Villagers.AI
             if (v.CampaignId != 0) return; // on a war campaign: SettlementManager.Campaign moves it
             if (v.Undertaker) return; // Stage 12: a funeral: SettlementManager.Funeral moves it
             if (v.Carried) return; // held by the god's hand
+            if (v.IsBound) return; // a prisoner bound at the stake: SettlementManager.Captives keeps, feeds and waters him
             if (sp.IsInfant(v.AgeYears)) { TickInfant(v, c); return; }   // Stage 23: a baby rides on the mother's shoulder
             if (v.HoldUntil > c.NowMinutes) return; // Stage 14: kneeling, mourning or listening: stands still
             // Stage 24: whoever finds himself in the water (a new river, a flood, dropped there) swims to the shore

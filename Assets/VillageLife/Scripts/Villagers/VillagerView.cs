@@ -344,9 +344,11 @@ namespace VillageLife.Villagers
 
             Vector3 dir = Vector3.Slerp(Data.PreviousPosition, Data.Position, _clock.State.TickAlpha).normalized;
             float camDist = CameraTransform != null ? (CameraTransform.position - transform.position).magnitude : 0f;
-            bool sleepingInside = Data.Action == ActionType.Sleep && Data.Phase == ActionPhase.Performing && Data.HomeBuildingId >= 0;
+            bool sleepingInside = Data.Action == ActionType.Sleep && Data.Phase == ActionPhase.Performing && Data.HomeBuildingId >= 0 &&
+                                  !VillageLife.Buildings.HousePeek.ShowsSleeperInside(Data);   // look inside: shown on the bed
             bool visible = camDist < HideDistance && !sleepingInside;
             SetRenderers(visible);
+            UpdateCaptiveProps(visible);   // prisoners of war: ropes (VillagerView.Captive)
             if (!visible)
             {
                 transform.position = _planet.ApproxSurfacePoint(dir);
@@ -368,6 +370,11 @@ namespace VillageLife.Villagers
             else face = SphericalMath.ProjectTangent(transform.forward, dir, Vector3.forward);
             if (TryGestureFace(p, dir, out var gface)) face = gface;   // Stage 12: a gesture turns to its target
             else if (TryFishingFace(p, dir, out var fface)) face = fface;   // anglers face the water
+            if (VillageLife.Buildings.HousePeek.TryGetInsideSpot(Data, out var peekPos, out var peekFwd))
+            {
+                p = peekPos;                                              // lying on the sleeping place inside the opened house
+                face = SphericalMath.ProjectTangent(peekFwd, dir, face);
+            }
             if (InDeepWater(dir, p)) { SwimFrame(dir, face, moving, dt, camDist); return; }   // Stage 24: swims at the surface
             transform.SetPositionAndRotation(p, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face, dir), MathUtil.Damp(10f, dt)));
 
@@ -418,6 +425,7 @@ namespace VillageLife.Villagers
                 tool = ArmWeapon(ToolClub, ActionType.Fight);   // Stage 25: the possessed body keeps its sword drawn in a fight
             UpdateLook(dt, moving, performing, action);
             Modifiers(t, performing, moving, tool);
+            tool = CaptivePose(moving, t, tool);   // a bound prisoner sits with the hands tied behind the back
             tool = ApplyGesture(t, dt, tool);   // Stage 12: strikes, reactions, pranks, romance, miracles
             tool = ArmWeapon(tool, action);     // Stage 25: strike gestures ask for the club / spear
             SetTool(tool);

@@ -36,6 +36,11 @@ namespace VillageLife.Settlements
         /// <summary>Stage 21: the god's law for the village (0 mild, 1 usual, 2 harsh) and whether it takes in exiles.</summary>
         public int GodLaw = 1;
         public bool GodNoExiles;
+        /// <summary>War draft (SettlementManager.Draft): 0 the custom of the community (grown-up men and women, the old
+        /// behaviour), 1 men only, 2 women only, 3 men and women, 4 all but children, 5 everybody, even children.</summary>
+        public int WarDraft;
+        /// <summary>True while the council (not the god) chose the current WarDraft.</summary>
+        public bool WarDraftByCouncil;
         public TaskPriority WoodPriority = TaskPriority.Normal;
         public TaskPriority BuildPriority = TaskPriority.Normal;
         public List<DangerZone> Dangers = new List<DangerZone>();

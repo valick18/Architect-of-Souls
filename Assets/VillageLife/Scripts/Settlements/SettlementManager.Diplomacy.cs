@@ -632,7 +632,7 @@ namespace VillageLife.Settlements
         }
 
         static bool IsYoungAdult(VillagerData v, SpeciesDefinition sp) =>
-            v.Alive && !v.Carried && !v.Sick && sp.StageOf(v.AgeYears) == LifeStage.Adult && v.AgeYears <= sp.AdultAge + 16f;
+            v.Alive && !v.IsCaptive && !v.Carried && !v.Sick && sp.StageOf(v.AgeYears) == LifeStage.Adult && v.AgeYears <= sp.AdultAge + 16f;
 
         static bool HasYoungChildren(VillagerData v, SettlementRuntime rt, SpeciesDefinition sp)
         {
