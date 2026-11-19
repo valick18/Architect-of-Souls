@@ -154,6 +154,7 @@ namespace VillageLife.Settlements
                 {
                     if (!v.Alive || v.IsBound || v.Possessed || v.Carried || v.Undertaker || v.Brawling || v.CampaignId != 0 || v.BurnMinutes > 0f) continue;
                     if (SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) < LifeStage.Teen) continue;
+                    if (VillageLife.Villagers.AI.VillagerBrain.HasLethalNeed(v)) continue;   // Fix pack 3: half dead of thirst / hunger: drinks first
                     float d = SphericalMath.ArcDistance(v.Position, b.Position, R);
                     if (d <= foot + 2.8f) { helpers++; ThrowWater(v, b); continue; }
                     if (recruit && called < 6 && d < owner.Radius * 1.6f && v.Traits.Bravery > 0.25f && v.Action != ActionType.MoveOrder && v.HoldUntil <= now)

@@ -66,7 +66,7 @@ namespace VillageLife.Settlements
                 if (!v.Alive || v.Carried || v.Sick || !IsIdle(v)) continue;
                 if (v.Action == ActionType.Build && v.TargetBuildingId == b.Id) continue;
                 var sp = SpeciesRegistry.Get(v.SpeciesId);
-                if (sp.StageOf(v.AgeYears) < LifeStage.Teen || VillagerBrain.HasCriticalNeed(v)) continue;
+                if (sp.StageOf(v.AgeYears) < LifeStage.Teen || VillagerBrain.HasCriticalNeed(v) || VillagerBrain.HasUrgentNeed(v)) continue;   // Fix pack 3
                 if (_brain.Command(v, rt, sp, ActionType.Build, b.Id, out _)) sent++;
             }
             if (sent > 0) b.OrderedByGod = true;

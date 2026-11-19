@@ -191,15 +191,21 @@ namespace VillageLife.Settlements
             return best;
         }
 
+        /// <summary>
+        /// Where goods are delivered and food is taken. Fix pack 3: with a usable storehouse always the nearest store; it
+        /// used to be the campfire whenever the fire was nearer than the store door, so harvests, meat and wood were left
+        /// by the fire, out on the street, although the stock is kept and shown in the store. The campfire only without a store.
+        /// </summary>
         public Vector3 StockPoint(Vector3 from)
         {
             Vector3 best = Camp;
-            float bestDist = SphericalMath.ArcDistance(from, Camp, _planet.Radius);
+            float bestDist = float.MaxValue;
             foreach (var b in Data.Buildings)
             {
-                if (b.Type != BuildingType.Storehouse || !b.Usable) continue;
-                float d = SphericalMath.ArcDistance(from, b.DoorPosition, _planet.Radius);
-                if (d < bestDist) { bestDist = d; best = b.DoorPosition; }
+                if (b == null || b.Type != BuildingType.Storehouse || !b.Usable || b.Burned) continue;
+                Vector3 door = b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition : b.Position;
+                float d = SphericalMath.ArcDistance(from, door, _planet.Radius);
+                if (d < bestDist) { bestDist = d; best = door; }
             }
             return best;
         }

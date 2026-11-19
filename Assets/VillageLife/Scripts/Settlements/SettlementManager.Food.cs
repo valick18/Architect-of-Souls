@@ -120,6 +120,8 @@ namespace VillageLife.Settlements
             var w = b.WorkerId >= 0 ? rt.GetVillager(b.WorkerId) : null;
             if (w != null && !CanWork(w)) { ReleaseWorker(b); w = null; }
             if (w != null && WorkShifts.IsRestTime(w, rt)) { ReleaseWorker(b); w = null; }   // fix pack: the shift changes at dusk and dawn
+            // Fix pack 3: the worker is eating or drinking: the workshop waits this hour (OrderMove used to drag him away)
+            if (w != null && VillagerBrain.IsTendingNeeds(w)) { workers++; return false; }
             bool night = rt.IsNightAt(b.Position);
             if (w == null)
             {
@@ -156,6 +158,7 @@ namespace VillageLife.Settlements
         {
             if (o == null || !o.Alive || o.Possessed || o.Carried || o.Brawling || o.Undertaker || o.CampaignId != 0 || o.BurnMinutes > 0f || o.Sick) return false;
             if (VillagerBrain.HasCriticalNeed(o) || o.Need(NeedType.Sleep) < 20f) return false;
+            if (VillagerBrain.HasUrgentNeed(o)) return false;   // Fix pack 3: hungry / thirsty workers are let go to eat and drink
             var stage = SpeciesRegistry.Get(o.SpeciesId).StageOf(o.AgeYears);
             if (stage != LifeStage.Adult && stage != LifeStage.Teen) return false;
             return !IsObeying(o);

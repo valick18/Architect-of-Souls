@@ -255,7 +255,8 @@ namespace VillageLife.Settlements
         {
             if (c.DiggerId < 0) return;
             var d = GetVillager(c.DiggerId);
-            if (d == null || !d.Alive || d.Possessed || d.Carried || d.Brawling || d.CampaignId != 0 || !c.HasPlot)
+            if (d == null || !d.Alive || d.Possessed || d.Carried || d.Brawling || d.CampaignId != 0 || !c.HasPlot ||
+                VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(d))   // Fix pack 3: a hungry / thirsty gravedigger goes to eat (the pit stays)
             {
                 if (d != null) FreeFuneralWalker(d);
                 c.DiggerId = -1;
@@ -425,7 +426,8 @@ namespace VillageLife.Settlements
             for (int i = c.Helpers.Count - 1; i >= 0; i--)
             {
                 var h = GetVillager(c.Helpers[i]);
-                if (h != null && h.Alive && !h.Possessed && !h.Carried && !h.Brawling && h.CampaignId == 0 && h.BurnMinutes <= 0f) continue;
+                if (h != null && h.Alive && !h.Possessed && !h.Carried && !h.Brawling && h.CampaignId == 0 && h.BurnMinutes <= 0f &&
+                    !VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(h)) continue;   // Fix pack 3: a hungry / thirsty bearer goes to eat
                 FreeFuneralWalker(h);
                 c.Helpers.RemoveAt(i);
             }
@@ -471,10 +473,29 @@ namespace VillageLife.Settlements
                 for (int i = s.Corpses.Count - 1; i >= 0; i--)
                 {
                     var c = s.Corpses[i];
+                    if (!EnsureCorpseView(s, c)) continue;   // Fix pack 3: a lost body view is rebuilt (or the body removed consistently)
                     TickGraveDigger(rt, c, minutes);   // Stage 17: the grave is dug before the coffin comes
                     if (c.CarrierId < 0) continue;
                     var u = GetVillager(c.CarrierId);
                     _corpseViews.TryGetValue(c.VillagerId, out var cv);
+                    // Fix pack 3: a hungry / thirsty leading bearer hands the coffin to a helper (or puts it down) and goes to eat
+                    if (!c.ByGod && u != null && u.Alive && VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(u))
+                    {
+                        VillagerData heir = null;
+                        if (c.Helpers != null)
+                            for (int h = 0; h < c.Helpers.Count && heir == null; h++)
+                            {
+                                var hb = GetVillager(c.Helpers[h]);
+                                if (hb == null || !hb.Alive || VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(hb)) continue;
+                                heir = hb;
+                                c.Helpers.RemoveAt(h);
+                            }
+                        if (heir == null) { if (cv != null) cv.PutDown(); ReleaseUndertaker(c); continue; }
+                        c.CarrierId = heir.Id;
+                        FreeFuneralWalker(u);
+                        u = heir;
+                        if (cv != null && c.Phase == 1) { var hv = GetView(heir.Id); cv.SetCarriers(hv != null ? hv.transform : null, null); }
+                    }
                     if (u == null || !u.Alive || u.Possessed != c.ByGod || u.Carried || u.Brawling || u.CampaignId != 0)
                     {
                         if (cv != null) cv.PutDown();
@@ -628,6 +649,46 @@ namespace VillageLife.Settlements
             ClearSceneryAt(center, CemeteryView.FenceRadius + 0.8f);
         }
 
+        /// <summary>
+        /// Fix pack 3: the view of a body that waits for burial must exist. ClearSceneryAt (paving, square, a new cemetery,
+        /// clearing built ground: it skipped only objects named "Corpse", but the view is named "Corpse_id_name") destroyed
+        /// it and TerrainFollower could hide it, while the record stayed: the bearers then carried nothing. The view is
+        /// rebuilt from the saved data (with the coffin and its carrier); if the data cannot be read the body is removed
+        /// for good, bearers and mourners released. False when the body was removed.
+        /// </summary>
+        bool EnsureCorpseView(SettlementData s, CorpseRecord c)
+        {
+            if (_corpseViews.TryGetValue(c.VillagerId, out var cv) && cv != null)
+            {
+                if (!cv.gameObject.activeSelf) cv.gameObject.SetActive(true);
+                return true;
+            }
+            if (!_roots.TryGetValue(s.Id, out var root) || root == null) return true;   // not rendered: the data is enough
+            VillagerData data = null;
+            if (!string.IsNullOrEmpty(c.Json)) { try { data = JsonUtility.FromJson<VillagerData>(c.Json); } catch { data = null; } }
+            if (data == null) { RemoveCorpse(s, c); return false; }
+            SpawnCorpseView(c, data, false);
+            if (!_corpseViews.TryGetValue(c.VillagerId, out cv) || cv == null) return true;
+            if (c.CarrierId >= 0 && c.Phase >= 1)
+            {
+                cv.MakeCoffin();
+                if (c.Phase == 1) { var uv = GetView(c.CarrierId); cv.SetCarriers(uv != null ? uv.transform : null, null); }
+            }
+            return true;
+        }
+
+        /// <summary>Fix pack 3: this villager carries a newborn in a sling (it may not carry a coffin).</summary>
+        static bool CarriesInfant(SettlementRuntime rt, VillagerData o)
+        {
+            foreach (var b in rt.Residents)
+                if (b != null && b != o && b.Alive && b.CarrierId == o.Id && SpeciesRegistry.Get(b.SpeciesId).IsInfant(b.AgeYears)) return true;
+            return false;
+        }
+
+        /// <summary>Fix pack 3: a mourner who first has to eat or drink (urgent need, or already eating / drinking).</summary>
+        static bool MournerBusy(VillagerData o) =>
+            VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(o) || VillageLife.Villagers.AI.VillagerBrain.IsTendingNeeds(o);
+
         void KeepShoulder(VillagerData u)
         {
             var view = GetView(u.Id);
@@ -702,15 +763,23 @@ namespace VillageLife.Settlements
                 order.Add(new KeyValuePair<float, VillagerData>(-rel, o));
             }
             order.Sort((a, b) => a.Key.CompareTo(b.Key));
-            int n = 0;
+            // Fix pack 3: not the whole village: the family and close friends (opinion 45+) plus a few neighbours; the
+            // others go on with their lives. The hungry and thirsty are listed but first eat / drink (GrieveAtGrave).
+            int n = 0, others = 0, maxOthers = Mathf.Clamp(1 + rt.Population / 6, 1, 5);
             foreach (var kv in order)
             {
                 var o = kv.Value;
+                bool close = -kv.Key >= 45f;
+                var msp = SpeciesRegistry.Get(o.SpeciesId);
+                if (msp.IsInfant(o.AgeYears)) continue;   // rides with its mother
+                if (!close && (others >= maxOthers || o.Sick || msp.StageOf(o.AgeYears) == LifeStage.Child || IsBusyElsewhere(rt, o))) continue;
+                bool busy = MournerBusy(o);
                 Vector3 spot = GraveRingSpot(grave, n * 2.39996f, 2.4f + (n % 3) * 0.9f);
-                if (c.Phase >= 2 && (_planet.Data.IsWater(spot) || !_brain.OrderMove(o, rt, spot))) continue;   // Stage 16: in procession first
+                if (c.Phase >= 2 && !busy && (_planet.Data.IsWater(spot) || !_brain.OrderMove(o, rt, spot))) continue;   // Stage 16: in procession first
                 c.Mourners.Add(o.Id);
                 o.MourningFor = c.VillagerId;
-                if (++n >= 30) break;
+                if (!close) others++;
+                if (++n >= 16) break;
             }
             if (n > 0) Notifications.Post("«" + rt.Data.Name + "»: село збирається на похорон " + c.Name + " (" + n + " люд.)", grave);
         }
@@ -742,6 +811,7 @@ namespace VillageLife.Settlements
                 idx++;
                 var o = GetVillager(id);
                 if (o == null || !o.Alive || o.Possessed || o.Carried || o.Brawling || o.CampaignId != 0) continue;
+                if (MournerBusy(o)) { if (VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(o)) o.HoldUntil = 0; continue; }   // Fix pack 3: eats / drinks first, joins later
                 if (c.Phase <= 1)   // Stage 16: the procession walks two by two behind the coffin
                 {
                     o.MourningFor = c.VillagerId;
@@ -833,7 +903,8 @@ namespace VillageLife.Settlements
                 c.PhaseMinutes = 0f;
                 c.HelperId = -1;
                 c.Helpers = new List<int>();
-                for (int h = 0; h < 3; h++)   // Stage 16: three more pallbearers, one for each corner
+                int helpers = rt.Population >= 12 ? 3 : rt.Population >= 7 ? 2 : rt.Population >= 4 ? 1 : 0;   // Fix pack 3: as many as the village can spare
+                for (int h = 0; h < helpers; h++)   // Stage 16: up to three more pallbearers, one for each corner
                 {
                     var more = PickBearer(rt, c, best, now);
                     if (more == null) break;
@@ -844,7 +915,7 @@ namespace VillageLife.Settlements
                     c.Helpers.Add(more.Id);
                 }
                 // Stage 17: a gravedigger goes ahead to the cemetery and digs the grave before the coffin arrives
-                if (c.DiggerId < 0 && ReservePlot(rt, c))
+                if (c.DiggerId < 0 && rt.Population >= 5 && ReservePlot(rt, c))   // Fix pack 3: a small village digs with the bearers
                 {
                     var digger = PickBearer(rt, c, best, now);
                     if (digger == null && c.Helpers.Count >= 2) { digger = GetVillager(c.Helpers[c.Helpers.Count - 1]); c.Helpers.RemoveAt(c.Helpers.Count - 1); }
@@ -871,10 +942,18 @@ namespace VillageLife.Settlements
                 if (o == except) continue;
                 bool urgent = now - c.DiedAt > UrgentBurialMinutes;   // a body never lies for ever
                 if (!o.Alive || o.IsBound || o.Possessed || o.Carried || o.Brawling || o.Undertaker || o.CampaignId != 0 || o.BurnMinutes > 0f || o.Health < (urgent ? 15f : 30f)) continue;
-                var stage = SpeciesRegistry.Get(o.SpeciesId).StageOf(o.AgeYears);
-                if (stage < LifeStage.Adult && !(urgent && stage >= LifeStage.Teen)) continue;
+                var bsp = SpeciesRegistry.Get(o.SpeciesId);
+                var stage = bsp.StageOf(o.AgeYears);
+                // Fix pack 3: only the strong carry the coffin: adults, and healthy teens when adults are lacking; never
+                // elders or children, the sick, a pregnant woman or a mother with her newborn in the sling. Whoever is
+                // hungry or thirsty (or eating, drinking) first takes care of himself and may be chosen in a later hour.
+                if (stage == LifeStage.Child || stage == LifeStage.Elder || bsp.IsInfant(o.AgeYears)) continue;
+                if (stage == LifeStage.Teen && o.Health < 60f) continue;
+                if (o.Sick || o.Pregnant || CarriesInfant(rt, o)) continue;
+                if (VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(o) || VillageLife.Villagers.AI.VillagerBrain.IsTendingNeeds(o)) continue;
                 if (!urgent && (o.Need(NeedType.Safety) < 25f || VillageLife.Villagers.AI.VillagerBrain.HasCriticalNeed(o))) continue;
                 float score = SphericalMath.ArcDistance(o.Position, c.Position, R);
+                if (stage == LifeStage.Teen) score += urgent ? 15f : 40f;   // adults first
                 float rel = FuneralRelation(o, c.VillagerId);
                 if (rel >= 100f) score -= 25f; else if (rel >= 45f) score -= 10f;
                 if (rel <= -30f) score += 60f;   // an enemy carries the coffin only if nobody else can

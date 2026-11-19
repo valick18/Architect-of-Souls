@@ -26,6 +26,7 @@ namespace VillageLife.Settlements
     public sealed partial class SettlementManager
     {
         readonly Dictionary<int, int> _groundSig = new Dictionary<int, int>();   // fix pack: when the grass was last cleared
+        readonly HashSet<int> _groundRegrow = new HashSet<int>();   // Fix pack 3: the paving shrank: grass may grow back there
 
         static readonly float[] PlazaBaseRadius = { 0f, 4.5f, 6f, 7.5f, 9.5f };
         static readonly string[] PlazaNames = { "", "утоптана земля", "вимощена каменем площа", "брукована площа з лавками й ліхтарями", "головна площа з візерунком і квітниками" };
@@ -83,13 +84,29 @@ namespace VillageLife.Settlements
             return SphericalMath.ArcDistance(d, rt.Data.Center, _planet.Data.Radius) < pr && !Unpaved(rt, d);
         }
 
+        /// <summary>Fix pack 3: people (and buildings) a village may lose below a level's line before the square goes back.</summary>
+        const int PlazaShrinkMargin = 2;
+
+        /// <summary>
+        /// The level of the square and the paving. Fix pack 3: it also goes back down when the village shrinks (the road
+        /// signature includes it, so the paving is rebuilt in either direction), with a small hysteresis so it does not
+        /// flicker at a boundary: a lower level only when the village is PlazaShrinkMargin people / buildings below the line.
+        /// </summary>
         int PlazaLevelFor(SettlementRuntime rt)
         {
+            int level = PlazaLevelAt(rt, 0);
+            if (level < rt.Data.PlazaLevel) level = Mathf.Min(rt.Data.PlazaLevel, PlazaLevelAt(rt, PlazaShrinkMargin));
+            return level;
+        }
+
+        /// <summary>The level by the thresholds; margin is added to the people and building counts (hysteresis).</summary>
+        int PlazaLevelAt(SettlementRuntime rt, int margin)
+        {
             var s = rt.Data;
-            int pop = rt.Population;
-            if (s.OnWater || pop < 2) return 0;
+            int pop = rt.Population + margin;
+            if (s.OnWater || rt.Population <= 0 || pop < 2) return 0;
             bool masonry = TechTree.Has(s, TechId.Masonry), construction = TechTree.Has(s, TechId.Construction);
-            int built = 0;
+            int built = margin;
             foreach (var b in s.Buildings) if (b != null && b.Usable && b.Type != BuildingType.Farm) built++;
             if (masonry && pop >= 25 && built >= 12) return 4;
             if (masonry && pop >= 14) return 3;
@@ -195,7 +212,7 @@ namespace VillageLife.Settlements
             var legs = new List<RoadLeg>();
             CollectRoadLegs(rt, legs);
             float pr = s.HasPasture ? PastureRadiusOf(s) : 0f;
-            gd.Hide(d =>
+            System.Func<Vector3, bool> hide = d =>
             {
                 if (s.HasPasture)
                 {
@@ -207,7 +224,9 @@ namespace VillageLife.Settlements
                 for (int i = 0; i < legs.Count; i++)
                     if (DistToArc(d, legs[i].A, legs[i].B, R) < (legs[i].Long ? 0.8f : 0.9f)) return true;
                 return false;
-            });
+            };
+            if (_groundRegrow.Remove(s.Id)) gd.Show(d => !hide(d));   // Fix pack 3: grass back where the paving was taken up
+            gd.Hide(hide);
         }
 
         /// <summary>Distance (world units) from a point to a great-circle segment a-b on the planet.</summary>
@@ -229,11 +248,24 @@ namespace VillageLife.Settlements
             if (_plazaViews.TryGetValue(s.Id, out var old) && old != null) Destroy(old);
             _plazaViews.Remove(s.Id);
             bool grew = level > s.PlazaLevel;
+            bool shrank = level < s.PlazaLevel;   // Fix pack 3: the village got smaller
             s.PlazaLevel = level;
+            _pavedRadius.TryGetValue(s.Id, out float oldPaved);
+            if (shrank)
+            {
+                _groundRegrow.Add(s.Id);   // the grass grows back where the paving was taken up (ClearGroundDetails)
+                _groundSig.Remove(s.Id);
+                if (rt.Population > 0)
+                    Notifications.Post("«" + s.Name + "»: " + (level == 0 ? "людей майже не лишилося, витоптана земля заростає травою" :
+                        level == 1 ? "людей поменшало: бруківку розібрали, лишилася утоптана земля" :
+                        level == 2 ? "людей поменшало: лавки й ліхтарі з площі прибрали, лишилася бруківка" :
+                        "людей поменшало: візерунок і квітники головної площі занедбали"), s.Center);
+            }
             if (level <= 0 || !_roots.TryGetValue(s.Id, out var root) || root == null) { _plazaRadius.Remove(s.Id); _pavedRadius.Remove(s.Id); return; }
             float R = _planet.Data.Radius;
             float radius = PlazaRadius(rt, level);          // the central square (benches, lanterns, no buildings)
             float paved = Mathf.Max(radius + 1f, PavedRadius(rt, level));   // Stage 25: the whole village
+            if (!shrank && oldPaved > 0f && paved < oldPaved - 0.5f) { _groundRegrow.Add(s.Id); _groundSig.Remove(s.Id); }   // Fix pack 3: a smaller village
             _plazaRadius[s.Id] = radius;
             _pavedRadius[s.Id] = paved;
             // no grass, no bushes, no trees on the paving (rocks of the quarry stay)

@@ -89,7 +89,7 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             var keeper = s.HearthKeeper > 0 ? rt.GetVillager(s.HearthKeeper - 1) : null;
-            if (keeper != null && (!KeeperFree(keeper, now, true) || now - s.HearthKeeperSince > 90.0)) keeper = null;
+            if (keeper != null && (!KeeperFree(keeper, now, true) || now - s.HearthKeeperSince > 90.0 || VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(keeper))) keeper = null;   // Fix pack 3: a hungry keeper goes to eat
             if (keeper == null) { s.HearthKeeper = 0; s.HearthLight = 0f; }
             if (!HearthNeedsHands(s) || !HearthWanted(rt))
             {
@@ -164,7 +164,7 @@ namespace VillageLife.Settlements
             float bestScore = float.MaxValue;
             foreach (var v in rt.Residents)
             {
-                if (v.IsBound || !KeeperFree(v, now, false)) continue;
+                if (v.IsBound || !KeeperFree(v, now, false) || VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(v) || VillageLife.Villagers.AI.VillagerBrain.IsTendingNeeds(v)) continue;   // Fix pack 3
                 float d = SphericalMath.ArcDistance(v.Position, rt.Data.Center, R);
                 if (d > rt.Data.Radius * 1.3f) continue;
                 float score = d - v.Traits.Diligence * 15f;

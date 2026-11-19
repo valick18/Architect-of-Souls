@@ -266,7 +266,7 @@ namespace VillageLife.Settlements
             var legs = new List<RoadLeg>();
             CollectRoadLegs(rt, legs);
             if (legs.Count == 0) return;
-            bool stone = TechTree.Has(s, TechId.Masonry) || s.PlazaLevel >= 2;   // Stage 24: stone paths with a stone square
+            bool stone = s.PlazaLevel >= 2;   // Stage 24: stone paths with a stone square; fix pack 3: they follow the paving back down
             var verts = new List<Vector3>();
             var normals = new List<Vector3>();
             var tris = new List<int>();

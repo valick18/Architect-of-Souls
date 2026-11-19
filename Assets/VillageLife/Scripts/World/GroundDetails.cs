@@ -19,6 +19,7 @@ namespace VillageLife.World
         Vector3[] _dirs;
         int[] _start, _end;
         bool[] _hidden;
+        Vector3[] _orig;   // Fix pack 3: the untouched vertices, so tufts can grow back
 
         public void Init(Mesh mesh, List<Vector3> dirs, List<int> start, List<int> end)
         {
@@ -28,6 +29,7 @@ namespace VillageLife.World
             _start = start.ToArray();
             _end = end.ToArray();
             _hidden = new bool[_dirs.Length];
+            _orig = (Vector3[])_verts.Clone();
         }
 
         void OnEnable() { if (!All.Contains(this)) All.Add(this); }
@@ -47,6 +49,23 @@ namespace VillageLife.World
                 if (s >= e) continue;
                 Vector3 a = _verts[s];
                 for (int v = s; v < e; v++) _verts[v] = a;   // degenerate triangles: nothing is drawn
+            }
+            if (n > 0) _mesh.vertices = _verts;
+            return n;
+        }
+
+        /// <summary>Fix pack 3: shows again every hidden tuft whose direction passes the test (paving taken up); returns how many.</summary>
+        public int Show(Func<Vector3, bool> test)
+        {
+            if (_mesh == null || _dirs == null || _orig == null) return 0;
+            int n = 0;
+            for (int i = 0; i < _dirs.Length; i++)
+            {
+                if (!_hidden[i] || !test(_dirs[i])) continue;
+                _hidden[i] = false;
+                n++;
+                int s = _start[i], e = Mathf.Min(_end[i], Mathf.Min(_verts.Length, _orig.Length));
+                for (int v = s; v < e; v++) _verts[v] = _orig[v];
             }
             if (n > 0) _mesh.vertices = _verts;
             return n;

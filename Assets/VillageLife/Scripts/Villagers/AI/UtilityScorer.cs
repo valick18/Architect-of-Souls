@@ -512,6 +512,26 @@ namespace VillageLife.Villagers.AI
             return none;
         }
 
+        /// <summary>
+        /// Fix pack 3: what an urgently hungry or thirsty villager does first (VillagerBrain.TendNeeds): drink or eat,
+        /// the more pressing need first (water runs out faster), with a target in reach. Score 0 when nothing is in reach.
+        /// </summary>
+        public ActionChoice SurvivalChoice(VillagerData v, IVillageContext c)
+        {
+            var none = ActionChoice.None(ActionType.Idle, v.Position);
+            float food = v.Need(NeedType.Food), water = v.Need(NeedType.Water);
+            bool hungry = food < VillagerBrain.UrgentFood, thirsty = water < VillagerBrain.UrgentWater;
+            if (!hungry && !thirsty) return none;
+            var drink = thirsty ? Drink(v, c) : none;
+            var eat = hungry ? Eat(v, c) : none;
+            bool drinkFirst = thirsty && (!hungry || water / VillagerBrain.UrgentWater <= food / VillagerBrain.UrgentFood);
+            var first = drinkFirst ? drink : eat;
+            var second = drinkFirst ? eat : drink;
+            if (first.Score > 0f) { first.Score = Mathf.Max(first.Score, 3f); return first; }
+            if (second.Score > 0f) { second.Score = Mathf.Max(second.Score, 3f); return second; }
+            return none;
+        }
+
         ActionChoice Build(VillagerData v, IVillageContext c, SpeciesDefinition sp)
         {
             var none = ActionChoice.None(ActionType.Build, v.Position);

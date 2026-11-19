@@ -53,10 +53,34 @@ namespace VillageLife.Villagers
 
             float cs = carrier._visual.localScale.y;
             float h = carrier.HeadHeight();
-            Vector3 up = ct.up, fwd = ct.forward, right = ct.right;
-            // on the chest, a little to the left, the head on the left shoulder; turned toward the mother
-            Vector3 seat = ct.position + up * (h * 0.55f) + fwd * (0.2f * cs) - right * (0.07f * cs);
-            Quaternion rot = Quaternion.LookRotation(-fwd, Quaternion.AngleAxis(-12f, right) * up) * Quaternion.Euler(-14f, 0f, 8f);
+            // Fix pack 3: the seat follows the carrier's real pose (her chest joint). It hung at a fixed height over her
+            // feet, so when she sat, knelt, bowed or lay down to sleep or rest the baby floated in the air.
+            var cr = carrier._rig;
+            Transform chest = cr.Joints[JChest];
+            float chestRest = cr.HipsRest.y + cr.Joints[JSpine].localPosition.y + chest.localPosition.y;   // model units, standing
+            float hm = h / Mathf.Max(1e-3f, cs);   // her head height in model units
+            bool lying = carrier._lie > 0.5f;
+            Vector3 up = chest.up, fwd = chest.forward, right = chest.right;
+            Vector3 seat;
+            Quaternion rot;
+            if (lying)
+            {
+                // she lies on her side: the baby is laid on the ground in front of her chest, on its back, head by hers
+                Vector3 near = chest.position + ct.forward * (0.42f * cs);
+                Vector3 gdir = _planet.DirectionOf(near);
+                if (!_planet.TryGetGround(gdir, out var gp, out _)) gp = near;
+                Vector3 along = Vector3.ProjectOnPlane(chest.up, gdir);
+                if (along.sqrMagnitude < 1e-6f) along = Vector3.ProjectOnPlane(-ct.right, gdir);
+                if (along.sqrMagnitude < 1e-6f) along = Vector3.ProjectOnPlane(ct.forward, gdir);
+                seat = gp + gdir * (HeadHeight() * 0.15f);
+                rot = Quaternion.LookRotation(gdir, along.normalized);
+            }
+            else
+            {
+                // on the chest, a little to the left, the head on the left shoulder; turned toward the mother
+                seat = chest.position + chest.rotation * (new Vector3(-0.07f, hm * 0.55f - chestRest, 0.2f) * cs);
+                rot = Quaternion.LookRotation(-fwd, Quaternion.AngleAxis(-12f, right) * up) * Quaternion.Euler(-14f, 0f, 8f);
+            }
             transform.SetPositionAndRotation(Vector3.Lerp(transform.position, seat, MathUtil.Damp(25f, dt)), Quaternion.Slerp(transform.rotation, rot, MathUtil.Damp(20f, dt)));
             _lastPos = transform.position;
 
@@ -68,11 +92,11 @@ namespace VillageLife.Villagers
                 _sling = PrimitiveFactory.Create("Sling", PrimitiveType.Cube, transform, Vector3.zero, Vector3.one, MaterialFactory.Get(c));
                 _renderers = GetComponentsInChildren<Renderer>(true);
             }
-            _sling.SetActive(true);
+            _sling.SetActive(!lying);   // Fix pack 3: laid down beside her: no sling
             Vector3 a = transform.position + up * (HeadHeight() * 0.35f) + fwd * (0.05f * cs);
-            Vector3 b = ct.position + up * (h * 0.83f) + right * (0.16f * cs) - fwd * (0.02f * cs);
+            Vector3 b = chest.position + chest.rotation * (new Vector3(0.16f, hm * 0.83f - chestRest, -0.02f) * cs);   // her right shoulder
             Vector3 d = b - a;
-            if (d.sqrMagnitude > 1e-6f)
+            if (!lying && d.sqrMagnitude > 1e-6f)
             {
                 _sling.transform.SetPositionAndRotation((a + b) * 0.5f, Quaternion.LookRotation(d, fwd));
                 Vector3 ls = transform.lossyScale;
@@ -90,7 +114,7 @@ namespace VillageLife.Villagers
             _pose[JSpine] = new Vector3(18f, 0f, 0f);
             _pose[JHead] = new Vector3(8f + Mathf.Sin(t * 0.5f) * 3f, 35f, 12f);
             _tMouth = 0f;
-            _tLid = 0.7f;   // dozing
+            _tLid = lying ? 1f : 0.7f;   // dozing (asleep when laid down beside her: fix pack 3)
             BlendPose(0f);
             _moveBlend = 0f;
             ApplyPose(dt, false, t);

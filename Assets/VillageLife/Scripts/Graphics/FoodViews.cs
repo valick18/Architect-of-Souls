@@ -208,8 +208,8 @@ namespace VillageLife.Graphics
 
     /// <summary>
     /// Stage 18: the storehouse shows what it holds. Fix pack: everything lies ON the store, in its own place, and the
-    /// number of things follows the stock: food on the shelves along the back wall (and, when they are full, on the
-    /// porch), one stack per few units, kinds side by side in catalogue order; firewood as a neat stack of parallel
+    /// number of things follows the stock: food on the shelves along the back wall (and, when they are full, in the
+    /// middle of the floor; fix pack 3: never on the porch, which is outside), one stack per few units, kinds side by side in catalogue order; firewood as a neat stack of parallel
     /// logs on the left of the floor (one log per 3 units); stone as dressed blocks on the right (one block per 3).
     /// Things appear where they belong when goods are delivered and disappear when they are taken. Nothing is shown
     /// while the store is being built, and with several stores only the first one shows the common stock.
@@ -238,7 +238,7 @@ namespace VillageLife.Graphics
             _timer = 0f;
         }
 
-        /// <summary>8 places on each of the 3 shelf levels (floor, two boards) along the back wall, then 9 on the porch.</summary>
+        /// <summary>8 places on each of the 3 shelf levels (floor, two boards) along the back wall, then 8 in the middle of the floor.</summary>
         static List<Vector3> BuildFoodSlots()
         {
             var l = new List<Vector3>();
@@ -247,7 +247,11 @@ namespace VillageLife.Graphics
                 for (int bay = 0; bay < 4; bay++)
                     for (int j = 0; j < 2; j++)
                         l.Add(new Vector3(-1.85f + bay * 0.925f + 0.23f + j * 0.46f, y, -1.15f));
-            for (int i = 0; i < 9; i++) l.Add(new Vector3(-2.0f + i * 0.5f, Floor + 0.01f, 1.45f));
+            // Fix pack 3: no porch places (in front of the posts, i.e. outside on the street); instead the free middle of the
+            // floor between the woodpile (left) and the stone blocks (right), well behind the front posts (z = 1.05)
+            for (int row = 0; row < 4; row++)
+                for (int col = 0; col < 2; col++)
+                    l.Add(new Vector3(-0.24f + col * 0.48f, Floor + 0.01f, -0.62f + row * 0.44f));
             return l;
         }
 

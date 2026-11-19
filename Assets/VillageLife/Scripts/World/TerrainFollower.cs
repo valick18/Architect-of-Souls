@@ -31,9 +31,10 @@ namespace VillageLife.World
         static bool SelfPlacing(Transform t)
         {
             string n = t.name;
-            if (n.StartsWith("Building_") || n == "Villager" || n == "Corpse" || n == "Roads" || n.StartsWith("Animal_") || n.StartsWith("Caravan_")) return true;
+            if (n.StartsWith("Building_") || n == "Villager" || n.StartsWith("Corpse") || n == "Roads" || n.StartsWith("Animal_") || n.StartsWith("Caravan_")) return true;
             if (t.GetComponent<VillageLife.Buildings.BuildingView>() != null) return true;
             if (t.GetComponent<VillageLife.Villagers.VillagerView>() != null) return true;
+            if (t.GetComponent<VillageLife.Villagers.CorpseView>() != null) return true;   // Fix pack 3: a body is never hidden as drowned scenery
             if (t.GetComponent<VillageLife.Animals.AnimalView>() != null) return true;
             return false;
         }

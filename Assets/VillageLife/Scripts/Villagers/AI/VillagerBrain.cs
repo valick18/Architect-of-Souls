@@ -73,7 +73,14 @@ namespace VillageLife.Villagers.AI
             if (v.Carried) return; // held by the god's hand
             if (v.IsBound) return; // a prisoner bound at the stake: SettlementManager.Captives keeps, feeds and waters him
             if (sp.IsInfant(v.AgeYears)) { TickInfant(v, c); return; }   // Stage 23: a baby rides on the mother's shoulder
-            if (v.HoldUntil > c.NowMinutes) return; // Stage 14: kneeling, mourning or listening: stands still
+            if (v.HoldUntil > c.NowMinutes) // Stage 14: kneeling, mourning or listening: stands still
+            {
+                // Fix pack 3: hunger or thirst ends any hold (workshop duty, mourning, listening, kneeling). A hold was
+                // never re-evaluated here, so a worker kept at a workshop or a mourner at a grave could starve standing.
+                if (!HasUrgentNeed(v)) return;
+                v.HoldUntil = 0;
+                v.DecisionCounter = DecisionInterval;   // decide right away below
+            }
             // Stage 24: whoever finds himself in the water (a new river, a flood, dropped there) swims to the shore
             if (_planet.IsWater(v.Position) && (v.Phase != ActionPhase.Moving || _planet.IsWater(v.Destination)))
             {
@@ -195,7 +202,10 @@ namespace VillageLife.Villagers.AI
             if (v == null || !v.Alive) { reason = "Цієї людини вже немає"; return false; }
             if (v.Carried) { reason = v.FirstName + " зараз у руці бога"; return false; }
             if (v.Possessed) { reason = v.FirstName + " зараз під вашим керуванням"; return false; }
-            // Stage 15: a direct order of the god is obeyed always, even hungry, thirsty, tired or scared
+            // Stage 15: a direct order of the god is obeyed always, even hungry, thirsty, tired or scared.
+            // Fix pack 3: ... but not when food or water is already at the critical line: first eat / drink.
+            string starving = LethalRefusal(v, type);
+            if (starving != null) { reason = starving; return false; }
             if (!_scorer.TryCommand(v, c, sp, type, targetId, out var ch, out reason)) return false;
 
             if (type == ActionType.Work)
@@ -243,6 +253,34 @@ namespace VillageLife.Villagers.AI
             v.Need(NeedType.Food) < NeedInfo.Critical || v.Need(NeedType.Water) < NeedInfo.Critical ||
             v.Need(NeedType.Sleep) < NeedInfo.Critical || v.Need(NeedType.Safety) < NeedInfo.Critical;
 
+        // Fix pack 3: survival tiers. Urgent: time to drop everything and go to eat / drink; it leaves about four hours
+        // before the need runs out (even while working: food -5.9/h, water -9.8/h), enough to walk to the stores, a
+        // bush, a spring or the shore. Lethal: below NeedInfo.Critical; even an order of the god gives way.
+        public const float UrgentFood = 35f, UrgentWater = 45f;
+
+        /// <summary>Fix pack 3: hungry or thirsty enough to leave work, duties and gatherings and go to eat / drink.</summary>
+        public static bool HasUrgentNeed(VillagerData v) =>
+            v != null && (v.Need(NeedType.Food) < UrgentFood || v.Need(NeedType.Water) < UrgentWater);
+
+        /// <summary>Fix pack 3: food or water below the critical line.</summary>
+        public static bool HasLethalNeed(VillagerData v) =>
+            v != null && (v.Need(NeedType.Food) < NeedInfo.Critical || v.Need(NeedType.Water) < NeedInfo.Critical);
+
+        /// <summary>Fix pack 3: eating or drinking (or on the way to it): nobody should call the villager away now.</summary>
+        public static bool IsTendingNeeds(VillagerData v) => v != null && (v.Action == ActionType.Eat || v.Action == ActionType.Drink);
+
+        /// <summary>Fix pack 3: reason to refuse a new order while food or water is critical (eating and drinking are fine), or null.</summary>
+        static string LethalRefusal(VillagerData v, ActionType type)
+        {
+            if (type == ActionType.Eat || type == ActionType.Drink) return null;
+            bool f = v.Gender == Gender.Female;
+            if (v.Need(NeedType.Water) < NeedInfo.Critical)
+                return v.FirstName + " надто " + (f ? "спрагла" : "спраглий") + ", щоб слухатися: спершу нап'ється";
+            if (v.Need(NeedType.Food) < NeedInfo.Critical)
+                return v.FirstName + " надто " + (f ? "голодна" : "голодний") + ", щоб слухатися: спершу поїсть";
+            return null;
+        }
+
         /// <summary>Reason to refuse an order because of a critical need the order does not satisfy, or null.</summary>
         static string CriticalRefusal(VillagerData v, ActionType type)
         {
@@ -262,7 +300,11 @@ namespace VillageLife.Villagers.AI
         static bool KeepsOrder(VillagerData v, IVillageContext c, bool forced)
         {
             if (v.OrderUntil <= 0) return false;
-            if (forced || v.Action != v.OrderAction || c.NowMinutes >= v.OrderUntil)   // Stage 15: needs never cancel it
+            // Stage 15: needs never cancelled it. Fix pack 3: food or water at the critical line does (an order to eat or
+            // to drink excepted): a long ordered walk or task no longer starves the villager; the task itself stays.
+            bool starving = (v.Need(NeedType.Food) < NeedInfo.Critical && v.OrderAction != ActionType.Eat) ||
+                            (v.Need(NeedType.Water) < NeedInfo.Critical && v.OrderAction != ActionType.Drink);
+            if (forced || v.Action != v.OrderAction || c.NowMinutes >= v.OrderUntil || starving)
             {
                 v.OrderUntil = 0;
                 return false;
@@ -316,6 +358,7 @@ namespace VillageLife.Villagers.AI
                 }
             }
             if (KeepsOrder(v, c, forced)) return;   // obeying a direct order of the god
+            if (TendNeeds(v, c, forced)) return;    // Fix pack 3: hunger and thirst come before tasks, work and gatherings
             // Stage 15: a task the god gave (dragging onto a tree, bush, quarry or building site) comes before everything
             // else; only when food or water is about to kill the villager it eats / drinks first and then goes back to it
             if (v.Task.Active && v.Task.Priority >= TaskPriority.High &&
@@ -335,6 +378,24 @@ namespace VillageLife.Villagers.AI
                 if (best.Score < _scorer.CurrentScore(v, c) * 1.25f + 0.05f) return;
             }
             Start(v, c, best);
+        }
+
+        /// <summary>
+        /// Fix pack 3: survival first. With an urgent need (UrgentFood / UrgentWater) the villager drops work, building,
+        /// a delivery, the god's task, a festival, a talk or a walk the village sent it on, eats / drinks and then decides
+        /// again (a god's task stays active, so it goes back to it). Before, the hysteresis (CurrentScore * 1.25) let a
+        /// high-priority task (x1.3 x priority), a delivery (2.0) or a MoveOrder (1.6) outscore a hungry stomach, and the
+        /// god's task ignored needs above 8. A fight with a predator or a flight from danger ends first unless critical.
+        /// </summary>
+        bool TendNeeds(VillagerData v, IVillageContext c, bool forced)
+        {
+            if (!HasUrgentNeed(v)) return false;
+            if (!forced && IsTendingNeeds(v)) return true;   // already on the way to food / water
+            if (!forced && !HasLethalNeed(v) && (v.Action == ActionType.Fight || v.Action == ActionType.Flee)) return false;
+            var ch = _scorer.SurvivalChoice(v, c);
+            if (ch.Score <= 0f) return false;   // nothing to eat or drink within reach: the usual choice
+            Start(v, c, ch);
+            return v.Action == ch.Type;
         }
 
         void Start(VillagerData v, IVillageContext c, ActionChoice ch)
