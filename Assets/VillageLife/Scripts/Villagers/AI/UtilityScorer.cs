@@ -123,7 +123,7 @@ namespace VillageLife.Villagers.AI
                 case ActionType.Drink: return 3f;
                 case ActionType.Flee: return 2.5f;
                 case ActionType.MoveOrder: return 1.6f;
-                case ActionType.Sleep: return Urgency(v.Need(NeedType.Sleep)) + (c.IsNightAt(v.Position) ? 0.85f : 0.05f);
+                case ActionType.Sleep: return Urgency(v.Need(NeedType.Sleep)) + (WorkShifts.IsRestTime(v, c) ? 0.85f : 0.05f);   // fix pack: shifts
                 case ActionType.Rest: return Urgency(v.Need(NeedType.Rest)) * 0.9f + 0.2f;
                 case ActionType.Socialize: return 0.7f;
                 case ActionType.Work:
@@ -361,7 +361,7 @@ namespace VillageLife.Villagers.AI
             float need = v.Need(NeedType.Sleep);
             if (need > 92f) return ch;
             ch.Target = c.SleepSpot(v);
-            ch.Score = Urgency(need) + (c.IsNightAt(v.Position) ? 0.55f : -0.25f);
+            ch.Score = Urgency(need) + (WorkShifts.IsRestTime(v, c) ? 0.55f : -0.25f);   // fix pack: the night shift sleeps by day
             return ch;
         }
 
@@ -414,7 +414,9 @@ namespace VillageLife.Villagers.AI
             float s = WorkBase(v) * (v.Need(NeedType.Rest) > 25f ? 1f : 0.3f);
             if (stage == LifeStage.Elder) s *= 0.75f;
             if (stage == LifeStage.Teen) s *= 0.7f;
-            if (c.IsNightAt(v.Position)) s *= 0.3f;
+            // fix pack: little work in your own rest time; the night shift works at night, only a bit slower in the dark
+            if (WorkShifts.IsRestTime(v, c)) s *= 0.3f;
+            else if (c.IsNightAt(v.Position)) s *= 0.9f;
             if (c.IsRaining) s *= 0.85f;
             if (c.NowMinutes < v.InspiredUntil) s *= 1.3f;
             if (v.Sick) s *= 0.3f;
@@ -455,6 +457,7 @@ namespace VillageLife.Villagers.AI
             // A hungry worker eats from the stores first instead of walking off to work on an empty stomach
             if (v.Need(NeedType.Food) < 45f && c.Stock.Food >= 1f) s0 *= 0.6f;
             bool night = c.IsNightAt(v.Position);
+            float darkReach = c.Radius * (WorkShifts.IsNightShift(v, c) ? 2.2f : 1.5f);   // fix pack: the night shift works round the village
             var best = none;
             float stoneDemand = 8f + pop * 0.8f;   // Stage 14: stone for stone houses
             float stoneNeed = Mathf.Clamp01((stoneDemand - c.Stock.Stone) / stoneDemand);
@@ -471,7 +474,7 @@ namespace VillageLife.Villagers.AI
                 if (node == null) continue;
                 // Stage 17: nobody goes to a tree by the wolves' den unless brave, and nobody walks far in the dark
                 if (c.DangerAt(node.Position) > 0f && v.Traits.Bravery < 0.7f) continue;
-                if (night && SphericalMath.ArcDistance(node.Position, c.Camp, _planet.Radius) > c.Radius * 1.5f) continue;
+                if (night && SphericalMath.ArcDistance(node.Position, c.Camp, _planet.Radius) > darkReach) continue;
                 best.NodeId = node.Id;
                 best.Target = Approach(node.Position, v.Position, 1.1f);
                 best.Score = s;

@@ -7,7 +7,8 @@ namespace VillageLife.Graphics
     /// Stage 17: building a house piece by piece. A generated model is split into its pieces (every log, plank,
     /// stone, post or roof sheet the MeshBuilder added: consecutive triangles of one colour that touch each other).
     /// Pieces are ordered the way a builder would lay them: from the ground up in courses, going round the house
-    /// inside each course. MeshUpTo(n) gives the model with only the first n pieces; PieceMesh(i) gives one piece
+    /// inside each course. Fix pack: a piece is laid only when it rests on something already standing (it touches the
+    /// ground or a laid piece), so upper parts never appear before the base that carries them and nothing hangs in the air. MeshUpTo(n) gives the model with only the first n pieces; PieceMesh(i) gives one piece
     /// centred on itself so it can be animated while it is put in place.
     /// </summary>
     public sealed class ConstructionMesh
@@ -18,7 +19,11 @@ namespace VillageLife.Graphics
             public int Start, Count;   // index into the submesh triangle list (in indices)
             public Vector3 Center;
             public float MinY;
+            public Vector3 Min, Max;   // bounds (model space)
         }
+
+        const float Course = 0.35f;     // height of one course of logs / stones
+        const float TouchGap = 0.06f;   // pieces closer than this rest on each other
 
         static readonly Dictionary<Mesh, ConstructionMesh> Cache = new Dictionary<Mesh, ConstructionMesh>();
 
@@ -73,14 +78,70 @@ namespace VillageLife.Graphics
                 }
                 if (tris.Length - start >= 3) AddPiece(sub, start, tris.Length - start);
             }
-            // From the ground up in courses of 0.35 units, round the house inside each course.
-            _pieces.Sort((p, q) =>
+            OrderBySupport();
+        }
+
+        /// <summary>
+        /// Fix pack: building order with support. Start with the pieces on the ground; every next piece is the lowest
+        /// (by course, then by its centre height, then round the house) among those that touch the ground or a piece
+        /// already laid. So a roof waits for the walls under it, a beam for its posts, a cap for its tower.
+        /// </summary>
+        void OrderBySupport()
+        {
+            int n = _pieces.Count;
+            if (n < 2) return;
+            var adj = new List<int>[n];
+            for (int i = 0; i < n; i++) adj[i] = new List<int>();
+            for (int i = 0; i < n; i++)
             {
-                int cp = Mathf.FloorToInt(p.MinY / 0.35f), cq = Mathf.FloorToInt(q.MinY / 0.35f);
-                if (cp != cq) return cp.CompareTo(cq);
-                float ap = Mathf.Atan2(p.Center.z, p.Center.x), aq = Mathf.Atan2(q.Center.z, q.Center.x);
-                return ap.CompareTo(aq);
-            });
+                var a = _pieces[i];
+                for (int j = i + 1; j < n; j++)
+                {
+                    var b = _pieces[j];
+                    if (a.Max.x + TouchGap < b.Min.x || b.Max.x + TouchGap < a.Min.x ||
+                        a.Max.y + TouchGap < b.Min.y || b.Max.y + TouchGap < a.Min.y ||
+                        a.Max.z + TouchGap < b.Min.z || b.Max.z + TouchGap < a.Min.z) continue;
+                    adj[i].Add(j);
+                    adj[j].Add(i);
+                }
+            }
+            float ground = Bottom + 0.15f;
+            var placed = new bool[n];
+            var queued = new bool[n];
+            var frontier = new List<int>();
+            for (int i = 0; i < n; i++)
+                if (_pieces[i].MinY <= ground) { frontier.Add(i); queued[i] = true; }
+            var order = new List<Piece>(n);
+            while (order.Count < n)
+            {
+                if (frontier.Count == 0)
+                {
+                    // a part that touches nothing (a separate ornament): the lowest one left comes next
+                    int lo = -1;
+                    for (int i = 0; i < n; i++) if (!placed[i] && (lo < 0 || Before(_pieces[i], _pieces[lo]))) lo = i;
+                    frontier.Add(lo);
+                    queued[lo] = true;
+                }
+                int bi = 0;
+                for (int k = 1; k < frontier.Count; k++) if (Before(_pieces[frontier[k]], _pieces[frontier[bi]])) bi = k;
+                int b = frontier[bi];
+                frontier[bi] = frontier[frontier.Count - 1];
+                frontier.RemoveAt(frontier.Count - 1);
+                placed[b] = true;
+                order.Add(_pieces[b]);
+                foreach (int j in adj[b]) if (!placed[j] && !queued[j]) { queued[j] = true; frontier.Add(j); }
+            }
+            _pieces.Clear();
+            _pieces.AddRange(order);
+        }
+
+        static bool Before(Piece p, Piece q)
+        {
+            int cp = Mathf.FloorToInt(p.MinY / Course), cq = Mathf.FloorToInt(q.MinY / Course);
+            if (cp != cq) return cp < cq;
+            int hp = Mathf.FloorToInt(p.Center.y / Course), hq = Mathf.FloorToInt(q.Center.y / Course);
+            if (hp != hq) return hp < hq;
+            return Mathf.Atan2(p.Center.z, p.Center.x) < Mathf.Atan2(q.Center.z, q.Center.x);
         }
 
         void AddPiece(int sub, int start, int count)
@@ -89,15 +150,18 @@ namespace VillageLife.Graphics
             var tris = _subTris[sub];
             Vector3 sum = Vector3.zero;
             float minY = float.MaxValue;
+            Vector3 mn = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue), mx = -mn;
             for (int i = start; i < start + count; i++)
             {
                 Vector3 v = _verts[tris[i]];
                 sum += v;
+                mn = Vector3.Min(mn, v);
+                mx = Vector3.Max(mx, v);
                 if (v.y < minY) minY = v.y;
                 if (v.y > Top) Top = v.y;
                 if (v.y < Bottom) Bottom = v.y;
             }
-            _pieces.Add(new Piece { Sub = sub, Start = start, Count = count, Center = sum / count, MinY = minY });
+            _pieces.Add(new Piece { Sub = sub, Start = start, Count = count, Center = sum / count, MinY = minY, Min = mn, Max = mx });
         }
 
         /// <summary>A new mesh holding the first n pieces (same submesh layout as the model, so its materials fit).</summary>

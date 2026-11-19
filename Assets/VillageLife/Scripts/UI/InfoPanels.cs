@@ -64,6 +64,7 @@ namespace VillageLife.UI
             bool show = Visible && _settlements != null && !MainMenuPanel.IsBlocking;   // Stage 13: nothing but the main menu
             _win.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show) { _next = 0f; return; }
+            UiToolkitRoot.FitHeight(_win, 60f, WinHeight, 150f, 360f);   // Fix pack (UI): never under the god's powers bar
             if (Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 0.25f;
             Fill();
@@ -270,6 +271,7 @@ namespace VillageLife.UI
             if (_win == null) return;
             bool show = Visible && !MainMenuPanel.IsBlocking;   // Stage 13: nothing but the main menu
             _win.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (show) UiToolkitRoot.FitHeight(_win, 70f, WinHeight, 150f, 320f);   // Fix pack (UI)
             if (!_built) Rebuild();
             else if (_pending.Count > 0) AddPending();
         }

@@ -18,7 +18,10 @@ namespace VillageLife.UI
     /// Stage 26 (UI Toolkit): the card is built once and its values refresh twice a second; tabs «Стан», «Родина»,
     /// «Праця», «Характер», «Доля» split the long list; orders, the god's help and the bottom buttons stay below.
     /// Hover over a locked profession or an unaffordable power to see why. While the name field has the keyboard
-    /// the game's hotkeys are suspended (Esc leaves the field, Enter renames).</summary>
+    /// the game's hotkeys are suspended (Esc leaves the field, Enter renames).
+    /// Fix pack (UI): the god's deeds of «Доля» sit in two equal columns (they wrapped into ragged rows of different
+    /// widths), orders and the bottom buttons fill their lines, the lock icon no longer covers a profession's name, and
+    /// the list keeps a minimum height (the drag hint is dropped on short screens instead).</summary>
     public sealed class VillagerPanel : MonoBehaviour
     {
         const float WinWidth = 370f;
@@ -72,6 +75,7 @@ namespace VillageLife.UI
         ScrollView _scroll;
         VisualElement[] _pages;
         Label _tip;
+        Label _dragHint;   // Fix pack (UI): hidden when the card is short
         // «Стан»
         Label _now, _task, _sick, _inspired, _captive;   // _captive: prisoner of war
         VisualElement _captiveRow;
@@ -190,6 +194,7 @@ namespace VillageLife.UI
             if (Mathf.Abs(h - _lastHeight) < 0.5f) return;
             _lastHeight = h;
             _win.style.height = h;
+            if (_dragHint != null) _dragHint.style.display = h < 760f ? DisplayStyle.None : DisplayStyle.Flex;   // Fix pack (UI)
         }
 
         // ------------------------------------------------------------------ keyboard
@@ -293,6 +298,7 @@ namespace VillageLife.UI
             _scroll.style.flexGrow = 1;
             _scroll.style.flexShrink = 1;
             _scroll.style.flexBasis = 0;
+            _scroll.style.minHeight = 150;   // Fix pack (UI): the tab content never collapses to a sliver
             _pages = new VisualElement[TabNames.Length];
             for (int i = 0; i < _pages.Length; i++)
             {
@@ -322,9 +328,10 @@ namespace VillageLife.UI
                 _dirty = true;
             }, 13, 26f, out _));
             bottom.Add(IconButton("close", "Закрити", () => { if (_interaction != null) _interaction.Select(null); }, 13, 26f, out _));
-            var hint = Text(_win, 13, SmallColor, false, InnerWidth);
-            hint.text = "Перетягніть людину на дерево, кущ, причал чи будову, щоб дати завдання. ПКМ по людині: накази, ПКМ по землі: відправити.";
-            hint.style.marginTop = 4;
+            FillLines(bottom);   // Fix pack (UI)
+            _dragHint = Text(_win, 13, SmallColor, false, InnerWidth);
+            _dragHint.text = "Перетягніть людину на дерево, кущ, причал чи будову, щоб дати завдання. ПКМ по людині: накази, ПКМ по землі: відправити.";
+            _dragHint.style.marginTop = 4;
 
             _win.style.display = DisplayStyle.None;
             ui.Add(_win);
@@ -425,6 +432,7 @@ namespace VillageLife.UI
                 var b = IconButton(PowerLocks.IconOf(prof), ProfessionCatalog.GetName(prof), () => OnProfession(prof), 13, 26f, out Label pl);
                 b.style.width = bw;
                 b.style.justifyContent = Justify.FlexStart;
+                b.style.paddingRight = 16;   // Fix pack (UI): room for the lock icon (it covered the end of the name)
                 pl.style.flexShrink = 1;
                 pl.style.overflow = Overflow.Hidden;
                 pl.style.textOverflow = TextOverflow.Ellipsis;
@@ -483,8 +491,14 @@ namespace VillageLife.UI
             r3.Add(FateButton("sicken", "Хвороба", (VillagerData x, out string m) => _settlements.GodSicken(x, out m), out _));
             // Stage 23: where to live, youth, blessing and punishment
             var r4 = WrapRow(p, ScrollWidth);
-            r4.Add(IconButton("migrate", "Переселити куди…", () => Relocate(false), 12, 26f, out _));
-            r4.Add(IconButton("home", "Заснувати поселення…", () => Relocate(true), 12, 26f, out _));
+            var reloc = IconButton("migrate", "Переселити куди…", () => Relocate(false), 12, 26f, out var relocLabel);
+            GridCell(reloc, relocLabel);
+            AttachTip(reloc, () => "Переселити людину: після кліку клацніть на землі, куди їй перейти.");
+            r4.Add(reloc);
+            var found = IconButton("home", "Заснувати поселення…", () => Relocate(true), 12, 26f, out var foundLabel);
+            GridCell(found, foundLabel);
+            AttachTip(found, () => "Заснувати нове поселення: після кліку клацніть на землі, де його заснувати.");
+            r4.Add(found);
             var r5 = WrapRow(p, ScrollWidth);
             r5.Add(FateButton("heal", "Омолодити (−" + Mathf.RoundToInt(SettlementManager.RejuvenateYears) + " р.)", (VillagerData x, out string m) => _settlements.GodRejuvenate(x, out m), out _));
             r5.Add(FateButton("goodname", "Благословити", (VillagerData x, out string m) => _settlements.GodBless(x, out m), out _));
@@ -492,8 +506,12 @@ namespace VillageLife.UI
             _deeds = Text(p, 13, SmallColor, false, ScrollWidth);
             _deeds.style.marginTop = 4;
             var r6 = WrapRow(p, ScrollWidth);
-            r6.Add(IconButton("history", "Журнал втручань", () => GodJournalPanel.Open = !GodJournalPanel.Open, 13, 24f, out _));
-            r6.Add(IconButton("goodname", "Добро і зло", () => KarmaPanel.Open = !KarmaPanel.Open, 13, 24f, out _karmaText));
+            var journal = IconButton("history", "Журнал втручань", () => GodJournalPanel.Open = !GodJournalPanel.Open, 13, 24f, out var journalLabel);
+            GridCell(journal, journalLabel);
+            r6.Add(journal);
+            var karma = IconButton("goodname", "Добро і зло", () => KarmaPanel.Open = !KarmaPanel.Open, 13, 24f, out _karmaText);
+            GridCell(karma, _karmaText);
+            r6.Add(karma);
             Header(p, "Історія життя", ScrollWidth);
             _noHistory = Text(p, 13, SmallColor, false, ScrollWidth);
             _noHistory.text = "Поки нічого визначного.";
@@ -520,6 +538,8 @@ namespace VillageLife.UI
             _adultBtns.Add(explore); _adultBtns.Add(study); _adultBtns.Add(work);
             r2.Add(explore); r2.Add(study); r2.Add(work);
             r2.Add(IconButton("socialize", "Поговорити", DoSocialize, 12, 26f, out _));
+            FillLines(r1);   // Fix pack (UI)
+            FillLines(r2);
         }
 
         /// <summary>The god's help for this person: heal, inspire, matchmake, grow up (faith cost; why not, on hover).</summary>
@@ -829,7 +849,32 @@ namespace VillageLife.UI
 
         Button FateButton(string icon, string text, FateAction act, out Label label)
         {
-            return IconButton(icon, text, () => DoFate(act), 12, 26f, out label);
+            var b = IconButton(icon, text, () => DoFate(act), 12, 26f, out label);
+            GridCell(b, label);   // Fix pack (UI)
+            return b;
+        }
+
+        // Fix pack (UI): two equal buttons per line of a page (2 px margins on both sides of each button)
+        const float HalfCell = (ScrollWidth - 12f) * 0.5f;
+
+        /// <summary>Fix pack (UI): a button of a two-column grid: equal width, a lone last button takes the whole line,
+        /// a name that does not fit ends with an ellipsis instead of pushing the grid apart.</summary>
+        static void GridCell(Button b, Label label)
+        {
+            b.style.flexBasis = HalfCell;
+            b.style.flexGrow = 1;
+            b.style.flexShrink = 0;
+            b.style.justifyContent = Justify.FlexStart;
+            if (label == null) return;
+            label.style.flexShrink = 1;
+            label.style.overflow = Overflow.Hidden;
+            label.style.textOverflow = TextOverflow.Ellipsis;
+        }
+
+        /// <summary>Fix pack (UI): buttons of a wrapping row stretch to fill each line (no ragged right edge).</summary>
+        static void FillLines(VisualElement row)
+        {
+            foreach (var child in row.Children()) child.style.flexGrow = 1;
         }
 
         Button CommandButton(string label, ActionType a)

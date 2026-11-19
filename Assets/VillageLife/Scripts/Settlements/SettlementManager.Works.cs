@@ -52,7 +52,7 @@ namespace VillageLife.Settlements
                     Notifications.Post("«" + s.Name + "»: згарище розчищено, «" + b.Name + "» будують заново", b.Position);
                 }
             // pasture
-            if (!s.HasPasture && (rt.TameAnimalCount > 0 || TechTree.Has(s, TechId.Herding)))
+            if (!s.HasPasture && (rt.TameAnimalCount > 0 || TechTree.Has(s, TechId.Herding)) && !PastureRebuildWaits(s))
             {
                 if (FindFreeSpot(rt, rt.Radius * 0.9f, rt.Radius * 1.7f, PastureRadius + 1.5f, out var spot))
                 {
@@ -73,6 +73,7 @@ namespace VillageLife.Settlements
                 }
             }
             if (s.HasPasture && (!_pastureViews.TryGetValue(s.Id, out var pv) || pv == null)) SpawnPasture(s);
+            RepairPastureIfDue(s);   // fix pack: a fence broken by a meteor is mended after a day
             EnsureQuarry(rt);   // Stage 14
             // roads
             int sig = RoadSignature(rt);
@@ -174,20 +175,29 @@ namespace VillageLife.Settlements
                     r.transform.localRotation = Quaternion.Euler(0f, b * Mathf.Rad2Deg + 90f, 0f);
                 }
             }
-            PrimitiveFactory.Create("Hay", PrimitiveType.Cylinder, go.transform, new Vector3(-2f, 0.45f, -1.5f), new Vector3(1.1f, 0.45f, 1.1f), hay);
-            PrimitiveFactory.Create("Trough", PrimitiveType.Cube, go.transform, new Vector3(2.2f, 0.25f, -0.8f), new Vector3(1.6f, 0.4f, 0.6f), post);
-            PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(2.2f, 0.42f, -0.8f), new Vector3(1.4f, 0.06f, 0.45f), water);
+            // Fix pack: hay and troughs stand on the real ground under them (they hung in the air on a slope)
+            float GroundY(float x, float z)
+            {
+                Vector3 wp = go.transform.TransformPoint(new Vector3(x, 0f, z));
+                _planet.TryGetGround(_planet.DirectionOf(wp), out var gp, out _);
+                return go.transform.InverseTransformPoint(gp).y - 0.05f;
+            }
+            PrimitiveFactory.Create("Hay", PrimitiveType.Cylinder, go.transform, new Vector3(-2f, GroundY(-2f, -1.5f) + 0.45f, -1.5f), new Vector3(1.1f, 0.45f, 1.1f), hay);
+            float ty = GroundY(2.2f, -0.8f);
+            PrimitiveFactory.Create("Trough", PrimitiveType.Cube, go.transform, new Vector3(2.2f, ty + 0.25f, -0.8f), new Vector3(1.6f, 0.4f, 0.6f), post);
+            PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(2.2f, ty + 0.42f, -0.8f), new Vector3(1.4f, 0.06f, 0.45f), water);
             // Stage 13: a bigger pasture gets more hay and a second trough
             for (int k = 1; k <= Mathf.Clamp(s.PastureLevel, 0, MaxPastureLevel); k++)
             {
                 float a = k * 2.1f;
                 Vector3 h = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * pr * 0.55f;
-                PrimitiveFactory.Create("Hay", PrimitiveType.Cylinder, go.transform, new Vector3(h.x, 0.45f, h.z), new Vector3(1.1f, 0.45f, 1.1f), hay);
+                PrimitiveFactory.Create("Hay", PrimitiveType.Cylinder, go.transform, new Vector3(h.x, GroundY(h.x, h.z) + 0.45f, h.z), new Vector3(1.1f, 0.45f, 1.1f), hay);
             }
             if (s.PastureLevel >= 2)
             {
-                PrimitiveFactory.Create("Trough", PrimitiveType.Cube, go.transform, new Vector3(-pr * 0.4f, 0.25f, pr * 0.2f), new Vector3(1.6f, 0.4f, 0.6f), post);
-                PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(-pr * 0.4f, 0.42f, pr * 0.2f), new Vector3(1.4f, 0.06f, 0.45f), water);
+                float t2y = GroundY(-pr * 0.4f, pr * 0.2f);
+                PrimitiveFactory.Create("Trough", PrimitiveType.Cube, go.transform, new Vector3(-pr * 0.4f, t2y + 0.25f, pr * 0.2f), new Vector3(1.6f, 0.4f, 0.6f), post);
+                PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(-pr * 0.4f, t2y + 0.42f, pr * 0.2f), new Vector3(1.4f, 0.06f, 0.45f), water);
             }
             _pastureViews[s.Id] = go;
         }

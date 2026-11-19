@@ -1,12 +1,16 @@
 using UnityEngine;
 using VillageLife.Graphics;
+using VillageLife.World;
 
 namespace VillageLife.Economy
 {
     /// <summary>
     /// Visual + pick target of a resource node. Shows depletion (empty bush, worked-out quarry) and regrowth.
-    /// Stage 14 trees: the first cut fells the tree (it falls over), the stump stays with a pile of logs that
-    /// shrinks as they are carried away, then a sapling grows on the spot into a full tree again.
+    /// Stage 14 trees: the first cut fells the tree (it falls over).
+    /// Fix pack: a felled tree leaves NO stump. The trunk is cut into logs that lie in a neat stack beside the spot
+    /// (parallel logs in a 3-2-1 pyramid, each upper log in the groove of two below, the stack resting on the ground
+    /// and following its slope). The stack shrinks from the top while the woodcutters carry the logs to the store;
+    /// then the spot is clean ground (no model, no pick collider) until a sapling grows there into a tree again.
     /// </summary>
     public sealed class ResourceNodeView : MonoBehaviour
     {
@@ -26,6 +30,12 @@ namespace VillageLife.Economy
         float _fall = -1f;
         Vector3 _fallAxis = Vector3.right;
         Transform _logs;
+        SphereCollider _col;
+
+        static readonly int[] LogLayers = { 3, 2, 1 };   // bottom to top
+        const int LogCount = 6;
+        const float LogScale = 1.5f;   // the log piece is 1.6 long and 0.32 thick: 2.4 x 0.48 at this scale
+        const float LogGap = 0.5f;     // centre to centre inside a layer (a hair more than the thickness: no overlap)
 
         public void Bind(ResourceNode node, GameObject[] fullParts, Transform trunk, float colliderRadius, float colliderHeight)
         {
@@ -56,6 +66,7 @@ namespace VillageLife.Economy
             col.isTrigger = true;
             col.radius = colliderRadius;
             col.center = new Vector3(0f, colliderHeight, 0f);
+            _col = col;
             _timer = (node.Id % 10) * 0.05f;
             Refresh(true);
         }
@@ -107,10 +118,10 @@ namespace VillageLife.Economy
             var n = Node;
             switch (state)
             {
-                case 0: ShowStanding(1f); SetLogs(false); break;
-                case 1: ShowStump(); ShowLogs(n.Amount / Mathf.Max(1f, n.MaxAmount)); break;
-                case 2: ShowStump(); SetLogs(false); break;
-                default: ShowSapling(n.Growth); SetLogs(false); break;
+                case 0: ShowStanding(1f); SetLogs(false); SetPickable(true); break;
+                case 1: ShowCleared(); ShowLogs(n.Amount / Mathf.Max(1f, n.MaxAmount)); SetPickable(true); break;
+                case 2: ShowCleared(); SetLogs(false); SetPickable(false); break;   // clean ground: nothing to see or click
+                default: ShowSapling(n.Growth); SetLogs(false); SetPickable(true); break;
             }
         }
 
@@ -127,13 +138,23 @@ namespace VillageLife.Economy
             }
         }
 
-        void ShowStump()
+        /// <summary>Fix pack: nothing of the tree is left on the spot (no stump, no hidden leftover model).</summary>
+        void ShowCleared()
         {
-            for (int i = 1; i < _parts.Length; i++) if (_parts[i] != null) _parts[i].gameObject.SetActive(false);
-            _trunk.gameObject.SetActive(true);
-            _trunk.localRotation = _rot[0];
-            _trunk.localScale = new Vector3(_trunkScale.x, _trunkScale.y * 0.2f, _trunkScale.z);
-            _trunk.localPosition = new Vector3(_trunkPos.x, _trunkPos.y * 0.2f, _trunkPos.z);
+            for (int i = 0; i < _parts.Length; i++)
+            {
+                var p = _parts[i];
+                if (p == null) continue;
+                p.localRotation = _rot[i];
+                p.localPosition = _pos[i];
+                p.localScale = _scale[i];
+                p.gameObject.SetActive(false);
+            }
+        }
+
+        void SetPickable(bool on)
+        {
+            if (_col != null && _col.enabled != on) _col.enabled = on;
         }
 
         void ShowSapling(float growth)
@@ -146,7 +167,7 @@ namespace VillageLife.Economy
         {
             _shownLogs = Node.Amount;
             SetLogs(true);
-            int shown = Mathf.Clamp(Mathf.CeilToInt(share * 5f), 1, 5);
+            int shown = Mathf.Clamp(Mathf.CeilToInt(share * LogCount), 1, LogCount);   // the top logs go first
             for (int i = 0; i < _logs.childCount; i++) _logs.GetChild(i).gameObject.SetActive(i < shown);
         }
 
@@ -157,17 +178,47 @@ namespace VillageLife.Economy
                 _logs = new GameObject("Logs").transform;
                 _logs.SetParent(transform, false);
                 Vector3 side = Vector3.Cross(Vector3.up, _fallAxis).normalized;
-                _logs.localPosition = side * 1.3f;
-                _logs.localRotation = Quaternion.LookRotation(side, Vector3.up);
+                _logs.localPosition = side * 1.5f;
+                _logs.localRotation = Quaternion.LookRotation(side, Vector3.up);   // the logs lie along local Z
                 var log = AssetLibrary.LogPiece();
-                for (int i = 0; i < 5; i++)
-                {
-                    int row = i < 3 ? 0 : 1;
-                    float x = row == 0 ? (i - 1) * 0.32f : (i - 3.5f) * 0.32f;
-                    log.Spawn("Log", _logs, new Vector3(x, 0.12f + row * 0.26f, 0f), Quaternion.Euler(0f, 90f, 0f), Vector3.one * 1.6f);
-                }
+                float thick = 0.32f * LogScale;
+                float rise = Mathf.Sqrt(thick * thick - 0.25f * LogGap * LogGap);   // an upper log rests in the groove of two
+                for (int layer = 0; layer < LogLayers.Length; layer++)
+                    for (int k = 0; k < LogLayers[layer]; k++)
+                    {
+                        float x = (k - (LogLayers[layer] - 1) * 0.5f) * LogGap;
+                        float y = thick * 0.5f + layer * rise;
+                        log.Spawn("Log", _logs, new Vector3(x, y, 0f), Quaternion.Euler(0f, 90f, 0f), Vector3.one * LogScale);
+                    }
+                GroundLogs();
             }
             if (_logs != null) _logs.gameObject.SetActive(on);
+        }
+
+        /// <summary>Fix pack: the stack rests on the real ground under it (raycast) and follows its slope: never in the air.</summary>
+        void GroundLogs()
+        {
+            var planet = Planet.Instance;
+            if (planet == null || planet.Data == null || _logs == null) return;
+            Vector3 c = _logs.position;
+            Vector3 dir = planet.DirectionOf(c);
+            float k = transform.lossyScale.x;
+            Vector3 along = _logs.forward * (0.8f * LogScale * 0.85f * k), across = _logs.right * (LogGap * k);
+            Vector3[] probes = { c, c + along, c - along, c + across, c - across };
+            Vector3 nsum = Vector3.zero;
+            float centre = -1f;
+            for (int i = 0; i < probes.Length; i++)
+            {
+                Vector3 d = planet.DirectionOf(probes[i]);
+                if (i > 0 && planet.Data.IsWater(d)) continue;
+                planet.TryGetGround(d, out var g, out var nrm);
+                if (i == 0) centre = (g - planet.Center).magnitude;
+                nsum += nrm;
+            }
+            if (centre < 0f || nsum.sqrMagnitude < 1e-6f) return;
+            Vector3 up = Vector3.Slerp(dir, nsum.normalized, 0.85f).normalized;
+            _logs.rotation = Quaternion.FromToRotation(_logs.up, up) * _logs.rotation;
+            _logs.position = planet.Center + dir * (centre - 0.05f);
         }
 
         void AnimateFall(float dt)
@@ -196,7 +247,8 @@ namespace VillageLife.Economy
             if (Node == null) return "";
             string name = ResourceInfo.GetName(Node.Type);
             if (_isTree && Node.Felled)
-                return Node.Amount >= 1f ? "Зрубане дерево: колод " + Mathf.FloorToInt(Node.Amount) : "Пень, росте нове дерево " + Mathf.RoundToInt(Node.Growth * 100f) + "%";
+                return Node.Amount >= 1f ? "Зрубане дерево: колод " + Mathf.FloorToInt(Node.Amount)
+                     : Node.Growth >= 0.15f ? "Молоде дерево: " + Mathf.RoundToInt(Node.Growth * 100f) + "%" : "Вирубка: чиста ділянка";
             return Node.Infinite ? name : name + ": " + Mathf.FloorToInt(Node.Amount) + "/" + Mathf.RoundToInt(Node.MaxAmount);
         }
     }

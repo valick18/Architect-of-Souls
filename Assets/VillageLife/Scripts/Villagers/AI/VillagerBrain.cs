@@ -628,7 +628,7 @@ namespace VillageLife.Villagers.AI
                 case ActionType.Rest:   // an ordered rest lasts at least half an hour
                     return (v.Need(NeedType.Rest) >= 95f && !(IsOrdered(v, c) && v.ActionMinutes < 30f)) || v.ActionMinutes > 120f;
                 case ActionType.Sleep:  // sent home: stays in at least 45 minutes
-                    return (v.Need(NeedType.Sleep) >= 99f && !c.IsNightAt(v.Position) && !(IsOrdered(v, c) && v.ActionMinutes < 45f)) || v.ActionMinutes > 840f;
+                    return (v.Need(NeedType.Sleep) >= 99f && !WorkShifts.IsRestTime(v, c) && !(IsOrdered(v, c) && v.ActionMinutes < 45f)) || v.ActionMinutes > 840f;   // fix pack: shifts
                 case ActionType.Drink:
                     if (v.ActionMinutes < 8f) return false;
                     v.SetNeed(NeedType.Water, 100f);

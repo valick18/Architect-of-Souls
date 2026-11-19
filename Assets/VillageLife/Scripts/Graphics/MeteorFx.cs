@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using VillageLife.Core;
+using VillageLife.World;
 
 namespace VillageLife.Graphics
 {
@@ -21,7 +22,16 @@ namespace VillageLife.Graphics
         float _t, _dur, _size, _after, _puffClock;
         Action _onImpact;
         bool _hit;
-        Transform _rock, _core, _coma, _flash, _ring, _fireball;
+        Transform _rock, _core, _coma, _flash, _fireball;
+        // Fix pack: the shock wave is a thin glowing band that runs over the ground and fades (it was an opaque
+        // brown-orange disc), sized to the area the impact really destroys
+        float _blast;
+        GameObject _shock;
+        Mesh _shockMesh;
+        Material _shockMat;
+        Vector3[] _shockVerts;
+        const int ShockSegs = 48;
+        const float ShockTime = 1.6f;
         Light _light;
         TrailRenderer _tail, _tailGlow;
         ParticleSystem _sparks, _embers;
@@ -31,11 +41,11 @@ namespace VillageLife.Graphics
         readonly List<Bit> _fragments = new List<Bit>();
         System.Random _rng;
 
-        public static MeteorFx Launch(Vector3 ground, Vector3 up, float size, float seconds, Action onImpact)
+        public static MeteorFx Launch(Vector3 ground, Vector3 up, float size, float seconds, Action onImpact, float blastRadius = -1f)
         {
             var go = new GameObject("Meteor");
             var fx = go.AddComponent<MeteorFx>();
-            fx.Init(ground, up, size, seconds, onImpact);
+            fx.Init(ground, up, size, seconds, onImpact, blastRadius);
             return fx;
         }
 
@@ -131,11 +141,12 @@ namespace VillageLife.Graphics
             return ps;
         }
 
-        void Init(Vector3 ground, Vector3 up, float size, float seconds, Action onImpact)
+        void Init(Vector3 ground, Vector3 up, float size, float seconds, Action onImpact, float blastRadius)
         {
             _to = ground;
             _up = up.normalized;
             _size = Mathf.Max(0.5f, size);
+            _blast = blastRadius > 0f ? blastRadius : 14f * _size;
             _dur = Mathf.Max(0.9f, seconds * 1.35f);   // a little slower: the comet must be seen
             _onImpact = onImpact;
             _rng = new System.Random(Environment.TickCount);
@@ -217,7 +228,7 @@ namespace VillageLife.Graphics
                 _fireball.position = _to + _up * (_size * (1.5f + f * 6f));
                 if (f >= 1f) { Destroy(_fireball.gameObject); _fireball = null; }
             }
-            if (_ring != null) { float r = Mathf.Lerp(2f, 34f * _size, 1f - (1f - u) * (1f - u)); _ring.localScale = new Vector3(r, 0.06f * (1f - u) + 0.005f, r); }
+            UpdateShock();
             if (_light != null) _light.intensity = 16f * (1f - u) * (1f - u) + (_embers != null ? 0.8f : 0f);
             UpdateBits(_bits, dt, 14f);
             if (_after < 2.2f)
@@ -322,7 +333,7 @@ namespace VillageLife.Graphics
             var fireMat = Glow(new Color(1f, 0.5f, 0.12f, 0.85f), 3f, true, false, 0) ?? MaterialFactory.GetLit(new Color(1f, 0.5f, 0.15f), 0.1f, 5f);
             _fireball = Prim("Fireball", PrimitiveType.Sphere, null, _to + _up * (1.5f * _size), Vector3.one * (3f * _size), fireMat).transform;
             _fireball.SetParent(transform, true);
-            _ring = Prim("Shock", PrimitiveType.Cylinder, transform, Vector3.up * 0.3f, new Vector3(2f, 0.06f, 2f), MaterialFactory.GetLit(new Color(1f, 0.7f, 0.4f), 0.1f, 3f)).transform;
+            CreateShock();
             var emberColors = new Gradient();
             emberColors.SetKeys(
                 new[] { new GradientColorKey(new Color(1f, 0.75f, 0.3f), 0f), new GradientColorKey(new Color(0.9f, 0.25f, 0.05f), 1f) },
@@ -346,10 +357,24 @@ namespace VillageLife.Graphics
                 float life = 1.6f + (float)_rng.NextDouble() * 1.4f;
                 _bits.Add(new Bit { T = go.transform, V = v, Life = life, MaxLife = life, Size = s });
             }
-            for (int i = 0; i < 8; i++)
+            // Fix pack: dust is raised where the shock front passes: an inner and an outer ring, on the real ground
+            var pl = Planet.Instance;
+            for (int ring = 0; ring < 2; ring++)
             {
-                float a = i * Mathf.PI / 4f;
-                GestureFx.Dust(_to + (t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a)) * (2.8f * _size), _up, i * 0.06f);
+                int count = ring == 0 ? 10 : 16;
+                float rr = _blast * (ring == 0 ? 0.35f : 0.8f);
+                for (int i = 0; i < count; i++)
+                {
+                    float a = (i + ring * 0.5f) * Mathf.PI * 2f / count;
+                    Vector3 p = _to + (t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a)) * rr;
+                    if (pl != null && pl.Data != null)
+                    {
+                        Vector3 d = pl.DirectionOf(p);
+                        if (pl.Data.IsWater(d)) continue;
+                        pl.TryGetGround(d, out p, out _);
+                    }
+                    GestureFx.Dust(p, _up, ring == 0 ? 0.08f + i * 0.01f : 0.3f + i * 0.012f);
+                }
             }
             try
             {
@@ -360,8 +385,86 @@ namespace VillageLife.Graphics
             try { _onImpact?.Invoke(); } catch (Exception e) { Debug.LogException(e); }
         }
 
+        void CreateShock()
+        {
+            _shockMat = Glow(new Color(1f, 0.84f, 0.6f, 0.85f), 2.4f, false, false, 2);
+            if (_shockMat == null) return;   // no glow shader: no wave at all rather than an opaque disc
+            _shock = new GameObject("MeteorShock");
+            _shockMesh = new Mesh { name = "MeteorShock" };
+            _shockMesh.MarkDynamic();
+            _shockVerts = new Vector3[(ShockSegs + 1) * 2];
+            var uv = new Vector2[_shockVerts.Length];
+            var tris = new int[ShockSegs * 12];
+            for (int i = 0; i <= ShockSegs; i++)
+            {
+                uv[i * 2] = new Vector2(i / (float)ShockSegs, 0f);       // inner edge
+                uv[i * 2 + 1] = new Vector2(i / (float)ShockSegs, 1f);   // outer edge
+            }
+            int k = 0;
+            for (int i = 0; i < ShockSegs; i++)
+            {
+                int a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+                tris[k++] = a; tris[k++] = c; tris[k++] = b; tris[k++] = b; tris[k++] = c; tris[k++] = d;
+                tris[k++] = a; tris[k++] = b; tris[k++] = c; tris[k++] = b; tris[k++] = d; tris[k++] = c;   // both sides
+            }
+            _shockMesh.vertices = _shockVerts;
+            _shockMesh.uv = uv;
+            _shockMesh.triangles = tris;
+            _shock.AddComponent<MeshFilter>().sharedMesh = _shockMesh;
+            var mr = _shock.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = _shockMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            UpdateShock();
+        }
+
+        /// <summary>The band runs out fast and slows down to 1.5x the blast radius, widens, follows the ground and fades out.</summary>
+        void UpdateShock()
+        {
+            if (_shock == null || _shockMesh == null) return;
+            float u = Mathf.Clamp01(_after / ShockTime);
+            if (u >= 1f)
+            {
+                Destroy(_shock); _shock = null;
+                Destroy(_shockMesh); _shockMesh = null;
+                return;
+            }
+            float grow = 1f - (1f - u) * (1f - u) * (1f - u);
+            float r = Mathf.Lerp(1.5f * _size, _blast * 1.5f, grow);
+            float w = Mathf.Lerp(0.8f, 3.5f, u) * Mathf.Sqrt(_size);
+            var planet = Planet.Instance;
+            float R = planet != null && planet.Data != null ? planet.Data.Radius : 0f;
+            Vector3 t1 = Vector3.Cross(_up, Vector3.forward);
+            if (t1.sqrMagnitude < 0.01f) t1 = Vector3.Cross(_up, Vector3.right);
+            t1.Normalize();
+            Vector3 t2 = Vector3.Cross(_up, t1);
+            for (int i = 0; i <= ShockSegs; i++)
+            {
+                float a = i * Mathf.PI * 2f / ShockSegs;
+                Vector3 tan = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
+                Vector3 g, up;
+                if (R > 0f)
+                {
+                    Vector3 d = SphericalMath.Rotate(_up, tan, r / R);
+                    planet.TryGetGround(d, out g, out _);
+                    up = d;
+                }
+                else { g = _to + tan * r; up = _up; }
+                Vector3 outward = Vector3.ProjectOnPlane(tan, up).normalized;
+                Vector3 c = g + up * (0.25f + 0.45f * (1f - u));
+                _shockVerts[i * 2] = c - outward * (w * 0.6f);
+                _shockVerts[i * 2 + 1] = c + outward * (w * 0.4f);
+            }
+            _shockMesh.vertices = _shockVerts;
+            _shockMesh.RecalculateBounds();
+            float fade = 1f - u;
+            if (_shockMat.HasProperty("_Intensity")) _shockMat.SetFloat("_Intensity", 2.4f * fade * fade);
+        }
+
         void OnDestroy()
         {
+            if (_shock != null) Destroy(_shock);
+            if (_shockMesh != null) Destroy(_shockMesh);
             foreach (var b in _puffs) if (b.T != null) Destroy(b.T.gameObject);
             foreach (var b in _fragments) if (b.T != null) Destroy(b.T.gameObject);
             foreach (var m in _owned) if (m != null) Destroy(m);

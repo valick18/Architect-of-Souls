@@ -62,7 +62,7 @@ namespace VillageLife.Buildings
                 {
                     var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
                     var s = sm != null ? sm.GetSettlement(Data.SettlementId) : null;
-                    if (s != null) _model.AddComponent<StoreGoodsView>().Init(s);
+                    if (s != null) _model.AddComponent<StoreGoodsView>().Init(s, Data);
                     break;
                 }
                 case BuildingType.Windmill:
@@ -127,7 +127,7 @@ namespace VillageLife.Buildings
         }
 
         /// <summary>Foundation shape of the model at this level: half sizes in local x / z, round or box, earth or stone.</summary>
-        static void FoundationOf(BuildingType t, int level, out float hx, out float hz, out bool round, out bool earth)
+        internal static void FoundationOf(BuildingType t, int level, out float hx, out float hz, out bool round, out bool earth)
         {
             round = false; earth = false;
             switch (t)
@@ -301,9 +301,10 @@ namespace VillageLife.Buildings
             var mf = _model.GetComponent<MeshFilter>();
             if (_cm == null || mf == null || _cm.PieceCount < 4) return false;
             _model.transform.localScale = Vector3.one;
+            // Fix pack: pieces appear only when the builders lay them (their work), never while the wood is still
+            // being carried in: the delivered material waits on the site pile until the builders start
             float work = Data.WorkRequired > 0f ? Mathf.Clamp01(Data.WorkDone / Data.WorkRequired) : Data.Progress01;
-            float wood = Mathf.Clamp01(Data.WoodDelivered / Mathf.Max(1f, Data.WoodRequired));
-            float p = Mathf.Clamp01(work * 0.9f + wood * 0.1f);
+            float p = work;
             if (Data.Level >= 1) p = Mathf.Lerp(0.4f, 1f, p);   // upgrading over the standing house
             int n = Mathf.Clamp(Mathf.FloorToInt(p * _cm.PieceCount), 0, _cm.PieceCount);
             if (n == _shownPieces) return true;
@@ -533,12 +534,14 @@ namespace VillageLife.Buildings
         void Refresh()
         {
             if (_data == null) return;
-            int shown = Mathf.Clamp(Mathf.CeilToInt(_data.Stock.Wood / 3f), 0, _logs.Length);
+            // Stage 18: once the village has a storehouse the food is kept (and shown) there, not in the basket by the fire;
+            // fix pack: the firewood too (it is stacked on the store floor, no second pile by the campfire)
+            var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
+            bool stored = sm != null && sm.HasStorehouse(_data);
+            int shown = stored ? 0 : Mathf.Clamp(Mathf.CeilToInt(_data.Stock.Wood / 3f), 0, _logs.Length);
             for (int i = 0; i < _logs.Length; i++) _logs[i].SetActive(i < shown);
             float food = Mathf.Clamp01(_data.Stock.Food / 30f);
-            // Stage 18: once the village has a storehouse the food is kept (and shown) there, not in the basket by the fire
-            var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
-            _basket.SetActive(_data.Stock.Food >= 1f && (sm == null || !sm.HasStorehouse(_data)));
+            _basket.SetActive(_data.Stock.Food >= 1f && !stored);
             _basket.transform.localScale = Vector3.one * (0.7f + 0.6f * food);
         }
     }

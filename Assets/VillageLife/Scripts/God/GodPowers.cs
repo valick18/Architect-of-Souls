@@ -587,7 +587,7 @@ namespace VillageLife.God
                 {
                     Vector3 hit = dir;
                     float mr = r;
-                    LaunchMeteor(hit, 1f, () =>
+                    LaunchMeteor(hit, 1f, mr, () =>
                     {
                         _settlements.MeteorObliterate(hit, mr, out string m, out float hurt);
                         float fearNow = hurt * 0.5f;
@@ -642,7 +642,7 @@ namespace VillageLife.God
                 {
                     // Stage 14: the meteor falls; crater, deaths, fires and fear come at the impact
                     Vector3 hit = dir;
-                    LaunchMeteor(hit, 1.4f, () =>
+                    LaunchMeteor(hit, 1.4f, GodPowerInfo.Radius(GodPower.MeteorStrike), () =>
                     {
                         // Stage 19: no crater, everything inside the radius vanishes
                         _settlements.MeteorObliterate(hit, GodPowerInfo.Radius(GodPower.MeteorStrike), out string impact, out float hurt);
@@ -760,11 +760,14 @@ namespace VillageLife.God
 
         /// <summary>Adds the terrain edit of a planet power at dir and rebuilds the touched regions.</summary>
         /// <summary>Stage 14: a meteor falls on dir with the full animation; onImpact runs at the moment it hits.</summary>
-        public void LaunchMeteor(Vector3 dir, float size, System.Action onImpact)
+        public void LaunchMeteor(Vector3 dir, float size, System.Action onImpact) => LaunchMeteor(dir, size, -1f, onImpact);
+
+        /// <summary>Fix pack: blastRadius (world units) sizes the shock wave to the area the impact really destroys.</summary>
+        public void LaunchMeteor(Vector3 dir, float size, float blastRadius, System.Action onImpact)
         {
             dir.Normalize();
             _planet.TryGetGround(dir, out var g, out _);
-            MeteorFx.Launch(g, dir, size, 1.5f + size * 0.5f, onImpact);
+            MeteorFx.Launch(g, dir, size, 1.5f + size * 0.5f, onImpact, blastRadius);
         }
 
         /// <summary>

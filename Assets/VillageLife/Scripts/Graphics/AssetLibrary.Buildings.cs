@@ -89,22 +89,21 @@ namespace VillageLife.Graphics
                 for (int z = -1; z <= 1; z += 2)
                     b.Beam(new Vector3(x * 2f, -0.2f, z * 1.5f), new Vector3(x * 2f, 0.7f, z * 1.5f), 0.15f, 6, logDark);
             b.Box(new Vector3(0f, 0.75f, 0f), new Vector3(4.6f, 0.2f, 3.6f), plank);
-            b.Box(new Vector3(0f, 1.75f, -0.2f), new Vector3(4.0f, 1.8f, 2.6f), log, logDark);
+            // Fix pack: an open-front store (back and end walls, posts and a lintel in front, shelves along the back wall):
+            // what the village holds is shown inside it by StoreGoodsView, not piled round the house
+            b.Box(new Vector3(0f, 1.75f, -1.45f), new Vector3(4.0f, 1.8f, 0.12f), log, logDark);     // back wall
+            b.Box(new Vector3(-1.95f, 1.75f, -0.2f), new Vector3(0.12f, 1.8f, 2.6f), log, logDark);   // end walls
+            b.Box(new Vector3(1.95f, 1.75f, -0.2f), new Vector3(0.12f, 1.8f, 2.6f), log, logDark);
+            b.Beam(new Vector3(-0.6f, 0.85f, 1.05f), new Vector3(-0.6f, 2.5f, 1.05f), 0.08f, 6, logDark);   // front posts
+            b.Beam(new Vector3(0.6f, 0.85f, 1.05f), new Vector3(0.6f, 2.5f, 1.05f), 0.08f, 6, logDark);
+            b.Box(new Vector3(0f, 2.57f, 1.05f), new Vector3(4.0f, 0.16f, 0.14f), logDark);           // lintel
+            for (int s = 0; s < 2; s++) b.Box(new Vector3(0f, 1.42f + s * 0.6f, -1.15f), new Vector3(3.76f, 0.05f, 0.5f), plank);   // shelves
+            for (int i = 0; i < 5; i++) b.Box(new Vector3(-1.85f + i * 0.925f, 1.75f, -0.92f), new Vector3(0.06f, 1.8f, 0.06f), logDark);   // shelf uprights
             Vector3 inside = new Vector3(0f, 3f, 0f);
             b.Quad(new Vector3(-2.4f, 2.6f, -1.9f), new Vector3(2.4f, 2.6f, -1.9f), new Vector3(2.4f, 3.7f, -0.2f), new Vector3(-2.4f, 3.7f, -0.2f), roof, inside);
             b.Quad(new Vector3(-2.4f, 2.6f, 1.5f), new Vector3(2.4f, 2.6f, 1.5f), new Vector3(2.4f, 3.7f, -0.2f), new Vector3(-2.4f, 3.7f, -0.2f), roofDark, inside);
             b.Tri(new Vector3(-2.0f, 2.65f, -1.5f), new Vector3(-2.0f, 2.65f, 1.1f), new Vector3(-2.0f, 3.6f, -0.2f), logDark, inside);
             b.Tri(new Vector3(2.0f, 2.65f, -1.5f), new Vector3(2.0f, 2.65f, 1.1f), new Vector3(2.0f, 3.6f, -0.2f), logDark, inside);
-            b.Box(new Vector3(0f, 1.5f, 1.12f), new Vector3(1.2f, 1.3f, 0.1f), b.Col(Door));
-            for (int i = 0; i < 3; i++)
-            {
-                Vector3 p = new Vector3(-1.6f + i * 0.7f, 0.85f, 1.45f);
-                b.Cylinder(p, 0.28f, 0.3f, 0.75f, 8, barrel, barrel);
-                b.Cylinder(p + Vector3.up * 0.15f, 0.31f, 0.31f, 0.06f, 8, hoop);
-                b.Cylinder(p + Vector3.up * 0.55f, 0.31f, 0.31f, 0.06f, 8, hoop);
-            }
-            b.Blob(new Vector3(1.5f, 1.05f, 1.4f), new Vector3(0.35f, 0.3f, 0.3f), 1, 0.15f, 3, sack);
-            b.Blob(new Vector3(1.0f, 1.0f, 1.5f), new Vector3(0.3f, 0.26f, 0.28f), 1, 0.15f, 4, sack);
             return b.Build("Storehouse");
         });
 
@@ -180,6 +179,14 @@ namespace VillageLife.Graphics
             var b = new MeshBuilder { TwoSided = true };
             b.Beam(new Vector3(-0.8f, 0f, 0f), new Vector3(0.8f, 0f, 0f), 0.16f, 7, b.Col(Log));
             return b.Build("Log");
+        });
+
+        /// <summary>Fix pack: a dressed stone block (the stone stock on the store floor).</summary>
+        public static AssetMesh StoneBlock() => Cached("stoneblock", () =>
+        {
+            var b = new MeshBuilder();
+            b.Box(Vector3.zero, new Vector3(0.32f, 0.28f, 0.32f), b.Col(new Color(0.62f, 0.6f, 0.57f)), b.Col(new Color(0.5f, 0.49f, 0.47f)));
+            return b.Build("StoneBlock");
         });
 
         public static AssetMesh FishingDock() => Cached("dock", () =>

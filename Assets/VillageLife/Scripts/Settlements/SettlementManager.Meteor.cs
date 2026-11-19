@@ -16,10 +16,17 @@ namespace VillageLife.Settlements
     /// vanish (no bodies), houses and every other building, trees, bushes, rocks, springs and fishing spots,
     /// wolf dens, bodies waiting for burial and whole cemeteries disappear; the ground stays as it was, only
     /// scorched. Outside the radius people are terrified.
+    /// Fix pack: the pasture of the herd is no longer immune. Hit in its middle it is wiped out (fence, hay, troughs;
+    /// people fence a new one only after a few days); touched at the edge, the fence posts and rails inside the blast
+    /// are broken and mended a day later. The scorch follows the ground with a ragged edge instead of a flat disc.
     /// </summary>
     public sealed partial class SettlementManager
     {
         readonly HashSet<int> _vaporized = new HashSet<int>();
+        readonly Dictionary<int, double> _pastureRebuildAfter = new Dictionary<int, double>();   // fix pack
+        readonly Dictionary<int, double> _pastureRepairAt = new Dictionary<int, double>();
+        const double PastureRebuildDelay = 3 * 24 * 60;   // game minutes before a destroyed pasture is fenced again
+        const double PastureRepairDelay = 24 * 60;        // a broken fence is mended after a day
 
         /// <summary>True (and forgets it) when this villager died in a meteor: no body is left.</summary>
         bool TakeVaporized(int id) => _vaporized.Remove(id);
@@ -29,7 +36,7 @@ namespace VillageLife.Settlements
             dir.Normalize();
             harm = 0f;
             float rp = _planet.Data.Radius;
-            int people = 0, houses = 0, trees = 0, beasts = 0, yards = 0, dens = 0;
+            int people = 0, houses = 0, trees = 0, beasts = 0, yards = 0, dens = 0, pens = 0, fences = 0;
             var names = new List<string>();
 
             // people (not the god's own body)
@@ -91,6 +98,17 @@ namespace VillageLife.Settlements
                     _dangerObjects.Remove(z.Id);
                     dens++;
                 }
+                // Fix pack: the pasture (fenced pen of the herd)
+                if (s.HasPasture)
+                {
+                    float pr = PastureRadiusOf(s);
+                    float dp = SphericalMath.ArcDistance(s.Pasture, dir, rp);
+                    if (dp <= radius + pr)
+                    {
+                        if (dp <= radius) { DestroyPasture(rt); pens++; }
+                        else if (DamagePasture(s, dir, radius) > 0) fences++;
+                    }
+                }
                 // bodies waiting for burial
                 EnsureFuneralLists(s);
                 for (int i = s.Corpses.Count - 1; i >= 0; i--)
@@ -114,9 +132,53 @@ namespace VillageLife.Settlements
             if (trees > 0) parts.Add("дерев, кущів і скель: " + trees);
             if (beasts > 0) parts.Add("тварин: " + beasts);
             if (dens > 0) parts.Add("лігв: " + dens);
+            if (pens > 0) parts.Add("знищено загонів: " + pens);
+            if (fences > 0) parts.Add("поламано огорож: " + fences);
             message = "Метеорит упав і випалив усе довкола" + (parts.Count > 0 ? ": " + string.Join(", ", parts) : ": там нічого не було") +
                       (scared > 0 ? ". Налякано людей: " + scared : "");
             return true;
+        }
+
+        /// <summary>Fix pack: the whole pasture is gone; the village fences a new one only after PastureRebuildDelay.</summary>
+        void DestroyPasture(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            if (_pastureViews.TryGetValue(s.Id, out var pv) && pv != null) Destroy(pv);
+            _pastureViews.Remove(s.Id);
+            _pastureRepairAt.Remove(s.Id);
+            s.HasPasture = false;
+            s.PastureLevel = 0;
+            _pastureRebuildAfter[s.Id] = NowMinutes + PastureRebuildDelay;
+            _roadsDirty = true;
+        }
+
+        /// <summary>Fix pack: breaks every part of the pasture (posts, rails, hay, troughs) inside the blast; count of parts.</summary>
+        int DamagePasture(SettlementData s, Vector3 dir, float radius)
+        {
+            if (!_pastureViews.TryGetValue(s.Id, out var pv) || pv == null) return 0;
+            float minDot = Mathf.Cos(radius / _planet.Data.Radius);
+            int broken = 0;
+            for (int i = pv.transform.childCount - 1; i >= 0; i--)
+            {
+                var c = pv.transform.GetChild(i);
+                Vector3 rel = c.position - _planet.Center;
+                if (rel.sqrMagnitude < 1f || Vector3.Dot(rel.normalized, dir) < minDot) continue;
+                Destroy(c.gameObject);
+                broken++;
+            }
+            if (broken > 0) _pastureRepairAt[s.Id] = NowMinutes + PastureRepairDelay;
+            return broken;
+        }
+
+        bool PastureRebuildWaits(SettlementData s) => _pastureRebuildAfter.TryGetValue(s.Id, out var t) && NowMinutes < t;
+
+        void RepairPastureIfDue(SettlementData s)
+        {
+            if (!_pastureRepairAt.TryGetValue(s.Id, out var t) || NowMinutes < t) return;
+            _pastureRepairAt.Remove(s.Id);
+            if (!s.HasPasture) return;
+            SpawnPasture(s);
+            Notifications.Post("«" + s.Name + "»: люди полагодили огорожу пасовища після метеорита", s.Pasture);
         }
 
         /// <summary>A building leaves no trace: fire, view, workers, residents' home, its field / well node.</summary>
@@ -171,6 +233,7 @@ namespace VillageLife.Settlements
             var top = UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects();
             foreach (var go in top) CollectSceneryRoots(go.transform, roots, 0);
             foreach (var r in roots) ClearScenery(r, dir, minDot, 0);
+            GroundDetails.HideAround(dir, radius, _planet.Data.Radius);   // fix pack: the merged grass mesh too
         }
 
         static void CollectSceneryRoots(Transform t, List<Transform> roots, int depth)
@@ -201,14 +264,65 @@ namespace VillageLife.Settlements
             }
         }
 
-        /// <summary>Scorched ground where the meteor fell (no crater); it fades away after a few minutes.</summary>
+        /// <summary>
+        /// Scorched ground where the meteor fell (no crater); it fades away after a few minutes.
+        /// Fix pack: a thin mesh laid on the real ground (it never floats over a dip or hides in a rise), with a ragged
+        /// edge, nothing on the water.
+        /// </summary>
         void ScorchMark(Vector3 dir, float radius)
         {
-            _planet.TryGetGround(dir, out var g, out _);
-            var go = PrimitiveFactory.Create("Scorch", PrimitiveType.Cylinder, null, Vector3.zero, new Vector3(radius * 2f, 0.03f, radius * 2f), MaterialFactory.Get(new Color(0.12f, 0.1f, 0.09f)));
-            go.transform.SetPositionAndRotation(g + dir * 0.05f, Quaternion.FromToRotation(Vector3.up, dir));
-            var mr = go.GetComponent<MeshRenderer>();
-            if (mr != null) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            float R = _planet.Data.Radius;
+            dir.Normalize();
+            SphericalMath.TangentBasis(dir, out var t1, out var t2);
+            const int segs = 40, rings = 6;
+            var verts = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var water = new List<bool>();
+            var tris = new List<int>();
+            float seed = (dir.x * 13.1f + dir.z * 7.3f) % 50f;
+            var edge = new float[segs];
+            for (int j = 0; j < segs; j++)
+            {
+                float a = j * Mathf.PI * 2f / segs;
+                edge[j] = radius * (0.8f + 0.2f * Mathf.PerlinNoise(Mathf.Cos(a) * 2.4f + seed, Mathf.Sin(a) * 2.4f + 5.7f));
+            }
+            void Add(float r, float a)
+            {
+                Vector3 d = r < 1e-4f ? dir : SphericalMath.Rotate(dir, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / R);
+                _planet.TryGetGround(d, out var g, out _);
+                verts.Add(g + d * 0.04f);
+                normals.Add(d);
+                water.Add(_planet.Data.IsWater(d));
+            }
+            Add(0f, 0f);
+            for (int i = 1; i <= rings; i++)
+                for (int j = 0; j < segs; j++) Add(edge[j] * i / rings, j * Mathf.PI * 2f / segs);
+            int V(int ring, int seg) => ring == 0 ? 0 : 1 + (ring - 1) * segs + ((seg % segs) + segs) % segs;
+            void Tri(int a, int b, int c)
+            {
+                if (water[a] || water[b] || water[c]) return;
+                tris.Add(a); tris.Add(b); tris.Add(c);
+                tris.Add(a); tris.Add(c); tris.Add(b);   // both windings: seen from above whatever the tangent frame
+            }
+            for (int i = 0; i < rings; i++)
+                for (int j = 0; j < segs; j++)
+                {
+                    if (i == 0) { Tri(0, V(1, j), V(1, j + 1)); continue; }
+                    Tri(V(i, j), V(i, j + 1), V(i + 1, j));
+                    Tri(V(i, j + 1), V(i + 1, j + 1), V(i + 1, j));
+                }
+            if (tris.Count == 0) return;
+            var mesh = new Mesh { name = "Scorch" };
+            mesh.SetVertices(verts);
+            mesh.SetNormals(normals);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            var go = new GameObject("Scorch");
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = MaterialFactory.Get(new Color(0.12f, 0.1f, 0.09f));
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            go.AddComponent<RoadMeshOwner>().Mesh = mesh;   // the mesh is freed with the object
             Destroy(go, 240f);
         }
     }

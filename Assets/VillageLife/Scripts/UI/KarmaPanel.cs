@@ -13,12 +13,17 @@ namespace VillageLife.UI
     /// Stage 23 (UI Toolkit; stage 25: tabs, fixed card widths, a clipped scroll list): «Добро і зло»: the kindest people and the most wicked ones, with the god's tools:
     /// show, bless, punish, lightning, rejuvenate, pardon. Key U, the «Вікна» menu or the person's card.
     /// Also draws the hint while the god chooses where a person moves (InteractionMode.Relocate).
+    /// Fix pack (UI): the window and its two columns follow the screen (they were a fixed 980 px with 470 px columns that
+    /// ran under the villager card and the settlement list on narrower screens), the lists fit the screen height, each
+    /// card is marked green or red, and the relocation hint is as wide as its text.
     /// </summary>
     public sealed class KarmaPanel : MonoBehaviour
     {
         public static bool Open;
         const int MaxRows = 12;
-        const float WinWidth = 980f, ColWidth = 470f;
+        const float WinWidth = 980f, ColGap = 16f;   // Fix pack (UI): the column width is computed (FitLayout), was a fixed 470
+        float _colWidth = 467f, _listHeight = 560f;
+        VisualElement _goodCol, _evilCol;
 
         InteractionController _interaction;
         SettlementManager _settlements;
@@ -44,6 +49,7 @@ namespace VillageLife.UI
             bool show = Open && !MainMenuPanel.IsBlocking;
             _win.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show) { _dirty = true; return; }
+            FitLayout();   // Fix pack (UI)
             _refresh -= Time.unscaledDeltaTime;
             if (!_dirty && _refresh > 0f) return;
             _refresh = 1.5f;
@@ -71,24 +77,46 @@ namespace VillageLife.UI
             cols.style.alignItems = Align.FlexStart;
             cols.style.justifyContent = Justify.SpaceBetween;
             cols.style.flexShrink = 0;
-            _good = Column(cols, "Найдобріші", new Color(0.55f, 0.9f, 0.55f));
-            _evil = Column(cols, "Лиходії", UiToolkitRoot.Warn);
+            _good = Column(cols, "Найдобріші", new Color(0.55f, 0.9f, 0.55f), _colWidth, _listHeight, out _goodCol);
+            _evil = Column(cols, "Лиходії", UiToolkitRoot.Warn, _colWidth, _listHeight, out _evilCol);
             _win.Add(cols);
             ui.Add(_win);
         }
 
-        static ScrollView Column(VisualElement parent, string title, Color color)
+        static ScrollView Column(VisualElement parent, string title, Color color, float width, float listHeight, out VisualElement col)
         {
-            var col = new VisualElement();
-            col.style.width = ColWidth;          // Stage 25: fixed widths, the cards never collapse
+            col = new VisualElement();
+            col.style.width = width;             // Stage 25: fixed widths, the cards never collapse (Fix pack (UI): computed by FitLayout)
             col.style.flexShrink = 0;
             var head = UiToolkitRoot.Label(title, 17, color, true);
             head.style.marginBottom = 4;
             col.Add(head);
-            var scroll = UiToolkitRoot.Scroll(560);
+            var scroll = UiToolkitRoot.Scroll(listHeight);
             col.Add(scroll);
             parent.Add(col);
             return scroll;
+        }
+
+        /// <summary>Fix pack (UI): window width = min(980, screen - 40); two equal columns; lists as tall as the screen
+        /// allows above the god's powers bar. Rebuilds the cards when the column width changes.</summary>
+        void FitLayout()
+        {
+            float w = UiToolkitRoot.FitWidth(_win, WinWidth, 40f, 560f);
+            float col = Mathf.Floor((w - 30f - ColGap) * 0.5f);   // window padding 14 + 14 and border 1 + 1
+            if (Mathf.Abs(col - _colWidth) > 0.5f)
+            {
+                _colWidth = col;
+                if (_goodCol != null) _goodCol.style.width = col;
+                if (_evilCol != null) _evilCol.style.width = col;
+                _dirty = true;
+            }
+            float listH = Mathf.Round(Mathf.Clamp(UiToolkitRoot.PanelHeight() - 70f - 240f, 200f, 560f));
+            if (Mathf.Abs(listH - _listHeight) > 0.5f)
+            {
+                _listHeight = listH;
+                if (_good != null) _good.style.maxHeight = listH;
+                if (_evil != null) _evil.style.maxHeight = listH;
+            }
         }
 
         void Fill()
@@ -118,13 +146,15 @@ namespace VillageLife.UI
         VisualElement PersonRow(VillagerData v, bool good)
         {
             var box = new VisualElement();
-            box.style.width = ColWidth - 18f;    // Stage 25: room for the scrollbar
+            box.style.width = _colWidth - 18f;   // Stage 25: room for the scrollbar
             box.style.flexShrink = 0;
             box.style.marginBottom = 6;
             box.style.paddingLeft = box.style.paddingRight = 6;
             box.style.paddingTop = box.style.paddingBottom = 5;
             box.style.backgroundColor = new Color(1f, 1f, 1f, 0.04f);
             box.style.borderTopLeftRadius = box.style.borderTopRightRadius = box.style.borderBottomLeftRadius = box.style.borderBottomRightRadius = 6;
+            box.style.borderLeftWidth = 3;   // Fix pack (UI): green for the kind, red for the wicked
+            box.style.borderLeftColor = good ? new Color(0.55f, 0.9f, 0.55f, 0.7f) : new Color(1f, 0.55f, 0.4f, 0.7f);
             var head = UiToolkitRoot.Row();
             head.style.alignItems = Align.FlexStart;
             var sp = SpeciesRegistry.Get(v.SpeciesId);
@@ -141,7 +171,7 @@ namespace VillageLife.UI
             var text = new VisualElement();
             text.style.flexGrow = 1;
             text.style.flexShrink = 1;
-            text.style.width = ColWidth - 18f - 12f - 48f;
+            text.style.width = _colWidth - 18f - 12f - 3f - 48f;   // Fix pack (UI): minus the 3 px marker border
             var home = _settlements.GetSettlement(v.SettlementId);
             text.Add(UiToolkitRoot.Label(v.FullName + " · " + Mathf.FloorToInt(v.AgeYears) + " р." + (home != null ? " · «" + home.Name + "»" : ""), 14, null, true));
             text.Add(UiToolkitRoot.Label("Добрих справ: " + v.GoodDeeds + " · провин: " + v.Misdeeds + (v.Verdict != 0 ? " · чекає вироку" : ""), 12, UiToolkitRoot.TextDim));
@@ -191,9 +221,11 @@ namespace VillageLife.UI
             var v = _interaction.RelocateTarget;
             string text = (_interaction.RelocateFound ? "Нове поселення: " : "Переселення: ") + (v != null ? v.FullName : "") +
                           " — клацніть на землі. ПКМ або Esc — скасувати";
-            var r = new Rect(UiScale.VirtualWidth * 0.5f - 330f, 60f, 660f, 34f);
+            // Fix pack (UI): as wide as its text (a fixed 660 px box cut a long name, the label wrapped out of the box)
+            float tw = Mathf.Min(UiScale.VirtualWidth - 40f, Mathf.Max(360f, UiStyles.TopInfo.CalcSize(new GUIContent(text)).x + 30f));
+            var r = new Rect(UiScale.VirtualWidth * 0.5f - tw * 0.5f, 60f, tw, 34f);
             GUI.Box(r, GUIContent.none, UiStyles.Panel);
-            GUI.Label(new Rect(r.x + 12f, r.y + 7f, r.width - 24f, 22f), text, UiStyles.Label);
+            GUI.Label(new Rect(r.x + 12f, r.y + 4f, r.width - 24f, 26f), text, UiStyles.TopInfo);
         }
     }
 }

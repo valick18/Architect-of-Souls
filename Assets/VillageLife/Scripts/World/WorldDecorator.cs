@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using VillageLife.Economy;
 using VillageLife.Graphics;
@@ -67,6 +68,10 @@ namespace VillageLife.World
             }
 
             // Ground details merged into one mesh: grass, flowers, pebbles.
+            // Fix pack: every tuft is remembered (direction, vertex range) so it can be hidden later (GroundDetails)
+            var tuftDirs = new List<Vector3>();
+            var tuftStart = new List<int>();
+            var tuftEnd = new List<int>();
             for (int i = 0; i < 2600; i++)
             {
                 Vector3 d = SphericalMath.RandomNearby(center, area * 0.8f / data.Radius, rng);
@@ -76,11 +81,13 @@ namespace VillageLife.World
                 bool lush = s.Biome == Biome.Grassland || s.Biome == Biome.Forest;
                 bool dry = s.Biome == Biome.Desert || s.Biome == Biome.Tundra || s.Biome == Biome.Beach;
                 if (s.Biome == Biome.Snow) continue;
+                int v0 = scenery.VertexCount;
                 if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.4f)) continue;
                 if (lush && roll < 0.7) AssetLibrary.AddGrassTuft(scenery, rng, false);
                 else if (lush && roll < 0.86) AssetLibrary.AddFlower(scenery, rng);
                 else if (dry && roll < 0.35) AssetLibrary.AddGrassTuft(scenery, rng, true);
                 else AssetLibrary.AddPebbles(scenery, rng, s.Biome == Biome.Desert || s.Biome == Biome.Beach);
+                tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount);
             }
             // Reeds along the shore
             for (int i = 0; i < 400; i++)
@@ -88,8 +95,10 @@ namespace VillageLife.World
                 Vector3 d = SphericalMath.RandomNearby(center, area / data.Radius, rng);
                 float e = data.ElevationAt(d);
                 if (e < 0f || e > 0.6f) continue;
+                int v0 = scenery.VertexCount;
                 if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.3f)) continue;
                 AssetLibrary.AddReeds(scenery, rng);
+                tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount);
             }
             scenery.ResetTransform();
             if (scenery.VertexCount > 0)
@@ -98,6 +107,8 @@ namespace VillageLife.World
                 var go = asset.Spawn("Scenery", root);
                 go.transform.position = Vector3.zero;
                 go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var mf = go.GetComponent<MeshFilter>();
+                go.AddComponent<GroundDetails>().Init(mf != null ? mf.sharedMesh : asset.Mesh, tuftDirs, tuftStart, tuftEnd);
             }
         }
 
@@ -116,7 +127,7 @@ namespace VillageLife.World
         public static ResourceNodeView SpawnStone(Transform parent, Planet planet, Vector3 d, System.Random rng, ResourceNode node)
         {
             int v = rng.Next(AssetLibrary.Variants);
-            var t = Anchor(parent, planet, d, rng, "Quarry", 1.1f, 1.4f);
+            var t = Anchor(parent, planet, d, rng, "Quarry", 1.1f, 1.4f, 1.3f, 0.35f);
             AssetLibrary.Rock((v + 2) % AssetLibrary.Variants, false).Spawn("Base", t, Vector3.zero, Quaternion.identity, new Vector3(1.3f, 0.5f, 1.3f));
             var parts = new GameObject[3];
             parts[0] = AssetLibrary.Rock(v, false).Spawn("Block", t, new Vector3(0f, 0.2f, 0f), Quaternion.identity, new Vector3(1.2f, 1.6f, 1.1f));
@@ -141,14 +152,41 @@ namespace VillageLife.World
             return true;
         }
 
-        public static Transform Anchor(Transform parent, Planet planet, Vector3 dir, System.Random rng, string name, float minScale, float maxScale)
+        /// <summary>
+        /// Puts a scenery object on the ground. Fix pack: with a footprint (model units, scaled with the object) the ground
+        /// is sampled round the base and the object rests on the LOWEST sample, so on a slope it sinks a little on the
+        /// uphill side instead of hanging in the air on the downhill side; tilt (0..1) lets small things lean with the
+        /// slope (trees stay upright). The random calls are the same as before, so worlds keep their look.
+        /// </summary>
+        public static Transform Anchor(Transform parent, Planet planet, Vector3 dir, System.Random rng, string name, float minScale, float maxScale,
+                                       float footprint = 0f, float tilt = 0f)
         {
-            planet.TryGetGround(dir, out var p, out _);
+            dir.Normalize();
+            planet.TryGetGround(dir, out var p, out var normal);
             var t = new GameObject(name).transform;
             t.SetParent(parent, false);
-            t.position = p - dir * 0.1f;
-            t.rotation = Quaternion.FromToRotation(Vector3.up, dir) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-            t.localScale = Vector3.one * Mathf.Lerp(minScale, maxScale, (float)rng.NextDouble());
+            float yaw = (float)rng.NextDouble() * 360f;
+            float scale = Mathf.Lerp(minScale, maxScale, (float)rng.NextDouble());
+            float h = (p - planet.Center).magnitude;
+            Vector3 nsum = normal;
+            if (footprint > 0f && planet.Data != null)
+            {
+                float r = footprint * scale, R = planet.Data.Radius;
+                SphericalMath.TangentBasis(dir, out var t1, out var t2);
+                for (int i = 0; i < 6; i++)
+                {
+                    float a = i * Mathf.PI / 3f;
+                    Vector3 d2 = SphericalMath.Rotate(dir, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / R);
+                    if (planet.Data.IsWater(d2)) continue;
+                    planet.TryGetGround(d2, out var q, out var qn);
+                    h = Mathf.Min(h, (q - planet.Center).magnitude);
+                    nsum += qn;
+                }
+            }
+            Vector3 up = tilt > 0f && nsum.sqrMagnitude > 1e-6f ? Vector3.Slerp(dir, nsum.normalized, tilt).normalized : dir;
+            t.position = planet.Center + dir * (h - 0.1f);
+            t.rotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, yaw, 0f);
+            t.localScale = Vector3.one * scale;
             return t;
         }
 
@@ -157,7 +195,7 @@ namespace VillageLife.World
             int v = rng.Next(AssetLibrary.Variants);
             bool conifer = biome == Biome.Tundra || biome == Biome.Mountain || biome == Biome.Snow ||
                            (biome == Biome.Forest && planet.Data.Sample(d).TemperatureC < 9f);
-            var t = Anchor(parent, planet, d, rng, conifer ? "Pine" : "Tree", 0.85f, 1.35f);
+            var t = Anchor(parent, planet, d, rng, conifer ? "Pine" : "Tree", 0.85f, 1.35f, 0.45f, 0f);
             GameObject trunk, crown;
             if (conifer)
             {
@@ -178,7 +216,7 @@ namespace VillageLife.World
         public static ResourceNodeView SpawnBerryBush(Transform parent, Planet planet, Vector3 d, System.Random rng, ResourceNode node)
         {
             int v = rng.Next(AssetLibrary.Variants);
-            var t = Anchor(parent, planet, d, rng, "BerryBush", 0.8f, 1.2f);
+            var t = Anchor(parent, planet, d, rng, "BerryBush", 0.8f, 1.2f, 0.7f, 0.3f);
             AssetLibrary.Bush(v).Spawn("Bush", t);
             var berries = AssetLibrary.Berries(v).Spawn("Berries", t);
             var view = t.gameObject.AddComponent<ResourceNodeView>();
@@ -188,19 +226,19 @@ namespace VillageLife.World
 
         static void Bush(Transform parent, Planet planet, Vector3 d, System.Random rng)
         {
-            var t = Anchor(parent, planet, d, rng, "Bush", 0.7f, 1.2f);
+            var t = Anchor(parent, planet, d, rng, "Bush", 0.7f, 1.2f, 0.7f, 0.3f);
             AssetLibrary.Bush(rng.Next(AssetLibrary.Variants)).Spawn("Bush", t);
         }
 
         static void Rock(Transform parent, Planet planet, Vector3 d, System.Random rng, bool sandy)
         {
-            var t = Anchor(parent, planet, d, rng, "Rock", 0.6f, 1.8f);
+            var t = Anchor(parent, planet, d, rng, "Rock", 0.6f, 1.8f, 0.8f, 0.6f);
             AssetLibrary.Rock(rng.Next(AssetLibrary.Variants), sandy).Spawn("Rock", t);
         }
 
         static void Cactus(Transform parent, Planet planet, Vector3 d, System.Random rng)
         {
-            var t = Anchor(parent, planet, d, rng, "Cactus", 0.8f, 1.3f);
+            var t = Anchor(parent, planet, d, rng, "Cactus", 0.8f, 1.3f, 0.3f, 0f);
             AssetLibrary.Cactus(rng.Next(AssetLibrary.Variants)).Spawn("Cactus", t);
         }
 
@@ -237,7 +275,7 @@ namespace VillageLife.World
 
         public static GameObject CreateDen(Transform parent, Planet planet, Vector3 dir, System.Random rng)
         {
-            var t = Anchor(parent, planet, dir, rng, "WolfDen", 1f, 1f);
+            var t = Anchor(parent, planet, dir, rng, "WolfDen", 1f, 1f, 1.2f, 0.5f);
             AssetLibrary.Den().Spawn("Den", t);
             return t.gameObject;
         }

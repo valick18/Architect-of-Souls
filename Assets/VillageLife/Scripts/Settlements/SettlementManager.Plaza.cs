@@ -25,6 +25,8 @@ namespace VillageLife.Settlements
     /// </summary>
     public sealed partial class SettlementManager
     {
+        readonly Dictionary<int, int> _groundSig = new Dictionary<int, int>();   // fix pack: when the grass was last cleared
+
         static readonly float[] PlazaBaseRadius = { 0f, 4.5f, 6f, 7.5f, 9.5f };
         static readonly string[] PlazaNames = { "", "утоптана земля", "вимощена каменем площа", "брукована площа з лавками й ліхтарями", "головна площа з візерунком і квітниками" };
         readonly Dictionary<int, GameObject> _plazaViews = new Dictionary<int, GameObject>();
@@ -55,9 +57,19 @@ namespace VillageLife.Settlements
             if (_planet.Data.IsWater(d) || Walkways.Covers(d, R)) return true;
             foreach (var b in s.Buildings)
             {
-                if (b == null) continue;
+                if (b == null || (b.Type != BuildingType.Farm && b.Type != BuildingType.Pen && b.Type != BuildingType.Apiary)) continue;
+                // Fix pack: the hole in the paving follows the real outline of the field / pen (it was a wide circle that
+                // left a ring of bare green ground round every field inside the village)
+                if (_buildingViews.TryGetValue(b.Id, out var view) && view != null)
+                {
+                    BuildingView.FoundationOf(b.Type, Mathf.Max(1, b.Level), out float hx, out float hz, out bool round, out _);
+                    Vector3 local = view.transform.InverseTransformPoint(_planet.Center + d.normalized * R);
+                    const float edge = 0.35f;   // the earth bank of the field
+                    if (round ? new Vector2(local.x, local.z).magnitude < hx + edge : Mathf.Abs(local.x) < hx + edge && Mathf.Abs(local.z) < hz + edge) return true;
+                    continue;
+                }
                 if (b.Type == BuildingType.Farm) { if (SphericalMath.ArcDistance(d, b.Position, R) < FieldHalf * 1.45f) return true; continue; }
-                if ((b.Type == BuildingType.Pen || b.Type == BuildingType.Apiary) && SphericalMath.ArcDistance(d, b.Position, R) < BuildingCatalog.Footprint(b.Type) + 0.4f) return true;
+                if (SphericalMath.ArcDistance(d, b.Position, R) < BuildingCatalog.Footprint(b.Type) + 0.4f) return true;
             }
             for (int k = 0; k < YardCount(s); k++) if (SphericalMath.ArcDistance(d, YardCenter(s, k), R) < CemeteryView.FenceRadius + 0.5f) return true;
             if (s.HasPasture && SphericalMath.ArcDistance(d, s.Pasture, R) < PastureRadiusOf(s) + 0.4f) return true;
@@ -161,6 +173,53 @@ namespace VillageLife.Settlements
                 if (b == null) continue;
                 Notifications.Post("«" + s.Name + "»: люди розчищають місце під " + b.Name.ToLower() + (b.Blockers > 0 ? " (ще " + b.Blockers + ")" : " — місце вільне"), b.Position);
             }
+            ClearGroundDetails(rt);
+        }
+
+        /// <summary>
+        /// Fix pack: no grass tuft, flower or pebble on built ground: in and right round houses, fields, pens and apiaries,
+        /// on the paving, the square, the paths, in cemeteries and along the pasture fence (the meadow inside the
+        /// pasture keeps its grass). Runs again only when buildings, paths or the square changed.
+        /// </summary>
+        void ClearGroundDetails(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            if (!_natureRoots.TryGetValue(s.Id, out var nature) || nature == null) return;
+            var gd = nature.GetComponentInChildren<GroundDetails>(true);
+            if (gd == null) return;
+            int sig;
+            unchecked { sig = RoadSignature(rt) * 31 + s.PlazaLevel * 7 + s.Buildings.Count; }
+            if (_groundSig.TryGetValue(s.Id, out var old) && old == sig) return;
+            _groundSig[s.Id] = sig;
+            float R = _planet.Data.Radius;
+            var legs = new List<RoadLeg>();
+            CollectRoadLegs(rt, legs);
+            float pr = s.HasPasture ? PastureRadiusOf(s) : 0f;
+            gd.Hide(d =>
+            {
+                if (s.HasPasture)
+                {
+                    float dp = SphericalMath.ArcDistance(d, s.Pasture, R);
+                    if (dp < pr - 0.6f) return false;   // the meadow of the herd
+                    if (dp < pr + 0.6f) return true;    // the fence line
+                }
+                if (IsBuiltUp(rt, d)) return true;
+                for (int i = 0; i < legs.Count; i++)
+                    if (DistToArc(d, legs[i].A, legs[i].B, R) < (legs[i].Long ? 0.8f : 0.9f)) return true;
+                return false;
+            });
+        }
+
+        /// <summary>Distance (world units) from a point to a great-circle segment a-b on the planet.</summary>
+        static float DistToArc(Vector3 p, Vector3 a, Vector3 b, float R)
+        {
+            p.Normalize(); a.Normalize(); b.Normalize();
+            Vector3 n = Vector3.Cross(a, b);
+            if (n.sqrMagnitude < 1e-12f) return SphericalMath.ArcDistance(p, a, R);
+            n.Normalize();
+            if (Vector3.Dot(Vector3.Cross(a, p), n) >= 0f && Vector3.Dot(Vector3.Cross(p, b), n) >= 0f)
+                return Mathf.Abs(Mathf.Asin(Mathf.Clamp(Vector3.Dot(p, n), -1f, 1f))) * R;
+            return Mathf.Min(SphericalMath.ArcDistance(p, a, R), SphericalMath.ArcDistance(p, b, R));
         }
 
         void BuildPlaza(SettlementRuntime rt)
@@ -322,46 +381,55 @@ namespace VillageLife.Settlements
             }
         }
 
+        /// <summary>
+        /// Fix pack: a tidy square instead of a random set of props. Lamps and benches alternate on one ring, evenly
+        /// spaced, every bench facing the fire; benches have legs that each reach the real ground; the bush-like flower
+        /// beds are gone; on a small square (where people sit round the fire) only the lamps stand, no benches in their way.
+        /// </summary>
         void PlazaFurniture(Transform parent, Vector3 up, Vector3 t1, Vector3 t2, float radius, int level)
         {
             float R = _planet.Data.Radius;
             var wood = MaterialFactory.Get(new Color(0.45f, 0.31f, 0.2f));
+            var woodDark = MaterialFactory.Get(new Color(0.36f, 0.25f, 0.16f));
             var iron = MaterialFactory.Get(new Color(0.18f, 0.17f, 0.17f));
             var glow = MaterialFactory.GetLit(new Color(1f, 0.82f, 0.45f), 0.2f, 1.6f);
-            var leaf = MaterialFactory.Get(new Color(0.3f, 0.55f, 0.25f));
-            var flower = MaterialFactory.Get(new Color(0.92f, 0.4f, 0.55f));
             int lamps = level >= 4 ? 8 : 4;
+            float lampR = radius - 0.5f;
+            float benchR = radius - 1.0f;
+            bool benches = benchR >= 3.3f;
             for (int i = 0; i < lamps; i++)
             {
                 float a = (i + 0.5f) * Mathf.PI * 2f / lamps;
                 Vector3 tan = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
-                Vector3 d = SphericalMath.Rotate(up, tan, (radius - 0.5f) / R);
+                Vector3 d = SphericalMath.Rotate(up, tan, lampR / R);
                 _planet.TryGetGround(d, out var g, out _);
                 var rot = Quaternion.LookRotation(SphericalMath.ProjectTangent(tan, d, t1), d);
-                var pole = PrimitiveFactory.Create("LampPost", PrimitiveType.Cylinder, parent, Vector3.zero, new Vector3(0.1f, 1.1f, 0.1f), iron);
-                pole.transform.SetPositionAndRotation(g + d * 1.1f, rot);
-                var lamp = PrimitiveFactory.Create("Lamp", PrimitiveType.Cube, parent, Vector3.zero, new Vector3(0.28f, 0.34f, 0.28f), glow);
-                lamp.transform.SetPositionAndRotation(g + d * 2.35f, rot);
-                // a bench between two lamps, facing the fire
+                var lamp = new GameObject("LampPost").transform;
+                lamp.SetParent(parent, false);
+                lamp.SetPositionAndRotation(g, rot);
+                PrimitiveFactory.Create("Pole", PrimitiveType.Cylinder, lamp, new Vector3(0f, 1.05f, 0f), new Vector3(0.1f, 1.15f, 0.1f), iron);   // from 0.1 under the ground to 2.2
+                PrimitiveFactory.Create("Foot", PrimitiveType.Cylinder, lamp, new Vector3(0f, 0.05f, 0f), new Vector3(0.26f, 0.1f, 0.26f), iron);
+                PrimitiveFactory.Create("Lamp", PrimitiveType.Cube, lamp, new Vector3(0f, 2.35f, 0f), new Vector3(0.28f, 0.34f, 0.28f), glow);
+                PrimitiveFactory.Create("Cap", PrimitiveType.Cube, lamp, new Vector3(0f, 2.55f, 0f), new Vector3(0.36f, 0.06f, 0.36f), iron);
+                if (!benches) continue;
+                // a bench half way to the next lamp, facing the fire
                 float ab = a + Mathf.PI / lamps;
                 Vector3 tb = t1 * Mathf.Cos(ab) + t2 * Mathf.Sin(ab);
-                Vector3 db = SphericalMath.Rotate(up, tb, (radius - 0.9f) / R);
+                Vector3 db = SphericalMath.Rotate(up, tb, benchR / R);
                 _planet.TryGetGround(db, out var gb, out _);
-                var brot = Quaternion.LookRotation(SphericalMath.ProjectTangent(-tb, db, t1), db);
-                var seat = PrimitiveFactory.Create("Bench", PrimitiveType.Cube, parent, Vector3.zero, new Vector3(1.4f, 0.1f, 0.45f), wood);
-                seat.transform.SetPositionAndRotation(gb + db * 0.45f, brot);
-                var back = PrimitiveFactory.Create("BenchBack", PrimitiveType.Cube, parent, Vector3.zero, new Vector3(1.4f, 0.45f, 0.08f), wood);
-                back.transform.SetPositionAndRotation(gb + db * 0.72f - (brot * Vector3.forward) * 0.2f, brot);
-                if (level >= 4)
+                var bench = new GameObject("Bench").transform;
+                bench.SetParent(parent, false);
+                bench.SetPositionAndRotation(gb, Quaternion.LookRotation(SphericalMath.ProjectTangent(-tb, db, t1), db));
+                PrimitiveFactory.Create("Seat", PrimitiveType.Cube, bench, new Vector3(0f, 0.45f, 0f), new Vector3(1.4f, 0.08f, 0.45f), wood);
+                PrimitiveFactory.Create("Back", PrimitiveType.Cube, bench, new Vector3(0f, 0.75f, -0.2f), new Vector3(1.4f, 0.4f, 0.07f), wood);
+                for (int k = 0; k < 4; k++)
                 {
-                    // flower beds between the benches and the lamps
-                    float af = a + Mathf.PI / lamps * 0.5f;
-                    Vector3 df = SphericalMath.Rotate(up, t1 * Mathf.Cos(af) + t2 * Mathf.Sin(af), (radius - 1.3f) / R);
-                    _planet.TryGetGround(df, out var gf, out _);
-                    var bed = PrimitiveFactory.Create("FlowerBed", PrimitiveType.Sphere, parent, Vector3.zero, new Vector3(0.9f, 0.35f, 0.9f), leaf);
-                    bed.transform.SetPositionAndRotation(gf + df * 0.12f, Quaternion.LookRotation(t1, df));
-                    var bloom = PrimitiveFactory.Create("Flowers", PrimitiveType.Sphere, parent, Vector3.zero, new Vector3(0.55f, 0.22f, 0.55f), flower);
-                    bloom.transform.SetPositionAndRotation(gf + df * 0.3f, Quaternion.LookRotation(t1, df));
+                    float lx = (k & 1) == 0 ? -0.6f : 0.6f, lz = (k & 2) == 0 ? -0.17f : 0.17f;
+                    Vector3 lw = bench.TransformPoint(new Vector3(lx, 0f, lz));
+                    _planet.TryGetGround(_planet.DirectionOf(lw), out var lg, out _);
+                    float foot = Mathf.Clamp(bench.InverseTransformPoint(lg).y, -0.3f, 0.3f) - 0.06f;   // each leg reaches the ground
+                    float h = 0.41f - foot;
+                    PrimitiveFactory.Create("Leg", PrimitiveType.Cube, bench, new Vector3(lx, foot + h * 0.5f, lz), new Vector3(0.08f, h, 0.08f), woodDark);
                 }
             }
         }

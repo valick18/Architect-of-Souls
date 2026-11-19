@@ -38,7 +38,7 @@ namespace VillageLife.UI
             var ui = UiToolkitRoot.Instance;
             if (ui == null || ui.Root == null) return;
             _win = UiToolkitRoot.Window("Продовольчий склад", () => _interaction.SelectBuilding(null), 680);
-            _win.style.left = 12; _win.style.top = 60;
+            _win.style.left = 320; _win.style.top = 60;   // Fix pack (UI): right of the settlement list (at 12 it covered the list)
             _win.style.maxHeight = 700;
             _title = UiToolkitRoot.Label("", 15, UiToolkitRoot.Text, true);
             _summary = UiToolkitRoot.Label("", 13);

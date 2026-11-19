@@ -17,11 +17,16 @@ namespace VillageLife.UI
     /// bless an alliance, sow enmity or command a war. Also lists every war on the planet.
     /// UI Toolkit since stage 25 (the IMGUI window is gone; the toolkit root blocks world clicks under the window).
     /// The god's will over the settlement can also clear or bring back its hearth.
+    /// Fix pack (UI): the one very long list is split into tabs (settlement, the god's will, neighbours, intentions and
+    /// forecast, wars of the world); captions sit in a fixed column left of their wrapping buttons; neighbours are cards
+    /// with a state badge and a relation bar; the window fits the screen height; the new tab «Наміри й прогноз» lists who
+    /// is heading towards an alliance, a war, tribute or peace with whom (SettlementManager.ForecastDiplomacy).
     /// </summary>
     public sealed class DiplomacyPanel : MonoBehaviour
     {
         public const float PeaceCost = 40f, AllianceCost = 35f, InciteCost = 20f, WarCost = 30f;
-        const float WinWidth = 760f, WinHeight = 680f, ContentWidth = 712f, RefreshSeconds = 1f;
+        const float WinWidth = 800f, WinHeight = 700f, ContentWidth = 752f, RefreshSeconds = 1f;   // Fix pack (UI): was 760 / 680 / 712
+        const float WinTop = 60f, CaptionWidth = 132f;   // Fix pack (UI)
 
         public static DiplomacyPanel Instance { get; private set; }
         SettlementManager _settlements;
@@ -37,6 +42,18 @@ namespace VillageLife.UI
         bool _dirty = true;
         float _next;
         int _shownKey = int.MinValue;
+
+        // Fix pack (UI): tabs and the forecast of the councils' intentions
+        static readonly string[] TabNames = { "Поселення", "Воля бога", "Сусіди", "Наміри й прогноз", "Війни світу" };
+        const int TabForecast = 3, TabWars = 4, MaxForecastRows = 12;
+        static readonly Color AllyColor = new Color(0.55f, 0.9f, 0.55f);
+        static readonly Color PeaceColor = new Color(0.55f, 0.8f, 1f);
+        static readonly Color TributeColor = new Color(1f, 0.8f, 0.4f);
+        TabBar _tabs;
+        int _tab;
+        bool _resetScroll, _forecastHereOnly;
+        readonly List<DiplomacyForecast> _forecast = new List<DiplomacyForecast>();
+        readonly List<DiplomacyForecast> _shownForecast = new List<DiplomacyForecast>();
 
         public void Init(SettlementManager settlements, GodPowers god, PlanetCamera camera)
         {
@@ -76,6 +93,7 @@ namespace VillageLife.UI
             bool show = Visible && !MainMenuPanel.IsBlocking;
             _win.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show) { _dirty = true; return; }
+            UiToolkitRoot.FitHeight(_win, WinTop, WinHeight, 150f, 360f);   // Fix pack (UI): never under the god's powers bar or off the screen
             var s = _camera != null ? _settlements.NearestSettlement(_camera.FocusDirection, 150f) : null;
             int key = s == null ? -1 : s.Id * 2 + (s.Population > 0 ? 1 : 0);
             if (key != _shownKey) _dirty = true;
@@ -126,18 +144,22 @@ namespace VillageLife.UI
             _title = _win.Q<Label>();   // the window's title (the first label of its header)
             _win.style.left = new Length(50, LengthUnit.Percent);
             _win.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
-            _win.style.top = 60;
+            _win.style.top = WinTop;
             _win.style.height = WinHeight;
-            _scroll = UiToolkitRoot.Scroll(WinHeight - 100f);
+            // Fix pack (UI): tabs instead of one list of five long sections
+            _tabs = new TabBar(TabNames, _tab, i => { _tab = i; _resetScroll = true; _dirty = true; });
+            _win.Add(_tabs);
+            // the list takes all the height between the tabs and the close button (it had a fixed max height plus a
+            // spacer, so a shorter window pushed the button out and a taller one left a gap)
+            _scroll = UiToolkitRoot.Scroll(4000f);
             _scroll.style.flexGrow = 1;
+            _scroll.style.flexShrink = 1;
+            _scroll.style.flexBasis = 0;
             _content = new VisualElement();
             _content.style.width = ContentWidth;
             _content.style.flexShrink = 0;
             _scroll.Add(_content);
             _win.Add(_scroll);
-            var spacer = new VisualElement();
-            spacer.style.flexGrow = 1;
-            _win.Add(spacer);
             _close = UiToolkitRoot.Button("Закрити", null, () => Visible = false);
             _close.style.marginTop = 6;
             _close.style.flexShrink = 0;
@@ -152,20 +174,58 @@ namespace VillageLife.UI
             _dirty = false;
             if (_title != null) _title.text = "Дипломатія й війни" + (s != null ? " · «" + s.Name + "»" : "");
             _close.text = "Закрити (" + InputService.KeyName(GameAction.Diplomacy) + ")";
-            Vector2 offset = _scroll.scrollOffset;
+            Vector2 offset = _resetScroll ? Vector2.zero : _scroll.scrollOffset;
+            _resetScroll = false;
             _content.Clear();
-            if (s == null || s.Population == 0)
-                Line(_content, "Наблизьте камеру до живого поселення, щоб побачити його раду, сусідів і війни.");
-            else
+            bool alive = s != null && s.Population > 0;
+            UpdateTabCaptions();   // Fix pack (UI): also fills the forecast used by the neighbours and the forecast tab
+            switch (_tab)
             {
-                DrawSettlement(s);
-                DrawSociety(s);
-                DrawGodRule(s);   // Stage 21
-                DrawPrisoners(s);   // prisoners of war held here and our people held elsewhere
-                DrawNeighbours(s);
+                case 0:
+                    if (alive)
+                    {
+                        DrawSettlement(s);
+                        DrawSociety(s);
+                        DrawPrisoners(s);   // prisoners of war held here and our people held elsewhere
+                    }
+                    else NoSettlementHint();
+                    break;
+                case 1:
+                    if (alive) DrawGodRule(s);   // Stage 21
+                    else NoSettlementHint();
+                    break;
+                case 2:
+                    if (alive) DrawNeighbours(s);
+                    else NoSettlementHint();
+                    break;
+                case TabForecast:
+                    DrawForecast(alive ? s : null);
+                    break;
+                default:
+                    DrawWorldWars();
+                    break;
             }
-            DrawWorldWars();
             _scroll.scrollOffset = offset;
+        }
+
+        void NoSettlementHint() =>
+            Line(_content, "Наблизьте камеру до живого поселення, щоб побачити його раду, сусідів і війни. Вкладки «Наміри й прогноз» і «Війни світу» показують усю планету.");
+
+        /// <summary>Fix pack (UI): the number of wars and of ready intentions on the tabs; refreshes the forecast.</summary>
+        void UpdateTabCaptions()
+        {
+            int wars = 0;
+            foreach (var x in _settlements.Settlements)
+            {
+                if (x.Erased || x.Wars == null) continue;
+                foreach (var wr in x.Wars) if (wr.EnemyId >= x.Id) wars++;
+            }
+            _settlements.ForecastDiplomacy(_forecast);
+            int ready = 0;
+            foreach (var fc in _forecast) if (fc.Ready && fc.Intent != DiplomacyIntent.Envoys) ready++;
+            if (_tabs == null) return;
+            _tabs.SetText(TabForecast, ready > 0 ? TabNames[TabForecast] + " (" + ready + ")" : TabNames[TabForecast]);
+            _tabs.SetText(TabWars, wars > 0 ? TabNames[TabWars] + " (" + wars + ")" : TabNames[TabWars]);
         }
 
         void DrawSettlement(SettlementData s)
@@ -247,13 +307,24 @@ namespace VillageLife.UI
                 if (o.Population == 0) status = o.AbsorbedBy >= 0 ? "підкорене" : "вимерле";
                 else if (war != null) status = "ВІЙНА з дня " + war.StartDay + ", битв " + war.Battles + ", загинуло " + war.Fallen + "/" + war.EnemyFallen;
                 else if (_settlements.IsAllied(s, o)) status = "союзники";
-                else if (_settlements.HasTruce(s, o)) status = "перемир'я";
+                else if (_settlements.HasTruce(s, o)) status = "перемир'я ще " + _settlements.TruceDaysLeft(s, o) + " дн.";   // Fix pack (UI): days left
                 else status = SettlementManager.RelationLabel(rel);
                 if (o.TributeTo == s.Id) status += ", платить нам данину";
                 float grievance = _settlements.GrievanceAgainst(s, o.Id);
 
                 var card = Card(c);
-                Line(card, "«" + o.Name + "» · " + o.Population + " мешк. · стосунки " + rel.ToString("0") + " · " + status);
+                // Fix pack (UI): the name and a coloured state badge on one line, the relation as a bar with the councils'
+                // thresholds, then the details and the forecast (was one long line wrapping in the middle of a word)
+                var head = UiToolkitRoot.Row();
+                head.style.marginBottom = 2;
+                var name = UiToolkitRoot.Label("«" + o.Name + "» · " + o.Population + " мешк.", 15, UiToolkitRoot.Text, true);
+                name.style.flexGrow = 1;
+                head.Add(name);
+                head.Add(UiToolkitRoot.Tag(StateTag(s, o, war != null, rel), StateColor(s, o, war != null, rel)));
+                card.Add(head);
+                RelationBar(card, rel);
+                SmallLine(card, "Стан: " + status);
+                NeighbourForecast(card, s, o);
                 SmallLine(card, "Їхня сила " + _settlements.MilitaryStrength(o).ToString("0.0") + " · курс: " + CivInfo.Policy((CivPolicy)o.Policy) +
                                 " · " + CivInfo.Era((CivEra)o.Era) + (grievance > 1f ? " · образа " + grievance.ToString("0") : ""));
                 if (o.Population > 0)
@@ -292,7 +363,7 @@ namespace VillageLife.UI
             var c = _content;
             Header(c, "Воля бога над поселенням");
             string[] laws = { "М'який закон", "Звичайний", "Суворий закон" };
-            var lawRow = ButtonRow(c);
+            var lawRow = LabeledRow(c, "Закон:");   // Fix pack (UI): a caption column, the buttons wrap beside it
             for (int i = 0; i < 3; i++)
             {
                 int li = i;
@@ -308,7 +379,7 @@ namespace VillageLife.UI
             }
             string[] focus = { "Усе рівно", "Їжа понад усе", "Деревина", "Будівництво" };
             int cur = FocusOf(s);
-            var focusRow = ButtonRow(c);
+            var focusRow = LabeledRow(c, "Праця громади:");
             for (int i = 0; i < 4; i++)
             {
                 int fi = i;
@@ -325,11 +396,7 @@ namespace VillageLife.UI
                 focusRow.Add(b);
             }
             // war draft: who goes to war (warbands, defenders, raids)
-            var draftRow = ButtonRow(c);
-            var draftHead = UiToolkitRoot.Label("На війну йдуть:", 13, UiToolkitRoot.TextDim);
-            draftHead.style.width = 110;
-            draftHead.style.flexShrink = 0;
-            draftRow.Add(draftHead);
+            var draftRow = LabeledRow(c, "На війну йдуть:");   // Fix pack (UI): wrapped buttons no longer start under the caption
             int draft = SettlementManager.EffectiveDraft(s);
             for (int i = SettlementManager.DraftMen; i <= SettlementManager.DraftEveryone; i++)
             {
@@ -345,7 +412,7 @@ namespace VillageLife.UI
             }
             if (s.WarDraftByCouncil) SmallLine(c, "Призов обрала рада поселення: ворог сильніший. Бог може змінити.");
             else if (SettlementManager.DraftRule(s) == SettlementManager.DraftCustom) SmallLine(c, "Звичай громади: на війну йдуть дорослі чоловіки й жінки.");
-            var actRow = ButtonRow(c);
+            var actRow = LabeledRow(c, "Громада:");
             actRow.Add(Btn(s.GodNoExiles ? "Вигнанців не приймають" : "Вигнанців приймають", "exile", () =>
             {
                 s.GodNoExiles = !s.GodNoExiles;
@@ -366,7 +433,7 @@ namespace VillageLife.UI
                 _dirty = true;
             }, 26f));
             // the hearth of the village: the god can clear it or bring it back
-            var hearthRow = ButtonRow(c);
+            var hearthRow = LabeledRow(c, "Вогнище:");
             bool cleared = s.HearthState == SettlementManager.HearthCleared;
             hearthRow.Add(Btn(cleared ? "Повернути вогнище" : "Прибрати вогнище", null, () =>
             {
@@ -377,9 +444,9 @@ namespace VillageLife.UI
                 };
                 _dirty = true;
             }, 26f));
-            var hearthState = UiToolkitRoot.Label("Вогнище: " + SettlementManager.HearthStateName(s.HearthState), 13, UiToolkitRoot.TextDim);
-            hearthState.style.width = 420;
-            hearthState.style.flexShrink = 0;
+            var hearthState = UiToolkitRoot.Label("зараз: " + SettlementManager.HearthStateName(s.HearthState), 13, UiToolkitRoot.TextDim);
+            hearthState.style.flexGrow = 1;     // Fix pack (UI): was a fixed 420 px that ran out of the window with the long button
+            hearthState.style.flexShrink = 1;
             hearthState.style.marginLeft = 8;
             hearthRow.Add(hearthState);
             // a new leader: the three most respected grown-ups
@@ -389,11 +456,7 @@ namespace VillageLife.UI
             cands.Sort((a, b) => (b.Victories * 2 - b.Misdeeds * 3 + SocialUtil.CountFriends(b)).CompareTo(a.Victories * 2 - a.Misdeeds * 3 + SocialUtil.CountFriends(a)));
             if (cands.Count > 0)
             {
-                var leaderRow = ButtonRow(c);
-                var head = UiToolkitRoot.Label("Новий вождь:", 13, UiToolkitRoot.TextDim);
-                head.style.width = 100;
-                head.style.flexShrink = 0;
-                leaderRow.Add(head);
+                var leaderRow = LabeledRow(c, "Новий вождь:");
                 for (int i = 0; i < cands.Count && i < 3; i++)
                 {
                     var cand = cands[i];
@@ -507,11 +570,19 @@ namespace VillageLife.UI
                     if (e == null) continue;
                     n++;
                     string helper = w.HelpingId >= 0 ? " (за союзника)" : "";
-                    SmallLine(c, "«" + s.Name + "» проти «" + e.Name + "»" + helper + ": з дня " + w.StartDay + ", битв " + w.Battles +
-                                 ", рахунок " + w.Score.ToString("+0;-0;0") + ", загинуло " + w.Fallen + " / " + w.EnemyFallen + ". Причина: " + w.Cause);
+                    // Fix pack (UI): one card per war instead of one long wrapped line
+                    var card = Card(c);
+                    var head = UiToolkitRoot.Row();
+                    var title = UiToolkitRoot.Label("«" + s.Name + "» проти «" + e.Name + "»" + helper, 14, UiToolkitRoot.Text, true);
+                    title.style.flexGrow = 1;
+                    head.Add(title);
+                    head.Add(UiToolkitRoot.Tag("рахунок " + w.Score.ToString("+0;-0;0"), w.Score > 0 ? AllyColor : w.Score < 0 ? UiToolkitRoot.Warn : UiToolkitRoot.TextDim));
+                    card.Add(head);
+                    SmallLine(card, "З дня " + w.StartDay + " · битв " + w.Battles + " · загинуло " + w.Fallen + " / " + w.EnemyFallen + " · причина: " + w.Cause);
                 }
             }
             if (n == 0) SmallLine(c, "На планеті мир.");
+            else SmallLine(c, "Як можуть скінчитися ці війни — у вкладці «Наміри й прогноз».");   // Fix pack (UI)
             var bands = _settlements.Warbands;
             if (bands.Count > 0)
             {
@@ -574,9 +645,9 @@ namespace VillageLife.UI
             l.style.flexShrink = 0;
             row.Add(l);
             var bar = new VisualElement();
-            bar.style.width = 380;
+            bar.style.flexGrow = 1;     // Fix pack (UI): was a fixed 380 px; now fills the row up to the value
             bar.style.height = 10;
-            bar.style.flexShrink = 0;
+            bar.style.flexShrink = 1;
             bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.5f);
             bar.style.borderTopLeftRadius = bar.style.borderTopRightRadius = bar.style.borderBottomLeftRadius = bar.style.borderBottomRightRadius = 3;
             bar.style.overflow = Overflow.Hidden;
@@ -586,6 +657,12 @@ namespace VillageLife.UI
             fill.style.backgroundColor = color;
             bar.Add(fill);
             row.Add(bar);
+            var value = UiToolkitRoot.Label(Mathf.RoundToInt(Mathf.Clamp01(value01) * 100f) + " / 100", 13, UiToolkitRoot.TextDim);
+            value.style.width = 70;
+            value.style.flexShrink = 0;
+            value.style.whiteSpace = WhiteSpace.NoWrap;
+            value.style.unityTextAlign = TextAnchor.MiddleRight;
+            row.Add(value);
             parent.Add(row);
         }
 
@@ -627,6 +704,266 @@ namespace VillageLife.UI
             b.style.marginTop = 2;
             b.style.marginBottom = 2;
             return b;
+        }
+
+        // ------------------------------------------------------------------ Fix pack (UI): intentions and forecast
+
+        /// <summary>
+        /// Fix pack (UI): «Наміри й прогноз»: who is heading towards an alliance, a war, tribute or peace with whom, from
+        /// SettlementManager.ForecastDiplomacy (the councils' own rules and thresholds; nothing is rolled or changed here).
+        /// </summary>
+        void DrawForecast(SettlementData here)
+        {
+            var c = _content;
+            Header(c, "Хто з ким йде до союзу, війни чи миру");
+            SmallLine(c, "Прогноз рахується за тими самими правилами й порогами, за якими ради поселень щодня вирішують про союзи, данину й війни, а війни — коли скінчитися. " +
+                         "«Може статися будь-якого дня»: усі умови вже виконано, далі вирішує жереб (шанс на день вказано). Інакше показано, чого бракує, і приблизно скільки днів до порогу, якщо стосунки й далі змінюватимуться як сьогодні.");
+            if (here != null)
+            {
+                var filter = LabeledRow(c, "Показати:");
+                var all = Btn("Уся планета", null, () => { _forecastHereOnly = false; _resetScroll = true; _dirty = true; }, 24f);
+                UiToolkitRoot.SetOn(all, !_forecastHereOnly);
+                filter.Add(all);
+                var mine = Btn("Лише «" + here.Name + "»", null, () => { _forecastHereOnly = true; _resetScroll = true; _dirty = true; }, 24f);
+                UiToolkitRoot.SetOn(mine, _forecastHereOnly);
+                filter.Add(mine);
+            }
+            _shownForecast.Clear();
+            foreach (var fc in _forecast)
+                if (here == null || !_forecastHereOnly || fc.Actor == here || fc.Other == here) _shownForecast.Add(fc);
+            _shownForecast.Sort(CompareForecast);
+            int shown = 0;
+            shown += ForecastGroup(c, "Війни: як можуть скінчитися", DiplomacyIntent.Peace, DiplomacyIntent.Conquest);
+            shown += ForecastGroup(c, "Загроза війни й данини", DiplomacyIntent.War, DiplomacyIntent.Tribute);
+            shown += ForecastGroup(c, "Можливі союзи", DiplomacyIntent.Alliance, DiplomacyIntent.Alliance);
+            shown += ForecastGroup(c, "Союзи під загрозою", DiplomacyIntent.BreakAlliance, DiplomacyIntent.BreakAlliance);
+            shown += ForecastGroup(c, "Посли миру", DiplomacyIntent.Envoys, DiplomacyIntent.Envoys);
+            if (shown == 0)
+                SmallLine(c, here != null && _forecastHereOnly
+                    ? "«" + here.Name + "» поки не наближається ні до союзу, ні до війни."
+                    : "Поки ніхто не наближається ні до союзу, ні до війни: сусіди живуть спокійно або ще не знайомі одне з одним.");
+            Gap(c);
+            SmallLine(c, "Не передбачити: війну через напад людини на чужинця (бійка, вбивство), волю бога й несподівані події. Рада ухвалює лише одне велике рішення на день, тож подія може відкластися. Торгівля караванами додає стосункам по +1 за угоду понад показану зміну.");
+            SmallLine(c, "Пороги стосунків (-100…100): союз від 60 (від 40 проти спільного ворога), розрив союзу нижче 15, суперечка за кордони нижче -50, війна нижче -60.");
+        }
+
+        static int CompareForecast(DiplomacyForecast a, DiplomacyForecast b)
+        {
+            if (a.Ready != b.Ready) return a.Ready ? -1 : 1;
+            if (a.Certain != b.Certain) return a.Certain ? -1 : 1;
+            return b.Closeness01.CompareTo(a.Closeness01);
+        }
+
+        int ForecastGroup(VisualElement c, string title, DiplomacyIntent first, DiplomacyIntent second)
+        {
+            int n = 0;
+            foreach (var fc in _shownForecast)
+            {
+                if (fc.Intent != first && fc.Intent != second) continue;
+                if (n == 0) Header(c, title);
+                if (n < MaxForecastRows) ForecastCard(c, fc);
+                n++;
+            }
+            if (n > MaxForecastRows) SmallLine(c, "…і ще " + (n - MaxForecastRows) + ". Наблизьте камеру до поселення й оберіть «Лише …», щоб побачити його наміри.");
+            return n;
+        }
+
+        void ForecastCard(VisualElement parent, DiplomacyForecast fc)
+        {
+            var card = Card(parent);
+            var head = UiToolkitRoot.Row();
+            head.style.marginBottom = 2;
+            var who = UiToolkitRoot.Label(PairText(fc), 14, UiToolkitRoot.Text, true);
+            who.style.flexGrow = 1;
+            head.Add(who);
+            head.Add(UiToolkitRoot.Tag(IntentName(fc.Intent), IntentColor(fc.Intent)));
+            head.Add(UiToolkitRoot.Tag(WhenText(fc), fc.Ready ? UiToolkitRoot.Accent : UiToolkitRoot.TextDim));
+            card.Add(head);
+            ProgressRow(card, fc.Closeness01, IntentColor(fc.Intent), fc.Measure);
+            if (!string.IsNullOrEmpty(fc.Reason)) SmallLine(card, "Чому: " + fc.Reason + ".");
+            if (!string.IsNullOrEmpty(fc.Missing)) AddLabel(card, "Бракує: " + fc.Missing + ".", 13, new Color(1f, 0.78f, 0.55f));
+        }
+
+        /// <summary>The strongest intention between the shown settlement and one neighbour, on its card.</summary>
+        void NeighbourForecast(VisualElement card, SettlementData s, SettlementData o)
+        {
+            DiplomacyForecast best = null;
+            foreach (var fc in _forecast)
+            {
+                if (fc.Intent == DiplomacyIntent.Envoys) continue;
+                bool pair = (fc.Actor == s && fc.Other == o) || (fc.Actor == o && fc.Other == s);
+                if (pair && (best == null || CompareForecast(fc, best) < 0)) best = fc;
+            }
+            if (best == null) return;
+            AddLabel(card, "Прогноз: " + PairText(best) + " — " + WhenText(best) + ".", 13, IntentColor(best.Intent));
+        }
+
+        static string PairText(DiplomacyForecast fc)
+        {
+            string a = "«" + (fc.Actor != null ? fc.Actor.Name : "?") + "»", b = "«" + (fc.Other != null ? fc.Other.Name : "?") + "»";
+            switch (fc.Intent)
+            {
+                case DiplomacyIntent.Alliance: return a + " і " + b + " можуть укласти союз";
+                case DiplomacyIntent.BreakAlliance: return a + " і " + b + " можуть розірвати союз";
+                case DiplomacyIntent.War: return a + " може оголосити війну " + b;
+                case DiplomacyIntent.Tribute: return a + " може вимагати данину від " + b;
+                case DiplomacyIntent.Envoys: return a + " може надіслати послів миру до " + b;
+                case DiplomacyIntent.Conquest: return a + " підкорює " + b;
+                default: return a + " і " + b + " можуть укласти мир";
+            }
+        }
+
+        static string IntentName(DiplomacyIntent i)
+        {
+            switch (i)
+            {
+                case DiplomacyIntent.Alliance: return "союз";
+                case DiplomacyIntent.BreakAlliance: return "розрив союзу";
+                case DiplomacyIntent.War: return "війна";
+                case DiplomacyIntent.Tribute: return "данина";
+                case DiplomacyIntent.Envoys: return "посли";
+                case DiplomacyIntent.Conquest: return "завоювання";
+                default: return "мир";
+            }
+        }
+
+        static Color IntentColor(DiplomacyIntent i)
+        {
+            switch (i)
+            {
+                case DiplomacyIntent.Alliance: return AllyColor;
+                case DiplomacyIntent.BreakAlliance: return UiToolkitRoot.Accent;
+                case DiplomacyIntent.War:
+                case DiplomacyIntent.Conquest: return UiToolkitRoot.Warn;
+                case DiplomacyIntent.Tribute: return TributeColor;
+                default: return PeaceColor;
+            }
+        }
+
+        static string WhenText(DiplomacyForecast fc)
+        {
+            if (fc.Certain) return "наступного дня";
+            if (fc.Ready) return fc.DailyChance > 0f ? "може статися будь-якого дня · ~" + Mathf.RoundToInt(fc.DailyChance * 100f) + "% щодня" : "може статися будь-якого дня";
+            if (fc.DaysEstimate > 0) return "≈ " + fc.DaysEstimate + " дн. до порогу";
+            return "поки далеко";
+        }
+
+        /// <summary>A short bar (0..1) with its caption on the right.</summary>
+        static void ProgressRow(VisualElement parent, float value01, Color color, string caption)
+        {
+            var row = UiToolkitRoot.Row();
+            row.style.marginTop = 2;
+            row.style.marginBottom = 3;
+            var bar = new VisualElement();
+            bar.style.width = 180;
+            bar.style.height = 8;
+            bar.style.flexShrink = 0;
+            bar.style.marginRight = 8;
+            bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.5f);
+            bar.style.borderTopLeftRadius = bar.style.borderTopRightRadius = bar.style.borderBottomLeftRadius = bar.style.borderBottomRightRadius = 3;
+            bar.style.overflow = Overflow.Hidden;
+            var fill = new VisualElement();
+            fill.style.width = new Length(Mathf.Clamp01(value01) * 100f, LengthUnit.Percent);
+            fill.style.height = new Length(100f, LengthUnit.Percent);
+            fill.style.backgroundColor = color;
+            bar.Add(fill);
+            row.Add(bar);
+            if (!string.IsNullOrEmpty(caption)) row.Add(UiToolkitRoot.Label(caption, 13, UiToolkitRoot.TextDim));
+            parent.Add(row);
+        }
+
+        /// <summary>Fix pack (UI): the relation -100..100 as a two-sided bar (red left of the centre, green right of it)
+        /// with marks at the councils' thresholds of war (-60) and alliance (+60).</summary>
+        static void RelationBar(VisualElement parent, float rel)
+        {
+            var row = UiToolkitRoot.Row();
+            row.style.marginTop = 2;
+            row.style.marginBottom = 3;
+            var l = UiToolkitRoot.Label("Стосунки", 13, UiToolkitRoot.TextDim);
+            l.style.width = 90;
+            l.style.flexShrink = 0;
+            row.Add(l);
+            var bar = new VisualElement();
+            bar.style.flexGrow = 1;
+            bar.style.flexShrink = 1;
+            bar.style.height = 10;
+            bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.5f);
+            bar.style.borderTopLeftRadius = bar.style.borderTopRightRadius = bar.style.borderBottomLeftRadius = bar.style.borderBottomRightRadius = 3;
+            bar.style.overflow = Overflow.Hidden;
+            float v = Mathf.Clamp(rel, -100f, 100f) / 100f;
+            var fill = new VisualElement();
+            fill.style.position = Position.Absolute;
+            fill.style.top = 0;
+            fill.style.bottom = 0;
+            fill.style.left = new Length(v >= 0f ? 50f : 50f + v * 50f, LengthUnit.Percent);
+            fill.style.width = new Length(Mathf.Abs(v) * 50f, LengthUnit.Percent);
+            fill.style.backgroundColor = v >= 0f ? AllyColor : UiToolkitRoot.Warn;
+            bar.Add(fill);
+            Mark(bar, 50f, new Color(1f, 1f, 1f, 0.45f));                   // 0
+            Mark(bar, 80f, new Color(AllyColor.r, AllyColor.g, AllyColor.b, 0.8f));   // +60: alliance
+            Mark(bar, 20f, new Color(1f, 0.55f, 0.4f, 0.8f));               // -60: war
+            row.Add(bar);
+            var value = UiToolkitRoot.Label(rel.ToString("+0;-0;0") + " · " + SettlementManager.RelationLabel(rel), 13, UiToolkitRoot.TextDim);
+            value.style.width = 150;
+            value.style.flexShrink = 0;
+            value.style.marginLeft = 8;
+            value.style.whiteSpace = WhiteSpace.NoWrap;
+            row.Add(value);
+            parent.Add(row);
+        }
+
+        static void Mark(VisualElement bar, float percent, Color color)
+        {
+            var m = new VisualElement();
+            m.pickingMode = PickingMode.Ignore;
+            m.style.position = Position.Absolute;
+            m.style.top = 0;
+            m.style.bottom = 0;
+            m.style.width = 2;
+            m.style.left = new Length(percent, LengthUnit.Percent);
+            m.style.backgroundColor = color;
+            bar.Add(m);
+        }
+
+        string StateTag(SettlementData s, SettlementData o, bool atWar, float rel)
+        {
+            if (o.Population == 0) return o.AbsorbedBy >= 0 ? "підкорене" : "вимерле";
+            if (atWar) return "війна";
+            if (_settlements.IsAllied(s, o)) return "союзники";
+            if (_settlements.HasTruce(s, o)) return "перемир'я";
+            return SettlementManager.RelationLabel(rel);
+        }
+
+        Color StateColor(SettlementData s, SettlementData o, bool atWar, float rel)
+        {
+            if (o.Population == 0) return UiToolkitRoot.TextDim;
+            if (atWar) return UiToolkitRoot.Warn;
+            if (_settlements.IsAllied(s, o)) return AllyColor;
+            if (_settlements.HasTruce(s, o)) return TributeColor;
+            return rel >= 20f ? AllyColor : rel <= SettlementManager.QuarrelRelation ? UiToolkitRoot.Warn : UiToolkitRoot.TextDim;
+        }
+
+        /// <summary>Fix pack (UI): a caption in a fixed column on the left and a wrapping group of buttons on the right
+        /// (the buttons used to wrap under the caption, which looked crooked). Returns the group to add buttons to.</summary>
+        static VisualElement LabeledRow(VisualElement parent, string caption)
+        {
+            var row = UiToolkitRoot.Row();
+            row.style.alignItems = Align.FlexStart;
+            row.style.marginTop = 2;
+            row.style.marginBottom = 2;
+            var head = UiToolkitRoot.Label(caption, 13, UiToolkitRoot.TextDim);
+            head.style.width = CaptionWidth;
+            head.style.flexShrink = 0;
+            head.style.marginTop = 7;   // on the middle of the first line of 24-26 px buttons
+            row.Add(head);
+            var group = UiToolkitRoot.Row();
+            group.style.flexWrap = Wrap.Wrap;
+            group.style.flexGrow = 1;
+            group.style.flexShrink = 1;
+            group.style.flexBasis = 0;
+            row.Add(group);
+            parent.Add(row);
+            return group;
         }
 
         static void Enable(Button b, bool on)

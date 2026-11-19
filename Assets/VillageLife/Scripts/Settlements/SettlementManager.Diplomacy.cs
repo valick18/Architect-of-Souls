@@ -41,6 +41,30 @@ namespace VillageLife.Settlements
     }
 
     /// <summary>
+    /// Fix pack (UI): what a council (or a running war) is heading towards, for the forecast of the Diplomacy window.
+    /// </summary>
+    public enum DiplomacyIntent { Alliance, BreakAlliance, War, Tribute, Envoys, Peace, Conquest }
+
+    /// <summary>
+    /// Fix pack (UI): one line of the diplomacy forecast. Built by SettlementManager.ForecastDiplomacy from the same rules
+    /// and thresholds as the daily council (ForeignPolicy) and the daily war evaluation (EvaluateWar). Runtime only, never saved.
+    /// </summary>
+    public sealed class DiplomacyForecast
+    {
+        public SettlementData Actor;      // the side whose council (or war) decides
+        public SettlementData Other;
+        public DiplomacyIntent Intent;
+        public bool Ready;                // every condition of the rule holds today
+        public bool Certain;              // Ready without dice: it happens at the next daily evaluation
+        public float DailyChance;         // Ready and not Certain: the chance of the rule per day (0..1)
+        public float Closeness01;         // 0..1, how close the decisive value is to its threshold
+        public int DaysEstimate = -1;     // rough days until the threshold at today's trend; -1 = unknown or not approaching
+        public string Measure;            // the decisive value against its threshold
+        public string Reason;             // why they are heading there
+        public string Missing;            // what still has to change (null when Ready)
+    }
+
+    /// <summary>
     /// Interaction between civilisations (design doc 25.8): settlements discover each other, keep relations,
     /// trade by caravans, share technologies with their partners, quarrel over borders, and overcrowded villages
     /// send young families away to found daughter settlements.
@@ -751,6 +775,308 @@ namespace VillageLife.Settlements
                 if (ch == null || ch == v || !ch.Alive || !SpeciesRegistry.Get(ch.SpeciesId).IsInfant(ch.AgeYears)) continue;
                 if (ch.CarrierId == v.Id || ch.CarrierId < 0 && ch.MotherId == v.Id) { MoveVillagerTo(ch, from, to); ch.CarrierId = v.Id; ch.Position = ch.PreviousPosition = ch.Destination = v.Position; }
             }
+        }
+
+        // ---------- Fix pack (UI): read-only forecast of the foreign policy (Diplomacy window, tab «Наміри») ----------
+
+        /// <summary>Fix pack (UI): days left of the truce between a and b (0 = no truce).</summary>
+        public int TruceDaysLeft(SettlementData a, SettlementData b)
+        {
+            if (a == null || b == null || _clock == null) return 0;
+            EnsureCiv(a);
+            int day = _clock.State.Day, left = 0;
+            for (int i = 0; i < a.Truces.Count; i++)
+                if (a.Truces[i].OtherId == b.Id) left = Mathf.Max(left, a.Truces[i].UntilDay - day);
+            return left;
+        }
+
+        /// <summary>
+        /// Fix pack (UI): the predictable part of the daily change of the relation between a and b (not at war), from
+        /// DailyRelations and ForeignPolicy: both peoples aggressive -2, an old grudge heals +1 while the relation is below
+        /// zero, a grievance over 20 costs 2% of its size in its council, the Diplomacy discovery adds +0.5 per council,
+        /// tribute -0.5. Caravans add +1 per trade on top (not counted: they depend on stocks and prices).
+        /// </summary>
+        public float RelationTrendPerDay(SettlementData a, SettlementData b)
+        {
+            if (a == null || b == null || a == b || !AreInContact(a, b) || AtWar(a, b)) return 0f;
+            float rel = Relation(a, b);
+            float d = 0f;
+            bool hostile = IsAggressive(GetRuntime(a.Id)) && IsAggressive(GetRuntime(b.Id)) && !IsAllied(a, b);
+            if (hostile) d -= 2f;
+            else if (rel < 0f) d += 1f;
+            float ga = GrievanceAgainst(a, b.Id), gb = GrievanceAgainst(b, a.Id);
+            if (ga > 20f) d -= ga * 0.02f;
+            if (gb > 20f) d -= gb * 0.02f;
+            if (TechTree.CanAlly(a) && rel > -40f) d += 0.5f;
+            if (TechTree.CanAlly(b) && rel > -40f) d += 0.5f;
+            if (a.TributeTo == b.Id || b.TributeTo == a.Id) d -= 0.5f;
+            return d;
+        }
+
+        /// <summary>
+        /// Fix pack (UI): fills 'into' with what every council is heading towards (alliances, broken alliances, wars,
+        /// tribute demands, peace envoys) and how the running wars may end (conquest, tribute, white peace). Uses the
+        /// thresholds of ForeignPolicy and EvaluateWar; their dice are reported as daily chances and never rolled here.
+        /// Read-only: changes no game state (only repairs the parallel diplomacy lists like every other query).
+        /// </summary>
+        public void ForecastDiplomacy(List<DiplomacyForecast> into)
+        {
+            if (into == null) return;
+            into.Clear();
+            if (_clock == null) return;
+            int day = _clock.State.Day;
+            for (int i = 0; i < _settlements.Count; i++)
+            {
+                var s = _settlements[i];
+                if (s == null || s.Erased || s.Population == 0) continue;
+                EnsureDiplomacy(s);
+                EnsureCiv(s);
+                for (int k = 0; k < s.Contacts.Count; k++)
+                {
+                    var o = GetSettlement(s.Contacts[k]);
+                    if (o == null || o == s || o.Erased || o.Population == 0) continue;
+                    EnsureDiplomacy(o);
+                    EnsureCiv(o);
+                    if (AtWar(s, o))
+                    {
+                        if (s.Id < o.Id || WarWith(o, s.Id) == null) ForecastWarEnd(s, o, day, into);
+                        continue;
+                    }
+                    ForecastCouncil(s, o, s.ContactRelations[k], into);
+                }
+            }
+            // an alliance (or its end) concerns the pair: keep the line of the side that is closer to it
+            for (int i = into.Count - 1; i >= 0; i--)
+            {
+                var f = into[i];
+                if (f.Intent != DiplomacyIntent.Alliance && f.Intent != DiplomacyIntent.BreakAlliance) continue;
+                for (int j = 0; j < i; j++)
+                {
+                    var g = into[j];
+                    if (g.Intent != f.Intent) continue;
+                    if (!((g.Actor == f.Actor && g.Other == f.Other) || (g.Actor == f.Other && g.Other == f.Actor))) continue;
+                    if (FcBetter(f, g)) into[j] = f;
+                    into.RemoveAt(i);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>Fix pack (UI): s's council about its neighbour o, in the order of ForeignPolicy.</summary>
+        void ForecastCouncil(SettlementData s, SettlementData o, float rel, List<DiplomacyForecast> into)
+        {
+            var rt = GetRuntime(s.Id);
+            var ort = GetRuntime(o.Id);
+            if (rt == null || ort == null) return;
+            float trend = RelationTrendPerDay(s, o);
+
+            // allies: the council breaks the alliance below relation 15; allies neither fight nor demand tribute
+            if (IsAllied(s, o))
+            {
+                int breakDays = FcDaysTo(rel, 14.99f, trend);
+                if (rel < 30f || (breakDays >= 0 && breakDays <= 30))
+                    into.Add(new DiplomacyForecast
+                    {
+                        Actor = s, Other = o, Intent = DiplomacyIntent.BreakAlliance,
+                        Ready = rel < 15f, Certain = rel < 15f,
+                        Closeness01 = Mathf.Clamp01((55f - rel) / 40f),
+                        DaysEstimate = rel < 15f ? 0 : breakDays,
+                        Measure = "стосунки " + FcFmt(rel) + ", союз розпадається нижче 15",
+                        Reason = "союзники охололи одне до одного" + FcTrend(trend),
+                        Missing = rel < 15f ? null : "стосунки мають упасти нижче 15"
+                    });
+                return;
+            }
+
+            bool truce = HasTruce(s, o);
+            int truceLeft = truce ? TruceDaysLeft(s, o) : 0;
+            float grv = GrievanceAgainst(s, o.Id);
+            float my = MilitaryStrength(rt), their = MilitaryStrength(ort);
+            float ratio = my / Mathf.Max(0.5f, their);
+            float agg = LeaderTrait(s, TraitAggression), fr = LeaderTrait(s, TraitFriendliness);
+
+            // alliance: relation 60 (40 against a common enemy) and a way to treat (Diplomacy, relation 80 or the enemy); 30% a day
+            var common = CommonEnemy(s, o);
+            float allyNeed = common != null ? 40f : 60f;
+            bool canTreat = TechTree.CanAlly(s) || TechTree.CanAlly(o) || rel >= 80f || common != null;
+            if (rel >= 20f || common != null)
+            {
+                bool ready = rel >= allyNeed && canTreat;
+                string miss = null;
+                if (rel < allyNeed) miss = "стосунки " + FcFmt(rel) + " з потрібних " + FcFmt(allyNeed);
+                if (!canTreat) miss = FcJoin(miss, "потрібне відкриття «" + FcTechName(TechId.Diplomacy) + "» в одного з них, стосунки від 80 або спільний ворог");
+                into.Add(new DiplomacyForecast
+                {
+                    Actor = s, Other = o, Intent = DiplomacyIntent.Alliance,
+                    Ready = ready, DailyChance = 0.3f,
+                    Closeness01 = Mathf.Clamp01(rel / allyNeed) * (canTreat ? 1f : 0.85f),
+                    DaysEstimate = ready ? 0 : canTreat ? FcDaysTo(rel, allyNeed, trend) : -1,
+                    Measure = "стосунки " + FcFmt(rel) + " з " + FcFmt(allyNeed),
+                    Reason = (common != null ? "спільний ворог «" + common.Name + "»" : rel >= 50f ? "давня дружба" : "добрі сусіди") + FcTrend(trend),
+                    Missing = miss
+                });
+            }
+
+            // tribute demand: aggressive chief (over 0.6), relation under 10, strength over 2.2x; 15% a day.
+            // A brave neighbour (bravery 0.55+) refuses and the demand becomes a war.
+            if (!truce && o.TributeTo < 0 && s.TributeTo != o.Id && agg > 0.6f && rel < 10f && ratio > 1.6f)
+            {
+                bool ready = ratio > 2.2f;
+                bool refuses = LeaderTrait(o, TraitBravery) >= 0.55f;
+                into.Add(new DiplomacyForecast
+                {
+                    Actor = s, Other = o, Intent = DiplomacyIntent.Tribute,
+                    Ready = ready, DailyChance = 0.15f,
+                    Closeness01 = Mathf.Clamp01(ratio / 2.2f),
+                    Measure = "сила " + ratio.ToString("0.0") + "× від сусіда, потрібно понад 2.2×",
+                    Reason = "войовничий вождь і слабший сусід" + (refuses
+                        ? "; «" + o.Name + "» відважне: відмовить, і почнеться війна"
+                        : "; «" + o.Name + "», ймовірно, погодиться платити 10 днів"),
+                    Missing = ready ? null : "перевага в силі має зрости до 2.2×"
+                });
+            }
+
+            // declaration of war: no truce, relation under -60, a reason to fight (aggressive chief, grievance over 60 or
+            // the war policy), strength over 1.2x, war weariness under 40; 25% a day
+            bool wantsWar = agg > 0.55f || grv > 60f || s.Policy == (int)CivPolicy.War;
+            if (rel < -20f || grv > 20f)
+            {
+                bool ready = !truce && rel < -60f && wantsWar && ratio > 1.2f && s.WarWeariness < 40f;
+                string miss = null;
+                if (truce) miss = "перемир'я ще " + truceLeft + " дн.";
+                if (rel >= -60f) miss = FcJoin(miss, "стосунки " + FcFmt(rel) + ", рада оголошує війну лише нижче -60");
+                if (!wantsWar) miss = FcJoin(miss, "вождь не войовничий, образа не сягає 60 і курс ради не «Війна»");
+                if (ratio <= 1.2f) miss = FcJoin(miss, "сила лише " + ratio.ToString("0.0") + "× від сусіда, потрібно понад 1.2×");
+                if (s.WarWeariness >= 40f) miss = FcJoin(miss, "втома від війни " + FcFmt(s.WarWeariness) + ", потрібно менше 40");
+                int days = ready ? 0 : -1;
+                if (!ready && wantsWar && ratio > 1.2f && s.WarWeariness < 40f)
+                {
+                    int relDays = rel < -60f ? 0 : FcDaysTo(rel, -60.01f, trend);
+                    if (relDays >= 0) days = Mathf.Max(relDays, truceLeft);
+                }
+                string why = grv > 20f ? "образа " + FcFmt(grv) + ": " + GrievanceReason(s, o.Id) : rel < QuarrelRelation ? "суперечка за кордони" : "напружені стосунки";
+                if (agg > 0.55f) why += "; войовничий вождь";
+                if (s.Policy == (int)CivPolicy.War) why += "; курс ради «Війна»";
+                into.Add(new DiplomacyForecast
+                {
+                    Actor = s, Other = o, Intent = DiplomacyIntent.War,
+                    Ready = ready, DailyChance = 0.25f,
+                    Closeness01 = Mathf.Clamp01((20f - rel) / 80f) * (ready ? 1f : 0.9f),
+                    DaysEstimate = days,
+                    Measure = "стосунки " + FcFmt(rel) + " (поріг війни -60)",
+                    Reason = why + FcTrend(trend),
+                    Missing = miss
+                });
+            }
+
+            // peace envoys from a friendly chief while the relation is under -30; 20% a day, +6 and more
+            if (rel < -30f && fr > 0.65f)
+                into.Add(new DiplomacyForecast
+                {
+                    Actor = s, Other = o, Intent = DiplomacyIntent.Envoys,
+                    Ready = true, DailyChance = 0.2f, Closeness01 = 0.5f, DaysEstimate = 0,
+                    Measure = "стосунки " + FcFmt(rel),
+                    Reason = "миролюбний вождь шле послів із дарами: стосунки +6 і більше"
+                });
+        }
+
+        /// <summary>Fix pack (UI): how the war between a and b may end, in the order of EvaluateWar.</summary>
+        void ForecastWarEnd(SettlementData a, SettlementData b, int day, List<DiplomacyForecast> into)
+        {
+            var ra = GetRuntime(a.Id);
+            var rb = GetRuntime(b.Id);
+            if (ra == null || rb == null) return;
+            float sa = MilitaryStrength(ra), sb = MilitaryStrength(rb);
+            var strong = sa >= sb ? a : b;
+            var weak = strong == a ? b : a;
+            float ratio = Mathf.Max(sa, sb) / Mathf.Max(0.5f, Mathf.Min(sa, sb));
+            var wa = WarWith(a, b.Id);
+            var wb = WarWith(b, a.Id);
+            int days = wa != null ? day - wa.StartDay : wb != null ? day - wb.StartDay : 0;
+            bool helperWar = (wa != null && wa.HelpingId >= 0) || (wb != null && wb.HelpingId >= 0);
+            string helperNote = "";
+            if (helperWar)
+            {
+                var helped = GetSettlement(wa != null && wa.HelpingId >= 0 ? wa.HelpingId : wb.HelpingId);
+                if (helped != null) helperNote = "; це війна за союзника «" + helped.Name + "»: скінчиться й разом з його миром";
+            }
+
+            // conquest: at most 3 people left against 6+, strength over 2.5x, not a war for an ally
+            if (!helperWar && weak.Population <= 3 && strong.Population >= 6 && ratio > 2.5f)
+            {
+                into.Add(new DiplomacyForecast
+                {
+                    Actor = strong, Other = weak, Intent = DiplomacyIntent.Conquest,
+                    Ready = true, Certain = true, Closeness01 = 1f, DaysEstimate = 0,
+                    Measure = "сила " + ratio.ToString("0.0") + "×, у «" + weak.Name + "» лише " + weak.Population + " мешк.",
+                    Reason = "«" + weak.Name + "» знесилене: переможці приєднають його за найближчий день"
+                });
+                return;
+            }
+
+            // surrender with tribute: the weaker side is worn out (over 65) and the enemy over 1.5x stronger; 60% a day
+            bool surrender = weak.WarWeariness > 65f && ratio > 1.5f;
+            // white peace: both worn out (over 45), else the dice of a long war (over 12 days, 25%), diplomats (15%),
+            // peaceful chiefs (friendliness over 0.7 after 3 days, 30%)
+            float peaceful = (LeaderTrait(a, TraitFriendliness) + LeaderTrait(b, TraitFriendliness)) * 0.5f;
+            bool tired = a.WarWeariness > 45f && b.WarWeariness > 45f;
+            bool diplomats = TechTree.CanAlly(a) || TechTree.CanAlly(b);
+            float none = 1f;
+            if (days > 12) none *= 0.75f;
+            if (diplomats) none *= 0.85f;
+            if (peaceful > 0.7f && days > 3) none *= 0.7f;
+            float white = tired ? 1f : 1f - none;
+            float chance = surrender ? 0.6f + 0.4f * white : white;
+            int toTired = Mathf.Max(FcDaysToWeariness(a.WarWeariness), FcDaysToWeariness(b.WarWeariness));
+
+            string reason;
+            if (tired) reason = "обидва поселення виснажені війною: мир без умов";
+            else if (surrender) reason = "«" + weak.Name + "» виснажене (втома " + FcFmt(weak.WarWeariness) + "), а «" + strong.Name + "» сильніше в " + ratio.ToString("0.0") + "×: може здатися й платити данину";
+            else
+            {
+                reason = null;
+                if (days > 12) reason = FcJoin(reason, "війна затяглася (" + days + " дн.)");
+                if (diplomats) reason = FcJoin(reason, "дипломати шукають миру");
+                if (peaceful > 0.7f && days > 3) reason = FcJoin(reason, "миролюбні вожді");
+                if (reason == null) reason = "сторони ще не втомилися від війни";
+            }
+            into.Add(new DiplomacyForecast
+            {
+                Actor = a, Other = b, Intent = DiplomacyIntent.Peace,
+                Ready = tired || chance > 0f, Certain = tired, DailyChance = chance,
+                Closeness01 = Mathf.Clamp01(Mathf.Max(Mathf.Min(a.WarWeariness, b.WarWeariness) / 45f, chance)),
+                DaysEstimate = tired ? 0 : toTired,
+                Measure = "втома від війни: «" + a.Name + "» " + FcFmt(a.WarWeariness) + ", «" + b.Name + "» " + FcFmt(b.WarWeariness) + " (мир, коли в обох понад 45)",
+                Reason = reason + helperNote,
+                Missing = tired ? null : "без умов помиряться, коли втома обох перевищить 45 (битви це прискорюють)"
+            });
+        }
+
+        static bool FcBetter(DiplomacyForecast a, DiplomacyForecast b) => a.Ready != b.Ready ? a.Ready : a.Closeness01 > b.Closeness01;
+
+        /// <summary>Days until value reaches target at 'trend' a day; -1 when it does not move towards it.</summary>
+        static int FcDaysTo(float value, float target, float trend)
+        {
+            float gap = target - value;
+            if (Mathf.Abs(gap) < 0.01f) return 0;
+            if (Mathf.Abs(trend) < 0.01f || Mathf.Sign(gap) != Mathf.Sign(trend)) return -1;
+            return Mathf.Min(999, Mathf.CeilToInt(gap / trend));
+        }
+
+        /// <summary>Days until war weariness passes 45 (DailyWars adds 1.5 a day at war; battles add more).</summary>
+        static int FcDaysToWeariness(float weariness) => weariness > 45f ? 0 : Mathf.FloorToInt((45f - weariness) / 1.5f) + 1;
+
+        static string FcFmt(float v) => Mathf.RoundToInt(v).ToString();
+
+        static string FcJoin(string a, string b) => string.IsNullOrEmpty(a) ? b : a + "; " + b;
+
+        static string FcTrend(float trend) =>
+            Mathf.Abs(trend) < 0.05f ? "" : "; стосунки змінюються приблизно на " + trend.ToString("+0.0;-0.0") + " за день";
+
+        static string FcTechName(TechId id)
+        {
+            var d = TechTree.Get(id);
+            return d != null && !string.IsNullOrEmpty(d.Name) ? d.Name : "Дипломатія";
         }
     }
 }

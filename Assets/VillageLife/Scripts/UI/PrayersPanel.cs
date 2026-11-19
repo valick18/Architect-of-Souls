@@ -93,6 +93,7 @@ namespace VillageLife.UI
             bool show = _open && !MainMenuPanel.IsBlocking && _interaction != null && _settlements != null;   // Stage 13: nothing but the main menu
             _win.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show) return;
+            UiToolkitRoot.FitHeight(_win, 70f, WinHeight, 190f, 360f);   // Fix pack (UI): 70 .. screen - 190 like the old rect, on every screen
             if (Time.unscaledTime < _refreshAt) return;
             Refresh();
             Fill();

@@ -6,11 +6,12 @@ namespace VillageLife.UI
     public static class UiStyles
     {
         public static GUIStyle Panel, Title, Label, Small, Header, Button, ButtonActive, Toast, Warning, PowerButton;
+        public static GUIStyle TopInfo, TopInfoSmall;   // Fix pack (UI): the info text of the top bar
         static Texture2D _white;
 
         public static void Ensure()
         {
-            if (Panel != null && Panel.normal.background != null) return;
+            if (Panel != null && Panel.normal.background != null && TopInfo != null) return;
             Panel = new GUIStyle(GUI.skin.box) { padding = new RectOffset(12, 12, 10, 10), alignment = TextAnchor.UpperLeft };
             Panel.normal.background = MakeTex(new Color(0.08f, 0.10f, 0.13f, 0.97f));
             Title = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold };
@@ -20,7 +21,7 @@ namespace VillageLife.UI
             Label = new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true };
             Label.normal.textColor = new Color(0.92f, 0.94f, 0.96f);
             Small = new GUIStyle(Label) { fontSize = 13 };
-            Small.normal.textColor = new Color(0.70f, 0.75f, 0.80f);
+            Small.normal.textColor = new Color(0.79f, 0.83f, 0.87f);   // Fix pack (UI): was 0.70/0.75/0.80, too dim on the dark panels
             Warning = new GUIStyle(Label) { fontSize = 14 };
             Warning.normal.textColor = new Color(1f, 0.55f, 0.45f);
             Button = new GUIStyle(GUI.skin.button) { fontSize = 14 };
@@ -38,6 +39,11 @@ namespace VillageLife.UI
             ButtonActive.alignment = TextAnchor.MiddleCenter;
             Toast = new GUIStyle(Label) { fontSize = 14, padding = new RectOffset(10, 10, 4, 4) };
             Toast.normal.background = MakeTex(new Color(0f, 0f, 0f, 0.6f));
+            // Fix pack (UI): top bar text: bright, one line, clipped at its rectangle (the old Label style wrapped a long
+            // line into a second line that fell out of the 46 px bar)
+            TopInfo = new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = false, clipping = TextClipping.Clip, alignment = TextAnchor.MiddleLeft };
+            TopInfo.normal.textColor = new Color(0.97f, 0.95f, 0.89f);
+            TopInfoSmall = new GUIStyle(TopInfo) { fontSize = 13 };
         }
 
         static Texture2D MakeTex(Color c)

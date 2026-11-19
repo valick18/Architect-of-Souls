@@ -119,6 +119,8 @@ namespace VillageLife.Settlements
             int max = Mathf.Max(1, rt.Population / 3);
             var w = b.WorkerId >= 0 ? rt.GetVillager(b.WorkerId) : null;
             if (w != null && !CanWork(w)) { ReleaseWorker(b); w = null; }
+            if (w != null && WorkShifts.IsRestTime(w, rt)) { ReleaseWorker(b); w = null; }   // fix pack: the shift changes at dusk and dawn
+            bool night = rt.IsNightAt(b.Position);
             if (w == null)
             {
                 if (workers >= max || rt.Population < 3) return false;
@@ -127,7 +129,9 @@ namespace VillageLife.Settlements
                 {
                     if (!CanWork(o) || IsBusyElsewhere(rt, o)) continue;
                     if (o.Action != ActionType.Idle && o.Action != ActionType.Wander && o.Action != ActionType.Rest && o.Action != ActionType.Socialize && o.Action != ActionType.Work) continue;
+                    if (WorkShifts.IsRestTime(o, rt)) continue;   // fix pack: nobody is fetched in their own rest time
                     float d = SphericalMath.ArcDistance(o.Position, b.Position, _planet.Data.Radius);
+                    if (!night && WorkShifts.IsNightShift(o, rt)) d += 15f;   // by day the day shift goes first
                     if (o.Profession != Jobs.Profession.None && o.Profession != Jobs.Profession.Builder) d += 25f;
                     if (d < best) { best = d; w = o; }
                 }
@@ -392,7 +396,7 @@ namespace VillageLife.Settlements
             if (st.GetFood(input) < 1f) { ReleaseWorker(b); return false; }
             bool here = TendBuilding(rt, b, gesture, ref workers);
             float rate = here ? 1f : 0.25f;
-            if (rt.IsNightAt(b.Position)) rate *= 0.3f;
+            if (rt.IsNightAt(b.Position) && !here) rate *= 0.3f;   // fix pack: with a worker of the night shift at the door it runs at full speed
             float use = Mathf.Min(st.GetFood(input), inAmount * rate);
             if (use <= 0.01f) return false;
             st.AddFood(input, -use);

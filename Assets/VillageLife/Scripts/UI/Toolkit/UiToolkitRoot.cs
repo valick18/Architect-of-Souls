@@ -15,6 +15,9 @@ namespace VillageLife.UI.Toolkit
     /// Stage 25: the panel uses the default runtime theme (Resources/UI/VillageLifeTheme.tss) so scroll views, buttons
     /// and scrollbars lay out as they should; without it the helpers below still set every style they depend on
     /// (scroll view layout, clipping, buttons that never shrink or wrap). TabBar: real tabs with an underline.
+    /// Fix pack (UI): the panel scale follows UiScale exactly (one toolkit unit = one IMGUI unit at every resolution),
+    /// labels and rows are never squeezed below their text height in a column, scroll content is as wide as its
+    /// viewport, a clicked window comes to the front, and FitHeight / FitWidth keep big windows on the screen.
     /// </summary>
     public sealed class UiToolkitRoot : MonoBehaviour, IUiPanel
     {
@@ -52,6 +55,7 @@ namespace VillageLife.UI.Toolkit
             _settings.referenceResolution = new Vector2Int(1920, 1080);
             _settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
             _settings.match = 1f;
+            SyncScale();   // Fix pack (UI)
             _settings.sortingOrder = 50;
             _settings.clearColor = false;
             // Stage 25: without a theme the built-in controls (ScrollView, Scroller) had no layout: content spilled out of
@@ -65,6 +69,25 @@ namespace VillageLife.UI.Toolkit
         }
 
         void OnEnable() => UiBlocker.Register(this);
+
+        // Fix pack (UI): with a fixed 1080 p reference the toolkit windows used a smaller scale than the IMGUI bars below
+        // 810 p (UiScale.Factor never goes under 0.75): at 1366x768 or 1280x720 text got tiny and the toolkit windows no
+        // longer lined up with the IMGUI top bar and lists. The reference now follows the screen, so with match = 1
+        // (height) the toolkit scale is exactly UiScale.Factor (unchanged at 1080 p and above).
+        int _scaledW = -1, _scaledH = -1;
+
+        void Update() => SyncScale();
+
+        void SyncScale()
+        {
+            if (_settings == null) return;
+            int sw = Screen.width, sh = Screen.height;
+            if (sw == _scaledW && sh == _scaledH) return;
+            _scaledW = sw;
+            _scaledH = sh;
+            float f = UiScale.Factor;
+            _settings.referenceResolution = new Vector2Int(Mathf.Max(1, Mathf.RoundToInt(sw / f)), Mathf.Max(1, Mathf.RoundToInt(sh / f)));
+        }
         void OnDisable() => UiBlocker.Unregister(this);
 
         void OnDestroy()
@@ -121,6 +144,13 @@ namespace VillageLife.UI.Toolkit
                 head.Add(x);
             }
             w.Add(head);
+            // Fix pack (UI): a click on a window brings it above the other windows (centred windows opened together used
+            // to cover each other in the order they were created). Tooltips and modal overlays bring themselves back on top.
+            w.RegisterCallback<PointerDownEvent>(_ =>
+            {
+                var p = w.parent;
+                if (p != null && p.IndexOf(w) < p.childCount - 1) w.BringToFront();
+            }, TrickleDown.TrickleDown);
             return w;
         }
 
@@ -129,6 +159,7 @@ namespace VillageLife.UI.Toolkit
             var r = new VisualElement();
             r.style.flexDirection = FlexDirection.Row;
             r.style.alignItems = Align.Center;
+            NoVerticalSqueeze(r);   // Fix pack (UI): a row in a column keeps its height
             return r;
         }
 
@@ -142,7 +173,10 @@ namespace VillageLife.UI.Toolkit
             l.style.marginLeft = l.style.marginRight = 2;
             l.style.marginTop = l.style.marginBottom = 0;
             l.style.paddingLeft = l.style.paddingRight = l.style.paddingTop = l.style.paddingBottom = 0;
-            l.style.flexShrink = 1;
+            // Fix pack (UI): was flexShrink = 1 everywhere: in a fixed-height window (or card) the labels were squeezed
+            // below their text height and the lines overlapped. Now a label shrinks only sideways inside a row (so it
+            // wraps) and keeps its height in a column; an explicit flexShrink set by the caller wins.
+            NoVerticalSqueeze(l);
             return l;
         }
 
@@ -215,6 +249,9 @@ namespace VillageLife.UI.Toolkit
                 vp.style.flexShrink = 1;
             }
             s.contentContainer.style.flexShrink = 0;
+            // Fix pack (UI): the content is exactly as wide as the viewport, so text without a fixed width wraps inside the
+            // list instead of running under the scrollbar
+            s.contentContainer.style.width = new Length(100f, LengthUnit.Percent);
             StyleScroller(s.verticalScroller);
             return s;
         }
@@ -259,6 +296,92 @@ namespace VillageLife.UI.Toolkit
             e.style.marginTop = e.style.marginBottom = marginY;
             e.style.backgroundColor = new Color(PanelBorder.r, PanelBorder.g, PanelBorder.b, 0.3f);
             return e;
+        }
+
+        // ------------------------------------------------------------------ Fix pack (UI): layout helpers
+
+        /// <summary>Fix pack (UI): an element that sits in a column (window, card, scroll list) keeps its natural height;
+        /// inside a row it may still shrink sideways. Applied when the element enters the panel, and only when the caller
+        /// has not chosen a flex-shrink itself.</summary>
+        public static void NoVerticalSqueeze(VisualElement e)
+        {
+            if (e == null) return;
+            e.RegisterCallback<AttachToPanelEvent>(OnAttachNoSqueeze);
+        }
+
+        static void OnAttachNoSqueeze(AttachToPanelEvent evt)
+        {
+            if (evt.target != evt.currentTarget) return;
+            var e = evt.currentTarget as VisualElement;
+            if (e == null || e.parent == null) return;
+            if (e.style.flexShrink.keyword != StyleKeyword.Null) return;   // chosen by the caller (or already fixed)
+            if (IsRow(e.parent)) return;
+            e.style.flexShrink = 0;
+        }
+
+        static bool IsRow(VisualElement p)
+        {
+            var fd = p.style.flexDirection;
+            FlexDirection d = fd.keyword == StyleKeyword.Null ? p.resolvedStyle.flexDirection : fd.value;
+            return d == FlexDirection.Row || d == FlexDirection.RowReverse;
+        }
+
+        /// <summary>Fix pack (UI): width of the toolkit panel in UI units (the IMGUI virtual width before the first layout).</summary>
+        public static float PanelWidth()
+        {
+            var root = Instance != null ? Instance.Root : null;
+            float w = root != null ? root.layout.width : float.NaN;
+            return float.IsNaN(w) || w < 200f ? UiScale.VirtualWidth : w;
+        }
+
+        /// <summary>Fix pack (UI): height of the toolkit panel in UI units (the IMGUI virtual height before the first layout).</summary>
+        public static float PanelHeight()
+        {
+            var root = Instance != null ? Instance.Root : null;
+            float h = root != null ? root.layout.height : float.NaN;
+            return float.IsNaN(h) || h < 200f ? UiScale.VirtualHeight : h;
+        }
+
+        /// <summary>Fix pack (UI): a fixed-height window never runs past the bottom of the screen or into the god's powers
+        /// bar: height = min(preferred, panel height - top - bottom reserve), but at least minHeight. Touches the style
+        /// only when the value changes. Returns the height used.</summary>
+        public static float FitHeight(VisualElement win, float top, float preferred, float bottomReserve, float minHeight = 280f)
+        {
+            if (win == null) return preferred;
+            float h = Mathf.Round(Mathf.Max(minHeight, Mathf.Min(preferred, PanelHeight() - top - bottomReserve)));
+            var cur = win.style.height;
+            if (cur.keyword != StyleKeyword.Undefined || Mathf.Abs(cur.value.value - h) > 0.5f) win.style.height = h;
+            return h;
+        }
+
+        /// <summary>Fix pack (UI): width = min(preferred, panel width - margin), at least minWidth. Returns the width used.</summary>
+        public static float FitWidth(VisualElement win, float preferred, float margin, float minWidth = 360f)
+        {
+            if (win == null) return preferred;
+            float w = Mathf.Round(Mathf.Max(minWidth, Mathf.Min(preferred, PanelWidth() - margin)));
+            var cur = win.style.width;
+            if (cur.keyword != StyleKeyword.Undefined || Mathf.Abs(cur.value.value - w) > 0.5f) win.style.width = w;
+            return w;
+        }
+
+        /// <summary>Fix pack (UI): a small coloured badge on one line (state of a neighbour, kind of a forecast).</summary>
+        public static Label Tag(string text, Color color)
+        {
+            var l = new Label(text);
+            l.style.fontSize = 12;
+            l.style.color = color;
+            l.style.unityFontStyleAndWeight = FontStyle.Bold;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            l.style.flexShrink = 0;
+            l.style.backgroundColor = new Color(color.r, color.g, color.b, 0.16f);
+            l.style.borderTopLeftRadius = l.style.borderTopRightRadius = l.style.borderBottomLeftRadius = l.style.borderBottomRightRadius = 4;
+            l.style.paddingLeft = l.style.paddingRight = 6;
+            l.style.paddingTop = l.style.paddingBottom = 1;
+            l.style.marginLeft = 6;
+            l.style.marginRight = 0;
+            l.style.marginTop = l.style.marginBottom = 0;
+            return l;
         }
     }
 
@@ -329,7 +452,9 @@ namespace VillageLife.UI.Toolkit
             b.style.backgroundColor = on ? new Color(UiToolkitRoot.Accent.r, UiToolkitRoot.Accent.g, UiToolkitRoot.Accent.b, 0.14f) : new Color(0f, 0f, 0f, 0f);
             b.style.borderBottomColor = on ? UiToolkitRoot.Accent : new Color(0f, 0f, 0f, 0f);
             b.style.color = on ? UiToolkitRoot.Text : UiToolkitRoot.TextDim;
-            b.style.unityFontStyleAndWeight = on ? FontStyle.Bold : FontStyle.Normal;
+            // Fix pack (UI): the same weight for every tab: a bold selected tab was wider, so in narrow windows the tab row
+            // re-wrapped (and the whole window jumped) on every click; the accent underline and colour mark the selection
+            b.style.unityFontStyleAndWeight = FontStyle.Normal;
         }
     }
 }

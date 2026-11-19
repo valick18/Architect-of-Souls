@@ -91,38 +91,76 @@ namespace VillageLife.UI
             var t = _clock.State;
             float local = SphericalMath.LocalSolarHour(t.HourOfDay, _camera.FocusDirection);
             int hh = (int)local, mm = (int)((local - hh) * 60f);
-            string weather = focus != null ? (focus.IsRaining ? "  · Дощ" : "  · Ясно") : "";
-            string info = "Населення: " + _settlements.TotalPopulation + "   Поселень: " + _settlements.Settlements.Count +
-                          "   День " + t.Day + " · Рік " + t.Year + " · " + SeasonNames[(int)t.Season] +
-                          "   " + hh.ToString("00") + ":" + mm.ToString("00") + weather;
+            string weather = focus != null ? (focus.IsRaining ? " · Дощ" : " · Ясно") : "";
+            string people = "Населення: " + _settlements.TotalPopulation + "   Поселень: " + _settlements.Settlements.Count;
+            string when = "День " + t.Day + " · Рік " + t.Year + " · " + SeasonNames[(int)t.Season] + "   " + hh.ToString("00") + ":" + mm.ToString("00") + weather;
             if (GUI.Button(new Rect(10f, 8f, 92f, 30f), _windowsOpen ? "Вікна ▴" : "Вікна ▾", _windowsOpen ? UiStyles.ButtonActive : UiStyles.Button)) _windowsOpen = !_windowsOpen;
-            // Stage 15: the info line gets the whole room left of the buttons (prayers, technologies and the chronicle
-            // are in the "Вікна" menu and on P / T / J); it shrinks its font instead of being cut off
-            Rect infoRect = new Rect(110f, 12f, Mathf.Max(120f, w - 1236f - 116f), 26f);
-            var infoStyle = UiStyles.Label;
-            if (infoStyle.CalcSize(new GUIContent(info)).x > infoRect.width) infoStyle = UiStyles.Small;
-            GUI.Label(infoRect, info, infoStyle);
-            if (GUI.Button(new Rect(w - 1236f, 8f, 116f, 30f), "Налаштування", UiStyles.Button) && SettingsPanel.Instance != null) SettingsPanel.Instance.Toggle();
-            if (GUI.Button(new Rect(w - 1114f, 8f, 112f, 30f), "Меню (F10)", UiStyles.Button) && SaveMenuPanel.Instance != null) SaveMenuPanel.Instance.Toggle();
 
+            // Fix pack (UI): the right-hand group is laid out from the right edge with measured widths. Before, every
+            // block had a fixed offset from the right edge (w-1236, w-990, ...): the faith value ran into the "Планета"
+            // button, and below ~1700 virtual px the info line got a tiny slot, switched to a dim wrapping style and its
+            // second line fell out of the bar. Now the info line gets all the room left of the buttons, in bright text,
+            // on one line, or on two lines (population / date and time) when one does not fit; on narrow screens the
+            // buttons use short captions first.
             var god = _interaction.God;
-            float fx = w - 990f;
-            GUI.Label(new Rect(fx, 12f, 60f, 24f), "Віра", UiStyles.Header);
-            UiStyles.Bar(new Rect(fx + 48f, 17f, 130f, 12f), god.Faith / god.MaxFaith, new Color(1f, 0.85f, 0.35f));
-            GUI.Label(new Rect(fx + 184f, 12f, 80f, 24f), god.Faith.ToString("0") + "/" + god.MaxFaith.ToString("0"), UiStyles.Small);
+            string faithText = god.Faith.ToString("0") + "/" + god.MaxFaith.ToString("0");
+            float faithValueW = Mathf.Ceil(UiStyles.TopInfoSmall.CalcSize(new GUIContent(faithText)).x) + 6f;
+            float twoLines = Mathf.Max(UiStyles.TopInfoSmall.CalcSize(new GUIContent(people)).x, UiStyles.TopInfoSmall.CalcSize(new GUIContent(when)).x);
+            bool compact = w - InfoLeft - 10f - RightGroupWidth(false, faithValueW) < twoLines;
 
-            float x = w - 170f;
+            float x = w - 10f;
+            float lifeW = compact ? 112f : 160f;
+            x -= lifeW;
             var lifeStyle = _interaction.Mode == InteractionMode.CreateLife ? UiStyles.ButtonActive : UiStyles.Button;
-            if (GUI.Button(new Rect(x, 8f, 160f, 30f), "Створити плем'я (C)", lifeStyle))
+            if (GUI.Button(new Rect(x, 8f, lifeW, 30f), compact ? "Плем'я (C)" : "Створити плем'я (C)", lifeStyle))
             {
                 if (_interaction.Mode == InteractionMode.CreateLife) _interaction.CancelCreateLife(); else _interaction.BeginCreateLife();
             }
-            x -= 10f + 5 * 56f;   // the speed group keeps its old 280 px slot: w-460 .. w-182
+            x -= 12f + SpeedGroupWidth;
             DrawSpeedControls(x, w, t);
-            x -= 10f + 3 * 94f;
+            float lvW = compact ? 82f : 92f;
+            x -= 12f + 3f * (lvW + 2f) - 2f;
             for (int i = 0; i < LevelLabels.Length; i++)
-                if (GUI.Button(new Rect(x + i * 94f, 8f, 92f, 30f), LevelLabels[i], (int)_camera.Level == i ? UiStyles.ButtonActive : UiStyles.Button))
+                if (GUI.Button(new Rect(x + i * (lvW + 2f), 8f, lvW, 30f), LevelLabels[i], (int)_camera.Level == i ? UiStyles.ButtonActive : UiStyles.Button))
                     _camera.SetLevel((ZoomLevel)i);
+
+            float barW = compact ? 70f : 130f;
+            x -= 14f + 42f + barW + 6f + faithValueW;
+            GUI.Label(new Rect(x, 11f, 42f, 24f), "Віра", UiStyles.Header);
+            UiStyles.Bar(new Rect(x + 42f, 17f, barW, 12f), god.Faith / Mathf.Max(1f, god.MaxFaith), new Color(1f, 0.85f, 0.35f));
+            GUI.Label(new Rect(x + 42f + barW + 6f, 11f, faithValueW, 24f), faithText, UiStyles.TopInfoSmall);
+
+            float menuW = compact ? 70f : 112f, setW = compact ? 96f : 116f;
+            x -= 14f + menuW;
+            if (GUI.Button(new Rect(x, 8f, menuW, 30f), compact ? "Меню" : "Меню (F10)", UiStyles.Button) && SaveMenuPanel.Instance != null) SaveMenuPanel.Instance.Toggle();
+            x -= 4f + setW;
+            if (GUI.Button(new Rect(x, 8f, setW, 30f), compact ? "Налашт." : "Налаштування", UiStyles.Button) && SettingsPanel.Instance != null) SettingsPanel.Instance.Toggle();
+
+            DrawTopInfo(new Rect(InfoLeft, 0f, x - 10f - InfoLeft, 46f), people, when);
+        }
+
+        // Fix pack (UI): top bar geometry (see DrawTopBar)
+        const float InfoLeft = 110f;
+        const float SpeedGroupWidth = 56f + (SimulationTime.NormalSpeedCount - 1) * 40f + 62f;   // DrawSpeedControls: pause, 1x..8x, "»"
+
+        /// <summary>Fix pack (UI): width of the right-hand group of the top bar, from the settings button to the right edge.</summary>
+        static float RightGroupWidth(bool compact, float faithValueW)
+        {
+            float life = compact ? 112f : 160f, lv = compact ? 82f : 92f, bar = compact ? 70f : 130f;
+            float menu = compact ? 70f : 112f, set = compact ? 96f : 116f;
+            return 10f + life + 12f + SpeedGroupWidth + 12f + (3f * (lv + 2f) - 2f) + 14f + (42f + bar + 6f + faithValueW) + 14f + menu + 4f + set;
+        }
+
+        /// <summary>Fix pack (UI): population, date, season, local time and weather: one line in the normal size, one line
+        /// in the small size, or two small lines; always bright and clipped at the edge of its slot (never under a button).</summary>
+        static void DrawTopInfo(Rect r, string people, string when)
+        {
+            if (r.width < 40f) return;
+            string one = people + "   ·   " + when;
+            if (UiStyles.TopInfo.CalcSize(new GUIContent(one)).x <= r.width) { GUI.Label(new Rect(r.x, 10f, r.width, 26f), one, UiStyles.TopInfo); return; }
+            if (UiStyles.TopInfoSmall.CalcSize(new GUIContent(one)).x <= r.width) { GUI.Label(new Rect(r.x, 11f, r.width, 24f), one, UiStyles.TopInfoSmall); return; }
+            GUI.Label(new Rect(r.x, 3f, r.width, 20f), people, UiStyles.TopInfoSmall);
+            GUI.Label(new Rect(r.x, 22f, r.width, 20f), when, UiStyles.TopInfoSmall);
         }
 
         /// <summary>Pause, 1x..8x and "»" (opens TimeControlPanel; shows 16x..128x or the skip progress), plus a small
@@ -172,7 +210,7 @@ namespace VillageLife.UI
             foreach (var s0 in _settlements.Settlements) if (!s0.Erased) _shownSettlements.Add(s0);   // Stage 14
             var list = _shownSettlements;
             int shown = Mathf.Min(list.Count, 8);
-            float detail = focus != null ? 250f : 0f;
+            float detail = focus != null ? 272f : 0f;   // Fix pack (UI): was 250, the wrapped stock lines pushed the priority buttons out of the area
             _list = new Rect(10f, 56f, 300f, 44f + Mathf.Max(1, shown) * 30f + detail);
             GUI.Box(_list, GUIContent.none, UiStyles.Panel);
             GUI.Label(new Rect(22f, 62f, 150f, 24f), "Поселення", UiStyles.Header);

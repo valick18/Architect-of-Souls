@@ -127,9 +127,13 @@ namespace VillageLife.Graphics
         {
             if (_b == null) return;
             float dt = Time.deltaTime;
-            bool working = _b.Producing && _b.Usable && !_b.Burned;
+            bool working = _b.Producing && _b.Usable && !_b.Burned && !_b.UnderConstruction;
             if (_sails != null)
             {
+                // Fix pack: the sails (the water wheel) are fitted only on the finished building, never over a bare
+                // foundation while the tower is still being laid
+                bool fitted = !_b.UnderConstruction;
+                if (_sails.gameObject.activeSelf != fitted) _sails.gameObject.SetActive(fitted);
                 _spin = Mathf.MoveTowards(_spin, working ? 70f : 6f, dt * 25f);
                 _sails.Rotate(0f, 0f, _spin * dt, Space.Self);
             }
@@ -203,23 +207,48 @@ namespace VillageLife.Graphics
     }
 
     /// <summary>
-    /// Stage 18: the storehouse shows what it holds. In front of it and under its porch stand sacks of grain and
-    /// flour, crates of potatoes, carrots, cabbage, beet, onions and fruit, baskets of berries and eggs, loaves,
-    /// cheese wheels, churns, smoked meat and fish, jars of honey and jam: one stack per few units, up to six of a
-    /// kind, so a full store looks full and an empty one looks empty.
+    /// Stage 18: the storehouse shows what it holds. Fix pack: everything lies ON the store, in its own place, and the
+    /// number of things follows the stock: food on the shelves along the back wall (and, when they are full, on the
+    /// porch), one stack per few units, kinds side by side in catalogue order; firewood as a neat stack of parallel
+    /// logs on the left of the floor (one log per 3 units); stone as dressed blocks on the right (one block per 3).
+    /// Things appear where they belong when goods are delivered and disappear when they are taken. Nothing is shown
+    /// while the store is being built, and with several stores only the first one shows the common stock.
     /// </summary>
     public sealed class StoreGoodsView : MonoBehaviour
     {
         SettlementData _s;
+        BuildingData _b;
         float _timer;
-        readonly int[] _shown = new int[FoodInfo.Count];
         readonly List<GameObject>[] _props = new List<GameObject>[FoodInfo.Count];
+        readonly List<GameObject> _logs = new List<GameObject>();
+        readonly List<GameObject> _stones = new List<GameObject>();
         public const float UnitsPerStack = 6f;
+        public const float WoodPerLog = 3f, StonePerBlock = 3f;
+        const float Floor = 0.85f;   // top of the store deck (model space)
+        const int LogsPerLayer = 4, LogLayers = 4;
+        const int StoneCols = 4, StoneRows = 5, StoneLayers = 3;
+        static readonly List<Vector3> FoodSlots = BuildFoodSlots();
 
-        public void Init(SettlementData s)
+        public void Init(SettlementData s) => Init(s, null);
+
+        public void Init(SettlementData s, BuildingData b)
         {
             _s = s;
-            for (int i = 0; i < _shown.Length; i++) _shown[i] = -1;
+            _b = b;
+            _timer = 0f;
+        }
+
+        /// <summary>8 places on each of the 3 shelf levels (floor, two boards) along the back wall, then 9 on the porch.</summary>
+        static List<Vector3> BuildFoodSlots()
+        {
+            var l = new List<Vector3>();
+            float[] levels = { Floor + 0.01f, 1.445f, 2.045f };
+            foreach (float y in levels)
+                for (int bay = 0; bay < 4; bay++)
+                    for (int j = 0; j < 2; j++)
+                        l.Add(new Vector3(-1.85f + bay * 0.925f + 0.23f + j * 0.46f, y, -1.15f));
+            for (int i = 0; i < 9; i++) l.Add(new Vector3(-2.0f + i * 0.5f, Floor + 0.01f, 1.45f));
+            return l;
         }
 
         void Update()
@@ -227,29 +256,93 @@ namespace VillageLife.Graphics
             _timer -= Time.deltaTime;
             if (_timer > 0f || _s == null) return;
             _timer = 1f;
-            for (int i = 0; i < FoodInfo.Count; i++)
+            bool show = _b == null || (!_b.UnderConstruction && !_b.Burned && IsMainStore());
+            RefreshFood(show);
+            RefreshWood(show);
+            RefreshStone(show);
+        }
+
+        bool IsMainStore()
+        {
+            foreach (var o in _s.Buildings)
+                if (o != null && o.Type == BuildingType.Storehouse && o.Usable && !o.Burned) return o == _b;
+            return false;
+        }
+
+        void RefreshFood(bool show)
+        {
+            int kinds = FoodInfo.Count;
+            var want = new int[kinds];
+            int total = 0, present = 0;
+            for (int i = 0; i < kinds; i++)
             {
-                int n = Mathf.Clamp(Mathf.CeilToInt(_s.Stock.GetFood((FoodKind)i) / UnitsPerStack), 0, 6);
-                if (n == _shown[i]) continue;
-                _shown[i] = n;
+                float have = show ? _s.Stock.GetFood((FoodKind)i) : 0f;
+                want[i] = have < 1f ? 0 : Mathf.Clamp(Mathf.CeilToInt(have / UnitsPerStack), 1, 6);
+                total += want[i];
+                if (want[i] > 0) present++;
+            }
+            int slots = FoodSlots.Count;
+            if (total > slots)
+            {
+                // more stacks than places: every kind keeps one stack, the rest shrink in proportion
+                float k = (slots - present) / (float)Mathf.Max(1, total - present);
+                for (int i = 0; i < kinds; i++) if (want[i] > 0) want[i] = 1 + Mathf.FloorToInt((want[i] - 1) * Mathf.Max(0f, k));
+            }
+            int slot = 0;
+            for (int i = 0; i < kinds; i++)
+            {
                 if (_props[i] == null) _props[i] = new List<GameObject>();
                 var list = _props[i];
+                int n = want[i];
                 while (list.Count < n)
+                    list.Add(AssetLibrary.FoodProp((FoodKind)i).Spawn("Food_" + (FoodKind)i, transform, Vector3.zero, Quaternion.identity, Vector3.one * 0.9f, false));
+                for (int k = 0; k < list.Count; k++)
                 {
-                    int k = list.Count;
-                    list.Add(AssetLibrary.FoodProp((FoodKind)i).Spawn("Food_" + (FoodKind)i, transform, Slot(i, k), Quaternion.Euler(0f, (i * 41 + k * 67) % 360, 0f), Vector3.one, false));
+                    if (list[k] == null) continue;
+                    bool on = k < n && slot < slots;
+                    if (on)
+                    {
+                        list[k].transform.localPosition = FoodSlots[slot++];
+                        list[k].transform.localRotation = Quaternion.Euler(0f, ((i + k) & 1) * 180f, 0f);
+                    }
+                    if (list[k].activeSelf != on) list[k].SetActive(on);
                 }
-                for (int k = 0; k < list.Count; k++) if (list[k] != null) list[k].SetActive(k < n);
             }
         }
 
-        /// <summary>Each kind has its own little place: a row of stacks in front of the store (and on the porch).</summary>
-        static Vector3 Slot(int kind, int k)
+        void RefreshWood(bool show)
         {
-            int col = kind % 6, row = kind / 6;
-            float x = -2.4f + col * 0.95f + (k % 2) * 0.42f;
-            float z = 2.3f + row * 0.85f + (k / 2) * 0.28f;
-            return new Vector3(x, 0.02f + (k / 4) * 0.3f, z);
+            float wood = show ? _s.Stock.Wood : 0f;
+            int n = wood < 1f ? 0 : Mathf.Clamp(Mathf.CeilToInt(wood / WoodPerLog), 1, LogsPerLayer * LogLayers);
+            if (n > _logs.Count)
+            {
+                var mesh = AssetLibrary.LogPiece();
+                while (_logs.Count < n)
+                {
+                    int k = _logs.Count, layer = k / LogsPerLayer, col = k % LogsPerLayer;
+                    var p = new Vector3(-1.7f + col * 0.34f, Floor + 0.16f + layer * 0.3f, 0.05f);   // parallel, along the depth
+                    _logs.Add(mesh.Spawn("StoreLog", transform, p, Quaternion.Euler(0f, 90f, 0f), Vector3.one, false));
+                }
+            }
+            for (int k = 0; k < _logs.Count; k++) if (_logs[k] != null && _logs[k].activeSelf != (k < n)) _logs[k].SetActive(k < n);
+        }
+
+        void RefreshStone(bool show)
+        {
+            float stone = show ? _s.Stock.Stone : 0f;
+            int per = StoneCols * StoneRows;
+            int n = stone < 1f ? 0 : Mathf.Clamp(Mathf.CeilToInt(stone / StonePerBlock), 1, per * StoneLayers);
+            if (n > _stones.Count)
+            {
+                var mesh = AssetLibrary.StoneBlock();
+                while (_stones.Count < n)
+                {
+                    int k = _stones.Count, layer = k / per, rem = k % per, col = rem % StoneCols, row = rem / StoneCols;
+                    var p = new Vector3(0.65f + col * 0.36f, Floor + 0.14f + layer * 0.29f, -0.6f + row * 0.36f);
+                    _stones.Add(mesh.Spawn("StoreStone", transform, p, Quaternion.identity, Vector3.one, false));
+                }
+            }
+            for (int k = 0; k < _stones.Count; k++) if (_stones[k] != null && _stones[k].activeSelf != (k < n)) _stones[k].SetActive(k < n);
         }
     }
 

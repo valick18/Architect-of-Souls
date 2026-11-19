@@ -81,6 +81,10 @@ namespace VillageLife.World
 
         public Vector3 DirectionOf(Vector3 worldPos) => (worldPos - Center).normalized;
 
+        /// <summary>Fix pack: set when a chunk collider was (re)built; the next ground query syncs physics first, so objects
+        /// placed in the same frame are put on the new mesh, not on the smooth height estimate (which floats over flat faces).</summary>
+        public static bool CollidersDirty;
+
         public Vector3 ApproxSurfacePoint(Vector3 dir)
         {
             dir.Normalize();
@@ -91,6 +95,7 @@ namespace VillageLife.World
         public bool TryGetGround(Vector3 dir, out Vector3 point, out Vector3 normal)
         {
             dir.Normalize();
+            if (CollidersDirty) { CollidersDirty = false; Physics.SyncTransforms(); }
             float top = Data.Radius + Settings.LandHeight * 2f + 20f;
             Vector3 origin = Center + dir * top;
             // Stage 20: only the planet's own ground counts (never the collider of a tree, a rock or a house), so things

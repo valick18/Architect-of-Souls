@@ -140,6 +140,7 @@ namespace VillageLife.World
             if (mc == null) mc = go.AddComponent<MeshCollider>();
             mc.sharedMesh = null;               // force the collider to re-cook
             mc.sharedMesh = asset.Mesh;
+            Planet.CollidersDirty = true;       // fix pack: ground queries see the new collider at once
 
             if (old != null && old != asset.Mesh)
             {
