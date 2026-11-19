@@ -175,7 +175,7 @@ namespace VillageLife.God
             for (int tries = 0; tries < 4 && options.Count > 0; tries++)
             {
                 int k = _rng.Next(options.Count);
-                if (Start(s, options[k], byGod, out message)) return true;
+                if (StartTrial(s, options[k], byGod, out message)) return true;
                 options.RemoveAt(k);
             }
             return false;
@@ -212,7 +212,7 @@ namespace VillageLife.God
             return pick;
         }
 
-        public bool Start(SettlementData s, TrialKind kind, bool byGod, out string message)
+        public bool StartTrial(SettlementData s, TrialKind kind, bool byGod, out string message)
         {
             message = null;
             var rt = _settlements.GetRuntime(s.Id);

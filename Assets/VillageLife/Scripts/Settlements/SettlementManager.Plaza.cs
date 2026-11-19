@@ -15,6 +15,10 @@ namespace VillageLife.Settlements
     /// 2 stone paving with a dark kerb and stone paths (building or masonry, 7 people), 3 a paved square in rings
     /// with a raised kerb, benches and lanterns (masonry, 14 people), 4 the main square: a patterned pavement, a
     /// stone hearth ring, lanterns, benches and flower beds (masonry, 25 people, 12 buildings).
+    /// Stage 25: the paving is no longer a disc round the fire: it covers the whole village, out to the farthest house
+    /// or workshop (trodden earth, then cobbles, then paved stone), with a ragged edge; fields, pens, apiaries, the
+    /// pasture, cemeteries and water stay unpaved, paths are drawn only outside it. The benches, lanterns and the
+    /// pattern stay on the central square round the fire (PlazaRadius, where nothing may be built).
     /// Nothing grows on built ground: trees, bushes and rocks are never left in a house, a field, on the square,
     /// in a cemetery, the pasture or on a deck; a new building site is first cleared by the villagers (felled trees go
     /// to the stock, the building waits until the site is clear).
@@ -25,6 +29,47 @@ namespace VillageLife.Settlements
         static readonly string[] PlazaNames = { "", "утоптана земля", "вимощена каменем площа", "брукована площа з лавками й ліхтарями", "головна площа з візерунком і квітниками" };
         readonly Dictionary<int, GameObject> _plazaViews = new Dictionary<int, GameObject>();
         readonly Dictionary<int, float> _plazaRadius = new Dictionary<int, float>();
+        readonly Dictionary<int, float> _pavedRadius = new Dictionary<int, float>();   // Stage 25
+
+        /// <summary>Stage 25: the paving covers the whole village: out to the farthest house or workshop plus a margin.</summary>
+        float PavedRadius(SettlementRuntime rt, int level)
+        {
+            if (level <= 0) return 0f;
+            var s = rt.Data;
+            float R = _planet.Data.Radius;
+            float r = PlazaBaseRadius[Mathf.Clamp(level, 0, 4)] + 2f;
+            foreach (var b in s.Buildings)
+            {
+                if (b == null || b.Type == BuildingType.Farm || b.Type == BuildingType.Pen || b.Type == BuildingType.Apiary) continue;
+                float d = SphericalMath.ArcDistance(b.Position, s.Center, R) + BuildingCatalog.Footprint(b.Type) + 2.5f;
+                if (d > r) r = d;
+            }
+            return Mathf.Min(r, s.Radius * 1.25f);
+        }
+
+        /// <summary>Stage 25: ground inside the village that stays unpaved: fields, pens, apiaries, the pasture, cemeteries, water, decks.</summary>
+        bool Unpaved(SettlementRuntime rt, Vector3 d)
+        {
+            var s = rt.Data;
+            float R = _planet.Data.Radius;
+            if (_planet.Data.IsWater(d) || Walkways.Covers(d, R)) return true;
+            foreach (var b in s.Buildings)
+            {
+                if (b == null) continue;
+                if (b.Type == BuildingType.Farm) { if (SphericalMath.ArcDistance(d, b.Position, R) < FieldHalf * 1.45f) return true; continue; }
+                if ((b.Type == BuildingType.Pen || b.Type == BuildingType.Apiary) && SphericalMath.ArcDistance(d, b.Position, R) < BuildingCatalog.Footprint(b.Type) + 0.4f) return true;
+            }
+            for (int k = 0; k < YardCount(s); k++) if (SphericalMath.ArcDistance(d, YardCenter(s, k), R) < CemeteryView.FenceRadius + 0.5f) return true;
+            if (s.HasPasture && SphericalMath.ArcDistance(d, s.Pasture, R) < PastureRadiusOf(s) + 0.4f) return true;
+            return false;
+        }
+
+        /// <summary>Stage 25: true on the village paving (the whole village, not only the square).</summary>
+        public bool IsPaved(SettlementRuntime rt, Vector3 d)
+        {
+            if (rt == null || rt.Data.PlazaLevel <= 0 || !_pavedRadius.TryGetValue(rt.Data.Id, out var pr)) return false;
+            return SphericalMath.ArcDistance(d, rt.Data.Center, _planet.Data.Radius) < pr && !Unpaved(rt, d);
+        }
 
         int PlazaLevelFor(SettlementRuntime rt)
         {
@@ -68,6 +113,7 @@ namespace VillageLife.Settlements
                 if (SphericalMath.ArcDistance(d, b.Position, R) < r) return true;
             }
             if (s.PlazaLevel > 0 && SphericalMath.ArcDistance(d, s.Center, R) < PlazaRadius(rt, s.PlazaLevel) + 1f) return true;
+            if (IsPaved(rt, d)) return true;   // Stage 25: the paved village
             for (int k = 0; k < YardCount(s); k++) if (SphericalMath.ArcDistance(d, YardCenter(s, k), R) < CemeteryView.FenceRadius + 1.2f) return true;
             if (s.HasPasture && SphericalMath.ArcDistance(d, s.Pasture, R) < PastureRadiusOf(s) + 0.5f) return true;
             return false;
@@ -92,7 +138,8 @@ namespace VillageLife.Settlements
                     float r = b.Type == BuildingType.Farm ? FieldHalf * 1.3f : BuildingCatalog.Footprint(b.Type) * 0.9f + 0.6f;
                     if (SphericalMath.ArcDistance(n.Position, b.Position, R) < r) { on = b; break; }
                 }
-                bool square = plazaR > 0f && SphericalMath.ArcDistance(n.Position, s.Center, R) < plazaR + 0.5f;
+                bool square = plazaR > 0f && SphericalMath.ArcDistance(n.Position, s.Center, R) < plazaR + 0.5f
+                              || n.Type != ResourceType.Stone && IsPaved(rt, n.Position);   // Stage 25: nothing grows on the paving
                 bool deck = Walkways.Covers(n.Position, R);
                 if (on == null && !square && !deck) continue;
                 if (on == null && n.Type == ResourceType.Stone && !square) continue;
@@ -124,66 +171,87 @@ namespace VillageLife.Settlements
             _plazaViews.Remove(s.Id);
             bool grew = level > s.PlazaLevel;
             s.PlazaLevel = level;
-            if (level <= 0 || !_roots.TryGetValue(s.Id, out var root) || root == null) { _plazaRadius.Remove(s.Id); return; }
+            if (level <= 0 || !_roots.TryGetValue(s.Id, out var root) || root == null) { _plazaRadius.Remove(s.Id); _pavedRadius.Remove(s.Id); return; }
             float R = _planet.Data.Radius;
-            float radius = PlazaRadius(rt, level);
+            float radius = PlazaRadius(rt, level);          // the central square (benches, lanterns, no buildings)
+            float paved = Mathf.Max(radius + 1f, PavedRadius(rt, level));   // Stage 25: the whole village
             _plazaRadius[s.Id] = radius;
-            // no grass, no stones, no bushes on the square
+            _pavedRadius[s.Id] = paved;
+            // no grass, no bushes, no trees on the paving (rocks of the quarry stay)
             for (int i = rt.Nodes.Count - 1; i >= 0; i--)
             {
                 var n = rt.Nodes[i];
                 if (n == null || n.Type == ResourceType.Water || n.Type == ResourceType.Fish) continue;
-                if (SphericalMath.ArcDistance(n.Position, s.Center, R) < radius + 0.6f) rt.RemoveNode(n);
+                float dn = SphericalMath.ArcDistance(n.Position, s.Center, R);
+                if (dn < radius + 0.6f || n.Type != ResourceType.Stone && IsPaved(rt, n.Position))
+                {
+                    if (n.Type == ResourceType.Wood && !n.Felled) rt.Stock.AddCarry(ResourceType.Wood, Mathf.Min(Mathf.Max(n.Amount, 0f), 6f), -1);
+                    rt.RemoveNode(n);
+                }
             }
+            var up = s.Center.normalized;
+            SphericalMath.TangentBasis(up, out var t1, out var t2);
             ClearSceneryAt(s.Center, radius + 0.4f);
-            if (grew && level >= 2) Notifications.Post("«" + s.Name + "»: " + PlazaNames[level] + " біля вогнища", s.Center);
+            for (float x = -paved; x <= paved; x += 4.5f)
+                for (float y = -paved; y <= paved; y += 4.5f)
+                {
+                    float rr = Mathf.Sqrt(x * x + y * y);
+                    if (rr < radius || rr > paved) continue;
+                    Vector3 d = SphericalMath.Rotate(up, (t1 * x + t2 * y) / rr, rr / R);
+                    if (IsPaved(rt, d)) ClearSceneryAt(d, 3.2f);
+                }
+            if (grew && level >= 1)
+                Notifications.Post("«" + s.Name + "»: " + (level == 1 ? "землю по всьому селу витоптали" : level == 2 ? "село вимощене бруківкою" : level == 3 ? "весь простір села викладений каменем, на площі лавки й ліхтарі" : "головна площа з візерунком, усе село в камені"), s.Center);
 
             Color[] palette;
             switch (level)
             {
-                case 1: palette = new[] { new Color(0.50f, 0.40f, 0.28f), new Color(0.45f, 0.36f, 0.25f) }; break;
-                case 2: palette = new[] { new Color(0.60f, 0.58f, 0.54f), new Color(0.44f, 0.42f, 0.39f) }; break;
-                case 3: palette = new[] { new Color(0.66f, 0.63f, 0.58f), new Color(0.50f, 0.47f, 0.43f), new Color(0.38f, 0.36f, 0.34f) }; break;
-                default: palette = new[] { new Color(0.72f, 0.68f, 0.60f), new Color(0.55f, 0.36f, 0.28f), new Color(0.36f, 0.35f, 0.34f) }; break;
+                case 1: palette = new[] { new Color(0.50f, 0.40f, 0.28f), new Color(0.45f, 0.36f, 0.25f), new Color(0.40f, 0.33f, 0.24f) }; break;
+                case 2: palette = new[] { new Color(0.58f, 0.56f, 0.52f), new Color(0.50f, 0.48f, 0.45f), new Color(0.40f, 0.38f, 0.36f) }; break;
+                case 3: palette = new[] { new Color(0.66f, 0.63f, 0.58f), new Color(0.55f, 0.53f, 0.49f), new Color(0.38f, 0.36f, 0.34f) }; break;
+                default: palette = new[] { new Color(0.72f, 0.68f, 0.60f), new Color(0.55f, 0.36f, 0.28f), new Color(0.36f, 0.35f, 0.34f), new Color(0.60f, 0.58f, 0.54f) }; break;
             }
-            var up = s.Center.normalized;
-            SphericalMath.TangentBasis(up, out var t1, out var t2);
-            const int segs = 40;
-            int rings = Mathf.Max(3, Mathf.CeilToInt(radius / 0.7f));
+            const float step = 0.8f;
+            int rings = Mathf.Max(3, Mathf.CeilToInt(paved / step));
+            int segs = Mathf.Clamp(Mathf.CeilToInt(2f * Mathf.PI * paved / 0.9f), 48, 360);
+            // a ragged outer edge: the paving does not end in a perfect circle
+            var edge = new float[segs];
+            for (int j = 0; j < segs; j++)
+            {
+                float a = j * Mathf.PI * 2f / segs;
+                edge[j] = paved * (0.9f + 0.1f * Mathf.PerlinNoise(Mathf.Cos(a) * 2.2f + s.Id * 0.37f, Mathf.Sin(a) * 2.2f + 3.1f));
+            }
             var verts = new List<Vector3>();
             var normals = new List<Vector3>();
+            var dirs = new List<Vector3>();
             var subs = new List<int>[palette.Length];
             for (int k = 0; k < subs.Length; k++) subs[k] = new List<int>();
             float kerb = level >= 3 ? 0.08f : 0f;
-            Vector3 Point(float r, float a, float extra)
+            void AddPoint(float r, float a, float extra)
             {
                 Vector3 d = r < 1e-4f ? up : SphericalMath.Rotate(up, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / R);
                 _planet.TryGetGround(d, out var g, out _);
-                return g + d * (0.045f + extra);
+                verts.Add(g + d * (0.045f + extra));
+                normals.Add(d);
+                dirs.Add(d);
             }
-            verts.Add(Point(0f, 0f, 0f));
-            normals.Add(up);
+            AddPoint(0f, 0f, 0f);
             for (int i = 1; i <= rings; i++)
-            {
-                float r = radius * i / rings;
                 for (int j = 0; j < segs; j++)
-                {
-                    float a = j * Mathf.PI * 2f / segs;
-                    verts.Add(Point(r, a, i == rings || i == rings - 1 && level >= 3 ? kerb : 0f));
-                    normals.Add(up);
-                }
-            }
+                    AddPoint(edge[j] * i / rings, j * Mathf.PI * 2f / segs, i == rings ? kerb : 0f);
             int V(int ring, int seg) => ring == 0 ? 0 : 1 + (ring - 1) * segs + ((seg % segs) + segs) % segs;
             for (int i = 0; i < rings; i++)
             {
-                float rMid = radius * (i + 0.5f) / rings;
                 for (int j = 0; j < segs; j++)
                 {
-                    int m = Pattern(level, i, j, rings, rMid, radius);
-                    var list = subs[Mathf.Clamp(m, 0, subs.Length - 1)];
-                    // both windings: the square is seen from above whatever the tangent frame
-                    if (i == 0) { list.Add(0); list.Add(V(1, j + 1)); list.Add(V(1, j)); list.Add(0); list.Add(V(1, j)); list.Add(V(1, j + 1)); continue; }
                     int a0 = V(i, j), a1 = V(i, j + 1), b0 = V(i + 1, j), b1 = V(i + 1, j + 1);
+                    Vector3 mid = (dirs[a0] + dirs[a1] + dirs[b0] + dirs[b1]).normalized;
+                    if (Unpaved(rt, mid)) continue;   // fields, pens, the pasture, cemeteries, water
+                    float rMid = SphericalMath.ArcDistance(mid, s.Center, R);
+                    int m = PaveTone(level, i, j, rings, rMid, radius, s.Id);
+                    var list = subs[Mathf.Clamp(m, 0, subs.Length - 1)];
+                    // both windings: the paving is seen from above whatever the tangent frame
+                    if (i == 0) { list.Add(0); list.Add(b1); list.Add(b0); list.Add(0); list.Add(b0); list.Add(b1); continue; }
                     list.Add(a0); list.Add(a1); list.Add(b0);
                     list.Add(a1); list.Add(b1); list.Add(b0);
                     list.Add(a0); list.Add(b0); list.Add(a1);
@@ -191,6 +259,7 @@ namespace VillageLife.Settlements
                 }
             }
             var mesh = new Mesh { name = "Plaza_" + s.Id };
+            if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(verts);
             mesh.SetNormals(normals);
             mesh.subMeshCount = palette.Length;
@@ -211,23 +280,45 @@ namespace VillageLife.Settlements
             if (level >= 3) PlazaFurniture(go.transform, up, t1, t2, radius, level);
         }
 
-        /// <summary>Which stone a piece of the square gets (index into the palette).</summary>
-        static int Pattern(int level, int ring, int seg, int rings, float r, float radius)
+        static int PaveHash(int a, int b, int c)
+        {
+            unchecked
+            {
+                int h = a * 73856093 ^ b * 19349663 ^ c * 83492791;
+                h ^= h >> 13;
+                h *= 0x5bd1e995;
+                return (h ^ (h >> 15)) & 0x7fffffff;
+            }
+        }
+
+        /// <summary>Stage 25: which stone a piece of the paving gets (index into the palette).</summary>
+        static int PaveTone(int level, int ring, int seg, int rings, float r, float square, int seed)
         {
             bool edge = ring >= rings - 1;
+            int h = PaveHash(ring, seg, seed);
             switch (level)
             {
-                case 1: return edge ? 1 : 0;
-                case 2: return edge ? 1 : 0;
-                case 3:
+                case 1:   // trodden earth in patches, darker at the edge
                     if (edge) return 2;
-                    if (r < 1.7f) return 2;                       // a stone ring round the fire
-                    return (int)(r / 1.4f) % 2 == 0 ? 0 : 1;      // light and dark rings
-                default:
+                    return h % 5 == 0 ? 1 : 0;
+                case 2:   // cobbles: three tones mottled, a dark border
+                    if (edge) return 2;
+                    return h % 7 == 0 ? 2 : h % 3 == 0 ? 1 : 0;
+                case 3:   // paved stone: blocks in courses; light and dark rings on the square, a kerb
+                    if (edge) return 2;
+                    if (r < 1.7f) return 2;                          // a stone ring round the fire
+                    if (r < square) return (int)(r / 1.4f) % 2 == 0 ? 0 : 1;
+                    return ((ring / 2) + (seg / 3)) % 2 == 0 ? (h % 6 == 0 ? 1 : 0) : (h % 6 == 0 ? 0 : 1);
+                default:  // the main square with a sun pattern; the streets of pale and grey stone
                     if (edge) return 2;
                     if (r < 1.7f) return 2;
-                    if (r > radius - 2.2f) return (seg / 2) % 2 == 0 ? 1 : 0;   // a border of red and pale stone
-                    return ((seg / 5) + ring) % 2 == 0 ? 0 : 1;   // a sun pattern
+                    if (r < square)
+                    {
+                        if (r > square - 2.2f) return (seg / 2) % 2 == 0 ? 1 : 0;   // a border of red and pale stone
+                        return ((seg / 5) + ring) % 2 == 0 ? 0 : 1;
+                    }
+                    if (r < square + 0.8f) return 2;                  // a dark band round the square
+                    return ((ring / 2) + (seg / 3)) % 2 == 0 ? (h % 5 == 0 ? 0 : 3) : (h % 5 == 0 ? 3 : 0);
             }
         }
 

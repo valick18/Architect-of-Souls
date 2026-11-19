@@ -1,8 +1,11 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UIElements;
 using VillageLife.CameraSystem;
 using VillageLife.Core;
 using VillageLife.God;
 using VillageLife.Settlements;
+using VillageLife.UI.Toolkit;
 using VillageLife.Villagers;
 
 namespace VillageLife.UI
@@ -12,19 +15,28 @@ namespace VillageLife.UI
     /// morale and war weariness, the life of its people (pranks, brawls, affairs, betrayals, divorces, new clans),
     /// its neighbours with relations, alliances, wars, truces and tribute, and the god's diplomacy: make peace,
     /// bless an alliance, sow enmity or command a war. Also lists every war on the planet.
+    /// UI Toolkit since stage 25 (the IMGUI window is gone; the toolkit root blocks world clicks under the window).
+    /// The god's will over the settlement can also clear or bring back its hearth.
     /// </summary>
-    public sealed class DiplomacyPanel : MonoBehaviour, IUiPanel
+    public sealed class DiplomacyPanel : MonoBehaviour
     {
         public const float PeaceCost = 40f, AllianceCost = 35f, InciteCost = 20f, WarCost = 30f;
+        const float WinWidth = 760f, WinHeight = 680f, ContentWidth = 712f, RefreshSeconds = 1f;
 
         public static DiplomacyPanel Instance { get; private set; }
         SettlementManager _settlements;
         GodPowers _god;
         PlanetCamera _camera;
-        Rect _rect;
-        Vector2 _scroll;
-        System.Action _pending;   // god actions run in Update, never in the middle of an IMGUI pass
+        System.Action _pending;   // god actions run in Update, never in the middle of a UI event
         public bool Visible;
+
+        VisualElement _win, _content;
+        ScrollView _scroll;
+        Label _title;
+        Button _close;
+        bool _dirty = true;
+        float _next;
+        int _shownKey = int.MinValue;
 
         public void Init(SettlementManager settlements, GodPowers god, PlanetCamera camera)
         {
@@ -32,27 +44,61 @@ namespace VillageLife.UI
             _settlements = settlements;
             _god = god;
             _camera = camera;
+            UiToolkitRoot.Ensure(gameObject);
         }
 
-        void OnEnable() => UiBlocker.Register(this);
-        void OnDisable() => UiBlocker.Unregister(this);
-        public bool ContainsPointer(Vector2 p) => Visible && _rect.Contains(p);
-        public void Toggle() => Visible = !Visible;
+        /// <summary>True when the pointer (GUI space) is over the visible window. The toolkit root already blocks world clicks.</summary>
+        public bool ContainsPointer(Vector2 p)
+        {
+            if (!Visible || _win == null || _win.panel == null || _win.resolvedStyle.display == DisplayStyle.None) return false;
+            Vector2 local = RuntimePanelUtils.ScreenToPanel(_win.panel, p * UiScale.Factor);
+            return _win.worldBound.Contains(local);
+        }
+
+        public void Toggle() { Visible = !Visible; _dirty = true; }
 
         void Update()
         {
-            if (InputService.Pressed(GameAction.Diplomacy)) Visible = !Visible;
+            if (!MainMenuPanel.IsBlocking && HotkeysAllowed() && InputService.Pressed(GameAction.Diplomacy)) { Visible = !Visible; _dirty = true; }
             if (_pending != null)
             {
                 var p = _pending;
                 _pending = null;
                 p();
+                _dirty = true;
             }
+            if (_settlements == null) return;
+            if (_win == null)
+            {
+                if (UiToolkitRoot.Instance != null && UiToolkitRoot.Instance.Root != null) Build();
+                if (_win == null) return;
+            }
+            bool show = Visible && !MainMenuPanel.IsBlocking;
+            _win.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show) { _dirty = true; return; }
+            var s = _camera != null ? _settlements.NearestSettlement(_camera.FocusDirection, 150f) : null;
+            int key = s == null ? -1 : s.Id * 2 + (s.Population > 0 ? 1 : 0);
+            if (key != _shownKey) _dirty = true;
+            if (!_dirty && (Time.unscaledTime < _next || InputService.LeftHeld)) return;   // never rebuild under a pressed button
+            _next = Time.unscaledTime + RefreshSeconds;
+            _shownKey = key;
+            Fill(s);
+        }
+
+        /// <summary>Hotkeys are off while an IMGUI control or a UI Toolkit text field has the keyboard.</summary>
+        static bool HotkeysAllowed()
+        {
+            if (GUIUtility.keyboardControl != 0) return false;
+            var ui = UiToolkitRoot.Instance;
+            if (ui == null) return true;
+            var root = ui.Root;
+            if (root == null || root.panel == null || root.panel.focusController == null) return true;
+            return !(root.panel.focusController.focusedElement is TextField);
         }
 
         enum GodAct { Peace, Alliance, Incite, War }
 
-        void Queue(GodAct act, float cost, SettlementData a, SettlementData b) => _pending = () => Execute(act, cost, a, b);
+        void Queue(GodAct act, float cost, SettlementData a, SettlementData b) { _pending = () => Execute(act, cost, a, b); _dirty = true; }
 
         void Execute(GodAct act, float cost, SettlementData a, SettlementData b)
         {
@@ -70,19 +116,46 @@ namespace VillageLife.UI
             if (!string.IsNullOrEmpty(msg)) Notifications.Post(msg);
         }
 
-        void OnGUI()
+        // ------------------------------------------------------------------ window
+
+        void Build()
         {
-            if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
-            if (!Visible || _settlements == null) return;
-            UiStyles.Ensure();
-            UiScale.Apply();
-            var s = _settlements.NearestSettlement(_camera.FocusDirection, 150f);
-            _rect = new Rect(UiScale.VirtualWidth * 0.5f - 380f, 60f, 760f, 680f);
-            GUILayout.BeginArea(_rect, UiStyles.Panel);
-            GUILayout.Label("Дипломатія й війни" + (s != null ? " · «" + s.Name + "»" : ""), UiStyles.Title);
-            _scroll = GUILayout.BeginScrollView(_scroll);
+            var ui = UiToolkitRoot.Instance;
+            if (ui == null || ui.Root == null) return;
+            _win = UiToolkitRoot.Window("Дипломатія й війни", () => Visible = false, WinWidth);
+            _title = _win.Q<Label>();   // the window's title (the first label of its header)
+            _win.style.left = new Length(50, LengthUnit.Percent);
+            _win.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
+            _win.style.top = 60;
+            _win.style.height = WinHeight;
+            _scroll = UiToolkitRoot.Scroll(WinHeight - 100f);
+            _scroll.style.flexGrow = 1;
+            _content = new VisualElement();
+            _content.style.width = ContentWidth;
+            _content.style.flexShrink = 0;
+            _scroll.Add(_content);
+            _win.Add(_scroll);
+            var spacer = new VisualElement();
+            spacer.style.flexGrow = 1;
+            _win.Add(spacer);
+            _close = UiToolkitRoot.Button("Закрити", null, () => Visible = false);
+            _close.style.marginTop = 6;
+            _close.style.flexShrink = 0;
+            _win.Add(_close);
+            _win.style.display = DisplayStyle.None;
+            ui.Add(_win);
+            _dirty = true;
+        }
+
+        void Fill(SettlementData s)
+        {
+            _dirty = false;
+            if (_title != null) _title.text = "Дипломатія й війни" + (s != null ? " · «" + s.Name + "»" : "");
+            _close.text = "Закрити (" + InputService.KeyName(GameAction.Diplomacy) + ")";
+            Vector2 offset = _scroll.scrollOffset;
+            _content.Clear();
             if (s == null || s.Population == 0)
-                GUILayout.Label("Наблизьте камеру до живого поселення, щоб побачити його раду, сусідів і війни.", UiStyles.Label);
+                Line(_content, "Наблизьте камеру до живого поселення, щоб побачити його раду, сусідів і війни.");
             else
             {
                 DrawSettlement(s);
@@ -91,35 +164,33 @@ namespace VillageLife.UI
                 DrawNeighbours(s);
             }
             DrawWorldWars();
-            GUILayout.EndScrollView();
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Закрити (" + InputService.KeyName(GameAction.Diplomacy) + ")", UiStyles.Button)) Visible = false;
-            GUILayout.EndArea();
+            _scroll.scrollOffset = offset;
         }
 
         void DrawSettlement(SettlementData s)
         {
-            GUILayout.Label("Рада поселення", UiStyles.Header);
+            var c = _content;
+            Header(c, "Рада поселення");
             var chief = _settlements.LeaderOf(s);
-            GUILayout.Label("Вождь: " + (chief != null ? chief.FullName + " (" + Mathf.FloorToInt(chief.AgeYears) + " р.)" +
-                            Traits(chief) : "ще не обрано"), UiStyles.Label);
-            GUILayout.Label("Курс ради: " + CivInfo.Policy((CivPolicy)s.Policy) + "   ·   Епоха: " + CivInfo.Era((CivEra)s.Era), UiStyles.Label);
-            GUILayout.Label("Шлях розвитку: " + CivInfo.Path((CivPath)s.Path) +
-                            (s.Path != 0 ? ". " + CivInfo.PathEffect((CivPath)s.Path) : " (обирається з доби ремесел)"), UiStyles.Small);
-            GUILayout.Label("Військова сила: " + _settlements.MilitaryStrength(s).ToString("0.0") + "   ·   Перемог: " + s.BattlesWon +
-                            ", поразок: " + s.BattlesLost + ", воєн: " + s.WarsFought + ", союзів: " + s.AlliancesMade, UiStyles.Small);
-            UiStyles.BarRow("Бойовий дух", s.Morale / 100f, new Color(0.45f, 0.8f, 0.45f));
-            UiStyles.BarRow("Втома від війни", s.WarWeariness / 100f, new Color(0.9f, 0.45f, 0.3f));
+            Line(c, "Вождь: " + (chief != null ? chief.FullName + " (" + Mathf.FloorToInt(chief.AgeYears) + " р.)" +
+                    Traits(chief) : "ще не обрано"));
+            Line(c, "Курс ради: " + CivInfo.Policy((CivPolicy)s.Policy) + "   ·   Епоха: " + CivInfo.Era((CivEra)s.Era));
+            SmallLine(c, "Шлях розвитку: " + CivInfo.Path((CivPath)s.Path) +
+                         (s.Path != 0 ? ". " + CivInfo.PathEffect((CivPath)s.Path) : " (обирається з доби ремесел)"));
+            SmallLine(c, "Військова сила: " + _settlements.MilitaryStrength(s).ToString("0.0") + "   ·   Перемог: " + s.BattlesWon +
+                         ", поразок: " + s.BattlesLost + ", воєн: " + s.WarsFought + ", союзів: " + s.AlliancesMade);
+            BarRow(c, "Бойовий дух", s.Morale / 100f, new Color(0.45f, 0.8f, 0.45f));
+            BarRow(c, "Втома від війни", s.WarWeariness / 100f, new Color(0.9f, 0.45f, 0.3f));
             if (s.TributeTo >= 0)
             {
                 var lord = _settlements.GetSettlement(s.TributeTo);
-                if (lord != null) GUILayout.Label("Платить данину «" + lord.Name + "» до дня " + s.TributeUntilDay, UiStyles.Warning);
+                if (lord != null) WarnLine(c, "Платить данину «" + lord.Name + "» до дня " + s.TributeUntilDay);
             }
             string vassals = "";
             foreach (var o in _settlements.Settlements)
                 if (o.TributeTo == s.Id && o.Population > 0) vassals += (vassals.Length > 0 ? ", " : "") + "«" + o.Name + "»";
-            if (vassals.Length > 0) GUILayout.Label("Отримує данину від: " + vassals, UiStyles.Small);
-            GUILayout.Space(6f);
+            if (vassals.Length > 0) SmallLine(c, "Отримує данину від: " + vassals);
+            Gap(c);
         }
 
         static string Traits(VillagerData v)
@@ -130,9 +201,10 @@ namespace VillageLife.UI
 
         void DrawSociety(SettlementData s)
         {
-            GUILayout.Label("Життя людей", UiStyles.Header);
-            GUILayout.Label("Пакостей: " + s.Pranks + " · бійок: " + s.Brawls + " · таємних романів: " + s.Affairs + " · зрад: " + s.Betrayals +
-                            " · розлучень: " + s.Divorces + " · нових родів: " + s.NewClans + " · усиновлень: " + s.Adoptions, UiStyles.Small);
+            var c = _content;
+            Header(c, "Життя людей");
+            SmallLine(c, "Пакостей: " + s.Pranks + " · бійок: " + s.Brawls + " · таємних романів: " + s.Affairs + " · зрад: " + s.Betrayals +
+                         " · розлучень: " + s.Divorces + " · нових родів: " + s.NewClans + " · усиновлень: " + s.Adoptions);
             var rt = _settlements.GetRuntime(s.Id);
             if (rt == null) return;
             string romances = "", rascals = "", defectors = "";
@@ -147,22 +219,23 @@ namespace VillageLife.UI
                 if (v.Misdeeds >= 2) rascals += (rascals.Length > 0 ? ", " : "") + v.FirstName + " (" + v.Misdeeds + ")";
                 if (v.Defector) defectors += (defectors.Length > 0 ? ", " : "") + v.FirstName;
             }
-            GUILayout.Label("Таємні романи (бачить лише бог): " + (romances.Length > 0 ? romances : "немає"), UiStyles.Small);
-            if (rascals.Length > 0) GUILayout.Label("Бешкетники й винуватці (провини): " + rascals, UiStyles.Small);
-            if (defectors.Length > 0) GUILayout.Label("Перебіжчики з інших поселень: " + defectors, UiStyles.Small);
-            GUILayout.Label("Порада: вселіться в людину (G) і натисніть X біля людини з іншого поселення: напад може спричинити війну.", UiStyles.Small);
-            GUILayout.Space(6f);
+            SmallLine(c, "Таємні романи (бачить лише бог): " + (romances.Length > 0 ? romances : "немає"));
+            if (rascals.Length > 0) SmallLine(c, "Бешкетники й винуватці (провини): " + rascals);
+            if (defectors.Length > 0) SmallLine(c, "Перебіжчики з інших поселень: " + defectors);
+            SmallLine(c, "Порада: вселіться в людину (G) і натисніть X біля людини з іншого поселення: напад може спричинити війну.");
+            Gap(c);
         }
 
         void DrawNeighbours(SettlementData s)
         {
-            GUILayout.Label("Сусіди", UiStyles.Header);
+            var c = _content;
+            Header(c, "Сусіди");
             if (s.Contacts == null || s.Contacts.Count == 0)
             {
-                GUILayout.Label("Поселення ще не знає сусідів. Дослідники, каравани та картографія допоможуть їх знайти.", UiStyles.Small);
+                SmallLine(c, "Поселення ще не знає сусідів. Дослідники, каравани та картографія допоможуть їх знайти.");
                 return;
             }
-            GUILayout.Label("Віра: " + _god.Faith.ToString("0") + ". Примирити " + PeaceCost + " · союз " + AllianceCost + " · ворожнеча " + InciteCost + " · війна " + WarCost, UiStyles.Small);
+            SmallLine(c, "Віра: " + _god.Faith.ToString("0") + ". Примирити " + PeaceCost + " · союз " + AllianceCost + " · ворожнеча " + InciteCost + " · війна " + WarCost);
             for (int k = 0; k < s.Contacts.Count; k++)
             {
                 var o = _settlements.GetSettlement(s.Contacts[k]);
@@ -178,115 +251,171 @@ namespace VillageLife.UI
                 if (o.TributeTo == s.Id) status += ", платить нам данину";
                 float grievance = _settlements.GrievanceAgainst(s, o.Id);
 
-                GUILayout.BeginVertical(UiStyles.Panel);
-                GUILayout.Label("«" + o.Name + "» · " + o.Population + " мешк. · стосунки " + rel.ToString("0") + " · " + status, UiStyles.Label);
-                GUILayout.Label("Їхня сила " + _settlements.MilitaryStrength(o).ToString("0.0") + " · курс: " + CivInfo.Policy((CivPolicy)o.Policy) +
-                                " · " + CivInfo.Era((CivEra)o.Era) + (grievance > 1f ? " · образа " + grievance.ToString("0") : ""), UiStyles.Small);
+                var card = Card(c);
+                Line(card, "«" + o.Name + "» · " + o.Population + " мешк. · стосунки " + rel.ToString("0") + " · " + status);
+                SmallLine(card, "Їхня сила " + _settlements.MilitaryStrength(o).ToString("0.0") + " · курс: " + CivInfo.Policy((CivPolicy)o.Policy) +
+                                " · " + CivInfo.Era((CivEra)o.Era) + (grievance > 1f ? " · образа " + grievance.ToString("0") : ""));
                 if (o.Population > 0)
                 {
-                    GUILayout.BeginHorizontal();
+                    var row = ButtonRow(card);
                     if (war != null)
-                    {
-                        if (Button("Примирити", PeaceCost, "reconcile")) Queue(GodAct.Peace, PeaceCost, s, o);
-                    }
+                        row.Add(PowerButton("Примирити", PeaceCost, "reconcile", () => Queue(GodAct.Peace, PeaceCost, s, o)));
                     else
                     {
-                        if (!_settlements.IsAllied(s, o) && Button("Благословити союз", AllianceCost, "matchmake")) Queue(GodAct.Alliance, AllianceCost, s, o);
-                        if (Button("Посіяти ворожнечу", InciteCost, "curse")) Queue(GodAct.Incite, InciteCost, s, o);
-                        if (Button("Наказати війну", WarCost, "fight")) Queue(GodAct.War, WarCost, s, o);
+                        if (!_settlements.IsAllied(s, o)) row.Add(PowerButton("Благословити союз", AllianceCost, "matchmake", () => Queue(GodAct.Alliance, AllianceCost, s, o)));
+                        row.Add(PowerButton("Посіяти ворожнечу", InciteCost, "curse", () => Queue(GodAct.Incite, InciteCost, s, o)));
+                        row.Add(PowerButton("Наказати війну", WarCost, "fight", () => Queue(GodAct.War, WarCost, s, o)));
                     }
-                    GUILayout.EndHorizontal();
                 }
-                GUILayout.EndVertical();
             }
-            GUILayout.Space(6f);
+            Gap(c);
         }
 
-        /// <summary>Draws a power button (greyed out without enough faith); true when clicked.</summary>
-        bool Button(string label, float cost, string icon = null)
+        /// <summary>A power button (greyed out without enough faith).</summary>
+        Button PowerButton(string label, float cost, string icon, System.Action click)
         {
-            GUI.enabled = _god.Faith >= cost;
-            bool clicked = icon != null ? UiStyles.IconButton(icon, label + " (" + cost.ToString("0") + ")", UiStyles.Button, 26f)
-                                        : GUILayout.Button(label + " (" + cost.ToString("0") + ")", UiStyles.Button, GUILayout.Height(26f));
-            GUI.enabled = true;
-            return clicked;
+            var b = Btn(label + " (" + cost.ToString("0") + ")", icon, click, 26f);
+            Enable(b, _god.Faith >= cost);
+            return b;
         }
 
         /// <summary>
         /// Stage 21: the god's will over the whole village: its law (mild / usual / harsh: who is exiled or put to
         /// death), what the community works on first, whether it takes in exiles, peace with everyone, a feast,
-        /// and who leads it. Every choice goes to the journal of interventions.
+        /// its hearth (cleared or brought back) and who leads it. Every choice goes to the journal of interventions.
         /// </summary>
         void DrawGodRule(SettlementData s)
         {
             var rt = _settlements.GetRuntime(s.Id);
             if (rt == null || rt.Population == 0) return;
-            GUILayout.Label("Воля бога над поселенням", UiStyles.Header);
+            var c = _content;
+            Header(c, "Воля бога над поселенням");
             string[] laws = { "М'який закон", "Звичайний", "Суворий закон" };
-            GUILayout.BeginHorizontal();
+            var lawRow = ButtonRow(c);
             for (int i = 0; i < 3; i++)
-                if (GUILayout.Button(laws[i], s.GodLaw == i ? UiStyles.ButtonActive : UiStyles.Button, GUILayout.Height(24f)) && s.GodLaw != i)
+            {
+                int li = i;
+                var b = Btn(laws[i], null, () =>
                 {
-                    s.GodLaw = i;
-                    _settlements.LogSettlementDeed(s, "закон: " + laws[i].ToLowerInvariant(), i == 0 ? "нікого не страчують, виганяють лише закоренілих" : i == 2 ? "за провини швидко виганяють і страчують" : "громада судить за звичаєм");
-                }
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
+                    if (s.GodLaw == li) return;
+                    s.GodLaw = li;
+                    _settlements.LogSettlementDeed(s, "закон: " + laws[li].ToLowerInvariant(), li == 0 ? "нікого не страчують, виганяють лише закоренілих" : li == 2 ? "за провини швидко виганяють і страчують" : "громада судить за звичаєм");
+                    _dirty = true;
+                }, 24f);
+                UiToolkitRoot.SetOn(b, s.GodLaw == i);
+                lawRow.Add(b);
+            }
             string[] focus = { "Усе рівно", "Їжа понад усе", "Деревина", "Будівництво" };
-            int cur = s.FoodPriority == Jobs.TaskPriority.High ? 1 : s.WoodPriority == Jobs.TaskPriority.High ? 2 : s.BuildPriority == Jobs.TaskPriority.High ? 3 : 0;
+            int cur = FocusOf(s);
+            var focusRow = ButtonRow(c);
             for (int i = 0; i < 4; i++)
-                if (GUILayout.Button(focus[i], cur == i ? UiStyles.ButtonActive : UiStyles.Button, GUILayout.Height(24f)) && cur != i)
+            {
+                int fi = i;
+                var b = Btn(focus[i], null, () =>
                 {
-                    s.FoodPriority = i == 1 ? Jobs.TaskPriority.High : Jobs.TaskPriority.Normal;
-                    s.WoodPriority = i == 2 ? Jobs.TaskPriority.High : Jobs.TaskPriority.Normal;
-                    s.BuildPriority = i == 3 ? Jobs.TaskPriority.High : Jobs.TaskPriority.Normal;
-                    _settlements.LogSettlementDeed(s, "громада працює: " + focus[i].ToLowerInvariant(), null);
-                }
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            if (UiStyles.IconButton("exile", s.GodNoExiles ? "Вигнанців не приймають" : "Вигнанців приймають", UiStyles.Button, 26f))
+                    if (FocusOf(s) == fi) return;
+                    s.FoodPriority = fi == 1 ? Jobs.TaskPriority.High : Jobs.TaskPriority.Normal;
+                    s.WoodPriority = fi == 2 ? Jobs.TaskPriority.High : Jobs.TaskPriority.Normal;
+                    s.BuildPriority = fi == 3 ? Jobs.TaskPriority.High : Jobs.TaskPriority.Normal;
+                    _settlements.LogSettlementDeed(s, "громада працює: " + focus[fi].ToLowerInvariant(), null);
+                    _dirty = true;
+                }, 24f);
+                UiToolkitRoot.SetOn(b, cur == i);
+                focusRow.Add(b);
+            }
+            var actRow = ButtonRow(c);
+            actRow.Add(Btn(s.GodNoExiles ? "Вигнанців не приймають" : "Вигнанців приймають", "exile", () =>
             {
                 s.GodNoExiles = !s.GodNoExiles;
                 _settlements.LogSettlementDeed(s, s.GodNoExiles ? "не приймати вигнанців" : "приймати вигнанців", null);
-            }
-            int wars = 0;
-            if (s.Contacts != null) foreach (int id in s.Contacts) { var o = _settlements.GetSettlement(id); if (o != null && SettlementManager.WarWith(s, o.Id) != null) wars++; }
-            GUI.enabled = wars > 0 && _god.Faith >= PeaceCost * wars;
-            if (UiStyles.IconButton("reconcile", "Мир з усіма (" + (PeaceCost * wars).ToString("0") + ")", UiStyles.Button, 26f) && _god.TrySpend(PeaceCost * wars))
+                _dirty = true;
+            }, 26f));
+            int wars = WarsOf(s);
+            var peace = Btn("Мир з усіма (" + (PeaceCost * wars).ToString("0") + ")", "reconcile", () => { _pending = () => PeaceWithAll(s); _dirty = true; }, 26f);
+            Enable(peace, wars > 0 && _god.Faith >= PeaceCost * wars);
+            actRow.Add(peace);
+            actRow.Add(Btn("Свято (" + GodPowerInfo.Cost(GodPower.Festival).ToString("0") + ")", "festival", () =>
             {
-                foreach (int id in s.Contacts.ToArray())
+                _pending = () =>
                 {
-                    var o = _settlements.GetSettlement(id);
-                    if (o != null && SettlementManager.WarWith(s, o.Id) != null) _settlements.GodPeace(s, o, out _);
-                }
-                _settlements.LogSettlementDeed(s, "мир з усіма сусідами", "війн закінчено: " + wars);
-            }
-            GUI.enabled = true;
-            if (UiStyles.IconButton("festival", "Свято (" + GodPowerInfo.Cost(GodPower.Festival).ToString("0") + ")", UiStyles.Button, 26f))
+                    _god.Apply(GodPower.Festival, s.Center, null, out string m);
+                    if (m != null) Notifications.Post(m);
+                };
+                _dirty = true;
+            }, 26f));
+            // the hearth of the village: the god can clear it or bring it back
+            var hearthRow = ButtonRow(c);
+            bool cleared = s.HearthState == SettlementManager.HearthCleared;
+            hearthRow.Add(Btn(cleared ? "Повернути вогнище" : "Прибрати вогнище", null, () =>
             {
-                _god.Apply(GodPower.Festival, s.Center, null, out string m);
-                if (m != null) Notifications.Post(m);
-            }
-            GUILayout.EndHorizontal();
+                _pending = () =>
+                {
+                    _settlements.GodToggleHearth(s, out string hm);
+                    if (!string.IsNullOrEmpty(hm)) Notifications.Post(hm);
+                };
+                _dirty = true;
+            }, 26f));
+            var hearthState = UiToolkitRoot.Label("Вогнище: " + SettlementManager.HearthStateName(s.HearthState), 13, UiToolkitRoot.TextDim);
+            hearthState.style.width = 420;
+            hearthState.style.flexShrink = 0;
+            hearthState.style.marginLeft = 8;
+            hearthRow.Add(hearthState);
             // a new leader: the three most respected grown-ups
-            var cands = new System.Collections.Generic.List<VillagerData>();
+            var cands = new List<VillagerData>();
             foreach (var v in rt.Residents)
                 if (v.Alive && v.Id != s.LeaderId && v.AgeYears >= 18f) cands.Add(v);
             cands.Sort((a, b) => (b.Victories * 2 - b.Misdeeds * 3 + SocialUtil.CountFriends(b)).CompareTo(a.Victories * 2 - a.Misdeeds * 3 + SocialUtil.CountFriends(a)));
             if (cands.Count > 0)
             {
-                GUILayout.BeginHorizontal();
-                GUILayout.Label("Новий вождь:", UiStyles.Small, GUILayout.Width(90f));
+                var leaderRow = ButtonRow(c);
+                var head = UiToolkitRoot.Label("Новий вождь:", 13, UiToolkitRoot.TextDim);
+                head.style.width = 100;
+                head.style.flexShrink = 0;
+                leaderRow.Add(head);
                 for (int i = 0; i < cands.Count && i < 3; i++)
-                    if (UiStyles.IconButton("leader", cands[i].FirstName, UiStyles.Button, 24f)) _settlements.GodMakeLeader(cands[i], out _);
-                GUILayout.EndHorizontal();
+                {
+                    var cand = cands[i];
+                    leaderRow.Add(Btn(cand.FirstName, "leader", () =>
+                    {
+                        _pending = () => _settlements.GodMakeLeader(cand, out _);
+                        _dirty = true;
+                    }, 24f));
+                }
             }
-            GUILayout.Space(6f);
+            Gap(c);
+        }
+
+        static int FocusOf(SettlementData s) =>
+            s.FoodPriority == Jobs.TaskPriority.High ? 1 : s.WoodPriority == Jobs.TaskPriority.High ? 2 : s.BuildPriority == Jobs.TaskPriority.High ? 3 : 0;
+
+        int WarsOf(SettlementData s)
+        {
+            int wars = 0;
+            if (s.Contacts != null)
+                foreach (int id in s.Contacts)
+                {
+                    var o = _settlements.GetSettlement(id);
+                    if (o != null && SettlementManager.WarWith(s, o.Id) != null) wars++;
+                }
+            return wars;
+        }
+
+        void PeaceWithAll(SettlementData s)
+        {
+            int wars = WarsOf(s);
+            if (wars == 0 || !_god.TrySpend(PeaceCost * wars)) return;
+            foreach (int id in s.Contacts.ToArray())
+            {
+                var o = _settlements.GetSettlement(id);
+                if (o != null && SettlementManager.WarWith(s, o.Id) != null) _settlements.GodPeace(s, o, out _);
+            }
+            _settlements.LogSettlementDeed(s, "мир з усіма сусідами", "війн закінчено: " + wars);
         }
 
         void DrawWorldWars()
         {
-            GUILayout.Label("Війни світу", UiStyles.Header);
+            var c = _content;
+            Header(c, "Війни світу");
             int n = 0;
             foreach (var s in _settlements.Settlements)
             {
@@ -299,25 +428,132 @@ namespace VillageLife.UI
                     if (e == null) continue;
                     n++;
                     string helper = w.HelpingId >= 0 ? " (за союзника)" : "";
-                    GUILayout.Label("«" + s.Name + "» проти «" + e.Name + "»" + helper + ": з дня " + w.StartDay + ", битв " + w.Battles +
-                                    ", рахунок " + w.Score.ToString("+0;-0;0") + ", загинуло " + w.Fallen + " / " + w.EnemyFallen + ". Причина: " + w.Cause, UiStyles.Small);
+                    SmallLine(c, "«" + s.Name + "» проти «" + e.Name + "»" + helper + ": з дня " + w.StartDay + ", битв " + w.Battles +
+                                 ", рахунок " + w.Score.ToString("+0;-0;0") + ", загинуло " + w.Fallen + " / " + w.EnemyFallen + ". Причина: " + w.Cause);
                 }
             }
-            if (n == 0) GUILayout.Label("На планеті мир.", UiStyles.Small);
+            if (n == 0) SmallLine(c, "На планеті мир.");
             var bands = _settlements.Warbands;
             if (bands.Count > 0)
             {
-                GUILayout.Label("Походи", UiStyles.Header);
+                Header(c, "Походи");
                 foreach (var wb in bands)
                 {
                     var from = _settlements.GetSettlement(wb.FromId);
                     var to = _settlements.GetSettlement(wb.ToId);
                     if (from == null || to == null) continue;
                     float left = wb.Phase == 1 ? wb.BattleMinutes : Mathf.Max(0f, wb.Distance - wb.Travelled) / SettlementManager.WarbandSpeed;
-                    GUILayout.Label("«" + from.Name + "» → «" + to.Name + "»: " + wb.Members.Count + " воїнів, " + wb.PhaseName +
-                                    (wb.LedByGod ? " (веде бог)" : "") + ", ще ~" + Mathf.CeilToInt(left / 60f) + " год.", UiStyles.Small);
+                    SmallLine(c, "«" + from.Name + "» → «" + to.Name + "»: " + wb.Members.Count + " воїнів, " + wb.PhaseName +
+                                 (wb.LedByGod ? " (веде бог)" : "") + ", ще ~" + Mathf.CeilToInt(left / 60f) + " год.");
                 }
             }
+        }
+
+        // ------------------------------------------------------------------ small UI Toolkit helpers
+
+        static Label Header(VisualElement parent, string text)
+        {
+            var l = UiToolkitRoot.Label(text, 16, UiToolkitRoot.Accent, true);
+            l.style.marginTop = 4;
+            l.style.marginBottom = 3;
+            l.style.flexShrink = 0;
+            parent.Add(l);
+            return l;
+        }
+
+        static Label Line(VisualElement parent, string text) => AddLabel(parent, text, 14, UiToolkitRoot.Text);
+
+        static Label SmallLine(VisualElement parent, string text) => AddLabel(parent, text, 13, UiToolkitRoot.TextDim);
+
+        static Label WarnLine(VisualElement parent, string text) => AddLabel(parent, text, 14, UiToolkitRoot.Warn);
+
+        static Label AddLabel(VisualElement parent, string text, int size, Color color)
+        {
+            var l = UiToolkitRoot.Label(text, size, color);
+            l.style.marginBottom = 2;
+            l.style.flexShrink = 0;
+            parent.Add(l);
+            return l;
+        }
+
+        static void Gap(VisualElement parent, float height = 6f)
+        {
+            var e = new VisualElement();
+            e.style.height = height;
+            e.style.flexShrink = 0;
+            parent.Add(e);
+        }
+
+        /// <summary>Label + bar row (morale, war weariness), like UiStyles.BarRow.</summary>
+        static void BarRow(VisualElement parent, string label, float value01, Color color)
+        {
+            var row = UiToolkitRoot.Row();
+            row.style.flexShrink = 0;
+            row.style.marginBottom = 3;
+            var l = UiToolkitRoot.Label(label, 13, UiToolkitRoot.TextDim);
+            l.style.width = 170;
+            l.style.flexShrink = 0;
+            row.Add(l);
+            var bar = new VisualElement();
+            bar.style.width = 380;
+            bar.style.height = 10;
+            bar.style.flexShrink = 0;
+            bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.5f);
+            bar.style.borderTopLeftRadius = bar.style.borderTopRightRadius = bar.style.borderBottomLeftRadius = bar.style.borderBottomRightRadius = 3;
+            bar.style.overflow = Overflow.Hidden;
+            var fill = new VisualElement();
+            fill.style.width = new Length(Mathf.Clamp01(value01) * 100f, LengthUnit.Percent);
+            fill.style.height = new Length(100f, LengthUnit.Percent);
+            fill.style.backgroundColor = color;
+            bar.Add(fill);
+            row.Add(bar);
+            parent.Add(row);
+        }
+
+        /// <summary>A bordered card for one neighbour.</summary>
+        static VisualElement Card(VisualElement parent)
+        {
+            var card = new VisualElement();
+            card.style.width = ContentWidth - 4f;
+            card.style.flexShrink = 0;
+            card.style.marginBottom = 6;
+            card.style.paddingLeft = card.style.paddingRight = 8;
+            card.style.paddingTop = card.style.paddingBottom = 6;
+            card.style.backgroundColor = new Color(1f, 1f, 1f, 0.04f);
+            card.style.borderTopColor = card.style.borderBottomColor = card.style.borderLeftColor = card.style.borderRightColor =
+                new Color(UiToolkitRoot.PanelBorder.r, UiToolkitRoot.PanelBorder.g, UiToolkitRoot.PanelBorder.b, 0.25f);
+            card.style.borderTopWidth = card.style.borderBottomWidth = card.style.borderLeftWidth = card.style.borderRightWidth = 1;
+            card.style.borderTopLeftRadius = card.style.borderTopRightRadius = card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 6;
+            parent.Add(card);
+            return card;
+        }
+
+        /// <summary>A row of buttons that wraps to a new line instead of squeezing them.</summary>
+        static VisualElement ButtonRow(VisualElement parent)
+        {
+            var r = UiToolkitRoot.Row();
+            r.style.flexWrap = Wrap.Wrap;
+            r.style.flexShrink = 0;
+            r.style.marginTop = 2;
+            r.style.marginBottom = 2;
+            parent.Add(r);
+            return r;
+        }
+
+        static Button Btn(string text, string icon, System.Action click, float height)
+        {
+            var b = UiToolkitRoot.Button(text, icon, click);
+            b.style.height = height;
+            b.style.fontSize = 13;
+            b.style.marginTop = 2;
+            b.style.marginBottom = 2;
+            return b;
+        }
+
+        static void Enable(Button b, bool on)
+        {
+            b.SetEnabled(on);
+            b.style.opacity = on ? 1f : 0.45f;
         }
     }
 }

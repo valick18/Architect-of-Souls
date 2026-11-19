@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UIElements;
 using VillageLife.Audio;
 using VillageLife.Buildings;
 using VillageLife.Core;
@@ -8,6 +9,7 @@ using VillageLife.Economy;
 using VillageLife.God;
 using VillageLife.Interaction;
 using VillageLife.Settlements;
+using VillageLife.UI.Toolkit;
 using VillageLife.Villagers;
 
 namespace VillageLife.UI
@@ -18,10 +20,14 @@ namespace VillageLife.UI
     /// building: open its panel, speed up, priority, "everybody to the building site";
     /// ground with nobody selected: quick god powers at that point.
     /// Opened by InteractionController.ContextMenuRequested; closes on a click outside, Esc or a mode change.
+    /// Stage 26: drawn with UI Toolkit (UiToolkitRoot) instead of IMGUI. The rows are still rebuilt every frame from the
+    /// game state (so costs, locks and names stay live); the elements are only rebuilt when the shape of the menu changes,
+    /// otherwise texts, icons and the enabled look are updated in place. Locked rows show why on hover (tooltip).
     /// </summary>
     public sealed class ContextMenuPanel : MonoBehaviour, IUiPanel
     {
         const float Width = 280f, RowHeight = 26f, HeaderHeight = 24f, Pad = 8f;
+        const float TipWidth = 330f;
 
         public static ContextMenuPanel Instance { get; private set; }
 
@@ -35,17 +41,47 @@ namespace VillageLife.UI
             public string Lock;    // Stage 17: why it is locked (shown on hover), null = open
         }
 
+        /// <summary>Stage 26: the UI Toolkit element of one row and what it currently shows.</summary>
+        sealed class RowView
+        {
+            public VisualElement Root;
+            public Label Text;
+            public Image Icon;
+            public Image LockIcon;
+            public bool Header, Info, HasIcon;
+            public string ShownLabel, ShownIcon;
+            public bool ShownOpen, ShownLocked, Painted, Hover;
+        }
+
+        static readonly Color HeaderColor = new Color(0.95f, 0.85f, 0.6f);      // UiStyles.Header
+        static readonly Color InfoColor = new Color(0.70f, 0.75f, 0.80f);        // UiStyles.Small
+        static readonly Color RowText = new Color(1f, 0.93f, 0.8f);              // UiStyles.PowerButton
+        static readonly Color RowTextOff = new Color(1f, 0.93f, 0.8f, 0.45f);
+        static readonly Color RowBg = new Color(0.16f, 0.20f, 0.28f, 0.95f);
+        static readonly Color RowBgOff = new Color(0.16f, 0.20f, 0.28f, 0.5f);
+        static readonly Color RowHover = new Color(0.26f, 0.32f, 0.45f, 1f);
+        static readonly Color IconOff = new Color(0.55f, 0.55f, 0.6f, 0.55f);    // Icons.Draw(dim)
+        static readonly Color TipText = new Color(1f, 0.95f, 0.85f);             // UiTooltip
+        static readonly Color TipBg = new Color(0.05f, 0.06f, 0.09f, 0.96f);
+
         InteractionController _interaction;
         SettlementManager _settlements;
         GodPowers _god;
         bool _open;
         ContextRequest _req;
         Vector2 _guiPos;
-        Rect _rect;
         int _openedFrame;
-        GUIStyle _rowStyle;
-        Action _pending;   // clicked row: runs in the next Update, so no panel changes in the middle of an IMGUI event
+        Action _pending;   // clicked row: runs in the next Update, so no panel changes in the middle of UI event handling
         readonly List<Row> _rows = new List<Row>();
+
+        // Stage 26: UI Toolkit elements
+        VisualElement _win;
+        Label _tip;
+        readonly List<RowView> _views = new List<RowView>();
+        bool _shown, _tipVisible;
+        int _hover = -1;
+        float _placedX = float.NaN, _placedY = float.NaN, _tipX = float.NaN, _tipY = float.NaN;
+        string _tipShown;
 
         static readonly GodPower[] GroundPowers =
             { GodPower.FoodGift, GodPower.Rain, GodPower.Heal, GodPower.Festival, GodPower.Lightning, GodPower.CreateMan, GodPower.CreateWoman };
@@ -64,18 +100,26 @@ namespace VillageLife.UI
             {
                 if (_open && _req.Villager != null && _req.Villager.Data == v) Close();
             };
+            UiToolkitRoot.Ensure(gameObject);
         }
 
         void OnEnable() => UiBlocker.Register(this);
-        void OnDisable() => UiBlocker.Unregister(this);
+
+        void OnDisable()
+        {
+            UiBlocker.Unregister(this);
+            Hide();   // like the old OnGUI: a disabled component draws nothing
+        }
 
         void OnDestroy()
         {
             if (_interaction != null) _interaction.ContextMenuRequested -= Open;
             if (Instance == this) Instance = null;
+            if (_win != null) _win.RemoveFromHierarchy();
+            if (_tip != null) _tip.RemoveFromHierarchy();
         }
 
-        public bool ContainsPointer(Vector2 p) => _open && _rect.Contains(p);
+        public bool ContainsPointer(Vector2 p) => _open && PointOnMenu(p);
 
         void Open(ContextRequest request)
         {
@@ -83,14 +127,19 @@ namespace VillageLife.UI
             _open = true;
             _openedFrame = Time.frameCount;
             _guiPos = UiScale.ScreenToGui(request.ScreenPosition);
-            _rect = new Rect(_guiPos.x, _guiPos.y, Width, 60f);
             AudioManager.Play2D(AudioManager.Sfx.UiClick);
+            if (_win == null) Build();
+            ClearViews();   // fresh rows: no hover state left over from the previous menu
+            _placedX = _placedY = float.NaN;
+            Refresh();
+            if (_win != null) _win.BringToFront();
+            if (_tip != null) _tip.BringToFront();
         }
 
         public void Close()
         {
             _open = false;
-            _rect = Rect.zero;
+            Hide();
         }
 
         void Update()
@@ -101,30 +150,68 @@ namespace VillageLife.UI
                 _pending = null;
                 run();
             }
-            if (!_open || Time.frameCount == _openedFrame) return;
-            if (_interaction == null || _interaction.Mode != InteractionMode.Normal) { Close(); return; }
-            if (InputService.Pressed(GameAction.Cancel)) { Close(); return; }
-            if (InputService.LeftPressed || InputService.RightPressed)
+            if (_win == null) Build();
+            if (_open && Time.frameCount != _openedFrame)
             {
-                Vector2 p = UiScale.ScreenToGui(InputService.PointerPosition);
-                if (!_rect.Contains(p)) Close();
+                if (_interaction == null || _interaction.Mode != InteractionMode.Normal) { Close(); return; }
+                if (InputService.Pressed(GameAction.Cancel) && !TextFieldFocused()) { Close(); return; }
+                if (InputService.LeftPressed || InputService.RightPressed)
+                {
+                    Vector2 p = UiScale.ScreenToGui(InputService.PointerPosition);
+                    if (!PointOnMenu(p)) { Close(); return; }
+                }
             }
+            Refresh();
         }
 
-        // ---------------------------------------------------------------- drawing
+        // ---------------------------------------------------------------- UI Toolkit (stage 26)
 
-        void OnGUI()
+        void Build()
         {
-            if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
-            if (!_open || _interaction == null) return;
-            UiStyles.Ensure();
-            UiScale.Apply();
-            GUI.depth = -50;   // above the other panels
-            if (_rowStyle == null || _rowStyle.normal.background == null)
-            {
-                _rowStyle = new GUIStyle(UiStyles.PowerButton) { alignment = TextAnchor.MiddleLeft, fontSize = 13, wordWrap = false };
-                _rowStyle.padding = new RectOffset(10, 6, 2, 2);
-            }
+            var ui = UiToolkitRoot.Instance;
+            if (ui == null || ui.Root == null) return;
+            _win = new VisualElement();
+            var s = _win.style;
+            s.position = Position.Absolute;
+            s.left = 0f;
+            s.top = 0f;
+            s.width = Width;
+            s.flexDirection = FlexDirection.Column;
+            s.flexShrink = 0f;
+            s.backgroundColor = UiToolkitRoot.PanelBg;
+            s.borderTopColor = s.borderBottomColor = s.borderLeftColor = s.borderRightColor = UiToolkitRoot.PanelBorder;
+            s.borderTopWidth = s.borderBottomWidth = s.borderLeftWidth = s.borderRightWidth = 1f;
+            s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 6f;
+            // border-box sizing: 1 px border + 7 px padding = the old 8 px margin, rows stay Width - 16 wide
+            s.paddingLeft = s.paddingRight = s.paddingTop = s.paddingBottom = Pad - 1f;
+            s.display = DisplayStyle.None;
+            _win.RegisterCallback<GeometryChangedEvent>(_ => { if (_shown) Place(); });
+
+            _tip = UiToolkitRoot.Label("", 13, TipText);
+            var t = _tip.style;
+            t.position = Position.Absolute;
+            t.left = 0f;
+            t.top = 0f;
+            t.width = TipWidth;
+            t.marginLeft = t.marginRight = t.marginTop = t.marginBottom = 0f;
+            t.paddingLeft = t.paddingRight = 10f;
+            t.paddingTop = t.paddingBottom = 7f;
+            t.backgroundColor = TipBg;
+            t.borderTopLeftRadius = t.borderTopRightRadius = t.borderBottomLeftRadius = t.borderBottomRightRadius = 4f;
+            t.whiteSpace = WhiteSpace.Normal;
+            t.flexShrink = 0f;
+            t.display = DisplayStyle.None;
+            _tip.pickingMode = PickingMode.Ignore;
+
+            ui.Add(_win);
+            ui.Add(_tip);
+        }
+
+        /// <summary>Rebuilds the rows from the game state (every frame, like the old OnGUI) and shows them.</summary>
+        void Refresh()
+        {
+            bool show = _open && _interaction != null && _win != null && !VillageLife.UI.MainMenuPanel.IsBlocking;   // Stage 13: nothing but the main menu
+            if (!show) { Hide(); return; }
 
             _rows.Clear();
             bool ok;
@@ -137,52 +224,301 @@ namespace VillageLife.UI
             if (!ok) { Close(); return; }
             Add("Закрити", true, () => { });
 
-            float h = Pad * 2f;
-            for (int i = 0; i < _rows.Count; i++) h += RowH(_rows[i]);
-            float vw = UiScale.VirtualWidth, vh = UiScale.VirtualHeight;
-            float x = Mathf.Clamp(_guiPos.x + 6f, 4f, Mathf.Max(4f, vw - Width - 4f));
-            float y = Mathf.Clamp(_guiPos.y + 6f, 50f, Mathf.Max(50f, vh - h - 4f));
-            _rect = new Rect(x, y, Width, h);
-            GUI.Box(_rect, GUIContent.none, UiStyles.Panel);
+            SyncViews();
+            if (!_shown)
+            {
+                _win.style.display = DisplayStyle.Flex;
+                _shown = true;
+            }
+            Place();
+            UpdateTip();
+        }
 
-            Action clicked = null;
-            string tip = null;
-            Vector2 mouse = Event.current.mousePosition;
-            float cy = y + Pad;
+        void Hide()
+        {
+            if (_win != null && _shown) _win.style.display = DisplayStyle.None;
+            _shown = false;
+            HideTip();
+            _hover = -1;
+        }
+
+        void ClearViews()
+        {
+            if (_win != null) _win.Clear();
+            _views.Clear();
+            _hover = -1;
+        }
+
+        void SyncViews()
+        {
+            bool rebuild = _views.Count != _rows.Count;
+            if (!rebuild)
+            {
+                for (int i = 0; i < _rows.Count; i++)
+                {
+                    var r = _rows[i];
+                    var v = _views[i];
+                    bool info = !r.Header && r.Click == null;
+                    bool icon = !r.Header && !info && !string.IsNullOrEmpty(r.Icon);
+                    if (v.Header != r.Header || v.Info != info || v.HasIcon != icon) { rebuild = true; break; }
+                }
+            }
+            if (rebuild)
+            {
+                ClearViews();
+                for (int i = 0; i < _rows.Count; i++)
+                {
+                    var v = MakeView(i, _rows[i]);
+                    _views.Add(v);
+                    _win.Add(v.Root);
+                }
+            }
+            for (int i = 0; i < _rows.Count; i++) UpdateView(_views[i], _rows[i]);
+        }
+
+        RowView MakeView(int index, Row r)
+        {
+            var v = new RowView { Header = r.Header, Info = !r.Header && r.Click == null };
+            v.HasIcon = !v.Header && !v.Info && !string.IsNullOrEmpty(r.Icon);
+            if (v.Header)
+            {
+                var l = UiToolkitRoot.Label("", 15, HeaderColor, true);
+                l.style.width = Width - 16f;
+                l.style.height = HeaderHeight;
+                l.style.marginLeft = l.style.marginRight = l.style.marginTop = 0f;
+                l.style.marginBottom = 2f;
+                l.style.flexShrink = 0f;
+                l.style.whiteSpace = WhiteSpace.NoWrap;
+                l.style.overflow = Overflow.Hidden;
+                l.style.unityTextAlign = TextAnchor.MiddleLeft;
+                v.Root = l;
+                v.Text = l;
+                return v;
+            }
+            if (v.Info)
+            {
+                var l = UiToolkitRoot.Label("", 13, InfoColor);
+                l.style.width = Width - 16f;
+                l.style.minHeight = 18f;
+                l.style.marginLeft = l.style.marginRight = l.style.marginTop = 0f;
+                l.style.marginBottom = 2f;
+                l.style.paddingTop = 1f;
+                l.style.flexShrink = 0f;
+                l.style.whiteSpace = WhiteSpace.Normal;
+                v.Root = l;
+                v.Text = l;
+                return v;
+            }
+
+            var row = new VisualElement();
+            var s = row.style;
+            s.flexDirection = FlexDirection.Row;
+            s.alignItems = Align.Center;
+            s.width = Width - 16f;
+            s.height = RowHeight - 2f;
+            s.marginBottom = 2f;
+            s.flexShrink = 0f;
+            s.paddingLeft = v.HasIcon ? 5f : 10f;
+            s.paddingRight = 6f;
+            s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 3f;
+            s.backgroundColor = RowBg;
+            if (v.HasIcon)
+            {
+                v.Icon = UiToolkitRoot.Icon(r.Icon, RowHeight - 6f);
+                v.Icon.style.marginRight = 6f;
+                v.Icon.style.flexShrink = 0f;
+                v.ShownIcon = r.Icon;
+                row.Add(v.Icon);
+            }
+            v.Text = UiToolkitRoot.Label("", 13, RowText);
+            v.Text.style.marginLeft = v.Text.style.marginRight = 0f;
+            v.Text.style.whiteSpace = WhiteSpace.NoWrap;
+            v.Text.style.overflow = Overflow.Hidden;
+            v.Text.style.unityTextAlign = TextAnchor.MiddleLeft;
+            v.Text.style.flexGrow = 1f;
+            v.Text.style.flexShrink = 1f;
+            v.Text.pickingMode = PickingMode.Ignore;
+            row.Add(v.Text);
+            v.LockIcon = UiToolkitRoot.Icon("lock", 11f);   // Icons.DrawLock: min(20, h * 0.45) in the top right corner
+            v.LockIcon.style.position = Position.Absolute;
+            v.LockIcon.style.right = 2f;
+            v.LockIcon.style.top = 2f;
+            v.LockIcon.style.display = DisplayStyle.None;
+            row.Add(v.LockIcon);
+
+            int idx = index;
+            row.AddManipulator(new Clickable(() => OnRowClicked(idx)));
+            row.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                _hover = idx;
+                v.Hover = true;
+                Paint(v);
+            });
+            row.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                if (_hover == idx) _hover = -1;
+                v.Hover = false;
+                Paint(v);
+            });
+            v.Root = row;
+            return v;
+        }
+
+        static void UpdateView(RowView v, Row r)
+        {
+            string label = r.Label ?? "";
+            if (label != v.ShownLabel)
+            {
+                v.ShownLabel = label;
+                v.Text.text = label;
+            }
+            if (v.Header || v.Info) return;
+            if (v.HasIcon && r.Icon != v.ShownIcon)
+            {
+                v.ShownIcon = r.Icon;
+                v.Icon.image = Icons.Get(r.Icon);
+            }
+            bool open = r.Enabled && r.Lock == null;
+            if (!v.Painted || open != v.ShownOpen)
+            {
+                v.ShownOpen = open;
+                v.Painted = true;
+                Paint(v);
+            }
+            bool locked = r.Lock != null;
+            if (locked != v.ShownLocked)
+            {
+                v.ShownLocked = locked;
+                v.LockIcon.style.display = locked ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+        }
+
+        static void Paint(RowView v)
+        {
+            if (v.Header || v.Info) return;
+            bool hot = v.Hover && v.ShownOpen;
+            v.Root.style.backgroundColor = v.ShownOpen ? (hot ? RowHover : RowBg) : RowBgOff;
+            v.Text.style.color = v.ShownOpen ? (hot ? Color.white : RowText) : RowTextOff;
+            if (v.Icon != null) v.Icon.tintColor = v.ShownOpen ? Color.white : IconOff;
+        }
+
+        void OnRowClicked(int index)
+        {
+            if (!_open || !_shown || index < 0 || index >= _rows.Count) return;
+            var row = _rows[index];
+            if (row.Header || row.Click == null || !row.Enabled || row.Lock != null) return;
+            AudioManager.Play2D(AudioManager.Sfx.UiClick);
+            _pending = row.Click;
+            _open = false;
+            Hide();
+        }
+
+        /// <summary>At the cursor (+6 px), kept inside the screen and below the top bar (y >= 50), like before.</summary>
+        void Place()
+        {
+            if (_win == null) return;
+            float h = _win.layout.height;
+            if (float.IsNaN(h) || h <= 1f) h = EstimateHeight();
+            Vector2 size = PanelSize();
+            Vector2 p = GuiToPanel(_guiPos);
+            float x = Mathf.Round(Mathf.Clamp(p.x + 6f, 4f, Mathf.Max(4f, size.x - Width - 4f)));
+            float y = Mathf.Round(Mathf.Clamp(p.y + 6f, 50f, Mathf.Max(50f, size.y - h - 4f)));
+            if (float.IsNaN(_placedX) || Mathf.Abs(x - _placedX) > 0.5f) { _placedX = x; _win.style.left = x; }
+            if (float.IsNaN(_placedY) || Mathf.Abs(y - _placedY) > 0.5f) { _placedY = y; _win.style.top = y; }
+        }
+
+        float EstimateHeight()
+        {
+            float h = Pad * 2f;
             for (int i = 0; i < _rows.Count; i++)
             {
-                var row = _rows[i];
-                float rh = RowH(row);
-                Rect r = new Rect(x + 8f, cy, Width - 16f, rh - 2f);
-                if (row.Header) GUI.Label(r, row.Label, UiStyles.Header);
-                else if (row.Click == null) GUI.Label(r, row.Label, UiStyles.Small);
-                else
-                {
-                    bool open = row.Enabled && row.Lock == null;
-                    GUI.enabled = open;
-                    bool icon = !string.IsNullOrEmpty(row.Icon);
-                    if (GUI.Button(r, new GUIContent((icon ? "      " : "") + row.Label), _rowStyle)) clicked = row.Click;
-                    GUI.enabled = true;
-                    if (icon) Icons.Draw(new Rect(r.x + 5f, r.y + 2f, r.height - 4f, r.height - 4f), row.Icon, !open);
-                    if (row.Lock != null) { Icons.DrawLock(r); if (r.Contains(mouse)) tip = row.Lock; }
-                }
-                cy += rh;
+                var r = _rows[i];
+                h += r.Header ? HeaderHeight + 2f : r.Click == null ? 20f : RowHeight;
             }
-            if (tip != null) UiTooltip.Draw(tip);
-            if (clicked != null)
-            {
-                AudioManager.Play2D(AudioManager.Sfx.UiClick);
-                _pending = clicked;
-                _open = false;
-            }
+            return h;
         }
 
-        float RowH(Row row)
+        /// <summary>Stage 17 hint of a locked row (why it is locked), next to the mouse like UiTooltip.</summary>
+        void UpdateTip()
         {
-            if (row.Header) return HeaderHeight + 2f;
-            if (row.Click == null) return Mathf.Max(20f, UiStyles.Small.CalcHeight(new GUIContent(row.Label), Width - 16f) + 2f);
-            return RowHeight;
+            if (_tip == null) return;
+            string text = _hover >= 0 && _hover < _rows.Count ? _rows[_hover].Lock : null;
+            if (string.IsNullOrEmpty(text)) { HideTip(); return; }
+            if (text != _tipShown)
+            {
+                _tipShown = text;
+                _tip.text = text;
+            }
+            if (!_tipVisible)
+            {
+                _tipVisible = true;
+                _tip.style.display = DisplayStyle.Flex;
+                _tip.BringToFront();
+            }
+            Vector2 m = GuiToPanel(UiScale.ScreenToGui(InputService.PointerPosition));
+            Vector2 size = PanelSize();
+            float h = _tip.layout.height;
+            if (float.IsNaN(h) || h <= 1f) h = 40f;
+            float x = Mathf.Round(Mathf.Clamp(m.x + 16f, 4f, Mathf.Max(4f, size.x - TipWidth - 4f)));
+            float y = m.y + 20f;
+            if (y + h > size.y - 4f) y = m.y - h - 10f;
+            y = Mathf.Round(y);
+            if (float.IsNaN(_tipX) || Mathf.Abs(x - _tipX) > 0.5f) { _tipX = x; _tip.style.left = x; }
+            if (float.IsNaN(_tipY) || Mathf.Abs(y - _tipY) > 0.5f) { _tipY = y; _tip.style.top = y; }
         }
+
+        void HideTip()
+        {
+            if (_tip != null && _tipVisible) _tip.style.display = DisplayStyle.None;
+            _tipVisible = false;
+        }
+
+        /// <summary>True when a GUI-space point (top-left origin, divided by UiScale) lies on the shown menu.</summary>
+        bool PointOnMenu(Vector2 gui)
+        {
+            if (_win == null || !_shown || _win.panel == null) return false;
+            Rect r = _win.worldBound;
+            if (float.IsNaN(r.width) || float.IsNaN(r.height) || r.width <= 1f || r.height <= 1f)
+            {
+                if (float.IsNaN(_placedX) || float.IsNaN(_placedY)) return false;
+                r = new Rect(_placedX, _placedY, Width, EstimateHeight());   // not laid out yet
+            }
+            return r.Contains(GuiToPanel(gui));
+        }
+
+        /// <summary>GUI space -> panel space (the same conversion as UiToolkitRoot.ContainsPointer).</summary>
+        static Vector2 GuiToPanel(Vector2 gui)
+        {
+            var ui = UiToolkitRoot.Instance;
+            var root = ui != null ? ui.Root : null;
+            if (root == null || root.panel == null) return gui;
+            return RuntimePanelUtils.ScreenToPanel(root.panel, gui * UiScale.Factor);
+        }
+
+        static Vector2 PanelSize()
+        {
+            var ui = UiToolkitRoot.Instance;
+            var root = ui != null ? ui.Root : null;
+            if (root != null && root.panel != null && root.panel.visualTree != null)
+            {
+                Rect r = root.panel.visualTree.layout;
+                if (!float.IsNaN(r.width) && !float.IsNaN(r.height) && r.width > 1f && r.height > 1f) return new Vector2(r.width, r.height);
+            }
+            return new Vector2(UiScale.VirtualWidth, UiScale.VirtualHeight);
+        }
+
+        /// <summary>True while a UI Toolkit text field has the keyboard focus (hotkeys must not fire).</summary>
+        static bool TextFieldFocused()
+        {
+            var ui = UiToolkitRoot.Instance;
+            var root = ui != null ? ui.Root : null;
+            var fc = root != null && root.panel != null ? root.panel.focusController : null;
+            var focused = fc != null ? fc.focusedElement as VisualElement : null;
+            if (focused == null) return false;
+            return focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null;
+        }
+
+        // ---------------------------------------------------------------- rows
 
         void Header(string text) => _rows.Add(new Row { Label = text, Header = true });
         void Info(string text) => _rows.Add(new Row { Label = text });

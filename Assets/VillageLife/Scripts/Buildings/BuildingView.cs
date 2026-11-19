@@ -105,7 +105,7 @@ namespace VillageLife.Buildings
             col.isTrigger = true;
             col.radius = foot;
             col.center = new Vector3(0f, 1.5f, 0f);
-            planet.TerrainChanged += OnTerrainChanged;
+            planet.TerrainChanged += HandleTerrainChanged;
             if (!All.Contains(this)) All.Add(this);
             Fit();
             Refresh();
@@ -115,10 +115,10 @@ namespace VillageLife.Buildings
         {
             if (_partial != null) Destroy(_partial);
             All.Remove(this);
-            if (_planet != null) _planet.TerrainChanged -= OnTerrainChanged;
+            if (_planet != null) _planet.TerrainChanged -= HandleTerrainChanged;
         }
 
-        void OnTerrainChanged(Vector3 center, float radius)
+        void HandleTerrainChanged(Vector3 center, float radius)
         {
             if (Data == null || _planet == null) return;
             if (float.IsInfinity(radius) ||

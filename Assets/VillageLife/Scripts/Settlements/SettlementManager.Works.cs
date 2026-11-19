@@ -291,11 +291,12 @@ namespace VillageLife.Settlements
             int prev = -1;
             var s = rt.Data;
             float square = _plazaRadius.TryGetValue(s.Id, out var pr) ? Mathf.Max(2.2f, pr - 0.3f) : 2.2f;   // Stage 24
+            if (_pavedRadius.TryGetValue(s.Id, out var pv) && pv > square) square = pv - 0.6f;   // Stage 25: no paths over the paved village
             for (int i = 0; i <= n; i++)
             {
                 float f = i / (float)n;
                 Vector3 d = Vector3.Slerp(leg.A.normalized, leg.B.normalized, f).normalized;
-                bool skip = _planet.Data.IsWater(d) || (!leg.Long && SphericalMath.ArcDistance(d, s.Center, R) < square);
+                bool skip = _planet.Data.IsWater(d) || SphericalMath.ArcDistance(d, s.Center, R) < square;   // Stage 25: long roads too start at the edge of the paving
                 if (!skip && !leg.Long)
                     foreach (var b in s.Buildings)
                         if (b != null && b.Type != BuildingType.Farm && SphericalMath.ArcDistance(d, b.Position, R) < BuildingCatalog.Footprint(b.Type) * 0.7f) { skip = true; break; }

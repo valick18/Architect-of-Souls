@@ -1,29 +1,53 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UIElements;
 using VillageLife.CameraSystem;
 using VillageLife.Core;
 using VillageLife.God;
 using VillageLife.Interaction;
 using VillageLife.Jobs;
 using VillageLife.Settlements;
+using VillageLife.UI.Toolkit;
 using VillageLife.Villagers;
 
 namespace VillageLife.UI
 {
     /// <summary>Side panel for the selected villager: identity, family, needs, current action, profession,
-    /// skills, personality and commands.</summary>
-    public sealed class VillagerPanel : MonoBehaviour, IUiPanel
+    /// skills, personality and commands.
+    /// Stage 26 (UI Toolkit): the card is built once and its values refresh twice a second; tabs «Стан», «Родина»,
+    /// «Праця», «Характер», «Доля» split the long list; orders, the god's help and the bottom buttons stay below.
+    /// Hover over a locked profession or an unaffordable power to see why. While the name field has the keyboard
+    /// the game's hotkeys are suspended (Esc leaves the field, Enter renames).</summary>
+    public sealed class VillagerPanel : MonoBehaviour
     {
+        const float WinWidth = 370f;
+        const float InnerWidth = WinWidth - 30f;      // window padding 14 + 14, border 1 + 1
+        const float ScrollWidth = InnerWidth - 18f;   // room for the scrollbar
+        const float RefreshEvery = 0.5f;
+        const int HistoryRows = 12;
+
+        static readonly Color TitleColor = new Color(1f, 0.92f, 0.75f);
+        static readonly Color HeaderColor = new Color(0.95f, 0.85f, 0.6f);
+        static readonly Color LabelColor = new Color(0.92f, 0.94f, 0.96f);
+        static readonly Color SmallColor = new Color(0.70f, 0.75f, 0.80f);
+        static readonly Color WarnColor = new Color(1f, 0.55f, 0.45f);
+        static readonly Color PowerTextColor = new Color(1f, 0.93f, 0.8f);
+        static readonly Color BarBack = new Color(0f, 0f, 0f, 0.45f);
+        static readonly Color DimIcon = new Color(0.55f, 0.55f, 0.6f, 0.55f);
+        static readonly string[] TabNames = { "Стан", "Родина", "Праця", "Характер", "Доля" };
+
         InteractionController _interaction;
         SettlementManager _settlements;
         PlanetCamera _camera;
         SimulationClock _clock;
-        Rect _rect;
         bool _visible;
-        Vector2 _scroll;
-        string _nameBuffer = "";
         int _nameFor = -1;
-        GUIStyle _compact;
-        string _tip;   // Stage 17: hover text of a locked button, drawn after the panel
+        int _tab;
+        bool _dirty = true;
+        float _refresh;
+        float _lastHeight = -1f;
+        bool _suspendedByMe;
 
         static readonly string[] StageNames = { "Дитинство", "Підлітковий вік", "Дорослість", "Старість" };
         static readonly Color[] NeedColors =
@@ -32,66 +56,553 @@ namespace VillageLife.UI
             new Color(0.9f, 0.9f, 0.4f), new Color(1f, 0.55f, 0.75f), new Color(0.45f, 0.85f, 0.6f)
         };
 
+        delegate bool FateAction(VillagerData v, out string message);
+
+        sealed class BarRef { public Label Text; public VisualElement Fill; }
+        sealed class ProfRef { public Profession Prof; public Button Button; public Image Icon; public Image Lock; public int On = -1; }
+        sealed class PowerRef { public VillagerPower Power; public Button Button; public Image Icon; }
+
+        // ---- elements
+        VisualElement _win;
+        Image _portrait;
+        Label _name, _sub, _place;
+        TextField _nameField;
+        Button _renameBtn;
+        TabBar _tabs;
+        ScrollView _scroll;
+        VisualElement[] _pages;
+        Label _tip;
+        // «Стан»
+        Label _now, _task, _sick, _inspired;
+        BarRef _health, _happy;
+        BarRef[] _needs;
+        // «Родина»
+        Label _spouse, _parents, _kids, _pregnant, _homeLine, _infant, _yearsGiven, _lover, _ex, _leaderLine, _clan, _defector, _misdeeds, _enemies;
+        // «Праця»
+        Label _childWork, _profHint;
+        VisualElement _profGrid;
+        readonly List<ProfRef> _profs = new List<ProfRef>();
+        BarRef[] _skills;
+        // «Характер»
+        BarRef[] _traits;
+        Label _traitTags, _friends;
+        // «Доля»
+        Label _verdict, _deeds, _noHistory, _pardonText, _karmaText;
+        Button _leaderBtn;
+        Label[] _history;
+        // orders and powers
+        Label _cmdHeader;
+        Button _playBtn;
+        readonly List<Button> _adultBtns = new List<Button>();
+        readonly List<PowerRef> _powers = new List<PowerRef>();
+
         public void Init(InteractionController interaction, SettlementManager settlements, PlanetCamera camera)
         {
             _interaction = interaction;
             _settlements = settlements;
             _camera = camera;
             _clock = GameRoot.Instance != null ? GameRoot.Instance.Clock : null;
+            UiToolkitRoot.Ensure(gameObject);
         }
 
-        void OnEnable() => UiBlocker.Register(this);
-        void OnDisable() => UiBlocker.Unregister(this);
-        public bool ContainsPointer(Vector2 p) => _visible && _rect.Contains(p);
-
-        void OnGUI()
+        /// <summary>True when the pointer (GUI space) is over the card. World clicks under it are already blocked by
+        /// UiToolkitRoot; kept for callers that ask the card directly.</summary>
+        public bool ContainsPointer(Vector2 p)
         {
-            if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
-            _visible = _interaction != null && _interaction.Selected != null && _interaction.Mode == InteractionMode.Normal && _interaction.Selected.Data != null && !UiPanels.IsHidden("villager");
-            if (!_visible) return;
-            UiStyles.Ensure();
-            UiScale.Apply();
-            _tip = null;
-            var v = _interaction.Selected.Data;
+            if (!_visible || _win == null || _win.panel == null) return false;
+            return _win.worldBound.Contains(RuntimePanelUtils.ScreenToPanel(_win.panel, p * UiScale.Factor));
+        }
+
+        void OnDisable()
+        {
+            _visible = false;
+            if (_win != null) _win.style.display = DisplayStyle.None;
+            HideTip();
+            Suspend(false);
+        }
+
+        void OnDestroy()
+        {
+            Suspend(false);
+            if (_win != null) _win.RemoveFromHierarchy();
+            if (_tip != null) _tip.RemoveFromHierarchy();
+        }
+
+        VillagerData Current()
+        {
+            if (_interaction == null) return null;
+            var sel = _interaction.Selected;
+            return sel != null ? sel.Data : null;
+        }
+
+        void Update()
+        {
+            if (_interaction == null || _settlements == null) return;
+            if (_win == null)
+            {
+                if (UiToolkitRoot.Instance != null && UiToolkitRoot.Instance.Root != null) Build();
+                if (_win == null) return;
+            }
+            var v = Current();
+            _visible = v != null && _interaction.Mode == InteractionMode.Normal && !MainMenuPanel.IsBlocking && !UiPanels.IsHidden("villager");
+            _win.style.display = _visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!_visible)
+            {
+                HideTip();
+                if (IsTyping()) _nameField.Blur();
+                Suspend(false);
+                _dirty = true;
+                return;
+            }
+            FitHeight();
+            if (v.Id != _nameFor)
+            {
+                _nameFor = v.Id;
+                _nameField.SetValueWithoutNotify(v.FirstName ?? "");
+                _scroll.scrollOffset = Vector2.zero;
+                HideTip();
+                _dirty = true;
+            }
+            // the name field keeps the game's hotkeys silent; a click outside the card leaves it
+            bool typing = IsTyping();
+            if (typing && (InputService.LeftPressed || InputService.RightPressed) && !PointerOverWindow())
+            {
+                _nameField.Blur();
+                GUIUtility.keyboardControl = 0;
+                typing = false;
+            }
+            Suspend(typing);
+            _refresh -= Time.unscaledDeltaTime;
+            if (!_dirty && _refresh > 0f) return;
+            _refresh = RefreshEvery;
+            _dirty = false;
+            Refresh(v);
+        }
+
+        /// <summary>The old IMGUI rect: 56 from the top, min(screen − 170, 820) tall, 10 from the right edge.</summary>
+        void FitHeight()
+        {
+            var parent = _win.parent;
+            float ph = parent != null ? parent.layout.height : float.NaN;
+            if (float.IsNaN(ph) || ph < 300f) ph = 1080f;
+            float h = Mathf.Min(ph - 170f, 820f);
+            if (Mathf.Abs(h - _lastHeight) < 0.5f) return;
+            _lastHeight = h;
+            _win.style.height = h;
+        }
+
+        // ------------------------------------------------------------------ keyboard
+
+        /// <summary>True while the rename field (or its inner text input) has the keyboard focus.</summary>
+        bool IsTyping()
+        {
+            if (_nameField == null) return false;
+            if (UiToolkitRoot.Instance?.Root?.panel?.focusController?.focusedElement is TextField tf && tf == _nameField) return true;
+            var fe = FocusedElement();
+            if (fe == null) return false;
+            return fe == _nameField || _nameField.Contains(fe);
+        }
+
+        static VisualElement FocusedElement()
+        {
+            var ui = UiToolkitRoot.Instance;
+            var root = ui != null ? ui.Root : null;
+            if (root == null || root.panel == null || root.panel.focusController == null) return null;
+            return root.panel.focusController.focusedElement as VisualElement;
+        }
+
+        void Suspend(bool on)
+        {
+            if (on)
+            {
+                if (!_suspendedByMe && !InputService.Suspended) { InputService.Suspended = true; _suspendedByMe = true; }
+            }
+            else if (_suspendedByMe)
+            {
+                InputService.Suspended = false;
+                _suspendedByMe = false;
+            }
+        }
+
+        bool PointerOverWindow()
+        {
+            if (_win == null || _win.panel == null) return false;
+            Vector2 screenTopLeft = UiScale.ScreenToGui(InputService.PointerPosition) * UiScale.Factor;
+            return _win.worldBound.Contains(RuntimePanelUtils.ScreenToPanel(_win.panel, screenTopLeft));
+        }
+
+        void OnNameKey(KeyDownEvent e)
+        {
+            if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
+            {
+                DoRename();
+                e.StopPropagation();
+            }
+            else if (e.keyCode == KeyCode.Escape)
+            {
+                _nameField.Blur();
+                GUIUtility.keyboardControl = 0;
+                e.StopPropagation();
+            }
+        }
+
+        // ------------------------------------------------------------------ building (once)
+
+        void Build()
+        {
+            var ui = UiToolkitRoot.Instance;
+            if (ui == null || ui.Root == null) return;
+            _win = UiToolkitRoot.Window("", null, WinWidth);
+            _win.Clear();                                   // no title row: the card starts with the portrait
+            _win.style.right = 10;
+            _win.style.top = 56;
+            _win.style.height = 820;
+            _win.style.flexDirection = FlexDirection.Column;
+            _win.style.overflow = Overflow.Hidden;
+
+            var head = UiToolkitRoot.Row();
+            head.style.alignItems = Align.FlexStart;
+            head.style.flexShrink = 0;
+            head.style.width = InnerWidth;
+            _portrait = new Image { scaleMode = ScaleMode.ScaleAndCrop };
+            _portrait.style.width = 72;
+            _portrait.style.height = 72;
+            _portrait.style.flexShrink = 0;
+            _portrait.style.marginRight = 8;
+            _portrait.style.borderTopLeftRadius = _portrait.style.borderTopRightRadius = _portrait.style.borderBottomLeftRadius = _portrait.style.borderBottomRightRadius = 6;
+            _portrait.pickingMode = PickingMode.Ignore;
+            head.Add(_portrait);
+            var names = new VisualElement();
+            names.style.width = InnerWidth - 80f;
+            names.style.flexShrink = 0;
+            _name = Text(names, 20, TitleColor, true, InnerWidth - 80f);
+            _sub = Text(names, 13, SmallColor, false, InnerWidth - 80f);
+            head.Add(names);
+            _win.Add(head);
+            _place = Text(_win, 13, SmallColor, false, InnerWidth);
+            _place.style.marginTop = 4;
+            BuildRename(_win);
+
+            _tabs = new TabBar(TabNames, _tab, tab => { _tab = tab; ShowTab(true); });
+            foreach (var t in _tabs.Children()) { t.style.paddingLeft = 8; t.style.paddingRight = 8; }
+            _win.Add(_tabs);
+
+            _scroll = UiToolkitRoot.Scroll(4000f);
+            _scroll.style.width = InnerWidth;
+            _scroll.style.flexGrow = 1;
+            _scroll.style.flexShrink = 1;
+            _scroll.style.flexBasis = 0;
+            _pages = new VisualElement[TabNames.Length];
+            for (int i = 0; i < _pages.Length; i++)
+            {
+                var page = new VisualElement();
+                page.style.width = ScrollWidth;
+                page.style.flexShrink = 0;
+                page.style.paddingBottom = 4;
+                _pages[i] = page;
+                _scroll.Add(page);
+            }
+            BuildState(_pages[0]);
+            BuildFamily(_pages[1]);
+            BuildWork(_pages[2]);
+            BuildCharacter(_pages[3]);
+            BuildFate(_pages[4]);
+            _win.Add(_scroll);
+            _win.Add(UiToolkitRoot.Separator(4f));
+
+            BuildCommands(_win);
+            BuildPowers(_win);
+            var bottom = WrapRow(_win, InnerWidth);
+            bottom.Add(IconButton("focus", "Фокус (F)", () => { if (_interaction != null) _interaction.FocusOnSelected(); }, 13, 26f, out _));
+            bottom.Add(IconButton("stop", "Зупинити", () =>
+            {
+                var v = Current();
+                if (v != null) _settlements.Stop(v);
+                _dirty = true;
+            }, 13, 26f, out _));
+            bottom.Add(IconButton("close", "Закрити", () => { if (_interaction != null) _interaction.Select(null); }, 13, 26f, out _));
+            var hint = Text(_win, 13, SmallColor, false, InnerWidth);
+            hint.text = "Перетягніть людину на дерево, кущ, причал чи будову, щоб дати завдання. ПКМ по людині: накази, ПКМ по землі: відправити.";
+            hint.style.marginTop = 4;
+
+            _win.style.display = DisplayStyle.None;
+            ui.Add(_win);
+            _tip = MakeTip();
+            ui.Add(_tip);
+            ShowTab(false);
+        }
+
+        /// <summary>First name editing: text field + "Перейменувати".</summary>
+        void BuildRename(VisualElement parent)
+        {
+            var row = UiToolkitRoot.Row();
+            row.style.width = InnerWidth;
+            row.style.flexShrink = 0;
+            row.style.marginTop = 4;
+            _nameField = new TextField { maxLength = 20 };
+            _nameField.style.width = InnerWidth - 140f;
+            _nameField.style.height = 24;
+            _nameField.style.flexShrink = 0;
+            _nameField.style.marginLeft = 0;
+            _nameField.style.marginRight = 4;
+            _nameField.style.marginTop = _nameField.style.marginBottom = 0;
+            _nameField.style.fontSize = 14;
+            var input = _nameField.Q(className: "unity-base-text-field__input") ?? _nameField.Q(className: "unity-text-field__input");
+            if (input != null)
+            {
+                input.style.flexGrow = 1;
+                input.style.backgroundColor = new Color(0.05f, 0.06f, 0.08f, 1f);
+                input.style.color = UiToolkitRoot.Text;
+                input.style.borderTopColor = input.style.borderBottomColor = input.style.borderLeftColor = input.style.borderRightColor = UiToolkitRoot.PanelBorder;
+                input.style.borderTopWidth = input.style.borderBottomWidth = input.style.borderLeftWidth = input.style.borderRightWidth = 1;
+                input.style.borderTopLeftRadius = input.style.borderTopRightRadius = input.style.borderBottomLeftRadius = input.style.borderBottomRightRadius = 4;
+                input.style.paddingLeft = input.style.paddingRight = 6;
+                input.style.unityTextAlign = TextAnchor.MiddleLeft;
+            }
+            _nameField.RegisterValueChangedCallback(_ => UpdateRenameButton());
+            _nameField.RegisterCallback<KeyDownEvent>(OnNameKey, TrickleDown.TrickleDown);
+            _nameField.RegisterCallback<FocusInEvent>(_ => Suspend(true));
+            _nameField.RegisterCallback<FocusOutEvent>(_ => Suspend(false));
+            row.Add(_nameField);
+            _renameBtn = UiToolkitRoot.Button("Перейменувати", null, DoRename);
+            _renameBtn.style.width = 130;
+            _renameBtn.style.height = 24;
+            _renameBtn.style.fontSize = 13;
+            row.Add(_renameBtn);
+            parent.Add(row);
+        }
+
+        void BuildState(VisualElement p)
+        {
+            _now = Text(p, 15, LabelColor, false, ScrollWidth);
+            _task = Text(p, 13, SmallColor, false, ScrollWidth);
+            _sick = Text(p, 14, WarnColor, false, ScrollWidth);
+            _inspired = Text(p, 13, SmallColor, false, ScrollWidth);
+            _health = Bar(p, "health", 150f, new Color(0.4f, 0.85f, 0.4f), ScrollWidth);
+            _happy = Bar(p, "happiness", 150f, new Color(1f, 0.8f, 0.35f), ScrollWidth);
+            _needs = new BarRef[NeedInfo.Count];
+            for (int i = 0; i < NeedInfo.Count; i++)
+                _needs[i] = Bar(p, PowerLocks.IconOf((NeedType)i), 150f, NeedColors[i % NeedColors.Length], ScrollWidth);
+        }
+
+        void BuildFamily(VisualElement p)
+        {
+            Header(p, "Родина", ScrollWidth);
+            _spouse = Text(p, 13, SmallColor, false, ScrollWidth);
+            _parents = Text(p, 13, SmallColor, false, ScrollWidth);
+            _kids = Text(p, 13, SmallColor, false, ScrollWidth);
+            _pregnant = Text(p, 15, HeaderColor, true, ScrollWidth);
+            _homeLine = Text(p, 13, SmallColor, false, ScrollWidth);
+            _infant = Text(p, 13, SmallColor, false, ScrollWidth);
+            _yearsGiven = Text(p, 13, SmallColor, false, ScrollWidth);
+            _lover = Text(p, 14, WarnColor, false, ScrollWidth);
+            _ex = Text(p, 13, SmallColor, false, ScrollWidth);
+            _leaderLine = Text(p, 15, HeaderColor, true, ScrollWidth);
+            _clan = Text(p, 13, SmallColor, false, ScrollWidth);
+            _defector = Text(p, 13, SmallColor, false, ScrollWidth);
+            _misdeeds = Text(p, 13, SmallColor, false, ScrollWidth);
+            _enemies = Text(p, 13, SmallColor, false, ScrollWidth);
+        }
+
+        void BuildWork(VisualElement p)
+        {
+            Header(p, "Професія", ScrollWidth);
+            _childWork = Text(p, 13, SmallColor, false, ScrollWidth);
+            _childWork.text = "Діти граються й ростуть. Працювати почнуть з 10 років.";
+            // Stage 17: profession buttons with icons; ones the village cannot use yet are locked (reason on hover)
+            _profGrid = WrapRow(p, ScrollWidth);
+            float bw = Mathf.Floor((ScrollWidth - 8f) * 0.5f);
+            var order = ProfessionCatalog.Order;
+            for (int k = 0; k < order.Length; k++)
+            {
+                var prof = order[k];
+                var b = IconButton(PowerLocks.IconOf(prof), ProfessionCatalog.GetName(prof), () => OnProfession(prof), 13, 26f, out Label pl);
+                b.style.width = bw;
+                b.style.justifyContent = Justify.FlexStart;
+                pl.style.flexShrink = 1;
+                pl.style.overflow = Overflow.Hidden;
+                pl.style.textOverflow = TextOverflow.Ellipsis;
+                var icon = b.Q<Image>();
+                var lk = UiToolkitRoot.Icon("lock", 12);
+                lk.style.position = Position.Absolute;
+                lk.style.right = 2;
+                lk.style.top = 2;
+                lk.style.display = DisplayStyle.None;
+                b.Add(lk);
+                AttachTip(b, () => ProfessionTip(prof));
+                _profGrid.Add(b);
+                _profs.Add(new ProfRef { Prof = prof, Button = b, Icon = icon, Lock = lk });
+            }
+            _profHint = Text(p, 13, SmallColor, false, ScrollWidth);
+            _profHint.text = "Без професії мешканець сам обирає роботу, якої бракує поселенню.";
+
+            Header(p, "Навички", ScrollWidth);
+            _skills = new BarRef[SkillInfo.Count];
+            for (int i = 0; i < SkillInfo.Count; i++)
+                _skills[i] = Bar(p, PowerLocks.IconOf((SkillType)i), 170f, new Color(0.5f, 0.8f, 1f), ScrollWidth);
+        }
+
+        void BuildCharacter(VisualElement p)
+        {
+            Header(p, "Характер", ScrollWidth);
+            _traits = new BarRef[PersonalityTraits.Count];
+            for (int i = 0; i < PersonalityTraits.Count; i++)
+                _traits[i] = Bar(p, null, 170f, new Color(0.95f, 0.7f, 0.3f), ScrollWidth);
+            _traitTags = Text(p, 13, SmallColor, false, ScrollWidth);
+            _friends = Text(p, 13, SmallColor, false, ScrollWidth);
+        }
+
+        /// <summary>
+        /// Stage 18: «Доля» — the god's hand in this life: the community's verdict (and the god's answer to it),
+        /// exile, sentence, pardon, leadership, moving, teaching, illness, good or bad name, reconciliation;
+        /// then the story of the life. Every deed goes to the journal of interventions.
+        /// </summary>
+        void BuildFate(VisualElement p)
+        {
+            Header(p, "Доля (воля бога)", ScrollWidth);
+            _verdict = Text(p, 14, WarnColor, false, ScrollWidth);
+            var r1 = WrapRow(p, ScrollWidth);
+            r1.Add(FateButton("pardon", "Захистити", (VillagerData x, out string m) => _settlements.GodPardon(x, out m), out _pardonText));
+            r1.Add(FateButton("exile", "Вигнати", (VillagerData x, out string m) => _settlements.GodSentence(x, 1, out m), out _));
+            r1.Add(FateButton("execute", "Стратити", (VillagerData x, out string m) => _settlements.GodSentence(x, 2, out m), out _));
+            var r2 = WrapRow(p, ScrollWidth);
+            _leaderBtn = FateButton("leader", "Зробити вождем", (VillagerData x, out string m) => _settlements.GodMakeLeader(x, out m), out _);
+            r2.Add(_leaderBtn);
+            r2.Add(FateButton("migrate", "До сусідів", (VillagerData x, out string m) => _settlements.GodMoveToNeighbour(x, out m), out _));
+            r2.Add(FateButton("teach", "Навчити", (VillagerData x, out string m) => _settlements.GodTeach(x, out m), out _));
+            var r3 = WrapRow(p, ScrollWidth);
+            r3.Add(FateButton("goodname", "Добре ім'я", (VillagerData x, out string m) => _settlements.GodReputation(x, true, out m), out _));
+            r3.Add(FateButton("badname", "Зганьбити", (VillagerData x, out string m) => _settlements.GodReputation(x, false, out m), out _));
+            r3.Add(FateButton("reconcile", "Помирити", (VillagerData x, out string m) => _settlements.GodReconcile(x, out m), out _));
+            r3.Add(FateButton("sicken", "Хвороба", (VillagerData x, out string m) => _settlements.GodSicken(x, out m), out _));
+            // Stage 23: where to live, youth, blessing and punishment
+            var r4 = WrapRow(p, ScrollWidth);
+            r4.Add(IconButton("migrate", "Переселити куди…", () => Relocate(false), 12, 26f, out _));
+            r4.Add(IconButton("home", "Заснувати поселення…", () => Relocate(true), 12, 26f, out _));
+            var r5 = WrapRow(p, ScrollWidth);
+            r5.Add(FateButton("heal", "Омолодити (−" + Mathf.RoundToInt(SettlementManager.RejuvenateYears) + " р.)", (VillagerData x, out string m) => _settlements.GodRejuvenate(x, out m), out _));
+            r5.Add(FateButton("goodname", "Благословити", (VillagerData x, out string m) => _settlements.GodBless(x, out m), out _));
+            r5.Add(FateButton("curse", "Покарати", (VillagerData x, out string m) => _settlements.GodPunish(x, out m), out _));
+            _deeds = Text(p, 13, SmallColor, false, ScrollWidth);
+            _deeds.style.marginTop = 4;
+            var r6 = WrapRow(p, ScrollWidth);
+            r6.Add(IconButton("history", "Журнал втручань", () => GodJournalPanel.Open = !GodJournalPanel.Open, 13, 24f, out _));
+            r6.Add(IconButton("goodname", "Добро і зло", () => KarmaPanel.Open = !KarmaPanel.Open, 13, 24f, out _karmaText));
+            Header(p, "Історія життя", ScrollWidth);
+            _noHistory = Text(p, 13, SmallColor, false, ScrollWidth);
+            _noHistory.text = "Поки нічого визначного.";
+            _history = new Label[HistoryRows];
+            for (int i = 0; i < HistoryRows; i++) _history[i] = Text(p, 13, SmallColor, false, ScrollWidth);
+        }
+
+        /// <summary>Compact rows of direct orders (same as the right-click menu).</summary>
+        void BuildCommands(VisualElement parent)
+        {
+            _cmdHeader = Text(parent, 15, HeaderColor, true, InnerWidth);
+            _cmdHeader.text = "Накази";
+            var r1 = WrapRow(parent, InnerWidth);
+            r1.Add(CommandButton("Додому", ActionType.Sleep));
+            r1.Add(CommandButton("Їсти", ActionType.Eat));
+            r1.Add(CommandButton("Відпочити", ActionType.Rest));
+            r1.Add(CommandButton("Святкувати", ActionType.Celebrate));
+            var r2 = WrapRow(parent, InnerWidth);
+            _playBtn = CommandButton("Гратися", ActionType.Play);
+            r2.Add(_playBtn);
+            var explore = CommandButton("Досліджувати", ActionType.Explore);
+            var study = CommandButton("Навчатися", ActionType.Study);
+            var work = CommandButton("Працювати", ActionType.Work);
+            _adultBtns.Add(explore); _adultBtns.Add(study); _adultBtns.Add(work);
+            r2.Add(explore); r2.Add(study); r2.Add(work);
+            r2.Add(IconButton("socialize", "Поговорити", DoSocialize, 12, 26f, out _));
+        }
+
+        /// <summary>The god's help for this person: heal, inspire, matchmake, grow up (faith cost; why not, on hover).</summary>
+        void BuildPowers(VisualElement parent)
+        {
+            var row = WrapRow(parent, InnerWidth);
+            row.style.marginTop = 4;
+            foreach (VillagerPower vp in new[] { VillagerPower.Heal, VillagerPower.Inspire, VillagerPower.Matchmake, VillagerPower.Grow })
+            {
+                var power = vp;
+                var b = UiToolkitRoot.Button("", null, () => DoPower(power));
+                b.style.height = 40;
+                b.style.flexGrow = 1;
+                b.style.marginTop = b.style.marginBottom = 2;
+                b.style.paddingLeft = 5;
+                b.style.paddingRight = 6;
+                var icon = UiToolkitRoot.Icon(PowerLocks.IconOf(power), 22);
+                icon.style.marginRight = 5;
+                icon.style.flexShrink = 0;
+                b.Add(icon);
+                var col = new VisualElement();
+                col.pickingMode = PickingMode.Ignore;
+                col.style.flexShrink = 0;
+                var n = UiToolkitRoot.Label(GodPowers.VillagerPowerName(power), 12, PowerTextColor);
+                var c = UiToolkitRoot.Label(GodPowers.VillagerCost(power).ToString("0") + " віри", 12, PowerTextColor);
+                n.style.whiteSpace = WhiteSpace.NoWrap; n.style.flexShrink = 0; n.pickingMode = PickingMode.Ignore;
+                c.style.whiteSpace = WhiteSpace.NoWrap; c.style.flexShrink = 0; c.pickingMode = PickingMode.Ignore;
+                col.Add(n);
+                col.Add(c);
+                b.Add(col);
+                AttachTip(b, () => PowerTip(power));
+                row.Add(b);
+                _powers.Add(new PowerRef { Power = power, Button = b, Icon = icon });
+            }
+        }
+
+        void ShowTab(bool resetScroll)
+        {
+            if (_pages == null) return;
+            if (_tab < 0 || _tab >= _pages.Length) _tab = 0;
+            for (int i = 0; i < _pages.Length; i++) Show(_pages[i], i == _tab);
+            if (_tabs != null && _tabs.Selected != _tab) _tabs.Select(_tab, false);
+            if (resetScroll && _scroll != null) _scroll.scrollOffset = Vector2.zero;
+            HideTip();
+            _dirty = true;
+        }
+
+        // ------------------------------------------------------------------ refresh (twice a second)
+
+        void Refresh(VillagerData v)
+        {
             var sp = SpeciesRegistry.Get(v.SpeciesId);
             var stage = sp.StageOf(v.AgeYears);
             var home = _settlements.GetSettlement(v.SettlementId);
+            double now = _clock != null ? _clock.State.TotalMinutes : 0;
 
-            _rect = new Rect(UiScale.VirtualWidth - 380f, 56f, 370f, Mathf.Min(UiScale.VirtualHeight - 170f, 820f));
-            GUILayout.BeginArea(_rect, UiStyles.Panel);
-            GUILayout.BeginHorizontal();
-            Rect portrait = GUILayoutUtility.GetRect(72f, 72f, GUILayout.Width(72f), GUILayout.Height(72f));
             // Stage 21: a photograph of the person's own 3D face (the painted portrait until it is ready)
-            var photo = PortraitStudio.Get(v);
-            if (photo != null) GUI.DrawTexture(portrait, photo, ScaleMode.ScaleAndCrop, false);
-            else GUI.DrawTexture(portrait, Icons.Portrait(v.Appearance, v.Gender == Gender.Female, (int)stage, v.Sick), ScaleMode.ScaleToFit, true);
-            GUILayout.Space(8f);
-            GUILayout.BeginVertical();
-            GUILayout.Label(v.FullName, UiStyles.Title);
-            GUILayout.Label(GenderLabel(v.Gender, stage) + " · " + AgeLabel(v.AgeYears) + " · " + StageNames[(int)stage], UiStyles.Small);
-            GUILayout.EndVertical();
-            GUILayout.EndHorizontal();
-            GUILayout.Label("Поселення: " + (home != null ? home.Name : "-") + " · покоління " + v.Generation + (v.CreatedByGod ? " · створений богом" : ""), UiStyles.Small);
-            DrawRename(v);
+            Texture photo = PortraitStudio.Get(v);
+            if (photo != null) { _portrait.scaleMode = ScaleMode.ScaleAndCrop; if (_portrait.image != photo) _portrait.image = photo; }
+            else
+            {
+                Texture painted = Icons.Portrait(v.Appearance, v.Gender == Gender.Female, (int)stage, v.Sick);
+                _portrait.scaleMode = ScaleMode.ScaleToFit;
+                if (_portrait.image != painted) _portrait.image = painted;
+            }
+            SetLine(_name, v.FullName);
+            SetLine(_sub, GenderLabel(v.Gender, stage) + " · " + AgeLabel(v.AgeYears) + " · " + StageNames[(int)stage]);
+            SetLine(_place, "Поселення: " + (home != null ? home.Name : "-") + " · покоління " + v.Generation + (v.CreatedByGod ? " · створений богом" : ""));
+            UpdateRenameButton();
 
-            _scroll = GUILayout.BeginScrollView(_scroll);
-            GUILayout.Label("Зараз: " + ActionInfo.GetName(v.Action) + (v.CarryAmount > 0f ? " (несе " + Economy.ResourceInfo.GetName(v.CarryType).ToLower() + ")" : ""), UiStyles.Label);
-            if (v.Task.Active) GUILayout.Label("Завдання від бога · пріоритет " + PriorityInfo.GetName(v.Task.Priority), UiStyles.Small);
-            if (v.Sick) GUILayout.Label("Хворіє вже " + Mathf.RoundToInt(v.SickHours) + " год.", UiStyles.Warning);
-            if (_clock != null && _clock.State.TotalMinutes < v.InspiredUntil) GUILayout.Label("Натхнення бога: працює швидше", UiStyles.Small);
-            UiStyles.BarRowIcon("health", "Здоров'я", v.Health / 100f, new Color(0.4f, 0.85f, 0.4f));
-            UiStyles.BarRowIcon("happiness", "Щастя", v.Happiness / 100f, new Color(1f, 0.8f, 0.35f));
-            for (int i = 0; i < NeedInfo.Count; i++)
-                UiStyles.BarRowIcon(PowerLocks.IconOf((NeedType)i), NeedInfo.GetName((NeedType)i), v.Needs[i] / 100f, NeedColors[i]);
+            // «Стан»
+            SetLine(_now, "Зараз: " + ActionInfo.GetName(v.Action) + (v.CarryAmount > 0f ? " (несе " + Economy.ResourceInfo.GetName(v.CarryType).ToLower() + ")" : ""));
+            SetLine(_task, v.Task.Active ? "Завдання від бога · пріоритет " + PriorityInfo.GetName(v.Task.Priority) : null);
+            SetLine(_sick, v.Sick ? "Хворіє вже " + Mathf.RoundToInt(v.SickHours) + " год." : null);
+            SetLine(_inspired, _clock != null && _clock.State.TotalMinutes < v.InspiredUntil ? "Натхнення бога: працює швидше" : null);
+            SetBar(_health, "Здоров'я", v.Health / 100f);
+            SetBar(_happy, "Щастя", v.Happiness / 100f);
+            for (int i = 0; i < NeedInfo.Count && i < _needs.Length; i++)
+                SetBar(_needs[i], NeedInfo.GetName((NeedType)i), v.Needs[i] / 100f);
 
-            GUILayout.Space(6f);
-            GUILayout.Label("Родина", UiStyles.Header);
+            // «Родина»
             var spouse = _settlements.GetVillager(v.SpouseId);
-            GUILayout.Label((v.Gender == Gender.Male ? "Дружина: " : "Чоловік: ") + (spouse != null ? spouse.FirstName : "немає"), UiStyles.Small);
+            SetLine(_spouse, (v.Gender == Gender.Male ? "Дружина: " : "Чоловік: ") + (spouse != null ? spouse.FirstName : "немає"));
             var mother = _settlements.GetVillager(v.MotherId);
             var father = _settlements.GetVillager(v.FatherId);
-            if (v.MotherId >= 0 || v.FatherId >= 0)
-                GUILayout.Label("Батьки: " + (mother != null ? mother.FirstName : "(померла)") + " і " + (father != null ? father.FirstName : "(помер)"), UiStyles.Small);
+            SetLine(_parents, v.MotherId >= 0 || v.FatherId >= 0
+                ? "Батьки: " + (mother != null ? mother.FirstName : "(померла)") + " і " + (father != null ? father.FirstName : "(помер)")
+                : null);
+            string kidsLine = null;
             if (v.ChildrenIds.Count > 0)
             {
                 string kids = "";
@@ -100,241 +611,404 @@ namespace VillageLife.UI
                     var c = _settlements.GetVillager(id);
                     if (c != null) kids += (kids.Length > 0 ? ", " : "") + c.FirstName + " (" + Mathf.FloorToInt(c.AgeYears) + ")";
                 }
-                GUILayout.Label("Діти: " + (kids.Length > 0 ? kids : "-"), UiStyles.Small);
+                kidsLine = "Діти: " + (kids.Length > 0 ? kids : "-");
             }
-            if (v.Pregnant) GUILayout.Label("Чекає на дитину: " + Mathf.RoundToInt(v.PregnancyYears / sp.PregnancyYears * 100f) + "%", UiStyles.Header);
-            GUILayout.Label("Домівка: " + _settlements.HomeLabel(v), UiStyles.Small);   // Stage 23
+            SetLine(_kids, kidsLine);
+            SetLine(_pregnant, v.Pregnant ? "Чекає на дитину: " + Mathf.RoundToInt(v.PregnancyYears / sp.PregnancyYears * 100f) + "%" : null);
+            SetLine(_homeLine, "Домівка: " + _settlements.HomeLabel(v));   // Stage 23
+            string infant = null;
             if (sp.IsInfant(v.AgeYears))
             {
                 var carrier = _settlements.GetVillager(v.CarrierId);
-                GUILayout.Label("Немовля: " + (carrier != null ? "на плечі в " + carrier.FirstName : "лежить у пелюстках") + " · піде сам" + (v.Gender == Gender.Female ? "а" : "") + " за " + Mathf.Max(1, Mathf.CeilToInt((sp.InfantAge - v.AgeYears) * sp.GameDaysPerYear * 24f)) + " год.", UiStyles.Small);
+                infant = "Немовля: " + (carrier != null ? "на плечі в " + carrier.FirstName : "лежить у пелюстках") + " · піде сам" + (v.Gender == Gender.Female ? "а" : "") + " за " + Mathf.Max(1, Mathf.CeilToInt((sp.InfantAge - v.AgeYears) * sp.GameDaysPerYear * 24f)) + " год.";
             }
-            if (v.YearsGiven > 0.5f) GUILayout.Label("Бог повернув років життя: " + Mathf.RoundToInt(v.YearsGiven), UiStyles.Small);
+            SetLine(_infant, infant);
+            SetLine(_yearsGiven, v.YearsGiven > 0.5f ? "Бог повернув років життя: " + Mathf.RoundToInt(v.YearsGiven) : null);
             // Stage 8: secrets only the god sees, reputation, rank
             var lover = _settlements.GetVillager(v.LoverId);
-            if (lover != null) GUILayout.Label("Таємний роман: " + lover.FirstName + (v.IsMarried || lover.IsMarried ? " (зрада!)" : ""), UiStyles.Warning);
+            SetLine(_lover, lover != null ? "Таємний роман: " + lover.FirstName + (v.IsMarried || lover.IsMarried ? " (зрада!)" : "") : null);
             var ex = _settlements.GetVillager(v.ExSpouseId);
-            if (ex != null) GUILayout.Label("Колишн" + (ex.Gender == Gender.Female ? "я дружина: " : "ій чоловік: ") + ex.FirstName, UiStyles.Small);
-            if (home != null && home.LeaderId == v.Id) GUILayout.Label(v.Gender == Gender.Female ? "Вождиня поселення" : "Вождь поселення", UiStyles.Header);
-            if (v.ClanFounder) GUILayout.Label("Засновник роду " + v.FamilyName, UiStyles.Small);
-            if (v.Defector) GUILayout.Label("Перебіжчик: зрадив(ла) своє колишнє поселення", UiStyles.Small);
-            if (v.Misdeeds > 0 || v.Victories > 0)
-                GUILayout.Label("Провини: " + v.Misdeeds + " · перемоги в бійках і битвах: " + v.Victories + " · вірність " +
-                                Mathf.RoundToInt(SettlementManager.Loyalty(v) * 100f) + "%", UiStyles.Small);
+            SetLine(_ex, ex != null ? "Колишн" + (ex.Gender == Gender.Female ? "я дружина: " : "ій чоловік: ") + ex.FirstName : null);
+            bool leader = home != null && home.LeaderId == v.Id;
+            SetLine(_leaderLine, leader ? (v.Gender == Gender.Female ? "Вождиня поселення" : "Вождь поселення") : null);
+            SetLine(_clan, v.ClanFounder ? "Засновник роду " + v.FamilyName : null);
+            SetLine(_defector, v.Defector ? "Перебіжчик: зрадив(ла) своє колишнє поселення" : null);
+            SetLine(_misdeeds, v.Misdeeds > 0 || v.Victories > 0
+                ? "Провини: " + v.Misdeeds + " · перемоги в бійках і битвах: " + v.Victories + " · вірність " + Mathf.RoundToInt(SettlementManager.Loyalty(v) * 100f) + "%"
+                : null);
             int enemies = 0;
             foreach (var r in v.Relationships) if (r.Value <= -40f) enemies++;
-            if (enemies > 0) GUILayout.Label("Ворогів: " + enemies, UiStyles.Small);
+            SetLine(_enemies, enemies > 0 ? "Ворогів: " + enemies : null);
 
-            GUILayout.Space(6f);
-            GUILayout.Label("Професія", UiStyles.Header);
-            if (stage == LifeStage.Child) GUILayout.Label("Діти граються й ростуть. Працювати почнуть з 10 років.", UiStyles.Small);
-            else
+            // «Праця»
+            bool child = stage == LifeStage.Child;
+            Show(_childWork, child);
+            Show(_profGrid, !child);
+            Show(_profHint, !child);
+            if (!child)
             {
-                // Stage 17: profession buttons with icons; ones the village cannot use yet are locked (reason on hover)
-                var order = ProfessionCatalog.Order;
-                for (int i = 0; i < order.Length; i += 2)
+                foreach (var pr in _profs)
                 {
-                    GUILayout.BeginHorizontal();
-                    for (int k = i; k < i + 2 && k < order.Length; k++)
-                    {
-                        var prof = order[k];
-                        string locked = PowerLocks.Reason(prof, home);
-                        bool current = prof == v.Profession;
-                        GUI.enabled = locked == null || current;
-                        bool click = GUILayout.Button(new GUIContent("      " + ProfessionCatalog.GetName(prof)), current ? UiStyles.ButtonActive : UiStyles.Button, GUILayout.Height(26f));
-                        GUI.enabled = true;
-                        Rect br = GUILayoutUtility.GetLastRect();
-                        Icons.Draw(new Rect(br.x + 4f, br.y + 3f, 20f, 20f), PowerLocks.IconOf(prof), locked != null);
-                        if (locked != null) { Icons.DrawLock(br); if (br.Contains(Event.current.mousePosition)) _tip = locked; }
-                        if (click && !current && locked == null) _settlements.SetProfession(v, prof);
-                    }
-                    GUILayout.EndHorizontal();
+                    string locked = PowerLocks.Reason(pr.Prof, home);
+                    bool current = pr.Prof == v.Profession;
+                    int on = current ? 1 : 0;
+                    if (pr.On != on) { pr.On = on; UiToolkitRoot.SetOn(pr.Button, current); }
+                    pr.Button.style.opacity = locked == null || current ? 1f : 0.55f;
+                    if (pr.Icon != null) pr.Icon.tintColor = locked != null ? DimIcon : Color.white;
+                    Show(pr.Lock, locked != null);
                 }
-                GUILayout.Label("Без професії мешканець сам обирає роботу, якої бракує поселенню.", UiStyles.Small);
             }
-
-            GUILayout.Space(6f);
-            GUILayout.Label("Навички", UiStyles.Header);
-            for (int i = 0; i < SkillInfo.Count; i++)
+            for (int i = 0; i < SkillInfo.Count && i < _skills.Length; i++)
             {
                 var s = (SkillType)i;
                 int lvl = v.SkillLevel(s);
-                UiStyles.BarRowIcon(PowerLocks.IconOf(s), SkillInfo.GetName(s) + ": " + SkillInfo.LevelName(lvl), (lvl + SkillInfo.Progress(v.SkillXp[i])) / 5f, new Color(0.5f, 0.8f, 1f));
+                SetBar(_skills[i], SkillInfo.GetName(s) + ": " + SkillInfo.LevelName(lvl), (lvl + SkillInfo.Progress(v.SkillXp[i])) / 5f);
             }
 
-            GUILayout.Space(6f);
-            GUILayout.Label("Характер", UiStyles.Header);
-            for (int i = 0; i < PersonalityTraits.Count; i++)
-                UiStyles.BarRow(PersonalityTraits.Names[i], v.Traits[i], new Color(0.95f, 0.7f, 0.3f));
+            // «Характер»
+            for (int i = 0; i < PersonalityTraits.Count && i < _traits.Length; i++)
+                SetBar(_traits[i], PersonalityTraits.Names[i], v.Traits[i]);
             var tags = v.Traits.Describe();
-            if (tags.Count > 0) GUILayout.Label("Виразні риси: " + string.Join(", ", tags), UiStyles.Small);
-            GUILayout.Label("Друзів: " + SocialUtil.CountFriends(v), UiStyles.Small);
-            DrawFate(v, home);
-            GUILayout.EndScrollView();
+            SetLine(_traitTags, tags.Count > 0 ? "Виразні риси: " + string.Join(", ", tags) : null);
+            SetLine(_friends, "Друзів: " + SocialUtil.CountFriends(v));
 
-            DrawCommands(v, stage);
-            GUILayout.BeginHorizontal();
-            foreach (VillagerPower vp in new[] { VillagerPower.Heal, VillagerPower.Inspire, VillagerPower.Matchmake, VillagerPower.Grow })
-            {
-                if (vp == VillagerPower.Grow && stage >= LifeStage.Adult) continue;
-                if (vp == VillagerPower.Matchmake && (stage < LifeStage.Adult || v.IsMarried)) continue;
-                bool can = _interaction.God.Faith >= GodPowers.VillagerCost(vp);
-                GUI.enabled = can;
-                if (GUILayout.Button("      " + GodPowers.VillagerPowerName(vp) + "\n      " + GodPowers.VillagerCost(vp).ToString("0") + " віри", UiStyles.PowerButton, GUILayout.Height(40f)))
-                {
-                    _interaction.God.ApplyToVillager(vp, v, out string msg);
-                    if (msg != null) Notifications.Post(msg);
-                }
-                GUI.enabled = true;
-                Rect pr = GUILayoutUtility.GetLastRect();
-                Icons.Draw(new Rect(pr.x + 4f, pr.y + (pr.height - 22f) * 0.5f, 22f, 22f), PowerLocks.IconOf(vp), !can);
-                if (!can && pr.Contains(Event.current.mousePosition)) _tip = "Бракує віри: потрібно " + GodPowers.VillagerCost(vp).ToString("0") + ", зараз " + _interaction.God.Faith.ToString("0") + ".";
-            }
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            if (IconButton("focus", "Фокус (F)", UiStyles.Button, 26f)) _interaction.FocusOnSelected();
-            if (IconButton("stop", "Зупинити", UiStyles.Button, 26f)) _settlements.Stop(v);
-            if (IconButton("close", "Закрити", UiStyles.Button, 26f)) _interaction.Select(null);
-            GUILayout.EndHorizontal();
-            GUILayout.Label("Перетягніть людину на дерево, кущ, причал чи будову, щоб дати завдання. ПКМ по людині: накази, ПКМ по землі: відправити.", UiStyles.Small);
-            GUILayout.EndArea();
-            if (_tip != null) UiTooltip.Draw(_tip);   // Stage 17: why a button is locked
-        }
-
-        /// <summary>First name editing: text field + "Перейменувати".</summary>
-        void DrawRename(VillagerData v)
-        {
-            if (_nameFor != v.Id) { _nameFor = v.Id; _nameBuffer = v.FirstName; }
-            GUILayout.BeginHorizontal();
-            GUI.SetNextControlName("VillagerRename");
-            _nameBuffer = GUILayout.TextField(_nameBuffer ?? "", 20, GUILayout.Height(24f), GUILayout.ExpandWidth(true));
-            GUI.enabled = !string.IsNullOrWhiteSpace(_nameBuffer) && _nameBuffer.Trim() != v.FirstName;
-            if (GUILayout.Button("Перейменувати", UiStyles.Button, GUILayout.Width(130f), GUILayout.Height(24f)))
-            {
-                if (_settlements.RenameVillager(v, _nameBuffer, out string msg)) _nameBuffer = v.FirstName;
-                if (msg != null) Notifications.Post(msg);
-                GUIUtility.keyboardControl = 0;
-            }
-            GUI.enabled = true;
-            GUILayout.EndHorizontal();
-        }
-
-        /// <summary>Compact rows of direct orders (same as the right-click menu).</summary>
-        void DrawCommands(VillagerData v, LifeStage stage)
-        {
-            if (_compact == null || _compact.normal.background != UiStyles.PowerButton.normal.background)
-                _compact = new GUIStyle(UiStyles.PowerButton) { fontSize = 12, wordWrap = false };
-            GUILayout.Label("Накази" + (_settlements.IsObeying(v) ? " · виконує наказ" : ""), UiStyles.Header);
-            GUILayout.BeginHorizontal();
-            CommandButton(v, "Додому", ActionType.Sleep);
-            CommandButton(v, "Їсти", ActionType.Eat);
-            CommandButton(v, "Відпочити", ActionType.Rest);
-            CommandButton(v, "Святкувати", ActionType.Celebrate);
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            if (stage == LifeStage.Child) CommandButton(v, "Гратися", ActionType.Play);
-            else
-            {
-                CommandButton(v, "Досліджувати", ActionType.Explore);
-                CommandButton(v, "Навчатися", ActionType.Study);
-                CommandButton(v, "Працювати", ActionType.Work);
-            }
-            if (IconButton("socialize", "Поговорити", _compact, 26f))
-            {
-                var friend = _settlements.FindFriendFor(v);
-                string msg;
-                if (friend == null) msg = v.FirstName + ": поруч немає з ким поговорити";
-                else _settlements.Command(v, ActionType.Socialize, out msg, friend.Id);
-                if (msg != null) Notifications.Post(msg);
-            }
-            GUILayout.EndHorizontal();
-        }
-
-        /// <summary>
-        /// Stage 18: «Доля» — the god's hand in this life: the community's verdict (and the god's answer to it),
-        /// exile, sentence, pardon, leadership, moving, teaching, illness, good or bad name, reconciliation;
-        /// then the story of the life. Every deed goes to the journal of interventions.
-        /// </summary>
-        void DrawFate(VillagerData v, SettlementData home)
-        {
-            if (_compact == null || _compact.normal.background != UiStyles.PowerButton.normal.background)
-                _compact = new GUIStyle(UiStyles.PowerButton) { fontSize = 12, wordWrap = false };
-            GUILayout.Space(6f);
-            GUILayout.Label("Доля (воля бога)", UiStyles.Header);
-            double now = _clock != null ? _clock.State.TotalMinutes : 0;
+            // «Доля»
+            string verdict = null;
+            bool warn = false;
             if (v.Verdict != 0)
             {
                 float hours = Mathf.Max(0f, (float)((v.VerdictAt - now) / 60.0));
-                GUILayout.Label("Вирок громади: " + (v.Verdict == 2 ? "страта" : "вигнання") + " · виконають за " + hours.ToString("0") + " год.", UiStyles.Warning);
+                verdict = "Вирок громади: " + (v.Verdict == 2 ? "страта" : "вигнання") + " · виконають за " + hours.ToString("0") + " год.";
+                warn = true;
             }
-            else if (now < v.PardonedUntil) GUILayout.Label("Під божим захистом: громада не судитиме", UiStyles.Small);
-            else if (v.Misdeeds >= SettlementManager.ExileMisdeeds - 2) GUILayout.Label("Громада невдоволена: провин " + v.Misdeeds + " (вигнання з " + SettlementManager.ExileMisdeeds + ")", UiStyles.Small);
-            string msg = null;
-            GUILayout.BeginHorizontal();
-            if (IconButton("pardon", v.Verdict != 0 ? "Помилувати" : "Захистити", _compact, 26f)) _settlements.GodPardon(v, out msg);
-            if (IconButton("exile", "Вигнати", _compact, 26f)) _settlements.GodSentence(v, 1, out msg);
-            if (IconButton("execute", "Стратити", _compact, 26f)) _settlements.GodSentence(v, 2, out msg);
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            bool leader = home != null && home.LeaderId == v.Id;
-            GUI.enabled = !leader;
-            if (IconButton("leader", "Зробити вождем", _compact, 26f)) _settlements.GodMakeLeader(v, out msg);
-            GUI.enabled = true;
-            if (IconButton("migrate", "До сусідів", _compact, 26f)) _settlements.GodMoveToNeighbour(v, out msg);
-            if (IconButton("teach", "Навчити", _compact, 26f)) _settlements.GodTeach(v, out msg);
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            if (IconButton("goodname", "Добре ім'я", _compact, 26f)) _settlements.GodReputation(v, true, out msg);
-            if (IconButton("badname", "Зганьбити", _compact, 26f)) _settlements.GodReputation(v, false, out msg);
-            if (IconButton("reconcile", "Помирити", _compact, 26f)) { if (!_settlements.GodReconcile(v, out msg) && msg != null) Notifications.Post(msg); }
-            if (IconButton("sicken", "Хвороба", _compact, 26f)) _settlements.GodSicken(v, out msg);
-            GUILayout.EndHorizontal();
-            // Stage 23: where to live, youth, blessing and punishment
-            GUILayout.BeginHorizontal();
-            if (IconButton("migrate", "Переселити куди…", _compact, 26f)) _interaction.BeginRelocate(v, false);
-            if (IconButton("home", "Заснувати поселення…", _compact, 26f)) _interaction.BeginRelocate(v, true);
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            if (IconButton("heal", "Омолодити (−" + Mathf.RoundToInt(SettlementManager.RejuvenateYears) + " р.)", _compact, 26f)) { if (!_settlements.GodRejuvenate(v, out msg) && msg != null) { Notifications.Post(msg); msg = null; } }
-            if (IconButton("goodname", "Благословити", _compact, 26f)) _settlements.GodBless(v, out msg);
-            if (IconButton("curse", "Покарати", _compact, 26f)) _settlements.GodPunish(v, out msg);
-            GUILayout.EndHorizontal();
-            GUILayout.Label("Добрих справ: " + v.GoodDeeds + " · провин: " + v.Misdeeds + (string.IsNullOrEmpty(v.LastGoodDeed) ? "" : "\nОстання добра справа: " + v.LastGoodDeed) +
-                            (string.IsNullOrEmpty(v.LastMisdeed) ? "" : "\nОстання провина: " + v.LastMisdeed), UiStyles.Small);
-            GUILayout.BeginHorizontal();
-            if (IconButton("history", "Журнал втручань", UiStyles.Button, 24f)) GodJournalPanel.Open = !GodJournalPanel.Open;
-            if (IconButton("goodname", "Добро і зло (" + InputService.KeyName(GameAction.Karma) + ")", UiStyles.Button, 24f)) KarmaPanel.Open = !KarmaPanel.Open;
-            GUILayout.EndHorizontal();
-            GUILayout.Label("Історія життя", UiStyles.Header);
-            if (v.History == null || v.History.Count == 0) GUILayout.Label("Поки нічого визначного.", UiStyles.Small);
-            else for (int i = v.History.Count - 1; i >= 0 && i >= v.History.Count - 12; i--) GUILayout.Label(v.History[i], UiStyles.Small);
+            else if (now < v.PardonedUntil) verdict = "Під божим захистом: громада не судитиме";
+            else if (v.Misdeeds >= SettlementManager.ExileMisdeeds - 2) verdict = "Громада невдоволена: провин " + v.Misdeeds + " (вигнання з " + SettlementManager.ExileMisdeeds + ")";
+            SetLine(_verdict, verdict);
+            _verdict.style.color = warn ? WarnColor : SmallColor;
+            _verdict.style.fontSize = warn ? 14 : 13;
+            SetLine(_pardonText, v.Verdict != 0 ? "Помилувати" : "Захистити");
+            SetEnabledLook(_leaderBtn, !leader);
+            SetLine(_deeds, "Добрих справ: " + v.GoodDeeds + " · провин: " + v.Misdeeds + (string.IsNullOrEmpty(v.LastGoodDeed) ? "" : "\nОстання добра справа: " + v.LastGoodDeed) +
+                            (string.IsNullOrEmpty(v.LastMisdeed) ? "" : "\nОстання провина: " + v.LastMisdeed));
+            SetLine(_karmaText, "Добро і зло (" + InputService.KeyName(GameAction.Karma) + ")");
+            int count = v.History != null ? v.History.Count : 0;
+            Show(_noHistory, count == 0);
+            for (int k = 0; k < HistoryRows; k++)
+            {
+                int idx = count - 1 - k;
+                SetLine(_history[k], idx >= 0 ? v.History[idx] : null);
+            }
+
+            // orders
+            SetLine(_cmdHeader, "Накази" + (_settlements.IsObeying(v) ? " · виконує наказ" : ""));
+            Show(_playBtn, child);
+            foreach (var b in _adultBtns) Show(b, !child);
+
+            // the god's help
+            var god = _interaction.God;
+            foreach (var pw in _powers)
+            {
+                bool show = true;
+                if (pw.Power == VillagerPower.Grow && stage >= LifeStage.Adult) show = false;
+                if (pw.Power == VillagerPower.Matchmake && (stage < LifeStage.Adult || v.IsMarried)) show = false;
+                Show(pw.Button, show);
+                bool can = god != null && god.Faith >= GodPowers.VillagerCost(pw.Power);
+                pw.Button.style.opacity = can ? 1f : 0.55f;
+                pw.Icon.tintColor = can ? Color.white : DimIcon;
+            }
         }
 
-        /// <summary>Stage 17: a layout button with an icon on its left.</summary>
-        static bool IconButton(string icon, string label, GUIStyle style, float height)
+        // ------------------------------------------------------------------ actions
+
+        void UpdateRenameButton()
         {
-            bool click = GUILayout.Button("     " + label, style, GUILayout.Height(height));
-            Rect r = GUILayoutUtility.GetLastRect();
-            float s = Mathf.Min(18f, r.height - 6f);
-            Icons.Draw(new Rect(r.x + 4f, r.y + (r.height - s) * 0.5f, s, s), icon, !GUI.enabled);
-            return click;
+            if (_renameBtn == null || _nameField == null) return;
+            var v = Current();
+            string buf = _nameField.value ?? "";
+            SetEnabledLook(_renameBtn, v != null && !string.IsNullOrWhiteSpace(buf) && buf.Trim() != v.FirstName);
         }
 
-        void CommandButton(VillagerData v, string label, ActionType a)
+        void DoRename()
         {
-            if (!IconButton(a == ActionType.Sleep ? "home" : PowerLocks.IconOf(a), label, _compact, 26f)) return;
+            var v = Current();
+            if (v == null || _nameField == null || _settlements == null) return;
+            string buf = _nameField.value ?? "";
+            if (string.IsNullOrWhiteSpace(buf) || buf.Trim() == v.FirstName) return;
+            if (_settlements.RenameVillager(v, buf, out string msg)) _nameField.SetValueWithoutNotify(v.FirstName ?? "");
+            if (msg != null) Notifications.Post(msg);
+            _nameField.Blur();
+            GUIUtility.keyboardControl = 0;
+            UpdateRenameButton();
+            _dirty = true;
+        }
+
+        void OnProfession(Profession prof)
+        {
+            var v = Current();
+            if (v == null) return;
+            var home = _settlements.GetSettlement(v.SettlementId);
+            if (prof == v.Profession || PowerLocks.Reason(prof, home) != null) return;
+            _settlements.SetProfession(v, prof);
+            _dirty = true;
+        }
+
+        string ProfessionTip(Profession prof)
+        {
+            var v = Current();
+            if (v == null || _settlements == null) return null;
+            return PowerLocks.Reason(prof, _settlements.GetSettlement(v.SettlementId));
+        }
+
+        void DoPower(VillagerPower vp)
+        {
+            var v = Current();
+            var god = _interaction != null ? _interaction.God : null;
+            if (v == null || god == null) return;
+            if (god.Faith < GodPowers.VillagerCost(vp)) return;
+            god.ApplyToVillager(vp, v, out string msg);
+            if (msg != null) Notifications.Post(msg);
+            _dirty = true;
+        }
+
+        string PowerTip(VillagerPower vp)
+        {
+            var god = _interaction != null ? _interaction.God : null;
+            if (god == null) return null;
+            float cost = GodPowers.VillagerCost(vp);
+            if (god.Faith >= cost) return null;
+            return "Бракує віри: потрібно " + cost.ToString("0") + ", зараз " + god.Faith.ToString("0") + ".";
+        }
+
+        void DoCommand(ActionType a)
+        {
+            var v = Current();
+            if (v == null) return;
             _settlements.Command(v, a, out string msg);
             if (msg != null) Notifications.Post(msg);
+            _dirty = true;
         }
 
-        static void DrawPortrait(Rect r, Appearance a)
+        void DoSocialize()
         {
-            UiStyles.Swatch(r, a.Clothes);
-            UiStyles.Swatch(new Rect(r.x + 14f, r.y + 8f, 28f, 30f), a.Skin);
-            if (a.HairStyle != 3) UiStyles.Swatch(new Rect(r.x + 12f, r.y + 4f, 32f, 9f), a.Hair);
-            if (a.HairStyle == 2) UiStyles.Swatch(new Rect(r.x + 12f, r.y + 10f, 5f, 26f), a.Hair);
-            UiStyles.Swatch(new Rect(r.x + 20f, r.y + 20f, 4f, 4f), Color.black);
-            UiStyles.Swatch(new Rect(r.x + 32f, r.y + 20f, 4f, 4f), Color.black);
+            var v = Current();
+            if (v == null) return;
+            var friend = _settlements.FindFriendFor(v);
+            string msg;
+            if (friend == null) msg = v.FirstName + ": поруч немає з ким поговорити";
+            else _settlements.Command(v, ActionType.Socialize, out msg, friend.Id);
+            if (msg != null) Notifications.Post(msg);
+            _dirty = true;
+        }
+
+        /// <summary>A deed of «Доля». Success is announced by SettlementManager itself; a refusal is shown here.</summary>
+        void DoFate(FateAction act)
+        {
+            var v = Current();
+            if (v == null || _settlements == null) return;
+            string msg;
+            bool ok = act(v, out msg);
+            if (!ok && !string.IsNullOrEmpty(msg)) Notifications.Post(msg);
+            _dirty = true;
+        }
+
+        void Relocate(bool foundNew)
+        {
+            var v = Current();
+            if (v == null || _interaction == null) return;
+            _interaction.BeginRelocate(v, foundNew);
+            _dirty = true;
+        }
+
+        Button FateButton(string icon, string text, FateAction act, out Label label)
+        {
+            return IconButton(icon, text, () => DoFate(act), 12, 26f, out label);
+        }
+
+        Button CommandButton(string label, ActionType a)
+        {
+            return IconButton(a == ActionType.Sleep ? "home" : PowerLocks.IconOf(a), label, () => DoCommand(a), 12, 26f, out _);
+        }
+
+        // ------------------------------------------------------------------ tooltip (why a button is locked)
+
+        static Label MakeTip()
+        {
+            var t = new Label();
+            t.pickingMode = PickingMode.Ignore;
+            t.style.position = Position.Absolute;
+            t.style.width = 330;
+            t.style.fontSize = 13;
+            t.style.color = new Color(1f, 0.95f, 0.85f);
+            t.style.backgroundColor = new Color(0.05f, 0.06f, 0.09f, 0.96f);
+            t.style.whiteSpace = WhiteSpace.Normal;
+            t.style.paddingLeft = t.style.paddingRight = 10;
+            t.style.paddingTop = t.style.paddingBottom = 7;
+            t.style.borderTopLeftRadius = t.style.borderTopRightRadius = t.style.borderBottomLeftRadius = t.style.borderBottomRightRadius = 5;
+            t.style.display = DisplayStyle.None;
+            return t;
+        }
+
+        void AttachTip(VisualElement e, Func<string> text)
+        {
+            e.RegisterCallback<MouseEnterEvent>(evt => ShowTip(text(), evt.mousePosition));
+            e.RegisterCallback<MouseMoveEvent>(evt => ShowTip(text(), evt.mousePosition));
+            e.RegisterCallback<MouseLeaveEvent>(evt => HideTip());
+        }
+
+        void ShowTip(string text, Vector2 mouse)
+        {
+            if (_tip == null) return;
+            if (string.IsNullOrEmpty(text)) { HideTip(); return; }
+            if (_tip.text != text) _tip.text = text;
+            var parent = _tip.parent;
+            float pw = parent != null ? parent.layout.width : float.NaN;
+            float ph = parent != null ? parent.layout.height : float.NaN;
+            if (float.IsNaN(pw) || pw < 400f) pw = 1920f;
+            if (float.IsNaN(ph) || ph < 300f) ph = 1080f;
+            float h = _tip.layout.height;
+            if (float.IsNaN(h) || h <= 0f) h = 40f;
+            float x = Mathf.Clamp(mouse.x + 16f, 4f, pw - 334f);
+            float y = mouse.y + 20f;
+            if (y + h > ph - 4f) y = mouse.y - h - 10f;
+            _tip.style.left = x;
+            _tip.style.top = Mathf.Max(4f, y);
+            _tip.style.display = DisplayStyle.Flex;
+            _tip.BringToFront();
+        }
+
+        void HideTip()
+        {
+            if (_tip != null) _tip.style.display = DisplayStyle.None;
+        }
+
+        // ------------------------------------------------------------------ element helpers
+
+        static Label Text(VisualElement parent, int size, Color color, bool bold, float width)
+        {
+            var l = UiToolkitRoot.Label("", size, color, bold);
+            l.style.width = width - 4f;               // the helper adds 2 px margins on both sides
+            l.style.flexShrink = 0;
+            l.style.marginTop = 1;
+            l.style.marginBottom = 1;
+            parent.Add(l);
+            return l;
+        }
+
+        static Label Header(VisualElement parent, string text, float width)
+        {
+            var l = Text(parent, 15, HeaderColor, true, width);
+            l.text = text;
+            l.style.marginTop = 8;
+            l.style.marginBottom = 3;
+            return l;
+        }
+
+        /// <summary>A row that wraps its buttons to the next line instead of squeezing them.</summary>
+        static VisualElement WrapRow(VisualElement parent, float width)
+        {
+            var r = UiToolkitRoot.Row();
+            r.style.flexWrap = Wrap.Wrap;
+            r.style.width = width;
+            r.style.flexShrink = 0;
+            r.style.marginTop = 2;
+            parent.Add(r);
+            return r;
+        }
+
+        /// <summary>Icon + text button (the text is a child label, so the button measures to its content).</summary>
+        static Button IconButton(string icon, string text, Action click, int fontSize, float height, out Label label)
+        {
+            var b = UiToolkitRoot.Button("", null, click);
+            b.style.height = height;
+            b.style.marginTop = 2;
+            b.style.marginBottom = 2;
+            b.style.paddingLeft = 6;
+            b.style.paddingRight = 7;
+            if (icon != null)
+            {
+                var img = UiToolkitRoot.Icon(icon, Mathf.Min(18f, height - 6f));
+                img.style.marginRight = 5;
+                img.style.flexShrink = 0;
+                b.Add(img);
+            }
+            label = UiToolkitRoot.Label(text, fontSize, LabelColor);
+            label.style.whiteSpace = WhiteSpace.NoWrap;
+            label.style.flexShrink = 0;
+            label.style.unityTextAlign = TextAnchor.MiddleLeft;
+            label.pickingMode = PickingMode.Ignore;
+            b.Add(label);
+            return b;
+        }
+
+        /// <summary>Bar row: optional icon, label of a fixed width, a bar whose coloured part is a percentage.</summary>
+        static BarRef Bar(VisualElement parent, string icon, float labelWidth, Color color, float width)
+        {
+            var row = UiToolkitRoot.Row();
+            row.style.width = width;
+            row.style.height = 20;
+            row.style.flexShrink = 0;
+            row.style.marginTop = 1;
+            row.style.marginBottom = 1;
+            if (icon != null)
+            {
+                var img = UiToolkitRoot.Icon(icon, 18);
+                img.style.marginRight = 4;
+                img.style.flexShrink = 0;
+                row.Add(img);
+            }
+            var l = UiToolkitRoot.Label("", 13, SmallColor);
+            l.style.width = labelWidth;
+            l.style.flexShrink = 0;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.overflow = Overflow.Hidden;
+            l.style.textOverflow = TextOverflow.Ellipsis;
+            row.Add(l);
+            var back = new VisualElement();
+            back.style.flexGrow = 1;
+            back.style.flexShrink = 1;
+            back.style.height = 10;
+            back.style.marginLeft = 4;
+            back.style.marginRight = 2;
+            back.style.backgroundColor = BarBack;
+            back.style.overflow = Overflow.Hidden;
+            back.style.borderTopLeftRadius = back.style.borderTopRightRadius = back.style.borderBottomLeftRadius = back.style.borderBottomRightRadius = 3;
+            var fill = new VisualElement();
+            fill.style.height = new Length(100f, LengthUnit.Percent);
+            fill.style.width = new Length(0f, LengthUnit.Percent);
+            fill.style.backgroundColor = color;
+            fill.style.borderTopLeftRadius = fill.style.borderTopRightRadius = fill.style.borderBottomLeftRadius = fill.style.borderBottomRightRadius = 3;
+            back.Add(fill);
+            row.Add(back);
+            parent.Add(row);
+            return new BarRef { Text = l, Fill = fill };
+        }
+
+        static void SetBar(BarRef b, string text, float value01)
+        {
+            if (b == null) return;
+            if (b.Text.text != text) b.Text.text = text;
+            b.Fill.style.width = new Length(Mathf.Clamp01(value01) * 100f, LengthUnit.Percent);
+        }
+
+        /// <summary>Shows the label with this text, or hides it when the text is null.</summary>
+        static void SetLine(Label l, string text)
+        {
+            if (l == null) return;
+            if (text == null) { l.style.display = DisplayStyle.None; return; }
+            l.style.display = DisplayStyle.Flex;
+            if (l.text != text) l.text = text;
+        }
+
+        static void Show(VisualElement e, bool on)
+        {
+            if (e != null) e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        static void SetEnabledLook(VisualElement e, bool on)
+        {
+            if (e == null) return;
+            if (e.enabledSelf != on) e.SetEnabled(on);
+            e.style.opacity = on ? 1f : 0.45f;
         }
 
         static string GenderLabel(Gender g, LifeStage s)

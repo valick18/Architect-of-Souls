@@ -1,20 +1,51 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UIElements;
 using VillageLife.Audio;
 using VillageLife.Core;
 using VillageLife.God;
 using VillageLife.Interaction;
+using VillageLife.UI.Toolkit;
 
 namespace VillageLife.UI
 {
     /// <summary>Bottom bar of divine powers grouped in category tabs ("Життя", "Допомога", "Будівництво", "Планета", "Гнів"):
-    /// name and faith cost per power, active power highlighted, description of the hovered/active power and an aiming hint.</summary>
-    public sealed class GodPanel : MonoBehaviour, IUiPanel
+    /// name and faith cost per power, active power highlighted, description of the hovered/active power and an aiming hint.
+    /// UI Toolkit since the move from IMGUI (stage 26): a TabBar over a row of power buttons (icon, name, cost; locked
+    /// powers greyed with a padlock), the description toast above and a tooltip next to the mouse. The toolkit root
+    /// blocks world clicks under it, so this is no longer an IUiPanel.</summary>
+    public sealed class GodPanel : MonoBehaviour
     {
+        const float Bw = 90f, Bh = 66f, Gap = 4f;      // Stage 17: icon + name + cost
+        const float Tw = 118f, Th = 26f, TGap = 4f;
+        const float TipWidth = 330f;
+
+        static readonly Color PowerBg = new Color(0.16f, 0.20f, 0.28f, 0.95f);
+        static readonly Color PowerHover = new Color(0.26f, 0.32f, 0.45f, 1f);
+        static readonly Color PowerActive = new Color(0.85f, 0.55f, 0.15f, 1f);
+        static readonly Color PowerText = new Color(1f, 0.93f, 0.8f);
+
+        sealed class PowerCell
+        {
+            public GodPower Power;
+            public Button Button;
+            public Image Icon, Lock;
+            public Label Name, Cost;
+            public int State = -1;
+        }
+
         InteractionController _interaction;
-        Rect _bar, _info, _tabs;
         int _tab;
         GodPower _lastActive = GodPower.None;
-        GUIStyle _caption;
+
+        VisualElement _host, _tabsBox, _bar;
+        Label _info, _tooltip;
+        TabBar _tabBar;
+        string[] _tabCaptions;
+        int _builtTab = -1;
+        float _barWidth;
+        GodPower _hovered = GodPower.None;
+        readonly List<PowerCell> _cells = new List<PowerCell>();
 
         public void Init(InteractionController interaction) => _interaction = interaction;
 
@@ -25,19 +56,237 @@ namespace VillageLife.UI
             set => _tab = Mathf.Clamp(value, 0, GodPowerInfo.Tabs.Length - 1);
         }
 
-        void OnEnable() => UiBlocker.Register(this);
-        void OnDisable() => UiBlocker.Unregister(this);
-        public bool ContainsPointer(Vector2 p) => _bar.Contains(p) || _info.Contains(p) || _tabs.Contains(p) || new Rect(_tabs.xMax, _tabs.y, 26f, _tabs.height).Contains(p);
-
-        void OnGUI()
+        void OnDestroy()
         {
-            if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
+            if (_host != null) _host.RemoveFromHierarchy();
+            if (_tooltip != null) _tooltip.RemoveFromHierarchy();
+        }
+
+        // ------------------------------------------------------------------ build
+
+        void Build()
+        {
+            var ui = UiToolkitRoot.Ensure(gameObject);
+            if (ui == null || ui.Root == null) return;
+            var names = GodPowerInfo.TabNames;
+            float tabsTotal = names.Length * (Tw + TGap) - TGap + 16f;
+
+            _host = new VisualElement();
+            _host.pickingMode = PickingMode.Ignore;
+            _host.style.position = Position.Absolute;
+            _host.style.left = new Length(50, LengthUnit.Percent);
+            _host.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
+            _host.style.bottom = 28;
+            _host.style.flexDirection = FlexDirection.Column;
+            _host.style.alignItems = Align.Center;
+
+            // the description of the hovered / active power (a toast above the tabs)
+            _info = UiToolkitRoot.Label("", 14, new Color(0.92f, 0.94f, 0.96f));
+            _info.style.minHeight = 30;
+            _info.style.marginLeft = _info.style.marginRight = 0;
+            _info.style.marginBottom = 4;
+            _info.style.paddingLeft = _info.style.paddingRight = 10;
+            _info.style.paddingTop = _info.style.paddingBottom = 4;
+            _info.style.flexShrink = 0;
+            _info.style.unityTextAlign = TextAnchor.MiddleLeft;
+            _info.style.backgroundColor = new Color(0f, 0f, 0f, 0.6f);
+            _info.style.borderTopLeftRadius = _info.style.borderTopRightRadius = _info.style.borderBottomLeftRadius = _info.style.borderBottomRightRadius = 5;
+            _info.style.display = DisplayStyle.None;
+            _host.Add(_info);
+
+            // tabs, with the window's ✕ just right of them
+            var tabsRow = UiToolkitRoot.Row();
+            tabsRow.pickingMode = PickingMode.Ignore;
+            tabsRow.style.alignItems = Align.FlexStart;
+            tabsRow.style.flexShrink = 0;
+            _tabsBox = Box();
+            _tabsBox.style.width = tabsTotal + 2f;   // + the border (widths include padding and border)
+            _tabsBox.style.paddingLeft = _tabsBox.style.paddingRight = 8;
+            _tabsBox.style.paddingTop = 3;
+            _tabsBox.style.paddingBottom = 3;
+            _tabsBox.style.borderBottomLeftRadius = _tabsBox.style.borderBottomRightRadius = 0;
+            _tabCaptions = new string[names.Length];
+            for (int i = 0; i < names.Length; i++) _tabCaptions[i] = names[i];
+            _tabBar = new TabBar(names, Mathf.Clamp(_tab, 0, names.Length - 1), OnTab);
+            _tabBar.style.marginTop = 0;
+            _tabBar.style.marginBottom = 0;
+            _tabBar.style.width = names.Length * (Tw + TGap) - TGap;
+            _tabBar.style.borderBottomWidth = 0;
+            var tabButtons = _tabBar.Query<Button>().ToList();
+            for (int i = 0; i < tabButtons.Count; i++)
+            {
+                var b = tabButtons[i];
+                b.style.width = Tw;
+                b.style.height = Th;
+                b.style.marginRight = i < tabButtons.Count - 1 ? TGap : 0f;
+                b.style.marginBottom = 0;
+                b.style.paddingLeft = b.style.paddingRight = 4;
+            }
+            _tabsBox.Add(_tabBar);
+            tabsRow.Add(_tabsBox);
+            var close = new Button(() => UiPanels.Hide("god")) { text = "✕" };
+            close.tooltip = "Закрити (відкрити знову: «Вікна» вгорі)";
+            close.style.width = 21;
+            close.style.height = 19;
+            close.style.fontSize = 13;
+            close.style.marginLeft = 3;
+            close.style.marginTop = 3;
+            close.style.marginRight = close.style.marginBottom = 0;
+            close.style.paddingLeft = close.style.paddingRight = close.style.paddingTop = close.style.paddingBottom = 0;
+            close.style.unityTextAlign = TextAnchor.MiddleCenter;
+            close.style.color = new Color(1f, 0.85f, 0.8f);
+            close.style.backgroundColor = UiToolkitRoot.ButtonBg;
+            close.style.borderTopWidth = close.style.borderBottomWidth = close.style.borderLeftWidth = close.style.borderRightWidth = 0;
+            close.style.borderTopLeftRadius = close.style.borderTopRightRadius = close.style.borderBottomLeftRadius = close.style.borderBottomRightRadius = 4;
+            close.style.flexShrink = 0;
+            tabsRow.Add(close);
+            // the row is centred over the bar without the ✕ (it sticks out on the right like before)
+            tabsRow.style.marginLeft = 24;
+            _host.Add(tabsRow);
+
+            // the power buttons of the selected tab
+            _bar = Box();
+            _bar.style.height = Bh + 12f;
+            _bar.style.flexDirection = FlexDirection.Row;
+            _bar.style.alignItems = Align.Center;
+            _bar.style.justifyContent = Justify.Center;
+            _bar.style.paddingLeft = _bar.style.paddingRight = 10;
+            _bar.style.paddingTop = _bar.style.paddingBottom = 0;
+            _host.Add(_bar);
+
+            _tooltip = UiToolkitRoot.Label("", 13, new Color(1f, 0.95f, 0.85f));
+            _tooltip.pickingMode = PickingMode.Ignore;
+            _tooltip.style.position = Position.Absolute;
+            _tooltip.style.width = TipWidth;
+            _tooltip.style.marginLeft = _tooltip.style.marginRight = 0;
+            _tooltip.style.paddingLeft = _tooltip.style.paddingRight = 10;
+            _tooltip.style.paddingTop = _tooltip.style.paddingBottom = 7;
+            _tooltip.style.backgroundColor = new Color(0.05f, 0.06f, 0.09f, 0.96f);
+            _tooltip.style.borderTopLeftRadius = _tooltip.style.borderTopRightRadius = _tooltip.style.borderBottomLeftRadius = _tooltip.style.borderBottomRightRadius = 4;
+            _tooltip.style.display = DisplayStyle.None;
+
+            _host.style.display = DisplayStyle.None;
+            ui.Add(_host);
+            ui.Add(_tooltip);
+        }
+
+        static VisualElement Box()
+        {
+            var w = new VisualElement();
+            w.style.flexShrink = 0;
+            w.style.backgroundColor = UiToolkitRoot.PanelBg;
+            w.style.borderTopColor = w.style.borderBottomColor = w.style.borderLeftColor = w.style.borderRightColor = UiToolkitRoot.PanelBorder;
+            w.style.borderTopWidth = w.style.borderBottomWidth = w.style.borderLeftWidth = w.style.borderRightWidth = 1;
+            w.style.borderTopLeftRadius = w.style.borderTopRightRadius = w.style.borderBottomLeftRadius = w.style.borderBottomRightRadius = 8;
+            return w;
+        }
+
+        void OnTab(int t)
+        {
+            AudioManager.Play2D(AudioManager.Sfx.UiClick);
+            _tab = t;
+        }
+
+        /// <summary>(Re)builds the power buttons of the selected tab (Stage 17: icons; locked powers greyed with a padlock).</summary>
+        void BuildPowers()
+        {
+            _builtTab = _tab;
+            _hovered = GodPower.None;
+            _bar.Clear();
+            _cells.Clear();
+            var powers = GodPowerInfo.Tabs[_tab];
+            var names = GodPowerInfo.TabNames;
+            float total = powers.Length * (Bw + Gap) - Gap + 24f;
+            float tabsTotal = names.Length * (Tw + TGap) - TGap + 16f;
+            _barWidth = Mathf.Max(total, tabsTotal);
+            _bar.style.width = _barWidth + 2f;   // + the border: room for every button and the old 12 px margins
+            for (int i = 0; i < powers.Length; i++) _cells.Add(Cell(powers[i]));
+        }
+
+        PowerCell Cell(GodPower p)
+        {
+            var c = new PowerCell { Power = p };
+            var b = new Button(() => OnPower(p));
+            b.text = "";
+            b.style.width = Bw;
+            b.style.height = Bh;
+            b.style.flexShrink = 0;
+            b.style.marginLeft = b.style.marginRight = Gap * 0.5f;
+            b.style.marginTop = b.style.marginBottom = 0;
+            b.style.paddingLeft = b.style.paddingRight = b.style.paddingTop = b.style.paddingBottom = 0;
+            b.style.flexDirection = FlexDirection.Column;
+            b.style.alignItems = Align.Center;
+            b.style.justifyContent = Justify.FlexStart;
+            b.style.backgroundColor = PowerBg;
+            b.style.borderTopWidth = b.style.borderBottomWidth = b.style.borderLeftWidth = b.style.borderRightWidth = 0;
+            b.style.borderTopLeftRadius = b.style.borderTopRightRadius = b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 5;
+            b.RegisterCallback<MouseEnterEvent>(_ => { _hovered = p; c.State = -1; });
+            b.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == p) _hovered = GodPower.None; c.State = -1; });
+
+            c.Icon = UiToolkitRoot.Icon(PowerLocks.IconOf(p), 28);
+            c.Icon.style.marginTop = 4;
+            c.Icon.style.flexShrink = 0;
+            b.Add(c.Icon);
+            c.Name = Caption(GodPowerInfo.Name(p), 18f);
+            c.Name.style.marginTop = 1;
+            b.Add(c.Name);
+            c.Cost = Caption("", 16f);
+            b.Add(c.Cost);
+            c.Lock = UiToolkitRoot.Icon("lock", 20);
+            c.Lock.style.position = Position.Absolute;
+            c.Lock.style.top = 2;
+            c.Lock.style.right = 2;
+            c.Lock.style.display = DisplayStyle.None;
+            b.Add(c.Lock);
+            c.Button = b;
+            _bar.Add(b);
+            return c;
+        }
+
+        static Label Caption(string text, float height)
+        {
+            var l = UiToolkitRoot.Label(text, 11, PowerText);
+            l.pickingMode = PickingMode.Ignore;
+            l.style.width = Bw - 4f;
+            l.style.height = height;
+            l.style.flexShrink = 0;
+            l.style.marginLeft = l.style.marginRight = 0;
+            l.style.unityTextAlign = TextAnchor.UpperCenter;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.overflow = Overflow.Hidden;
+            l.style.textOverflow = TextOverflow.Clip;
+            return l;
+        }
+
+        void OnPower(GodPower p)
+        {
             if (_interaction == null) return;
-            if (UiPanels.IsHidden("god")) { _bar = _info = _tabs = Rect.zero; return; }   // Stage 12
-            if (VillageLife.Possession.PossessionController.Instance != null && VillageLife.Possession.PossessionController.Instance.HudActive) { _bar = _info = _tabs = Rect.zero; return; }   // Stage 15: in a human body the HUD of the body owns the bottom
-            UiStyles.Ensure();
-            UiScale.Apply();
-            float w = UiScale.VirtualWidth, h = UiScale.VirtualHeight;
+            var god = _interaction.God;
+            bool active = _interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == p;
+            bool afford = god != null && god.CanAfford(p);
+            string locked = PowerLocks.Reason(p, PowerLocks.Context());
+            if (!((afford && locked == null) || active)) return;   // greyed out (GUI.enabled = false before)
+            AudioManager.Play2D(AudioManager.Sfx.UiClick);
+            _interaction.TogglePower(p);
+        }
+
+        // ------------------------------------------------------------------ per frame
+
+        void Update()
+        {
+            if (_host == null) Build();
+            if (_host == null) return;
+            bool hidden = MainMenuPanel.IsBlocking || _interaction == null || UiPanels.IsHidden("god") ||   // Stage 12, 13
+                          (VillageLife.Possession.PossessionController.Instance != null && VillageLife.Possession.PossessionController.Instance.HudActive);   // Stage 15
+            if (hidden)
+            {
+                _host.style.display = DisplayStyle.None;
+                _tooltip.style.display = DisplayStyle.None;
+                _hovered = GodPower.None;
+                return;
+            }
+            _host.style.display = DisplayStyle.Flex;
+
             var god = _interaction.God;
             bool powerMode = _interaction.Mode == InteractionMode.GodPower;
 
@@ -49,80 +298,99 @@ namespace VillageLife.UI
             }
             _lastActive = powerMode ? _interaction.ActivePower : GodPower.None;
             _tab = Mathf.Clamp(_tab, 0, GodPowerInfo.Tabs.Length - 1);
+            if (_tabBar.Selected != _tab) _tabBar.Select(_tab, false);
+            if (_builtTab != _tab) BuildPowers();
 
-            var powers = GodPowerInfo.Tabs[_tab];
-            const float bw = 90f, bh = 66f, gap = 4f;   // Stage 17: icon + name + cost
-            float total = powers.Length * (bw + gap) - gap + 24f;
-
-            // Tabs
+            // tab captions: a tab holding the active power is marked with •
             var names = GodPowerInfo.TabNames;
-            const float tw = 118f, th = 26f, tgap = 4f;
-            float tabsTotal = names.Length * (tw + tgap) - tgap + 16f;
-            total = Mathf.Max(total, tabsTotal);
-            _bar = new Rect(w * 0.5f - total * 0.5f, h - bh - 40f, total, bh + 12f);
-            _tabs = new Rect(w * 0.5f - tabsTotal * 0.5f, _bar.y - th - 6f, tabsTotal, th + 6f);
-            GUI.Box(_tabs, GUIContent.none, UiStyles.Panel);
-            UiPanels.CloseButton(new Rect(_tabs.x, _tabs.y, _tabs.width + 26f, _tabs.height), "god");
-            for (int t = 0; t < names.Length; t++)
+            int activeTab = powerMode ? GodPowerInfo.TabOf(_interaction.ActivePower) : -1;
+            for (int t = 0; t < names.Length && t < _tabCaptions.Length; t++)
             {
-                Rect tr = new Rect(_tabs.x + 8f + t * (tw + tgap), _tabs.y + 3f, tw, th);
-                bool holdsActive = powerMode && GodPowerInfo.TabOf(_interaction.ActivePower) == t;
-                string caption = holdsActive && t != _tab ? names[t] + " •" : names[t];
-                if (GUI.Button(tr, caption, t == _tab ? UiStyles.ButtonActive : UiStyles.PowerButton) && t != _tab)
-                {
-                    AudioManager.Play2D(AudioManager.Sfx.UiClick);
-                    _tab = t;
-                }
+                string caption = activeTab == t && t != _tab ? names[t] + " •" : names[t];
+                if (caption != _tabCaptions[t]) { _tabCaptions[t] = caption; _tabBar.SetText(t, caption); }
             }
 
-            // Power buttons of the selected tab (Stage 17: icons; locked powers are greyed with a padlock and say why on hover)
-            GUI.Box(_bar, GUIContent.none, UiStyles.Panel);
-            GodPower hovered = GodPower.None;
-            string hoveredLock = null;
-            Vector2 mouse = Event.current.mousePosition;
+            // power buttons
             var context = PowerLocks.Context();
-            if (_caption == null || _caption.normal.textColor != UiStyles.PowerButton.normal.textColor)
+            string hoveredLock = null;
+            for (int i = 0; i < _cells.Count; i++)
             {
-                _caption = new GUIStyle(UiStyles.Small) { alignment = TextAnchor.UpperCenter, fontSize = 11, wordWrap = true, clipping = TextClipping.Clip };
-                _caption.normal.textColor = UiStyles.PowerButton.normal.textColor;
-            }
-            float startX = _bar.x + (_bar.width - (powers.Length * (bw + gap) - gap)) * 0.5f;
-            for (int i = 0; i < powers.Length; i++)
-            {
-                var p = powers[i];
-                Rect r = new Rect(startX + i * (bw + gap), _bar.y + 6f, bw, bh);
+                var c = _cells[i];
+                var p = c.Power;
                 bool active = powerMode && _interaction.ActivePower == p;
                 string locked = PowerLocks.Reason(p, context);
-                bool afford = god.CanAfford(p);
-                GUI.enabled = (afford && locked == null) || active;
-                if (GUI.Button(r, GUIContent.none, active ? UiStyles.ButtonActive : UiStyles.PowerButton)) { AudioManager.Play2D(AudioManager.Sfx.UiClick); _interaction.TogglePower(p); }
-                GUI.enabled = true;
-                Icons.Draw(new Rect(r.x + (r.width - 28f) * 0.5f, r.y + 4f, 28f, 28f), PowerLocks.IconOf(p), locked != null || !afford);
-                if (locked != null) Icons.DrawLock(r);
-                var old = GUI.color;
-                if (locked != null || !afford) GUI.color = new Color(1f, 1f, 1f, 0.55f);
-                GUI.Label(new Rect(r.x + 2f, r.y + 33f, r.width - 4f, 18f), GodPowerInfo.Name(p), _caption);
-                GUI.color = locked != null ? new Color(1f, 0.6f, 0.45f, 0.9f) : afford ? new Color(1f, 0.9f, 0.55f) : new Color(1f, 0.6f, 0.5f, 0.8f);
-                GUI.Label(new Rect(r.x + 2f, r.y + 49f, r.width - 4f, 16f), locked != null ? "заблоковано" : GodPowerInfo.Cost(p).ToString("0") + " віри", _caption);
-                GUI.color = old;
-                if (r.Contains(mouse)) { hovered = p; hoveredLock = locked; }
+                bool afford = god != null && god.CanAfford(p);
+                if (p == _hovered) hoveredLock = locked;
+                bool enabled = (afford && locked == null) || active;
+                bool hover = p == _hovered;
+                int state = (active ? 1 : 0) | (locked != null ? 2 : 0) | (afford ? 4 : 0) | (hover ? 8 : 0);
+                if (state == c.State) continue;
+                c.State = state;
+                bool dim = locked != null || !afford;
+                Color bg = active ? PowerActive : hover && enabled ? PowerHover : PowerBg;
+                if (!enabled) bg.a *= 0.5f;
+                c.Button.style.backgroundColor = bg;
+                c.Icon.tintColor = dim ? new Color(0.55f, 0.55f, 0.6f, 0.55f) : Color.white;
+                c.Lock.style.display = locked != null ? DisplayStyle.Flex : DisplayStyle.None;
+                c.Name.style.color = dim ? new Color(PowerText.r, PowerText.g, PowerText.b, 0.55f) : PowerText;
+                c.Cost.text = locked != null ? "заблоковано" : GodPowerInfo.Cost(p).ToString("0") + " віри";
+                c.Cost.style.color = locked != null ? new Color(1f, 0.6f, 0.45f, 0.9f) : afford ? new Color(1f, 0.9f, 0.55f) : new Color(1f, 0.6f, 0.5f, 0.8f);
             }
-            if (hovered != GodPower.None && hoveredLock != null) UiTooltip.Draw(GodPowerInfo.Name(hovered) + "\n" + hoveredLock);
-            else if (hovered != GodPower.None && !god.CanAfford(hovered) && !(powerMode && _interaction.ActivePower == hovered))
-                UiTooltip.Draw(GodPowerInfo.Name(hovered) + ": бракує віри (потрібно " + GodPowerInfo.Cost(hovered).ToString("0") + ", зараз " + god.Faith.ToString("0") + "). Віра зростає з часом і з кількістю людей.");
 
+            // tooltip next to the mouse (locked powers say why, unaffordable ones how much faith is missing)
+            var hovered = _hovered;
+            string tip = null;
+            if (hovered != GodPower.None && hoveredLock != null) tip = GodPowerInfo.Name(hovered) + "\n" + hoveredLock;
+            else if (hovered != GodPower.None && god != null && !god.CanAfford(hovered) && !(powerMode && _interaction.ActivePower == hovered))
+                tip = GodPowerInfo.Name(hovered) + ": бракує віри (потрібно " + GodPowerInfo.Cost(hovered).ToString("0") + ", зараз " + god.Faith.ToString("0") + "). Віра зростає з часом і з кількістю людей.";
+            ShowTooltip(tip);
+
+            // description of the hovered / active power with the aiming hint
             var show = hovered != GodPower.None ? hovered : powerMode ? _interaction.ActivePower : GodPower.None;
-            if (show == GodPower.None) { _info = Rect.zero; return; }
+            if (show == GodPower.None)
+            {
+                if (_info.style.display != DisplayStyle.None) _info.style.display = DisplayStyle.None;
+                return;
+            }
             string text = GodPowerInfo.Name(show) + ": " + GodPowerInfo.Description(show);
             if (GodPowerInfo.IsWrath(show))
                 text += "  Гнів дає віру страху (половина заподіяної шкоди), але люди стають нещасними." +
-                        (god.FearFaith > 0f ? " Зібрано віри страху: " + god.FearFaith.ToString("0") + "." : "");
+                        (god != null && god.FearFaith > 0f ? " Зібрано віри страху: " + god.FearFaith.ToString("0") + "." : "");
             if (powerMode && show == _interaction.ActivePower)
                 text += "   Клацніть на землі, щоб застосувати. ПКМ або Esc: скасувати.";
-            float infoWidth = Mathf.Max(_bar.width, 620f);
-            float infoHeight = Mathf.Max(30f, UiStyles.Toast.CalcHeight(new GUIContent(text), infoWidth));
-            _info = new Rect(w * 0.5f - infoWidth * 0.5f, _tabs.y - infoHeight - 4f, infoWidth, infoHeight);
-            GUI.Label(_info, text, UiStyles.Toast);
+            if (_info.text != text) _info.text = text;
+            _info.style.width = Mathf.Max(_barWidth, 620f);
+            if (_info.style.display != DisplayStyle.Flex) _info.style.display = DisplayStyle.Flex;
+        }
+
+        void ShowTooltip(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                if (_tooltip.style.display != DisplayStyle.None) _tooltip.style.display = DisplayStyle.None;
+                return;
+            }
+            var ui = UiToolkitRoot.Instance;
+            var root = ui != null ? ui.Root : null;
+            if (root == null || root.panel == null) { _tooltip.style.display = DisplayStyle.None; return; }
+            Vector2 screen = InputService.PointerPosition;
+            Vector2 m = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(screen.x, Screen.height - screen.y));
+            float pw = root.layout.width, ph = root.layout.height;
+            if (float.IsNaN(pw) || pw < 100f) pw = UiScale.VirtualWidth;
+            if (float.IsNaN(ph) || ph < 100f) ph = UiScale.VirtualHeight;
+            float h = _tooltip.layout.height;
+            if (float.IsNaN(h) || h < 1f) h = 40f;
+            float x = Mathf.Clamp(m.x + 16f, 4f, pw - TipWidth - 4f);
+            float y = m.y + 20f;
+            if (y + h > ph - 4f) y = m.y - h - 10f;
+            if (_tooltip.text != text) _tooltip.text = text;
+            _tooltip.style.left = x;
+            _tooltip.style.top = Mathf.Max(4f, y);
+            if (_tooltip.style.display != DisplayStyle.Flex)
+            {
+                _tooltip.style.display = DisplayStyle.Flex;
+                _tooltip.BringToFront();
+            }
         }
     }
 }

@@ -1,6 +1,9 @@
+using System;
 using UnityEngine;
+using UnityEngine.UIElements;
 using VillageLife.Core;
 using VillageLife.Saving;
+using VillageLife.UI.Toolkit;
 
 namespace VillageLife.UI
 {
@@ -8,17 +11,27 @@ namespace VillageLife.UI
     /// Game menu (F10): continue, new game, save / load into slots 1..5, load the autosave (slot 0), quit.
     /// Pauses the clock while open. Also handles F5 quick save (slot 1), F9 quick load (latest slot) and an
     /// autosave into slot 0 every two game days. Opens by itself at startup when a save exists.
-    /// All buttons only queue an operation; the world is changed in Update (never inside OnGUI).
+    /// All buttons only queue an operation; the world is changed in Update (never inside a UI callback).
+    /// Stage 26 (UI Toolkit): the window is a UI Toolkit element over a dimmed full-screen overlay that blocks world
+    /// clicks (through UiToolkitRoot) and draws over the IMGUI panels. OnGUI only keeps the invisible full-screen
+    /// click catcher so IMGUI panels below never get the clicks.
     /// </summary>
-    public sealed class SaveMenuPanel : MonoBehaviour, IUiPanel
+    public sealed class SaveMenuPanel : MonoBehaviour
     {
         public const int AutoSaveEveryDays = 2;
         const float WindowWidth = 760f;
         const float Pad = 20f;
+        const float Inner = 716f;          // WindowWidth - 2 * Pad - borders, with a little slack
         const float RowHeight = 34f;
         const float RowGap = 6f;
+        const float ButtonWidth = 120f;
 
-        enum Op { None, Continue, NewGame, ConfirmNewGame, CancelNewGame, Save, Load, Quit }
+        static readonly Color HeaderColor = new Color(0.95f, 0.85f, 0.6f);
+        static readonly Color LabelColor = new Color(0.92f, 0.94f, 0.96f);
+        static readonly Color SmallColor = new Color(0.70f, 0.75f, 0.80f);
+        static readonly Color WarningColor = new Color(1f, 0.55f, 0.45f);
+
+        enum Op { None, Continue, NewGame, ConfirmNewGame, CancelNewGame, Save, Load, Quit, Close }
 
         public static SaveMenuPanel Instance { get; private set; }
 
@@ -34,6 +47,14 @@ namespace VillageLife.UI
         Op _pendingOp = Op.None;
         int _pendingSlot = -1;
 
+        // ---- UI Toolkit elements
+        VisualElement _overlay, _win, _mainRow, _confirmRow;
+        Button _continue;
+        readonly Label[] _slotLabels = new Label[SaveSystem.SlotCount];
+        readonly Button[] _loadButtons = new Button[SaveSystem.SlotCount];
+        Label _statusLabel;
+        bool _shown;
+
         public bool IsOpen => _open;
 
         public void Init(GameRoot root)
@@ -41,23 +62,25 @@ namespace VillageLife.UI
             _root = root;
             Instance = this;
             if (_root != null && _root.Clock != null) _lastAutoSaveDay = _root.Clock.State.Day;
+            UiToolkitRoot.Ensure(gameObject);
         }
 
         void OnEnable()
         {
-            UiBlocker.Register(this);
             GameSession.SessionChanged += OnSessionChanged;
         }
 
         void OnDisable()
         {
-            UiBlocker.Unregister(this);
             GameSession.SessionChanged -= OnSessionChanged;
+            if (_overlay != null) _overlay.style.display = DisplayStyle.None;
+            _shown = false;
         }
 
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            if (_overlay != null) _overlay.RemoveFromHierarchy();
         }
 
         void Start()
@@ -66,7 +89,8 @@ namespace VillageLife.UI
             if (SaveSystem.LatestSlot() >= 0 && MainMenuPanel.Instance == null) Open(true);   // Stage 12: the main menu covers startup
         }
 
-        /// <summary>Modal: while open the whole screen belongs to the menu.</summary>
+        /// <summary>Modal: while open the whole screen belongs to the menu. (World clicks are now blocked by the
+        /// UI Toolkit overlay through UiToolkitRoot; kept for compatibility.)</summary>
         public bool ContainsPointer(Vector2 guiPosition) => _open;
 
         public void Toggle()
@@ -119,16 +143,26 @@ namespace VillageLife.UI
 
         void Update()
         {
+            UpdateLogic();
+            UpdateUi();
+        }
+
+        void UpdateLogic()
+        {
             if (_root == null || _root.Clock == null || _root.SettlementSystem == null) return;
             var t = _root.Clock.State;
 
             RunPendingOp();
 
-            if (InputService.Pressed(GameAction.OpenMenu)) Toggle();
-            else if (_open && InputService.Pressed(GameAction.Cancel)) Close(true);
+            // Hotkeys stay silent while a UI Toolkit text field is being typed in (IMGUI text fields: InputService.Pressed)
+            if (!ToolkitTextFocused())
+            {
+                if (InputService.Pressed(GameAction.OpenMenu)) Toggle();
+                else if (_open && InputService.Pressed(GameAction.Cancel)) Close(true);
 
-            if (InputService.Pressed(GameAction.QuickSave)) QuickSave();
-            if (InputService.Pressed(GameAction.QuickLoad)) QuickLoad();
+                if (InputService.Pressed(GameAction.QuickSave)) QuickSave();
+                if (InputService.Pressed(GameAction.QuickLoad)) QuickLoad();
+            }
 
             // The menu holds the game paused (speed keys pressed meanwhile become the resume speed).
             if (_open && !t.IsPaused)
@@ -218,6 +252,9 @@ namespace VillageLife.UI
                 case Op.Quit:
                     Quit();
                     break;
+                case Op.Close:
+                    Close(true);
+                    break;
             }
         }
 
@@ -236,82 +273,227 @@ namespace VillageLife.UI
             _pendingSlot = slot;
         }
 
-        // ---------- drawing (fixed rects, no GUILayout: safe when state changes between events) ----------
 
+        // ---------- UI Toolkit window (built once, refreshed every frame while open) ----------
+
+        void UpdateUi()
+        {
+            if (_overlay == null) Build();
+            if (_overlay == null) return;
+            bool show = _open && _root != null;
+            if (show != _shown)
+            {
+                _shown = show;
+                _overlay.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+            if (!show) return;
+            // Above the other UI Toolkit windows; the settings window (IMGUI depth -110 before) stays above this menu (-100).
+            var settings = SettingsPanel.Instance;
+            bool settingsOnTop = settings != null && settings.Visible;
+            var parent = _overlay.parent;
+            if (!settingsOnTop && parent != null && parent.IndexOf(_overlay) != parent.childCount - 1) _overlay.BringToFront();
+            Fill();
+        }
+
+        void Build()
+        {
+            var ui = UiToolkitRoot.Ensure(gameObject);
+            if (ui == null || ui.Root == null) return;
+
+            // Dimmed full-screen overlay (modal: catches every click, so world input and other windows stay untouched)
+            _overlay = new VisualElement();
+            _overlay.pickingMode = PickingMode.Position;
+            _overlay.style.position = Position.Absolute;
+            _overlay.style.left = 0; _overlay.style.top = 0; _overlay.style.right = 0; _overlay.style.bottom = 0;
+            _overlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.55f);
+            _overlay.style.justifyContent = Justify.Center;
+            _overlay.style.alignItems = Align.Center;
+            _overlay.style.display = DisplayStyle.None;
+
+            _win = UiToolkitRoot.Window("Меню гри", () => Queue(Op.Close, -1), WindowWidth);
+            _win.style.position = Position.Relative;   // centred by the overlay
+            _win.style.flexShrink = 0;
+            _win.style.paddingLeft = Pad; _win.style.paddingRight = Pad;
+            _win.style.paddingTop = 14; _win.style.paddingBottom = Pad;
+            var closeX = _win.Q<Button>();     // the header ✕ (keyboard submit must never press it)
+            if (closeX != null) closeX.focusable = false;
+
+            // Main row
+            float half = Mathf.Floor((Inner - 10f) * 0.5f);
+            _mainRow = FixedRow(Inner, RowHeight);
+            _mainRow.style.marginBottom = RowGap;
+            _continue = Btn("Продовжити гру", half, RowHeight, () => Queue(Op.Continue, -1));
+            UiToolkitRoot.SetOn(_continue, true);
+            _mainRow.Add(_continue);
+            var newGame = Btn("Нова гра", half, RowHeight, () => Queue(Op.NewGame, -1));
+            newGame.style.marginLeft = 10;
+            _mainRow.Add(newGame);
+            _win.Add(_mainRow);
+
+            _confirmRow = FixedRow(Inner, RowHeight);
+            _confirmRow.style.marginBottom = RowGap;
+            _confirmRow.Add(Text("Почати нову гру? Незбережений прогрес буде втрачено.", Inner - 2f * 130f - 20f, 14, WarningColor));
+            var yes = Btn("Так, нова гра", 130f, RowHeight, () => Queue(Op.ConfirmNewGame, -1));
+            yes.style.marginLeft = 10;
+            UiToolkitRoot.SetOn(yes, true);
+            _confirmRow.Add(yes);
+            var cancel = Btn("Скасувати", 130f, RowHeight, () => Queue(Op.CancelNewGame, -1));
+            cancel.style.marginLeft = 10;
+            _confirmRow.Add(cancel);
+            _confirmRow.style.display = DisplayStyle.None;
+            _win.Add(_confirmRow);
+
+            var header = Text("Збереження", Inner, 15, HeaderColor, true);
+            header.style.height = 24;
+            header.style.marginTop = 4;
+            header.style.marginBottom = 4;
+            header.style.unityTextAlign = TextAnchor.MiddleLeft;
+            header.style.flexShrink = 0;
+            _win.Add(header);
+
+            float labelWidth = Inner - ButtonWidth * 2f - 20f;
+            for (int i = 1; i < SaveSystem.SlotCount; i++)
+            {
+                int slot = i;
+                var row = FixedRow(Inner, RowHeight);
+                row.style.marginBottom = RowGap;
+                var label = Text("", labelWidth, 15, LabelColor);
+                row.Add(label);
+                var save = Btn("Зберегти", ButtonWidth, RowHeight, () => Queue(Op.Save, slot));
+                save.style.marginLeft = 10;
+                row.Add(save);
+                var load = Btn("Завантажити", ButtonWidth, RowHeight, () => Queue(Op.Load, slot));
+                load.style.marginLeft = 10;
+                row.Add(load);
+                _slotLabels[i] = label;
+                _loadButtons[i] = load;
+                _win.Add(row);
+            }
+
+            {
+                var row = FixedRow(Inner, RowHeight);
+                row.style.marginBottom = RowGap;
+                var label = Text("", labelWidth + ButtonWidth + 10f, 15, LabelColor);
+                row.Add(label);
+                var load = Btn("Завантажити", ButtonWidth, RowHeight, () => Queue(Op.Load, SaveSystem.AutoSaveSlot));
+                load.style.marginLeft = 10;
+                row.Add(load);
+                _slotLabels[SaveSystem.AutoSaveSlot] = label;
+                _loadButtons[SaveSystem.AutoSaveSlot] = load;
+                _win.Add(row);
+            }
+
+            _statusLabel = Text("", Inner, 13, SmallColor);
+            _statusLabel.style.minHeight = 24;
+            _statusLabel.style.marginTop = 2;
+            _statusLabel.style.marginBottom = 8;
+            _statusLabel.style.flexShrink = 0;
+            _win.Add(_statusLabel);
+
+            var quit = Btn("Вийти з гри", Inner, RowHeight, () => Queue(Op.Quit, -1));
+            quit.style.marginBottom = 10;
+            quit.style.flexShrink = 0;
+            _win.Add(quit);
+
+            var hint = Text("F5 — швидке збереження (слот 1) · F9 — завантажити останнє · F10 / Esc — закрити меню", Inner, 13, SmallColor);
+            hint.style.flexShrink = 0;
+            _win.Add(hint);
+
+            _overlay.Add(_win);
+            ui.Add(_overlay);
+            _shown = false;
+        }
+
+        void Fill()
+        {
+            SetDisplay(_confirmRow, _confirmNewGame);
+            SetDisplay(_mainRow, !_confirmNewGame);
+            SetText(_continue, _startup && _latestSlot >= 0 ? "Продовжити: " + SlotName(_latestSlot) : "Продовжити гру");
+            for (int i = 0; i < _slotLabels.Length; i++)
+            {
+                var label = _slotLabels[i];
+                if (label == null) continue;
+                var info = _infos[i];
+                SetText(label, SlotName(i) + ": " + (info != null ? info.Summary : "порожньо"));
+                bool canLoad = info != null && info.Exists && !info.Corrupt;
+                if (_loadButtons[i] != null) SetEnabledLook(_loadButtons[i], canLoad);
+            }
+            SetText(_statusLabel, string.IsNullOrEmpty(_status) ? "" : _status);
+        }
+
+        // ---------- small helpers (UiToolkitRoot stays untouched) ----------
+
+        /// <summary>True while a UI Toolkit text field has the keyboard focus (hotkeys must stay silent).</summary>
+        static bool ToolkitTextFocused()
+        {
+            var ui = UiToolkitRoot.Instance;
+            if (ui == null) return false;
+            var root = ui.Root;
+            if (root == null || root.panel == null || root.panel.focusController == null) return false;
+            var focused = root.panel.focusController.focusedElement as VisualElement;
+            if (focused == null) return false;
+            return focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null;
+        }
+
+        static VisualElement FixedRow(float width, float height)
+        {
+            var r = UiToolkitRoot.Row();
+            r.style.width = width;
+            r.style.minHeight = height;
+            r.style.flexShrink = 0;
+            r.style.flexWrap = Wrap.Wrap;
+            return r;
+        }
+
+        static Label Text(string text, float width, int size, Color color, bool bold = false)
+        {
+            var l = UiToolkitRoot.Label(text, size, color, bold);
+            l.style.width = width;
+            l.style.flexShrink = 0;
+            l.style.marginLeft = 0;
+            l.style.marginRight = 0;
+            return l;
+        }
+
+        static Button Btn(string text, float width, float height, Action onClick)
+        {
+            var b = UiToolkitRoot.Button(text, null, onClick);
+            b.focusable = false;           // Space / Enter never re-press a menu button (F-keys stay the only shortcuts)
+            b.style.width = width;
+            b.style.height = height;
+            b.style.marginLeft = 0;
+            b.style.marginRight = 0;
+            b.style.fontSize = 15;
+            b.style.overflow = Overflow.Hidden;
+            return b;
+        }
+
+        static void SetDisplay(VisualElement e, bool on)
+        {
+            var d = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (e.style.display.value != d) e.style.display = d;
+        }
+
+        static void SetText(TextElement t, string text)
+        {
+            if (t.text != text) t.text = text;
+        }
+
+        static void SetEnabledLook(VisualElement e, bool on)
+        {
+            if (e.enabledSelf == on) return;
+            e.SetEnabled(on);
+            e.style.opacity = on ? 1f : 0.45f;
+        }
+
+
+        /// <summary>Invisible full-screen click catcher (not a window): eats clicks so IMGUI panels below never get them.</summary>
         void OnGUI()
         {
             if (!_open || _root == null) return;
-            UiStyles.Ensure();
             UiScale.Apply();
-            GUI.depth = -100; // above every other panel, and first to receive input
-            float w = UiScale.VirtualWidth, h = UiScale.VirtualHeight;
-
-            int slotRows = SaveSystem.SlotCount; // 5 player slots + autosave
-            float height = Pad + 34f + 10f + RowHeight + RowGap + 30f + slotRows * (RowHeight + RowGap) + 26f + 8f + RowHeight + 10f + 22f + Pad;
-            var win = new Rect(Mathf.Round((w - WindowWidth) * 0.5f), Mathf.Round(Mathf.Max(10f, (h - height) * 0.5f)), WindowWidth, height);
-
-            UiStyles.Swatch(new Rect(0f, 0f, w, h), new Color(0f, 0f, 0f, 0.55f));
-            GUI.Box(win, GUIContent.none, UiStyles.Panel);
-
-            float x = win.x + Pad, y = win.y + Pad, inner = win.width - Pad * 2f;
-            GUI.Label(new Rect(x, y, inner, 30f), "Меню гри", UiStyles.Title);
-            y += 34f + 10f;
-
-            // Main row
-            float half = (inner - 10f) * 0.5f;
-            if (_confirmNewGame)
-            {
-                GUI.Label(new Rect(x, y, inner - 2f * 130f - 20f, RowHeight), "Почати нову гру? Незбережений прогрес буде втрачено.", UiStyles.Warning);
-                if (GUI.Button(new Rect(x + inner - 2f * 130f - 10f, y, 130f, RowHeight), "Так, нова гра", UiStyles.ButtonActive)) Queue(Op.ConfirmNewGame, -1);
-                if (GUI.Button(new Rect(x + inner - 130f, y, 130f, RowHeight), "Скасувати", UiStyles.Button)) Queue(Op.CancelNewGame, -1);
-            }
-            else
-            {
-                string continueLabel = _startup && _latestSlot >= 0 ? "Продовжити: " + SlotName(_latestSlot) : "Продовжити гру";
-                if (GUI.Button(new Rect(x, y, half, RowHeight), continueLabel, UiStyles.ButtonActive)) Queue(Op.Continue, -1);
-                if (GUI.Button(new Rect(x + half + 10f, y, half, RowHeight), "Нова гра", UiStyles.Button)) Queue(Op.NewGame, -1);
-            }
-            y += RowHeight + RowGap;
-
-            GUI.Label(new Rect(x, y + 4f, inner, 24f), "Збереження", UiStyles.Header);
-            y += 30f;
-
-            const float buttonWidth = 120f;
-            float labelWidth = inner - buttonWidth * 2f - 20f;
-            for (int i = 1; i < SaveSystem.SlotCount; i++)
-            {
-                var info = _infos[i];
-                GUI.Label(new Rect(x, y + 7f, labelWidth, RowHeight), SlotName(i) + ": " + (info != null ? info.Summary : "порожньо"), UiStyles.Label);
-                if (GUI.Button(new Rect(x + labelWidth + 10f, y, buttonWidth, RowHeight), "Зберегти", UiStyles.Button)) Queue(Op.Save, i);
-                bool canLoad = info != null && info.Exists && !info.Corrupt;
-                bool oldEnabled = GUI.enabled;
-                GUI.enabled = canLoad;
-                if (GUI.Button(new Rect(x + labelWidth + 20f + buttonWidth, y, buttonWidth, RowHeight), "Завантажити", UiStyles.Button)) Queue(Op.Load, i);
-                GUI.enabled = oldEnabled;
-                y += RowHeight + RowGap;
-            }
-
-            {
-                var auto = _infos[SaveSystem.AutoSaveSlot];
-                GUI.Label(new Rect(x, y + 7f, labelWidth + buttonWidth + 10f, RowHeight), SlotName(SaveSystem.AutoSaveSlot) + ": " + (auto != null ? auto.Summary : "порожньо"), UiStyles.Label);
-                bool canLoad = auto != null && auto.Exists && !auto.Corrupt;
-                bool oldEnabled = GUI.enabled;
-                GUI.enabled = canLoad;
-                if (GUI.Button(new Rect(x + labelWidth + 20f + buttonWidth, y, buttonWidth, RowHeight), "Завантажити", UiStyles.Button)) Queue(Op.Load, SaveSystem.AutoSaveSlot);
-                GUI.enabled = oldEnabled;
-                y += RowHeight + RowGap;
-            }
-
-            GUI.Label(new Rect(x, y, inner, 24f), string.IsNullOrEmpty(_status) ? "" : _status, UiStyles.Small);
-            y += 26f + 8f;
-
-            if (GUI.Button(new Rect(x, y, inner, RowHeight), "Вийти з гри", UiStyles.Button)) Queue(Op.Quit, -1);
-            y += RowHeight + 10f;
-
-            GUI.Label(new Rect(x, y, inner, 22f), "F5 — швидке збереження (слот 1) · F9 — завантажити останнє · F10 / Esc — закрити меню", UiStyles.Small);
-
-            // Invisible full-screen catcher drawn last: eats clicks that missed the window's buttons so panels below never get them.
-            GUI.Button(new Rect(0f, 0f, w, h), GUIContent.none, GUIStyle.none);
+            GUI.depth = -100; // above every other IMGUI panel, and first to receive input
+            GUI.Button(new Rect(0f, 0f, UiScale.VirtualWidth, UiScale.VirtualHeight), GUIContent.none, GUIStyle.none);
         }
 
         static string SlotName(int slot) => slot == SaveSystem.AutoSaveSlot ? "Автозбереження" : "Слот " + slot;
