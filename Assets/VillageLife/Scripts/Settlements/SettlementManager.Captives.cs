@@ -504,7 +504,7 @@ namespace VillageLife.Settlements
                 {
                     if (v.CampaignId == 0 && day - v.CaptiveSinceDay >= RansomDays) SetLabour(v, captor, home.Data, false);
                 }
-                else if (v.CampaignId == 0) TryEscape(v, captor, home);
+                else if (v.CampaignId == 0 && !TryIntegrateCaptive(v, captor, home, day)) TryEscape(v, captor, home);   // Fix pack 6: or settles in
             }
             _dailyCaptives.Clear();
         }

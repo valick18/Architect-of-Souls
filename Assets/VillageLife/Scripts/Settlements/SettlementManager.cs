@@ -388,6 +388,8 @@ namespace VillageLife.Settlements
                 DailyCaptives(time.Day);   // ransoms, forced labour, escapes; the council's war draft
                 for (int i = 0; i < _runtimes.Count; i++) DailySociety(_runtimes[i]);
                 DailyAllies();             // Stage 10: dynastic marriages and feasts
+                DailyUnions6B(time.Day);   // Fix pack 6B: long-allied close neighbours may unite into one settlement
+                DailyNeighbourWeddings(time.Day);   // Fix pack 5: lonely singles marry into friendly neighbour villages
                 DailyAbandoned(time.Day);  // Stage 14: plundered, resettled or vanishing empty villages
             }
         }
@@ -436,6 +438,7 @@ namespace VillageLife.Settlements
                 if (rt != null)
                 {
                     OnDeathOfRelative(rt, v);
+                    if (pair.Value == "спраги") _thirstDay6B[rt.Data.Id] = _clock.State.Day;   // Fix pack 6B: the village AI remembers it
                     rt.RemoveResident(v);
                     rt.Data.Deaths++;
                 }

@@ -33,6 +33,12 @@ namespace VillageLife.Villagers.AI
         public static System.Func<Vector3, bool> IsWater;
         /// <summary>Stage 23: (villager, from, to): true when a fence stands between the two points (go round via the gate).</summary>
         public static System.Func<VillagerData, Vector3, Vector3, bool> BarrierBetween;
+        /// <summary>Fix pack 5: (villager, goal) -&gt; the goal moved just off a fence line (KeepOffFence never lets a walker
+        /// onto the rails, so a goal there was never reached and the walk went on for ever).</summary>
+        public static System.Func<VillagerData, Vector3, Vector3> ReachableGoal;
+        /// <summary>Fix pack 5: (villager, level) from VillagerBrain when a walker made no progress for a while
+        /// (1: re-plan, 2: may squeeze through a fence, 3: gives the action up, 4+: nudged to free ground).</summary>
+        public static System.Action<VillagerData, int> Stuck;
 
         sealed class Route
         {
@@ -42,6 +48,8 @@ namespace VillageLife.Villagers.AI
             public int Frame;
             public float Time, LastMove, StraightUntil;
             public Vector3 LastPos;
+            /// <summary>Fix pack 5: plan again soon although the goal did not move (end of a leg, after being stuck).</summary>
+            public bool Replan;
         }
 
         const float Cell = 1.1f;
@@ -79,10 +87,18 @@ namespace VillageLife.Villagers.AI
             {
                 // stuck detection
                 if (SphericalMath.ArcDistance(v.Position, route.LastPos, planetRadius) > 0.25f) { route.LastPos = v.Position; route.LastMove = now; }
-                else if (now - route.LastMove > 1.5f) { route.StraightUntil = now + 2.5f; route.LastMove = now; route.Points.Clear(); route.Index = 0; return goal; }
+                else if (now - route.LastMove > 1.5f)
+                {
+                    route.StraightUntil = now + 2.5f; route.LastMove = now; route.Points.Clear(); route.Index = 0;
+                    // Fix pack 5: plan again right after the straight try. A route was re-planned only when its goal moved,
+                    // so for a fixed goal (the stores, a bush, a grave) the walker went straight for ever after the first
+                    // stuck second and stayed pressed against a fence or a wall
+                    route.Replan = true; route.Time = now + 0.5f;
+                    return goal;
+                }
             }
             bool moved = route == null || SphericalMath.ArcDistance(route.Goal, goal, planetRadius) > 3f;
-            bool old = route != null && now - route.Time > 2f && SphericalMath.ArcDistance(route.Goal, goal, planetRadius) > 0.6f;
+            bool old = route != null && now - route.Time > 2f && (route.Replan || SphericalMath.ArcDistance(route.Goal, goal, planetRadius) > 0.6f);   // Fix pack 5: Replan
             if (moved || old)
             {
                 if (UnityEngine.Time.frameCount != _frame) { _frame = UnityEngine.Time.frameCount; _plannedThisFrame = 0; }
@@ -100,7 +116,7 @@ namespace VillageLife.Villagers.AI
             while (route.Index < route.Points.Count && SphericalMath.ArcDistance(v.Position, route.Points[route.Index], planetRadius) < 1.0f) route.Index++;
             if (route.Index >= route.Points.Count)
             {
-                if (route.Points.Count > 0 && dist > 3f) route.Time = -100f;   // end of a leg: plan the next one soon
+                if (route.Points.Count > 0 && dist > 3f) { route.Time = -100f; route.Replan = true; }   // end of a leg: plan the next one soon (Fix pack 5: also for a fixed goal)
                 return goal;
             }
             return route.Points[route.Index];
@@ -112,12 +128,24 @@ namespace VillageLife.Villagers.AI
             Vector3 start = v.Position.normalized;
             float total = SphericalMath.ArcDistance(start, goal, R);
             Vector3 legGoal = total > LegLength ? SphericalMath.MoveTowards(start, goal, LegLength / R) : goal.normalized;
-            Vector3 mid = (start + legGoal).normalized;
-            SphericalMath.TangentBasis(mid, out var t1, out var t2);
 
             Obstacles.Clear();
             ObstacleProvider(v, Obstacles);
             if (Obstacles.Count == 0 && IsWater == null) return route;
+            // Fix pack 5: a fence between the walker and the goal: this leg ends in front of its gate on the walker's side
+            // and then goes straight through the middle of the gate. The grid route used to squeeze through the edge of the
+            // opening, where the crowd resolver (a slightly different test) pushed the walker back behind the rails.
+            bool viaGate = false;
+            Vector3 gateFar = Vector3.zero;
+            if (GateLeg(start, legGoal, R, out var gateNear, out gateFar, out bool atGate))
+            {
+                if (atGate) { route.Points.Add(gateFar); return route; }
+                viaGate = true;
+                legGoal = gateNear;
+                total = SphericalMath.ArcDistance(start, legGoal, R);
+            }
+            Vector3 mid = (start + legGoal).normalized;
+            SphericalMath.TangentBasis(mid, out var t1, out var t2);
 
             Vector2 ToLocal(Vector3 d) { Vector3 rel = (d.normalized - mid) * R; return new Vector2(Vector3.Dot(rel, t1), Vector3.Dot(rel, t2)); }
             Vector3 ToDir(Vector2 p) { float len = p.magnitude; if (len < 1e-5f) return mid; return SphericalMath.Rotate(mid, (t1 * p.x + t2 * p.y) / len, len / R); }
@@ -214,7 +242,7 @@ namespace VillageLife.Villagers.AI
             _blocked[gy * w + gx] = false;
             if (!any || LineFree(sx, sy, gx, gy, w))
             {
-                if (total > LegLength) route.Points.Add(legGoal);
+                EndLeg(route, viaGate, legGoal, gateFar, total);   // Fix pack 5
                 return route;
             }
 
@@ -274,6 +302,7 @@ namespace VillageLife.Villagers.AI
                     route.Points.Add(inA ? outside : inside);
                     break;
                 }
+                if (viaGate) { route.Points.Add(legGoal); route.Points.Add(gateFar); }   // Fix pack 5: still through the gate
                 return route;   // otherwise walk straight: the crowd resolver keeps the walker off walls and fences
             }
 
@@ -288,8 +317,59 @@ namespace VillageLife.Villagers.AI
                 anchor = i - 1;
                 route.Points.Add(ToDir(min + new Vector2((cells[anchor] % w + 0.5f) * Cell, (cells[anchor] / w + 0.5f) * Cell)));
             }
-            if (total > LegLength) route.Points.Add(legGoal);
+            EndLeg(route, viaGate, legGoal, gateFar, total);   // Fix pack 5
             return route;
+        }
+
+        /// <summary>Fix pack 5: the last points of a leg: the end of a long leg, or the two points in front of and behind a gate.</summary>
+        static void EndLeg(Route route, bool viaGate, Vector3 legGoal, Vector3 gateFar, float total)
+        {
+            if (viaGate) { route.Points.Add(legGoal); route.Points.Add(gateFar); }
+            else if (total > LegLength) route.Points.Add(legGoal);
+        }
+
+        /// <summary>Fix pack 5: points on the axis of a fence's gate, 1.4 units inside and outside the rails.</summary>
+        public static void GatePoints(in Obstacle o, float R, out Vector3 inside, out Vector3 outside)
+        {
+            Vector3 up = o.Dir.normalized;
+            SphericalMath.TangentBasis(up, out var b1, out _);
+            Vector3 t = SphericalMath.ProjectTangent(o.Gate - up, up, b1);
+            outside = SphericalMath.Rotate(up, t, (o.Ring + 1.4f) / R);
+            inside = SphericalMath.Rotate(up, t, Mathf.Max(0.5f, o.Ring - 1.4f) / R);
+        }
+
+        /// <summary>Fix pack 5: p lies in the opening of the gate (same cone test as the crowd resolver).</summary>
+        static bool InGateCone(Vector3 p, in Obstacle o)
+        {
+            Vector3 up = o.Dir.normalized;
+            Vector3 a = Vector3.ProjectOnPlane(p - up, up), g = Vector3.ProjectOnPlane(o.Gate - up, up);
+            if (a.sqrMagnitude < 1e-14f || g.sqrMagnitude < 1e-14f) return true;
+            return Vector3.Dot(a.normalized, g.normalized) >= o.GateCos;
+        }
+
+        /// <summary>
+        /// Fix pack 5: the first fence with a gate between start and goal (the one the walker is in first, then the one
+        /// the goal is in): near = the gate point on the walker's side, far = the one on the other side. atGate: the
+        /// walker already stands at the gate or in its opening, so it only has to walk through.
+        /// </summary>
+        static bool GateLeg(Vector3 start, Vector3 goal, float R, out Vector3 near, out Vector3 far, out bool atGate)
+        {
+            near = far = Vector3.zero;
+            atGate = false;
+            for (int pass = 0; pass < 2; pass++)
+                foreach (var o in Obstacles)
+                {
+                    if (o.Ring <= 0f || !o.HasGate) continue;
+                    float ds = SphericalMath.ArcDistance(start, o.Dir, R);
+                    bool inA = ds < o.Ring, inB = SphericalMath.ArcDistance(goal, o.Dir, R) < o.Ring;
+                    if (inA == inB || (pass == 0) != inA) continue;
+                    GatePoints(o, R, out var gIn, out var gOut);
+                    near = inA ? gIn : gOut;
+                    far = inA ? gOut : gIn;
+                    atGate = SphericalMath.ArcDistance(start, near, R) < 1.0f || (Mathf.Abs(ds - o.Ring) < 1.5f && InGateCone(start, o));
+                    return true;
+                }
+            return false;
         }
 
         /// <summary>Bresenham walk over the grid: true when no blocked cell lies on the line.</summary>

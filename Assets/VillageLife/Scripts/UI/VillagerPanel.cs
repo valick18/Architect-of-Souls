@@ -81,6 +81,7 @@ namespace VillageLife.UI
         Label _dragHint;   // Fix pack (UI): hidden when the card is short
         // «Стан»
         Label _now, _task, _sick, _inspired, _captive;   // _captive: prisoner of war
+        Label _motherhood;   // Fix pack 6: pregnancy (how far, the father), nursing, rest after a birth
         VisualElement _captiveRow;
         BarRef _health, _happy;
         BarRef[] _needs;
@@ -481,6 +482,7 @@ namespace VillageLife.UI
             _task = Text(p, 13, SmallColor, false, ScrollWidth);
             _sick = Text(p, 14, WarnColor, false, ScrollWidth);
             _inspired = Text(p, 13, SmallColor, false, ScrollWidth);
+            _motherhood = Text(p, 14, HeaderColor, false, ScrollWidth);   // Fix pack 6
             _health = Bar(p, "health", 150f, new Color(0.4f, 0.85f, 0.4f), ScrollWidth);
             _happy = Bar(p, "happiness", 150f, new Color(1f, 0.8f, 0.35f), ScrollWidth);
             _needs = new BarRef[NeedInfo.Count];
@@ -701,12 +703,16 @@ namespace VillageLife.UI
             UpdateRenameButton();
 
             // «Стан»
-            SetLine(_now, "Зараз: " + ActionInfo.GetName(v.Action) + (v.CarryAmount > 0f ? " (несе " + Economy.ResourceInfo.GetName(v.CarryType).ToLower() + ")" : ""));
+            SetLine(_now, "Зараз: " + ActionInfo.Describe(v) + (v.CarryAmount > 0f ? " (несе " + Economy.ResourceInfo.GetName(v.CarryType).ToLower() + ")" : ""));
             SetLine(_captive, _settlements.CaptiveStatus(v));   // prisoner of war
             Show(_captiveRow, v.IsCaptive);
             SetLine(_task, v.Task.Active ? "Завдання від бога · пріоритет " + PriorityInfo.GetName(v.Task.Priority) : null);
             SetLine(_sick, v.Sick ? "Хворіє вже " + Mathf.RoundToInt(v.SickHours) + " год." : null);
             SetLine(_inspired, _clock != null && _clock.State.TotalMinutes < v.InspiredUntil ? "Натхнення бога: працює швидше" : null);
+            // Fix pack 6: a woman's state: pregnant (how far, time left, the father or «благословення бога»), nursing, resting
+            string pregnancy = _settlements.PregnancyStatus(v), motherhood = _settlements.MotherhoodStatus(v);
+            string womanState = pregnancy != null && motherhood != null ? pregnancy + "\n" + motherhood : pregnancy ?? motherhood;
+            SetLine(_motherhood, womanState);
             SetBar(_health, "Здоров'я", v.Health / 100f);
             SetBar(_happy, "Щастя", v.Happiness / 100f);
             for (int i = 0; i < NeedInfo.Count && i < _needs.Length; i++)
@@ -718,7 +724,8 @@ namespace VillageLife.UI
             var mother = _settlements.GetVillager(v.MotherId);
             var father = _settlements.GetVillager(v.FatherId);
             SetLine(_parents, v.MotherId >= 0 || v.FatherId >= 0
-                ? "Батьки: " + (mother != null ? mother.FirstName : "(померла)") + " і " + (father != null ? father.FirstName : "(помер)")
+                ? "Батьки: " + (mother != null ? mother.FirstName : "(померла)") + " і " +
+                  (v.FatherId < 0 ? "благословення бога (батька немає)" : father != null ? father.FirstName : "(помер)")   // Fix pack 6
                 : null);
             string kidsLine = null;
             if (v.ChildrenIds.Count > 0)
@@ -732,7 +739,7 @@ namespace VillageLife.UI
                 kidsLine = "Діти: " + (kids.Length > 0 ? kids : "-");
             }
             SetLine(_kids, kidsLine);
-            SetLine(_pregnant, v.Pregnant ? "Чекає на дитину: " + Mathf.RoundToInt(v.PregnancyYears / sp.PregnancyYears * 100f) + "%" : null);
+            SetLine(_pregnant, womanState);   // Fix pack 6: was "Чекає на дитину: N%" only
             SetLine(_homeLine, "Домівка: " + _settlements.HomeLabel(v));   // Stage 23
             string infant = null;
             if (sp.IsInfant(v.AgeYears))

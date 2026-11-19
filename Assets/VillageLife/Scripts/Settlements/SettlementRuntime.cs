@@ -165,7 +165,13 @@ namespace VillageLife.Settlements
                 float d = SphericalMath.ArcDistance(v.Position, o.Position, _planet.Radius);
                 d -= SocialUtil.ValueOf(v, o.Id) * 0.1f;          // prefer friends
                 if (o.Id == v.SpouseId) d -= 15f;                 // and family
-                else if (SocialUtil.CanCourt(v, o)) d -= 6f;      // and possible partners
+                else if (SocialUtil.CanCourt(v, o))                 // and possible partners
+                {
+                    d -= 6f;
+                    // Fix pack 5: a single adult seeks out a partner of a fitting age first, the more so the more it likes him / her
+                    if (Mathf.Abs(o.AgeYears - v.AgeYears) <= 15f && (v.LoverId < 0 || v.LoverId == o.Id) && (o.LoverId < 0 || o.LoverId == v.Id))
+                        d -= 6f + Mathf.Clamp(SocialUtil.ValueOf(v, o.Id), 0f, 60f) * 0.1f;
+                }
                 if (d < bestDist) { best = o; bestDist = d; }
             }
             return best;
@@ -185,7 +191,8 @@ namespace VillageLife.Settlements
                 if (b.Builders >= BuildingCatalog.MaxBuilders + (family ? 3 : 0)) continue;
                 if (b.WoodNeeded > 0.01f && Stock.Wood < 1f) continue;
                 float d = SphericalMath.ArcDistance(v.Position, b.Position, _planet.Radius);
-                float score = b.Progress01 * 40f - d - b.Builders * 8f + (b.OrderedByGod ? 30f : 0f) + (b.Type == BuildingType.Hut && b.Level == 0 ? 10f : 0f) + (family ? 80f : 0f);
+                float score = b.Progress01 * 40f - d - b.Builders * 8f + (b.OrderedByGod ? 30f : 0f) + (b.Type == BuildingType.Hut && b.Level == 0 ? 10f : 0f) + (family ? 80f : 0f) +
+                              (b.Type == BuildingType.Well ? 25f : 0f);   // Fix pack 6B: a well is built first
                 if (score > bestScore) { bestScore = score; best = b; }
             }
             return best;
@@ -219,6 +226,53 @@ namespace VillageLife.Settlements
             SphericalMath.TangentBasis(Camp, out var t1, out var t2);
             Vector3 d = SphericalMath.Rotate(Camp, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / _planet.Radius);
             return _planet.IsWater(d) ? Camp : d;
+        }
+
+        // ---------- Fix pack 6B: water and school ----------
+
+        public ResourceNode FindWaterAnywhere(Vector3 from, float maxDistance)
+        {
+            ResourceNode best = null;
+            float bestDist = maxDistance;
+            for (int i = 0; i < Nodes.Count; i++)
+            {
+                var n = Nodes[i];
+                if (n == null || n.Type != ResourceType.Water || !n.Available) continue;
+                float d = SphericalMath.ArcDistance(from, n.Position, _planet.Radius);
+                if (d < bestDist) { best = n; bestDist = d; }
+            }
+            return best;
+        }
+
+        public BuildingData FindSchool(Vector3 from, float maxDistance)
+        {
+            BuildingData best = null;
+            float bestDist = maxDistance;
+            foreach (var b in Data.Buildings)
+            {
+                if (b == null || b.Type != BuildingType.School || !b.Usable || b.Burned) continue;
+                float d = SphericalMath.ArcDistance(from, b.Position, _planet.Radius);
+                if (d < bestDist) { best = b; bestDist = d; }
+            }
+            return best;
+        }
+
+        public bool IsSchoolHours(Vector3 dir)
+        {
+            float h = LocalHour(dir);
+            return h >= 8f && h < 16f;
+        }
+
+        public int TeachersNear(Vector3 at, float radius)
+        {
+            int n = 0;
+            foreach (var o in Residents)
+            {
+                if (o == null || !o.Alive || o.Profession != Profession.Scholar || o.Action != ActionType.Study) continue;
+                if (SpeciesRegistry.Get(o.SpeciesId).StageOf(o.AgeYears) < LifeStage.Adult) continue;
+                if (SphericalMath.ArcDistance(o.Position, at, _planet.Radius) < radius) n++;
+            }
+            return n;
         }
 
         public bool IsFestival => Data.IsFestival;

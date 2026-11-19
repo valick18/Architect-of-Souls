@@ -41,6 +41,8 @@ namespace VillageLife.Settlements
             Pathfinder.ObstacleProvider = PathObstacles;   // Stage 19
             Pathfinder.IsWater = d => _planet != null && _planet.Data.IsWater(d);
             Pathfinder.BarrierBetween = FenceBetween;     // Stage 23
+            Pathfinder.ReachableGoal = GoalOffFences;     // Fix pack 5: no goals on the rails
+            Pathfinder.Stuck = OnWalkerStuck;             // Fix pack 5: stuck walkers get out
             SettlementRuntime.FamilyHome = IsFamilyHomeOf; // Stage 23: parents help to build the home of their children
             Karma.Today = () => _clock != null ? _clock.State.Day : 0;
         }
@@ -110,6 +112,7 @@ namespace VillageLife.Settlements
         {
             var rt = GetRuntime(v.SettlementId);
             if (rt == null || rt.Data.Detail != SimulationDetail.Full) return false;
+            if (FencePass(v)) return false;   // Fix pack 5: squeezing through
             float R = _planet.Data.Radius;
             foreach (var o in FencesOf(rt))
                 if ((SphericalMath.ArcDistance(a, o.Dir, R) < o.Ring) != (SphericalMath.ArcDistance(b, o.Dir, R) < o.Ring)) return true;
@@ -147,7 +150,7 @@ namespace VillageLife.Settlements
                 if (SphericalMath.ArcDistance(dest, n.Position, R) < 1.6f) continue;
                 list.Add(new Pathfinder.Obstacle { Dir = n.Position, Radius = 0.55f });
             }
-            list.AddRange(FencesOf(rt));
+            if (!FencePass(v)) list.AddRange(FencesOf(rt));   // Fix pack 5: a stuck walker may squeeze through the rails
         }
 
         /// <summary>Stage 24: the god's own body (possession) is kept off the fences of the settlement too.</summary>
@@ -231,8 +234,207 @@ namespace VillageLife.Settlements
             }
 
             // Stage 23: fences last, so nothing above pushes a walker through the rails
-            foreach (var f in FencesOf(rt)) p = KeepOffFence(p, from, f, R);
+            if (!FencePass(v))   // Fix pack 5: ... unless it is squeezing through after being stuck
+                foreach (var f in FencesOf(rt)) p = KeepOffFence(p, from, f, R);
             return p.normalized;
+        }
+
+        // ---------------------------------------------------------------- Fix pack 5: nobody stays shut in behind a fence
+
+        /// <summary>Fix pack 5: game minutes a stuck walker may squeeze through the rails of fences (pens, the pasture, cemeteries).</summary>
+        const double FencePassMinutes = 25.0;
+        /// <summary>Fix pack 5: free ground kept in front of a gate (world units beyond the reach of a building).</summary>
+        const float GateApron = 1.8f;
+        /// <summary>Fix pack 5: lane kept between two fences (each keeps walkers 0.65 off its rails, the path grid 0.75).</summary>
+        const float FenceLane = 2.8f;
+        /// <summary>Fix pack 5: villager id -&gt; game minute until which it may pass through fences (runtime only, not saved).</summary>
+        readonly Dictionary<int, double> _fencePassUntil = new Dictionary<int, double>();
+
+        bool FencePass(VillagerData v)
+        {
+            if (v == null || _fencePassUntil.Count == 0 || !_fencePassUntil.TryGetValue(v.Id, out var until)) return false;
+            if (_clock != null && until > _clock.State.TotalMinutes) return true;
+            _fencePassUntil.Remove(v.Id);
+            return false;
+        }
+
+        /// <summary>
+        /// Fix pack 5: a goal on a fence line (a tree or bush at the rails, a meeting point between someone inside and someone
+        /// outside, a place at a grave next to the fence) could never be reached: KeepOffFence holds walkers 0.65 off the
+        /// rails, so the walk went on for ever and the action never ended (hunger could not take over). The goal moves just
+        /// off the rails to the walker's side; a goal in the gate opening stays.
+        /// </summary>
+        Vector3 GoalOffFences(VillagerData v, Vector3 goal)
+        {
+            if (v == null) return goal;
+            var rt = GetRuntime(v.SettlementId);
+            if (rt == null || rt.Data.Detail != SimulationDetail.Full || FencePass(v)) return goal;
+            float R = _planet.Data.Radius;
+            foreach (var o in FencesOf(rt))
+            {
+                float wall = o.Radius + 0.25f;   // as KeepOffFence
+                float dg = SphericalMath.ArcDistance(goal, o.Dir, R);
+                if (Mathf.Abs(dg - o.Ring) > wall + 0.1f || InGate(goal, o)) continue;
+                bool inside = SphericalMath.ArcDistance(v.Position, o.Dir, R) < o.Ring;
+                float keep = inside ? Mathf.Max(0.2f, o.Ring - wall - 0.15f) : o.Ring + wall + 0.15f;
+                Vector3 up = o.Dir.normalized;
+                SphericalMath.TangentBasis(up, out var t1, out _);
+                Vector3 t = SphericalMath.ProjectTangent(goal - up, up, t1);
+                Vector3 moved = SphericalMath.Rotate(up, t, keep / R);
+                if (!_planet.Data.IsWater(moved)) goal = moved;
+            }
+            return goal;
+        }
+
+        /// <summary>True when p is inside a fence of the settlement or within margin of its rails.</summary>
+        bool NearFence(SettlementRuntime rt, Vector3 p, float margin)
+        {
+            float R = _planet.Data.Radius;
+            foreach (var o in FencesOf(rt))
+                if (SphericalMath.ArcDistance(p, o.Dir, R) < o.Ring + o.Radius + margin) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Fix pack 5: VillagerBrain reports a walker that tried to walk 12 units without getting 2 units further. Level 1:
+        /// re-plan (done by the brain). Level 2: near a fence it may squeeze through the rails for a while (the gate may be
+        /// blocked by a field, another fence or water in old saves). Level 3: the brain gives the action up, so hunger and
+        /// thirst decide again. Level 4 and more: a small nudge (at most 3.2 units) to the nearest free ground.
+        /// </summary>
+        void OnWalkerStuck(VillagerData v, int level)
+        {
+            if (v == null || !v.Alive || _clock == null) return;
+            var rt = GetRuntime(v.SettlementId);
+            if (rt == null || rt.Data.Detail != SimulationDetail.Full) return;
+            if (level >= 2 && NearFence(rt, v.Position, 2.5f))
+            {
+                bool fresh = !FencePass(v);
+                _fencePassUntil[v.Id] = _clock.State.TotalMinutes + FencePassMinutes;
+                var view = fresh ? GetView(v.Id) : null;
+                if (view != null)
+                    VillageLife.UI.FloatingText.Spawn(view.transform.position + view.transform.up * 2.3f, view.transform.up, "Пролізу між жердинами...",
+                                                      new Color(0.85f, 0.75f, 0.6f), 14, 0f, 1.6f);
+            }
+            if (level >= 4) NudgeFree(rt, v);
+        }
+
+        /// <summary>Fix pack 5: the very last resort: a small step to the free ground nearest to the walker's goal.</summary>
+        void NudgeFree(SettlementRuntime rt, VillagerData v)
+        {
+            float R = _planet.Data.Radius;
+            Vector3 p = v.Position.normalized;
+            SphericalMath.TangentBasis(p, out var t1, out var t2);
+            var fences = FencesOf(rt);
+            for (float r = 0.8f; r <= 3.25f; r += 0.8f)
+            {
+                Vector3 best = p;
+                float bestD = float.MaxValue;
+                for (int k = 0; k < 12; k++)
+                {
+                    float a = k * Mathf.PI / 6f;
+                    Vector3 q = SphericalMath.Rotate(p, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / R);
+                    if (!FreeGround(rt, q, fences, R)) continue;
+                    float dd = SphericalMath.ArcDistance(q, v.Destination, R);
+                    if (dd < bestD) { bestD = dd; best = q; }
+                }
+                if (bestD < float.MaxValue)
+                {
+                    v.Position = v.PreviousPosition = best;
+                    Pathfinder.Forget(v.Id);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>Fix pack 5: dry ground off the rails of every fence and out of the walls of houses.</summary>
+        bool FreeGround(SettlementRuntime rt, Vector3 q, List<Pathfinder.Obstacle> fences, float R)
+        {
+            if (_planet.Data.IsWater(q)) return false;
+            foreach (var o in fences)
+                if (Mathf.Abs(SphericalMath.ArcDistance(q, o.Dir, R) - o.Ring) < o.Radius + 0.45f && !InGate(q, o)) return false;
+            foreach (var b in rt.Data.Buildings)
+            {
+                if (b == null || b.Type == BuildingType.Farm || b.Type == BuildingType.Pen) continue;
+                if (SphericalMath.ArcDistance(q, b.Position, R) < BuildingCatalog.Footprint(b.Type) * 0.7f + 0.3f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Fix pack 5: a building (reach: its footprint, the corner of a field) would stand in front of a gate.</summary>
+        bool BlocksGate(SettlementRuntime rt, Vector3 d, float reach)
+        {
+            float R = _planet.Data.Radius;
+            foreach (var o in FencesOf(rt))
+            {
+                Pathfinder.GatePoints(o, R, out _, out var outside);
+                if (SphericalMath.ArcDistance(d, outside, R) < reach + GateApron) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Fix pack 5: funeral walkers (bearers, the gravedigger, the coffin) are moved straight by SettlementManager.Funeral,
+        /// without the path finder: they stepped through the rails into the cemetery and were left standing in the fence
+        /// when the funeral ended or hunger called them away. Now they go round the fence to its gate and through it.
+        /// Returns the point to step toward now (target itself when no fence is in the way).
+        /// </summary>
+        Vector3 GateWaypoint(VillagerData u, Vector3 target)
+        {
+            if (u == null) return target;
+            var rt = GetRuntime(u.SettlementId);
+            if (rt == null || rt.Data.Detail != SimulationDetail.Full) return target;
+            float R = _planet.Data.Radius;
+            Vector3 p = u.Position;
+            if (SphericalMath.ArcDistance(p, target, R) < 1.2f) return target;   // bearers at the corners of the coffin
+            var fences = FencesOf(rt);
+            // leave the fence the walker is in first, then enter the one the target is in
+            for (int pass = 0; pass < 2; pass++)
+                foreach (var o in fences)
+                {
+                    float dp = SphericalMath.ArcDistance(p, o.Dir, R);
+                    bool inP = dp < o.Ring, inT = SphericalMath.ArcDistance(target, o.Dir, R) < o.Ring;
+                    if (inP == inT || (pass == 0) != inP) continue;
+                    Pathfinder.GatePoints(o, R, out var gIn, out var gOut);
+                    Vector3 near = inP ? gIn : gOut, far = inP ? gOut : gIn;
+                    if (InGate(p, o) && Mathf.Abs(dp - o.Ring) < 1.6f) return far;   // in the opening: straight through
+                    if (SphericalMath.ArcDistance(p, near, R) < 0.6f) return far;
+                    if (!inP && RoundFence(p, near, o, R, out var around)) return around;
+                    return near;
+                }
+            // the same side of every fence: go round a fence that stands in the way
+            foreach (var o in fences)
+                if (SphericalMath.ArcDistance(p, o.Dir, R) >= o.Ring && RoundFence(p, target, o, R, out var around)) return around;
+            return target;
+        }
+
+        /// <summary>
+        /// Fix pack 5: true when the straight line from p (outside the fence) to aim passes over the rails; waypoint is then a
+        /// point 1.6-3 units outside the fence, at most 30 degrees further round toward aim.
+        /// </summary>
+        bool RoundFence(Vector3 p, Vector3 aim, in Pathfinder.Obstacle o, float R, out Vector3 waypoint)
+        {
+            waypoint = aim;
+            Vector3 up = o.Dir.normalized;
+            SphericalMath.TangentBasis(up, out var t1, out var t2);
+            Vector2 P = FenceLocal(p, up, t1, t2, R), A = FenceLocal(aim, up, t1, t2, R);
+            float clear = o.Ring + o.Radius + 0.3f;
+            Vector2 ab = A - P;
+            float k = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(-Vector2.Dot(P, ab) / ab.sqrMagnitude) : 0f;
+            if ((P + ab * k).magnitude >= clear) return false;
+            float delta = Mathf.DeltaAngle(Mathf.Atan2(P.y, P.x) * Mathf.Rad2Deg, Mathf.Atan2(A.y, A.x) * Mathf.Rad2Deg);
+            if (Mathf.Abs(delta) < 12f) return false;   // almost there: straight on
+            float ang = Mathf.Atan2(P.y, P.x) + Mathf.Clamp(delta, -30f, 30f) * Mathf.Deg2Rad;
+            float rad = Mathf.Max(o.Ring + 1.6f, Mathf.Min(P.magnitude, o.Ring + 3f));
+            Vector2 wp = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * rad;
+            waypoint = SphericalMath.Rotate(up, (t1 * wp.x + t2 * wp.y) / rad, rad / R);
+            return true;
+        }
+
+        /// <summary>Fix pack 5: d in world units in the tangent plane of a fence centre.</summary>
+        static Vector2 FenceLocal(Vector3 d, Vector3 up, Vector3 t1, Vector3 t2, float R)
+        {
+            Vector3 rel = Vector3.ProjectOnPlane(d.normalized - up, up) * R;
+            return new Vector2(Vector3.Dot(rel, t1), Vector3.Dot(rel, t2));
         }
     }
 }

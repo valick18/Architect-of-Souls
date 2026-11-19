@@ -97,6 +97,7 @@ namespace VillageLife.Villagers.AI
             Consider(ref best, Build(v, c, sp));
             Consider(ref best, Play(v, c, sp));
             Consider(ref best, Study(v, c, sp));
+            Consider(ref best, School6B(v, c, sp));   // Fix pack 6B: children go to school by day
             Consider(ref best, Explore(v, c, sp));
             Consider(ref best, HealOther(v, c, sp));
             Consider(ref best, Celebrate(v, c));
@@ -335,10 +336,12 @@ namespace VillageLife.Villagers.AI
             float need = v.Need(NeedType.Water);
             if (need > 80f) return ch;
             var node = c.FindNode(ResourceType.Water, v.Position, c.Radius * 4.5f, v, false);
+            // Fix pack 6B: thirsty and no safe water in reach: any water of the village, even near a den or far away
+            if (node == null && need < VillagerBrain.UrgentWater) node = c.FindWaterAnywhere(v.Position, c.Radius * 9f);
             if (node == null)
             {
                 // Stage 15: no spring or well yet: walk to the nearest lake / sea shore and drink there
-                if (need > 60f) return ch;
+                if (need > 70f) return ch;   // Fix pack 6B: was 60
                 Vector3 shore = ShoreUtil.SnapToShore(_planet, v.Position, c.Radius * 10f, 0.6f);
                 if (_planet.IsWater(shore) || SphericalMath.ArcDistance(shore, v.Position, _planet.Radius) < 0.5f) return ch;
                 ch.Target = shore;
@@ -351,6 +354,8 @@ namespace VillageLife.Villagers.AI
             ch.Target = Approach(node.Position, v.Position, 1.1f);
             float s = Urgency(need) * 2.0f;
             if (need < 55f) s += (55f - need) * 0.12f;
+            // Fix pack 6B: far water: set off in good time (before work, before the night)
+            if (need < 70f) s += 0.12f + Mathf.Clamp01(SphericalMath.ArcDistance(v.Position, node.Position, _planet.Radius) / 120f) * 0.35f;
             ch.Score = s;
             return ch;
         }
@@ -585,8 +590,33 @@ namespace VillageLife.Villagers.AI
             else if (stage == LifeStage.Elder) s = 0.2f + 0.3f * v.Traits.Intelligence;
             else if (v.Profession == Profession.None && v.Traits.Intelligence > 0.75f) s = 0.18f;
             else return ch;
+            // Fix pack 6B: in school hours a scholar teaches at the school
+            if (v.Profession == Profession.Scholar && c.IsSchoolHours(v.Position))
+            {
+                var school = c.FindSchool(v.Position, c.Radius * 2.5f);
+                if (school != null) { ch.BuildingId = school.Id; ch.Target = AroundPoint(school.DoorPosition, 1.3f, v.Id + 7); ch.Score = s; return ch; }
+            }
             ch.Target = AroundPoint(c.Camp, 2.6f + (v.Id % 3) * 0.5f, v.Id + 31);
             ch.Score = s;
+            return ch;
+        }
+
+        /// <summary>Fix pack 6B: children (and teens, less when they have a trade) walk to a usable school in the school hours
+        /// (8-16 local time) and learn there. Needs, sleep, danger, raids and festivals come first; never at night.</summary>
+        ActionChoice School6B(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Study, v.Position);
+            var stage = sp.StageOf(v.AgeYears);
+            if (stage != LifeStage.Child && stage != LifeStage.Teen) return ch;
+            if (sp.IsInfant(v.AgeYears) || v.Sick || v.IsCaptive || VillagerBrain.HasUrgentNeed(v)) return ch;
+            if (!c.IsSchoolHours(v.Position) || c.IsNightAt(v.Position) || c.UnderAttack || c.IsFestival) return ch;
+            if (v.Need(NeedType.Sleep) < 30f || v.Need(NeedType.Rest) < 25f || v.Need(NeedType.Safety) < 45f) return ch;
+            var school = c.FindSchool(v.Position, c.Radius * 2.5f);
+            if (school == null || c.DangerAt(school.Position) > 0f) return ch;
+            ch.BuildingId = school.Id;
+            ch.Target = AroundPoint(school.DoorPosition, 0.7f + (v.Id % 4) * 0.45f, v.Id + 53);
+            ch.Score = stage == LifeStage.Child ? 0.58f + 0.2f * v.Traits.Curiosity : 0.36f + 0.2f * v.Traits.Intelligence;
+            if (stage == LifeStage.Teen && v.Profession != Profession.None) ch.Score *= 0.6f;
             return ch;
         }
 

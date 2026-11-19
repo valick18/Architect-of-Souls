@@ -26,7 +26,8 @@ namespace VillageLife.Villagers.AI
             float appetite = stage == LifeStage.Child ? 0.75f : stage == LifeStage.Teen ? 1.1f : stage == LifeStage.Elder ? 0.85f : 1f;
             if (v.Pregnant) appetite *= 1.25f;
             n[Food] -= 4.5f * h * appetite * (working ? 1.3f : 1f);
-            n[Water] -= 7f * h * (working || fleeing ? 1.4f : 1f) * (c.IsRaining ? 0.5f : 1f);
+            // Fix pack 6B: thirst was 7/h (x1.4 working), also in sleep: 100 -> 0 in 14 h, a long night and a far spring killed
+            n[Water] -= 5.5f * h * (working || fleeing ? 1.3f : sleeping ? 0.5f : 1f) * (c.IsRaining ? 0.5f : 1f);
             n[Sleep] += sleeping ? 15f * h : -4.2f * h;
             if (sleeping) n[Rest] += 20f * h;
             else if (resting) n[Rest] += 12f * h;
@@ -54,7 +55,7 @@ namespace VillageLife.Villagers.AI
                 if (n[i] < lowest) lowest = n[i];
             }
 
-            if (n[Food] <= 0f || n[Water] <= 0f) v.Health -= (n[Water] <= 0f ? 12f : 5f) * h;
+            if (n[Food] <= 0f || n[Water] <= 0f) v.Health -= (n[Water] <= 0f ? 9f : 5f) * h;   // Fix pack 6B: thirst at 0 was -12/h
             else if (lowest > 35f) v.Health = Mathf.Min(100f, v.Health + 1.5f * h);
             v.Health = Mathf.Max(0f, v.Health);
 

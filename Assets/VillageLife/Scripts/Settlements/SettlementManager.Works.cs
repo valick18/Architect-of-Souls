@@ -54,7 +54,9 @@ namespace VillageLife.Settlements
             // pasture
             if (!s.HasPasture && (rt.TameAnimalCount > 0 || TechTree.Has(s, TechId.Herding)) && !PastureRebuildWaits(s))
             {
-                if (FindFreeSpot(rt, rt.Radius * 0.9f, rt.Radius * 1.7f, PastureRadius + 1.5f, out var spot))
+                // Fix pack 5: first a place with a walkable lane to every cemetery fence, else as before
+                if (FindFreeSpot(rt, rt.Radius * 0.9f, rt.Radius * 1.7f, PastureRadius + 1.5f, out var spot, d => PastureLaneFree(rt, d)) ||
+                    FindFreeSpot(rt, rt.Radius * 0.9f, rt.Radius * 1.7f, PastureRadius + 1.5f, out spot))
                 {
                     s.Pasture = spot;
                     s.HasPasture = true;
@@ -118,6 +120,16 @@ namespace VillageLife.Settlements
 
         // ---------------------------------------------------------------- pasture
 
+        /// <summary>Fix pack 5: a new pasture at d leaves a walkable lane to the fence of every cemetery.</summary>
+        bool PastureLaneFree(SettlementRuntime rt, Vector3 d)
+        {
+            var s = rt.Data;
+            float R = _planet.Data.Radius;
+            for (int y = 0; y < YardCount(s); y++)
+                if (SphericalMath.ArcDistance(d, YardCenter(s, y), R) < PastureRadius + CemeteryView.FenceRadius + FenceLane) return false;
+            return true;
+        }
+
         /// <summary>Stage 13: room for a pasture of the given radius around its current centre (no houses, cemetery, camp or water).</summary>
         bool CanGrowPasture(SettlementRuntime rt, float newR)
         {
@@ -128,7 +140,7 @@ namespace VillageLife.Settlements
             foreach (var b in s.Buildings)
                 if (b != null && SphericalMath.ArcDistance(p, b.Position, R) < newR + BuildingCatalog.Footprint(b.Type) + 0.5f) return false;
             for (int y = 0; y < YardCount(s); y++)
-                if (SphericalMath.ArcDistance(p, YardCenter(s, y), R) < newR + CemeteryView.FenceRadius + 0.5f) return false;
+                if (SphericalMath.ArcDistance(p, YardCenter(s, y), R) < newR + CemeteryView.FenceRadius + FenceLane) return false;   // Fix pack 5: a lane between the fences (was 0.5: nobody could pass)
             SphericalMath.TangentBasis(p, out var t1, out var t2);
             for (int i = 0; i < 12; i++)
             {

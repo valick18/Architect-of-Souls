@@ -146,6 +146,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Windmill: hx = 1.9f; hz = 1.9f; round = true; return;   // Stage 18
                 case BuildingType.Watermill: hx = 2.3f; hz = 1.9f; return;   // Stage 21
                 case BuildingType.Winery: hx = 2.4f; hz = 1.9f; return;
+                case BuildingType.School: hx = 2.45f; hz = 1.95f; return;   // Fix pack 6B
                 case BuildingType.Bakery: hx = 2.45f; hz = 1.95f; return;
                 case BuildingType.Dairy: hx = 2.3f; hz = 1.85f; return;
                 case BuildingType.Smokehouse: hx = 1.6f; hz = 1.5f; return;
@@ -239,6 +240,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Windmill: return AssetLibrary.Windmill();   // Stage 18
                 case BuildingType.Watermill: return AssetLibrary.Watermill();   // Stage 21
                 case BuildingType.Winery: return AssetLibrary.Winery();
+                case BuildingType.School: return AssetLibrary.School();   // Fix pack 6B
                 case BuildingType.Bakery: return AssetLibrary.Bakery();
                 case BuildingType.Dairy: return AssetLibrary.Dairy();
                 case BuildingType.Smokehouse: return AssetLibrary.Smokehouse();

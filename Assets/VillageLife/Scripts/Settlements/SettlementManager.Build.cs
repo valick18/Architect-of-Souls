@@ -19,9 +19,12 @@ namespace VillageLife.Settlements
 
         void PlanBuildings(SettlementRuntime rt)
         {
+            NoteThirst6B(rt);   // Fix pack 6B
             AssignHomes(rt);
             PlanFamilyHomes(rt);   // Stage 23: every family builds its own home (with the parents' help)
             var s = rt.Data;
+            GrowTerritory6B(rt);   // Fix pack 6B: the territory widens with the population
+            if (TryPlanUrgentWell(rt)) return;   // Fix pack 6B: thirst first: a well even while another project is open
             foreach (var b in s.Buildings) if (b.UnderConstruction && !b.OrderedByGod && b.OwnerFamilyId < 0) return; // one own project at a time
             int pop = rt.Population;
             bool hasStore = false;
@@ -65,7 +68,10 @@ namespace VillageLife.Settlements
             var data = _planet.Data;
             float foot = BuildingCatalog.Footprint(type);
             SphericalMath.TangentBasis(rt.Camp, out var t1, out var t2);
-            for (int ring = 0; ring < 5; ring++)
+            // Fix pack 6B: always 5 rings (9..27 units) before, so a grown village found no spot at all and stopped building
+            // houses; the inner rings are still tried first, the outer ones (to 54 units) once the village has grown
+            int rings = BuildRings6B(rt);
+            for (int ring = 0; ring < rings; ring++)
             {
                 float dist = 9f + ring * 4.5f;
                 int tries = 10 + ring * 4;
@@ -74,6 +80,7 @@ namespace VillageLife.Settlements
                 {
                     float a = offset + k * Mathf.PI * 2f / tries;
                     Vector3 d = SphericalMath.Rotate(rt.Camp, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), dist / data.Radius);
+                    if (ring >= 5 && NeighbourSide6B(rt, d)) continue;   // Fix pack 6B: never towards another village
                     if (IsGoodSpot(rt, d, foot, type)) return d;
                 }
             }
@@ -111,6 +118,14 @@ namespace VillageLife.Settlements
                 foreach (var yc in rt.Data.MoreCemeteries)
                     if (SphericalMath.ArcDistance(d, yc, data.Radius) < foot + CemeteryView.FenceRadius + 1f) return false;
             if (rt.Data.HasPasture && SphericalMath.ArcDistance(d, rt.Data.Pasture, data.Radius) < foot + PastureRadiusOf(rt.Data) + 1f) return false;
+            // Fix pack 5: the ground in front of every gate (cemeteries, the pasture, pens) stays free, and a field (its
+            // corners reach 5.5, its footprint is only 4.2) never covers a fence: a field in front of a cemetery gate shut
+            // the people inside in
+            float reach = type == BuildingType.Farm ? FieldHalf * 1.42f : foot;
+            if (BlocksGate(rt, d, reach)) return false;
+            if (type == BuildingType.Farm)
+                foreach (var f in FencesOf(rt))
+                    if (SphericalMath.ArcDistance(d, f.Dir, data.Radius) < f.Ring + reach + 1.2f) return false;
             return true;
         }
 

@@ -64,7 +64,7 @@ namespace VillageLife.Technologies
             Add(TechId.Masonry, "Кам'яна кладка", "Тесаний камінь і вапно.", "Кам'яні будинки (8 місць), вартова вежа, будівництво +10%.", 90f, TechId.Architecture);
             Add(TechId.Bronze, "Бронза", "Мідь і олово в горні.", "Уся робота +10%.", 110f, TechId.Masonry, TechId.Pottery);
             Add(TechId.Iron, "Залізо", "Залізні сокири й плуги.", "Уся робота ще +15%.", 160f, TechId.Bronze);
-            Add(TechId.Writing, "Писемність", "Знаки на глиняних табличках.", "Дослідження +25%.", 85f, TechId.Pottery);
+            Add(TechId.Writing, "Писемність", "Знаки на глиняних табличках.", "Дослідження +25%. Відкриває школу для дітей.", 85f, TechId.Pottery);
             Add(TechId.Mathematics, "Математика", "Рахунок і міри.", "Дослідження +15%.", 110f, TechId.Writing);
             Add(TechId.Astronomy, "Астрономія", "Календар за зорями.", "Дослідження ще +15%.", 140f, TechId.Mathematics);
             Add(TechId.Wheel, "Колесо", "Гончарний круг і візки.", "Будівлі потребують на 20% менше деревини, будівництво +10%.", 80f, TechId.Pottery, TechId.Construction);

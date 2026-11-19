@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using VillageLife.Buildings;
 using VillageLife.Core;
@@ -9,7 +10,14 @@ namespace VillageLife.Settlements
     /// <summary>Families and generations: courtship and marriage, conception, birth, ageing, old-age death, grief.</summary>
     public sealed partial class SettlementManager
     {
-        public const float MarriageRelationship = 55f;
+        /// <summary>Affection at which a courting couple marries. Fix pack 5: 45 (was 55).</summary>
+        public const float MarriageRelationship = 45f;
+        /// <summary>Fix pack 5: conception chance per game hour of a fed, healthy wife (was 0.035).</summary>
+        const float ConceptionPerHour = 0.05f;
+        /// <summary>Fix pack 5: a couple that lives together under its own roof conceives more often.</summary>
+        const float TogetherBonus = 1.4f;
+        /// <summary>Fix pack 5: share of SpeciesDefinition.BirthCooldownYears a mother rests after a birth (1.5 -&gt; 1.0 year).</summary>
+        const float BirthCooldownFactor = 2f / 3f;
 
         void HourlyLife(SettlementRuntime rt)
         {
@@ -34,23 +42,27 @@ namespace VillageLife.Settlements
                     }
                 }
 
-                // Courtship -> marriage
+                // Courtship -> marriage. Fix pack 5: the best liked one (was the first in the list that passed)
                 if (!v.IsMarried && v.Gender == Gender.Male && sp.StageOf(v.AgeYears) >= LifeStage.Adult)
                 {
+                    VillagerData bride = null;
+                    float love = MarriageRelationship;
                     foreach (var r in v.Relationships)
                     {
-                        if (r.Value < MarriageRelationship) continue;
+                        if (r.Value < love) continue;
                         var o = rt.GetVillager(r.OtherId);
                         if (o == null || !o.Alive || !SocialUtil.CanCourt(v, o)) continue;
                         if (sp.StageOf(o.AgeYears) < LifeStage.Adult) continue;
-                        Marry(rt, v, o, true);
-                        break;
+                        love = r.Value;
+                        bride = o;
                     }
+                    if (bride != null) Marry(rt, v, bride, true);
                 }
 
                 // Conception (checked on the wife)
                 if (v.Gender == Gender.Female && v.IsMarried && !v.Pregnant) TryConceive(rt, v, sp, 1f);
             }
+            HourlyCourtship(rt);   // Fix pack 5: singles seek a partner themselves
         }
 
         public void Marry(SettlementRuntime rt, VillagerData man, VillagerData woman, bool announce)
@@ -62,6 +74,8 @@ namespace VillageLife.Settlements
             AddHistory(man, _clock.State.Day, "одружився з " + woman.FirstName);   // Stage 18: life story
             AddHistory(woman, _clock.State.Day, "вийшла заміж за " + man.FirstName);
             woman.FamilyName = man.FamilyName;
+            _lonelySince.Remove(man.Id);     // Fix pack 5
+            _lonelySince.Remove(woman.Id);
             man.LoverId = -1;
             woman.LoverId = -1;
             SocialUtil.Change(man, woman, 30f);
@@ -89,23 +103,53 @@ namespace VillageLife.Settlements
         /// <summary>Chance per game hour; boost &gt; 1 from the god's blessing. Returns true if she conceived.</summary>
         bool TryConceive(SettlementRuntime rt, VillagerData wife, SpeciesDefinition sp, float boost)
         {
-            if (wife.Pregnant || wife.BirthCooldownYears > 0f || wife.IsCaptive) return false;   // never a prisoner
-            if (wife.AgeYears < sp.AdultAge || wife.AgeYears > sp.FertileMaxAge) return false;
-            var wifeHome = rt.GetBuilding(wife.HomeBuildingId);
-            if (wifeHome != null && wifeHome.Residents.Count >= BuildingCatalog.HouseCapacity) return false;   // Stage 23: no room for a baby
-            foreach (var o in rt.Residents) if (o.Alive && IsParentOf(wife, o) && SpeciesRegistry.Get(o.SpeciesId).IsInfant(o.AgeYears)) return false;   // still nursing
+            if (!CanBearChild(rt, wife, sp)) return false;   // Fix pack 6: the shared limits (also for the god's blessing of a single woman)
             var husband = rt.GetVillager(wife.SpouseId);
             if (husband == null || !husband.Alive || husband.AgeYears < sp.AdultAge || husband.IsCaptive) return false;
             float food = rt.Stock.Food / Mathf.Max(1, rt.Population);
-            float wellbeing = Mathf.Clamp01((wife.Need(NeedType.Food) - 25f) / 50f) * Mathf.Clamp01(wife.Health / 70f);
+            // Fix pack 5: more children (see VillageLife_fixes_v5/ЗМІНИ_5.md): base 0.035 -> 0.05 per hour, a fed wife counts
+            // as fed from food 20 (full at 60; was 25 / 75), x1.4 for a couple living together in its own home. The limits
+            // stay: a full house, a nursing baby, the cooldown, the ages, the beds; in a famine (under 0.5 food per head in
+            // the stores) the chance drops to 0.35 (was 0.7 for anything under 1.5)
+            float wellbeing = Mathf.Clamp01((wife.Need(NeedType.Food) - 20f) / 40f) * Mathf.Clamp01(wife.Health / 70f);
             float housing = rt.Data.Beds > rt.Population || wife.HomeBuildingId >= 0 ? 1f : rt.Population < 4 ? 0.8f : 0.4f;
-            float chance = 0.035f * wellbeing * housing * (food > 1.5f ? 1.2f : 0.7f) * boost / sp.GameDaysPerYear;
+            bool together = wife.HomeBuildingId >= 0 && husband.HomeBuildingId == wife.HomeBuildingId;
+            float stores = food > 1.5f ? 1.2f : food >= 0.5f ? 0.7f : 0.35f;
+            float chance = ConceptionPerHour * wellbeing * housing * stores * (together ? TogetherBonus : 1f) * boost / sp.GameDaysPerYear;
             if (_rng.NextDouble() >= chance && boost < 5f) return false;
             if (wellbeing <= 0f && boost < 5f) return false;
             wife.Pregnant = true;
             wife.PregnancyYears = 0f;
             wife.PregnancyFatherId = husband.Id;
             Notifications.Post("«" + rt.Data.Name + "»: " + wife.FirstName + " чекає на дитину!");
+            return true;
+        }
+
+        /// <summary>Fix pack 6: the limits of every conception (moved out of TryConceive unchanged): an adult of fertile age,
+        /// not pregnant, rested after the last birth, not a prisoner, room in her home, no baby of hers still nursing.</summary>
+        bool CanBearChild(SettlementRuntime rt, VillagerData wife, SpeciesDefinition sp)
+        {
+            if (wife.Pregnant || wife.BirthCooldownYears > 0f || wife.IsCaptive) return false;   // never a prisoner
+            if (wife.AgeYears < sp.AdultAge || wife.AgeYears > sp.FertileMaxAge) return false;
+            var wifeHome = rt.GetBuilding(wife.HomeBuildingId);
+            if (wifeHome != null && wifeHome.Residents.Count >= BuildingCatalog.HouseCapacity) return false;   // Stage 23: no room for a baby
+            foreach (var o in rt.Residents) if (o.Alive && IsParentOf(wife, o) && SpeciesRegistry.Get(o.SpeciesId).IsInfant(o.AgeYears)) return false;   // still nursing
+            return true;
+        }
+
+        /// <summary>Fix pack 6: the god's fertility blessing for an adult woman without a husband: she conceives at once
+        /// (all the CanBearChild limits apply, the rest after a birth too) and the child has no father
+        /// (PregnancyFatherId -1, shown as «благословення бога»).</summary>
+        bool TryBlessedConception(SettlementRuntime rt, VillagerData woman, SpeciesDefinition sp)
+        {
+            if (woman == null || !woman.Alive || woman.Gender != Gender.Female || woman.IsMarried) return false;
+            if (!CanBearChild(rt, woman, sp)) return false;
+            woman.Pregnant = true;
+            woman.PregnancyYears = 0f;
+            woman.PregnancyFatherId = -1;
+            woman.Happiness = Mathf.Min(100f, woman.Happiness + 10f);
+            AddHistory(woman, _clock.State.Day, "отримала благословення бога: чекає дитину без чоловіка");
+            Notifications.Post("«" + rt.Data.Name + "»: " + woman.FirstName + " чекає на дитину — благословення бога!");
             return true;
         }
 
@@ -117,11 +161,19 @@ namespace VillageLife.Settlements
                 if (!m.Pregnant || !m.Alive) continue;
                 var sp = SpeciesRegistry.Get(m.SpeciesId);
                 if (m.PregnancyYears < sp.PregnancyYears) continue;
-                var father = GetVillager(m.PregnancyFatherId) ?? rt.GetVillager(m.SpouseId) ?? m;
+                // Fix pack 6: PregnancyFatherId -1 = the god's blessing without a husband: no father at all (the mother stands in for
+                // the factory: her family name, no second parent, FatherId -1). A known father who is gone keeps the old fallback.
+                bool blessed = m.PregnancyFatherId < 0;
+                var father = blessed ? m : GetVillager(m.PregnancyFatherId) ?? rt.GetVillager(m.SpouseId) ?? m;
                 m.Pregnant = false;
                 m.PregnancyYears = 0f;
-                m.BirthCooldownYears = sp.BirthCooldownYears;
+                m.BirthCooldownYears = sp.BirthCooldownYears * BirthCooldownFactor;   // Fix pack 5: 1.5 -> 1.0 year
                 var child = _factory.CreateChild(m, father, m.Position, _clock.State.Day);
+                if (father == m)
+                {
+                    child.FatherId = m.PregnancyFatherId;   // Fix pack 6: was the mother's own id (-1: the god's blessing; else a dead father)
+                    if (blessed) AddHistory(child, _clock.State.Day, "дитя божого благословення: батька немає");
+                }
                 m.ChildrenIds.Add(child.Id);
                 if (father != m) father.ChildrenIds.Add(child.Id);
                 SocialUtil.Change(child, m, 60f);
@@ -133,11 +185,165 @@ namespace VillageLife.Settlements
                 rt.Data.Births++;
                 _scratch.Add(child);
                 Notifications.Post("«" + rt.Data.Name + "»: народ" + (child.Gender == Gender.Female ? "илася донька " : "ився син ") + child.FirstName +
-                                   " у " + m.FirstName + (father != m ? " і " + father.FirstName : "") + " (покоління " + child.Generation + ")");
+                                   " у " + m.FirstName + (father != m ? " і " + father.FirstName : blessed ? " — дитя божого благословення" : "") + " (покоління " + child.Generation + ")");
             }
             if (_scratch.Count == 0) return;
             foreach (var c in _scratch) { AddVillager(c, rt); Audio.AudioManager.PlayAt(Audio.AudioManager.Sfx.Birth, _planet.ApproxSurfacePoint(c.Position)); }
             _scratch.Clear();
+        }
+
+        // ---------------------------------------------------------------- Fix pack 5: courtship and weddings
+
+        /// <summary>Fix pack 5: biggest age gap of a couple that finds itself (the god's matchmaking keeps no limit).</summary>
+        const float CourtAgeGap = 15f;
+        /// <summary>Fix pack 5: base chance per game hour that a single and the one he / she likes most go to meet.</summary>
+        const double CourtshipPerHour = 0.12;
+        /// <summary>Fix pack 5: a wedding with a friendly neighbour village: the farthest camp and the chance per day.</summary>
+        const float NeighbourWeddingDistance = 240f;
+        const double NeighbourWeddingChance = 0.35;
+        /// <summary>Fix pack 5: villager id -&gt; game day since which this single finds nobody suitable at home (runtime only).</summary>
+        readonly Dictionary<int, int> _lonelySince = new Dictionary<int, int>();
+        readonly List<int> _lonelyScratch = new List<int>();
+
+        /// <summary>Fix pack 5: days this single adult has found nobody suitable in the village (0 when somebody is there).</summary>
+        public int LonelyDays(VillagerData v) =>
+            v != null && _clock != null && _lonelySince.TryGetValue(v.Id, out int since) ? _clock.State.Day - since : 0;
+
+        /// <summary>Fix pack 5: an unmarried adult of a sensible age (16 .. FertileMaxAge + 10), free to court.</summary>
+        static bool SeeksPartner(VillagerData v)
+        {
+            if (v == null || !v.Alive || v.IsMarried || v.IsCaptive || v.Possessed || v.Carried || v.Brawling || v.CampaignId != 0 || v.Undertaker) return false;
+            var sp = SpeciesRegistry.Get(v.SpeciesId);
+            return sp.StageOf(v.AgeYears) == LifeStage.Adult && v.AgeYears <= sp.FertileMaxAge + 10f;
+        }
+
+        /// <summary>Fix pack 5: idle enough for a date: not working, sleeping, mourning, obeying the god, hungry or afraid.</summary>
+        static bool FreeToCourt(VillagerData v, double now) =>
+            (v.Action == ActionType.Idle || v.Action == ActionType.Wander || v.Action == ActionType.Rest || v.Action == ActionType.Play) &&
+            v.HoldUntil <= now && v.OrderUntil <= now && v.MourningFor < 0 && !v.Sick &&
+            !VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(v) && v.Need(NeedType.Sleep) >= 25f && v.Need(NeedType.Safety) >= 30f;
+
+        /// <summary>
+        /// Fix pack 5: the one v would court: an unmarried lover first (existing rule: free lovers may marry), else the best
+        /// liked single of the other sex, not related, at most CourtAgeGap years apart, not taken by another lover and not an
+        /// enemy. Null when there is nobody (or v keeps a secret affair with a married one).
+        /// </summary>
+        VillagerData BestSweetheart(SettlementRuntime rt, VillagerData v)
+        {
+            if (v.LoverId >= 0)
+            {
+                var lover = rt.GetVillager(v.LoverId);
+                return lover != null && SeeksPartner(lover) && SocialUtil.CanCourt(v, lover) ? lover : null;
+            }
+            float R = _planet.Data.Radius;
+            VillagerData best = null;
+            float bestScore = float.MinValue;
+            foreach (var o in rt.Residents)
+            {
+                if (o == v || !SeeksPartner(o) || !SocialUtil.CanCourt(v, o)) continue;
+                if (o.LoverId >= 0 && o.LoverId != v.Id) continue;
+                float gap = Mathf.Abs(o.AgeYears - v.AgeYears);
+                if (gap > CourtAgeGap) continue;
+                float like = SocialUtil.ValueOf(v, o.Id);
+                if (like <= -20f || SocialUtil.ValueOf(o, v.Id) <= -20f) continue;
+                float score = like - gap * 0.8f - SphericalMath.ArcDistance(v.Position, o.Position, R) * 0.05f;
+                if (score > bestScore) { bestScore = score; best = o; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Fix pack 5: hourly. Every single adult picks the one he / she likes most and, when both are free, they meet and talk
+        /// (12-27% per hour, more the more they like each other); talks between possible partners warm 2.2x (was 1.6x) and
+        /// at affection 45 the couple marries (HourlyLife). Singles with nobody suitable at home are remembered: they may
+        /// marry into a friendly neighbour village (DailyNeighbourWeddings) or, after two days, pray for a partner.
+        /// </summary>
+        void HourlyCourtship(SettlementRuntime rt)
+        {
+            if (_clock == null) return;
+            int day = _clock.State.Day;
+            double now = _clock.State.TotalMinutes;
+            float R = _planet.Data.Radius;
+            var res = rt.Residents;
+            for (int i = 0; i < res.Count; i++)
+            {
+                var v = res[i];
+                if (!SeeksPartner(v)) { _lonelySince.Remove(v.Id); continue; }
+                var mate = BestSweetheart(rt, v);
+                if (mate == null)
+                {
+                    if (v.LoverId >= 0) _lonelySince.Remove(v.Id);
+                    else if (!_lonelySince.ContainsKey(v.Id)) _lonelySince[v.Id] = day;
+                    continue;
+                }
+                _lonelySince.Remove(v.Id);
+                if (!FreeToCourt(v, now) || !FreeToCourt(mate, now)) continue;
+                if (SphericalMath.ArcDistance(v.Position, mate.Position, R) > Mathf.Max(30f, rt.Radius * 3f)) continue;
+                double chance = CourtshipPerHour + 0.15 * Mathf.Clamp01(SocialUtil.ValueOf(v, mate.Id) / MarriageRelationship);
+                if (_rng.NextDouble() >= chance) continue;
+                _brain.StartCourtship(v, mate, rt);
+            }
+        }
+
+        /// <summary>
+        /// Fix pack 5: daily. A single who has found nobody suitable at home for a day may marry a single of a friendly
+        /// (relation 20+ both ways) or allied neighbour village within 240 units, not at war (35% a day). As in dynastic
+        /// marriages the bride moves to the groom; when that would leave her village with 3 people or fewer, or she raises
+        /// children there, the groom moves to her; otherwise there is no wedding.
+        /// </summary>
+        void DailyNeighbourWeddings(int day)
+        {
+            if (_lonelySince.Count == 0 || _runtimes.Count < 2) return;
+            _lonelyScratch.Clear();
+            foreach (var kv in _lonelySince) { var lv = GetVillager(kv.Key); if (lv == null || !lv.Alive) _lonelyScratch.Add(kv.Key); }
+            foreach (int id in _lonelyScratch) _lonelySince.Remove(id);
+            float R = _planet.Data.Radius;
+            for (int i = 0; i < _runtimes.Count; i++)
+            {
+                var home = _runtimes[i];
+                if (home.Population < 2) continue;
+                VillagerData lonely = null;
+                foreach (var v in home.Residents)
+                    if (SeeksPartner(v) && v.LoverId < 0 && _lonelySince.TryGetValue(v.Id, out int since) && day - since >= 1) { lonely = v; break; }
+                if (lonely == null || _rng.NextDouble() >= NeighbourWeddingChance) continue;
+                SettlementRuntime other = null;
+                VillagerData match = null;
+                float best = float.MinValue;
+                foreach (var o in _runtimes)
+                {
+                    if (o == home || o.Population < 2 || AtWar(home.Data, o.Data)) continue;
+                    bool friends = IsAllied(home.Data, o.Data) ||
+                                   (AreInContact(home.Data, o.Data) && Relation(home.Data, o.Data) >= 20f && Relation(o.Data, home.Data) >= 20f);
+                    if (!friends) continue;
+                    float dist = SphericalMath.ArcDistance(home.Camp, o.Camp, R);
+                    if (dist > NeighbourWeddingDistance) continue;
+                    foreach (var c in o.Residents)
+                    {
+                        if (!SeeksPartner(c) || c.LoverId >= 0 || !SocialUtil.CanCourt(lonely, c)) continue;
+                        float gap = Mathf.Abs(c.AgeYears - lonely.AgeYears);
+                        if (gap > CourtAgeGap) continue;
+                        float score = -gap - dist / 40f + (float)_rng.NextDouble() * 4f + (_lonelySince.ContainsKey(c.Id) ? 5f : 0f);
+                        if (score > best) { best = score; match = c; other = o; }
+                    }
+                }
+                if (match == null) continue;
+                bool lonelyMan = lonely.Gender == Gender.Male;
+                VillagerData man = lonelyMan ? lonely : match, woman = lonelyMan ? match : lonely;
+                SettlementRuntime manRt = lonelyMan ? home : other, womanRt = lonelyMan ? other : home;
+                bool brideMoves = womanRt.Population > 3 && !HasYoungChildren(woman, womanRt, SpeciesRegistry.Get(woman.SpeciesId));
+                bool groomMoves = !brideMoves && manRt.Population > 3 && !HasYoungChildren(man, manRt, SpeciesRegistry.Get(man.SpeciesId));
+                if (!brideMoves && !groomMoves) continue;
+                string manVillage = manRt.Data.Name, womanVillage = womanRt.Data.Name;
+                var newHome = brideMoves ? manRt : womanRt;
+                if (brideMoves) MoveVillagerTo(woman, womanRt, manRt);
+                else MoveVillagerTo(man, manRt, womanRt);
+                SocialUtil.Change(man, woman, MarriageRelationship);
+                Marry(newHome, man, woman, false);
+                ChangeRelation(manRt.Data, womanRt.Data, 3f);
+                AddHistory(brideMoves ? woman : man, day, "переїхав(ла) до «" + newHome.Data.Name + "» після весілля");
+                Notifications.Post("СУСІДСЬКЕ ВЕСІЛЛЯ: " + man.FirstName + " з «" + manVillage + "» і " + woman.FirstName + " з «" + womanVillage +
+                                   "» познайомилися на ярмарку й побралися. " + (brideMoves ? "Наречена переїхала до чоловіка." : "Наречений переїхав до дружини."), newHome.Camp);
+            }
         }
 
         void OnDeathOfRelative(SettlementRuntime rt, VillagerData dead)

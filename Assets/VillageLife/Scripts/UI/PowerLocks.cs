@@ -64,6 +64,7 @@ namespace VillageLife.UI
                 case GodPower.BuildPantry: return BuildingType.Pantry;
                 case GodPower.BuildWatermill: return BuildingType.Watermill;
                 case GodPower.BuildWinery: return BuildingType.Winery;
+                case GodPower.BuildSchool: return BuildingType.School;   // Fix pack 6B
             }
             return null;
         }
@@ -78,7 +79,8 @@ namespace VillageLife.UI
                 if (!BuildingCatalog.Unlocked(bt.Value, s))
                     return "Заблоковано: у «" + s.Name + "» ще не відкрито потрібну технологію — " + BuildingCatalog.UnlockHint(bt.Value) + ". Дослідіть її у вікні технологій (T).";
             }
-            if ((p == GodPower.Festival || p == GodPower.FoodGift || p == GodPower.WoodGift || p == GodPower.Enlighten) && s == null)
+            if ((p == GodPower.Festival || p == GodPower.FoodGift || p == GodPower.WoodGift || p == GodPower.Enlighten ||
+                 p == GodPower.Matchmaker || p == GodPower.BlessMarriage || p == GodPower.Divorce || p == GodPower.Demolish) && s == null)   // Fix pack 6
                 return "Поруч немає поселення: спершу створіть людей і наблизьте камеру до села.";
             return null;
         }
@@ -142,6 +144,12 @@ namespace VillageLife.UI
                 case GodPower.River: return "river";
                 case GodPower.BuildWatermill: return "watermill";
                 case GodPower.BuildWinery: return "winery";
+                case GodPower.BuildSchool: return "study";   // Fix pack 6B: the existing book icon
+                // Fix pack 6 (existing Icons.cs keys)
+                case GodPower.Matchmaker: return "matchmake";
+                case GodPower.BlessMarriage: return "reconcile";
+                case GodPower.Divorce: return "badname";
+                case GodPower.Demolish: return "close";
             }
             return "dot";
         }

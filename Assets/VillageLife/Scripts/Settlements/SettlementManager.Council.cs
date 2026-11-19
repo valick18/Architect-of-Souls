@@ -138,7 +138,7 @@ namespace VillageLife.Settlements
                 float score = -d.Cost + (float)_rng.NextDouble() * 5f;
                 score += Fit(d.Id, (CivPolicy)s.Policy) ? 60f : 0f;
                 score += FitPath(d.Id, (CivPath)s.Path) ? 30f : 0f;
-                if (!s.HasWater && d.Id == TechId.Wells) score += 80f;
+                if ((!s.HasWater || WaterTrouble6B(s)) && d.Id == TechId.Wells) score += 80f;   // Fix pack 6B: also far water / thirst
                 if (score > bestScore) { bestScore = score; best = d; }
             }
             return best;

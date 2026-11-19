@@ -153,10 +153,11 @@ namespace VillageLife.Settlements
             foreach (var rt in _runtimes)
                 foreach (var v in rt.Residents)
                 {
-                    if (v.Gender != Gender.Female || SphericalMath.ArcDistance(v.Position, dir, _planet.Data.Radius) > radius) continue;
+                    if (!v.Alive || v.Gender != Gender.Female || SphericalMath.ArcDistance(v.Position, dir, _planet.Data.Radius) > radius) continue;
                     var sp = SpeciesRegistry.Get(v.SpeciesId);
                     if (v.Pregnant) { v.PregnancyYears = Mathf.Max(v.PregnancyYears, sp.PregnancyYears * 0.9f); n++; }
                     else if (v.IsMarried) { v.BirthCooldownYears = 0f; if (TryConceive(rt, v, sp, 10f)) n++; }
+                    else if (TryBlessedConception(rt, v, sp)) n++;   // Fix pack 6: a single adult woman: no husband needed, no father
                 }
             return n;
         }

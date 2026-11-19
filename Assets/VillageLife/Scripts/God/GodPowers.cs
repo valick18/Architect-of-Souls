@@ -27,7 +27,11 @@ namespace VillageLife.God
         // Stage 18
         BuildMill, BuildBakery, BuildDairy, BuildSmokehouse, BuildApiary, BuildPantry,
         // Stage 21
-        River, BuildWatermill, BuildWinery
+        River, BuildWatermill, BuildWinery,
+        // Fix pack 6 (appended at the end: saves and prayers store powers as ints)
+        Matchmaker, Divorce, BlessMarriage, Demolish,
+        // Fix pack 6B (appended at the end)
+        BuildSchool
     }
 
     /// <summary>Powers aimed at one selected villager (villager panel).</summary>
@@ -48,7 +52,8 @@ namespace VillageLife.God
             GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Resurrect,
             GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.Flatten,
             GodPower.BuildMill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildApiary, GodPower.BuildPantry,
-            GodPower.River, GodPower.BuildWatermill, GodPower.BuildWinery
+            GodPower.River, GodPower.BuildWatermill, GodPower.BuildWinery,
+            GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Demolish, GodPower.BuildSchool   // Fix pack 6 (Fix pack 6B: BuildSchool)
         };
 
         /// <summary>Tab captions of the god panel; Tabs[i] holds the powers of TabNames[i].</summary>
@@ -56,9 +61,10 @@ namespace VillageLife.God
 
         public static readonly GodPower[][] Tabs =
         {
-            new[] { GodPower.CreateMan, GodPower.CreateWoman, GodPower.Fertility, GodPower.Grow, GodPower.Heal, GodPower.Festival, GodPower.Resurrect },
+            // Fix pack 6: love and marriage by the god's will (Matchmaker, BlessMarriage, Divorce)
+            new[] { GodPower.CreateMan, GodPower.CreateWoman, GodPower.Fertility, GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Grow, GodPower.Heal, GodPower.Festival, GodPower.Resurrect },
             new[] { GodPower.FoodGift, GodPower.WoodGift, GodPower.Harvest, GodPower.Rain, GodPower.Inspire, GodPower.Enlighten },
-            new[] { GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildFarm, GodPower.BuildWell, GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Forest },
+            new[] { GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildFarm, GodPower.BuildWell, GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Forest, GodPower.Demolish },   // Fix pack 6: Demolish
             new[]
             {
                 GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor, GodPower.Lightning,
@@ -70,7 +76,7 @@ namespace VillageLife.God
                 GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Curse, GodPower.Trial
             },
             // Stage 13: new village buildings
-            new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn },
+            new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.BuildSchool },   // Fix pack 6B: the school
             // Stage 18: food crafts and bees
             new[] { GodPower.BuildMill, GodPower.BuildWatermill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildPantry, GodPower.BuildApiary, GodPower.BuildWinery }
         };
@@ -176,6 +182,12 @@ namespace VillageLife.God
                 case GodPower.SendBear: return "Наслати ведмедя";
                 case GodPower.Curse: return "Прокляття";
                 case GodPower.Trial: return "Випробування";
+                // Fix pack 6
+                case GodPower.Matchmaker: return "Звести пару";
+                case GodPower.BlessMarriage: return "Благословити шлюб";
+                case GodPower.Divorce: return "Розлучити";
+                case GodPower.Demolish: return "Знести будівлю";
+                case GodPower.BuildSchool: return "Школа";   // Fix pack 6B
                 default: return "";
             }
         }
@@ -192,7 +204,7 @@ namespace VillageLife.God
                 case GodPower.Rain: return "Дощ втамовує спрагу і пришвидшує відновлення природи.";
                 case GodPower.Heal: return "Зцілити всіх у колі: здоров'я, сили, ситість.";
                 case GodPower.Resurrect: return "Повернути до життя померлого: клацніть біля тіла або біля його могили на кладовищі.";
-                case GodPower.Fertility: return "Подружжя в колі чекатимуть на дитину, вагітні скоро народять.";
+                case GodPower.Fertility: return "Жінки в колі чекатимуть на дитину: заміжні — від чоловіка, самотні дорослі — з благословення бога (без батька). Вагітні скоро народять. Не діє на дітей, літніх, полонених і матерів із немовлям; самотня жінка має спершу відпочити після пологів.";   // Fix pack 6: no husband needed
                 case GodPower.Grow: return "Діти в колі подорослішають на 3 роки.";
                 case GodPower.Inspire: return "Мешканці в колі цілу добу працюють майже вдвічі швидше.";
                 case GodPower.Forest: return "Виростити гай дерев (деревина для будівництва).";
@@ -224,6 +236,7 @@ namespace VillageLife.God
                 case GodPower.River: return "Клацніть на пагорбі чи горі: звідти потече річка вниз схилом до моря або озера (або розіллється ставком). Біля річки поля родять більше, люди п'ють і ловлять рибу.";
                 case GodPower.BuildWatermill: return "Водяний млин біля річки чи озера: меле пшеницю швидше за вітряк (колесо крутиться, коли є зерно).";
                 case GodPower.BuildWinery: return "Виноробня: з винограду роблять вино — дороге на торгах, люди радіють на святах.";
+                case GodPower.BuildSchool: return "Школа: удень діти вчаться грамоти й ремесел — село швидше пізнає нове, а діти виростають умілішими. Учитель-науковець робить уроки кращими (потрібна писемність).";   // Fix pack 6B
                 case GodPower.Flatten: return "Вирівняти землю в колі до середньої висоти: рівне місце для будинків і полів. На мілині виросте рівний суходіл.";
                 case GodPower.Warm: return "Зробити клімат великої округи теплішим: сніги тануть, тундра стає рівниною.";
                 case GodPower.Cool: return "Зробити клімат великої округи холоднішим: пустелі прохолоднішають, з'являються сніги.";
@@ -239,6 +252,11 @@ namespace VillageLife.God
                 case GodPower.SendBear: return "Наслати на поселення лютого ведмедя.";
                 case GodPower.Curse: return "Прокляти поселення на добу: люди сумні й працюють повільніше.";
                 case GodPower.Trial: return "Послати поселенню випробування (зграя, зима, посуха, пошесть, буря, повінь, лісова пожежа). Виживуть — отримають нагороду.";
+                // Fix pack 6
+                case GodPower.Matchmaker: return "Клацніть біля самотньої дорослої людини, потім біля другої (протилежної статі, не родича): вони закохаються й одружаться, навіть якщо живуть у різних селах. Те саме — у меню людини (ПКМ).";
+                case GodPower.BlessMarriage: return "Клацніть біля одруженої людини: любов подружжя міцніє (+30 приязні), таємні романи забуваються, і кілька днів шлюб не слабшає. Те саме — у меню людини (ПКМ).";
+                case GodPower.Divorce: return "Клацніть біля одруженої людини: подружжя розлучається. Діти лишаються з матір'ю, згодом кожен може знайти нове кохання. Те саме — у меню людини (ПКМ).";
+                case GodPower.Demolish: return "Клацніть по будівлі чи будові, а потім ще раз для підтвердження: вона зникне без сліду, лишиться тільки пил. Мешканці шукатимуть нову домівку, робітники звільняться, завезена на будову деревина повернеться на склад. Те саме — у меню будівлі (ПКМ).";
                 default: return "";
             }
         }
@@ -279,6 +297,7 @@ namespace VillageLife.God
                 case GodPower.BuildPantry:
                 case GodPower.BuildWatermill:
                 case GodPower.BuildWinery:
+                case GodPower.BuildSchool:   // Fix pack 6B
                 case GodPower.BuildWell: return 5f;
                 case GodPower.River: return 40f;
                 case GodPower.Festival: return 15f;
@@ -302,6 +321,10 @@ namespace VillageLife.God
                 case GodPower.SendBear: return 20f;
                 case GodPower.Curse: return 15f;
                 case GodPower.Trial: return 10f;
+                case GodPower.Matchmaker: return 12f;     // Fix pack 6
+                case GodPower.BlessMarriage: return 10f;
+                case GodPower.Divorce: return 12f;
+                case GodPower.Demolish: return 3f;
                 default: return 0f;
             }
         }
@@ -364,6 +387,10 @@ namespace VillageLife.God
                 case GodPower.SendWolves:
                 case GodPower.SendBear:
                 case GodPower.Trial: return new Color(0.85f, 0.3f, 0.3f, 0.85f);
+                case GodPower.Matchmaker:
+                case GodPower.BlessMarriage: return new Color(1f, 0.55f, 0.7f, 0.8f);   // Fix pack 6
+                case GodPower.Divorce: return new Color(0.6f, 0.5f, 0.75f, 0.8f);
+                case GodPower.Demolish: return new Color(0.75f, 0.62f, 0.45f, 0.85f);
                 default: return new Color(1f, 0.85f, 0.45f, 0.8f);
             }
         }
@@ -530,7 +557,7 @@ namespace VillageLife.God
                     break;
                 case GodPower.Fertility:
                     n = _settlements.BlessFertility(dir, r); ok = n > 0;
-                    message = ok ? "Благословення родючості отримали жінок: " + n : "Поруч немає подружжя, яке може мати дітей";
+                    message = ok ? "Благословення родючості отримали жінок: " + n : "Поруч немає жінки, яка може зараз завагітніти (доросла, не вагітна, без немовляти, не в полоні)";   // Fix pack 6: singles too
                     break;
                 case GodPower.Grow:
                     n = _settlements.Grow(dir, r); ok = n > 0;
@@ -560,6 +587,7 @@ namespace VillageLife.God
                 case GodPower.BuildPantry:
                 case GodPower.BuildWatermill:
                 case GodPower.BuildWinery:
+                case GodPower.BuildSchool:   // Fix pack 6B
                     var bt = p == GodPower.BuildWatermill ? BuildingType.Watermill : p == GodPower.BuildWinery ? BuildingType.Winery : p == GodPower.BuildMill ? BuildingType.Windmill : p == GodPower.BuildBakery ? BuildingType.Bakery :
                              p == GodPower.BuildDairy ? BuildingType.Dairy : p == GodPower.BuildSmokehouse ? BuildingType.Smokehouse :
                              p == GodPower.BuildApiary ? BuildingType.Apiary : p == GodPower.BuildPantry ? BuildingType.Pantry : p == GodPower.BuildHut ? BuildingType.Hut : p == GodPower.BuildStore ? BuildingType.Storehouse :
@@ -567,7 +595,7 @@ namespace VillageLife.God
                              p == GodPower.BuildPen ? BuildingType.Pen : p == GodPower.BuildTower ? BuildingType.Watchtower :
                              p == GodPower.BuildWorkshop ? BuildingType.Workshop : p == GodPower.BuildShrine ? BuildingType.Shrine :
                              p == GodPower.BuildSmithy ? BuildingType.Smithy : p == GodPower.BuildTavern ? BuildingType.Tavern :
-                             p == GodPower.BuildBarn ? BuildingType.Barn : BuildingType.Granary;
+                             p == GodPower.BuildBarn ? BuildingType.Barn : p == GodPower.BuildSchool ? BuildingType.School : BuildingType.Granary;
                     ok = _settlements.OrderBuilding(dir, bt, out message) != null;
                     break;
                 case GodPower.Festival: ok = _settlements.StartFestival(dir, out message); break;
@@ -598,6 +626,17 @@ namespace VillageLife.God
                     message = "Метеорит мчить до землі...";
                     break;
                 }
+                case GodPower.Matchmaker: ok = PairAt(dir, out message); break;   // Fix pack 6: two clicks, two people
+                case GodPower.BlessMarriage:
+                case GodPower.Divorce:
+                {
+                    // Fix pack 6: the married person nearest the click (a prisoner too: the bond is the god's business)
+                    var wedded = _settlements.PersonNear(dir, PersonPickRadius, o => o.IsMarried);
+                    if (wedded == null) { message = "Клацніть біля одруженої людини"; ok = false; break; }
+                    ok = p == GodPower.Divorce ? _settlements.GodDivorce(wedded, out message) : _settlements.GodBlessMarriage(wedded, out message);
+                    break;
+                }
+                case GodPower.Demolish: ok = DemolishAt(dir, out message); break;   // Fix pack 6: click, then click again
                 case GodPower.Trial:
                     ok = Trials.Instance != null && Trials.Instance.StartAt(dir, out message);
                     if (Trials.Instance == null) message = "Випробування недоступні";
@@ -618,12 +657,133 @@ namespace VillageLife.God
                 if (fear > 0f) { AddFaith(fear); FearFaith += fear; message += WrathText.Fear(fear); }
             }
             else if (p == GodPower.Meteor) { }   // Stage 14: MeteorFx shows the fall and the impact
+            else if (p == GodPower.Demolish) { }   // Fix pack 6: SettlementManager.GodDemolish raises the dust itself
             else if (GodPowerInfo.IsHeightPower(p))
             {
                 DivineEffect.Beam(ground, dir, GodPowerInfo.Tint(p), Mathf.Min(r * 0.25f, 4f));
                 AudioManager.PlayAt(AudioManager.Sfx.Thunder, ground, 0.6f);
             }
             else { DivineEffect.Beam(ground, dir, GodPowerInfo.Tint(p), r > 0f ? Mathf.Min(r * 0.25f, 4f) : 1.6f); AudioManager.PlayAt(AudioManager.Sfx.Chime, ground); }
+            return true;
+        }
+
+        // ---------------------------------------------------------------- Fix pack 6: two-click powers, the person and building menus
+
+        /// <summary>Fix pack 6: how near the click a person must stand for Matchmaker / BlessMarriage / Divorce.</summary>
+        const float PersonPickRadius = 5f;
+        /// <summary>Fix pack 6: seconds the first click of Demolish waits for the confirming second click.</summary>
+        const float DemolishConfirmSeconds = 10f;
+        int _pairFirstId = -1;
+        int _demolishArmedId = -1;
+        float _demolishArmedAt;
+
+        /// <summary>Fix pack 6: the half-made choice of a two-click power (shown in the god panel), or null.</summary>
+        public string PendingHint
+        {
+            get
+            {
+                if (_settlements == null) return null;
+                if (_pairFirstId >= 0)
+                {
+                    var a = _settlements.GetVillager(_pairFirstId);
+                    if (a != null && a.Alive) return "Обрано: " + a.FullName + " — тепер клацніть біля другої людини.";
+                }
+                if (_demolishArmedId >= 0 && Time.unscaledTime - _demolishArmedAt <= DemolishConfirmSeconds)
+                    return "Клацніть по тій самій будівлі ще раз, щоб знести її.";
+                return null;
+            }
+        }
+
+        /// <summary>Fix pack 6: forgets the first click of Matchmaker / Demolish (InteractionController calls it on a mode change).</summary>
+        public void CancelPending()
+        {
+            _pairFirstId = -1;
+            _demolishArmedId = -1;
+        }
+
+        /// <summary>Fix pack 6: the person menu chose the first of the pair; the next click (Matchmaker power) picks the second.</summary>
+        public void BeginPairing(VillagerData first)
+        {
+            _demolishArmedId = -1;
+            _pairFirstId = first != null && SettlementManager.CanBePaired(first) ? first.Id : -1;
+        }
+
+        /// <summary>Fix pack 6: Matchmaker. First click: the single adult nearest the click; second click: the partner.
+        /// Faith is spent only when the two are married (Apply returns false after the first click).</summary>
+        bool PairAt(Vector3 dir, out string message)
+        {
+            message = null;
+            var first = _pairFirstId >= 0 ? _settlements.GetVillager(_pairFirstId) : null;
+            if (first != null && !SettlementManager.CanBePaired(first)) first = null;
+            if (first == null)
+            {
+                _pairFirstId = -1;
+                var a = _settlements.PersonNear(dir, PersonPickRadius, SettlementManager.CanBePaired);
+                if (a == null) { message = "Клацніть біля самотньої дорослої людини (не в полоні)"; return false; }
+                _pairFirstId = a.Id;
+                message = "Обрано: " + a.FullName + ". Тепер клацніть біля того, з ким бог зведе " + (a.Gender == Gender.Female ? "її" : "його") + " (ПКМ або Esc — скасувати)";
+                return false;
+            }
+            var b = _settlements.PersonNear(dir, PersonPickRadius, o => o != first && SettlementManager.CanBePaired(o) && SocialUtil.CanCourt(first, o));
+            if (b == null)
+            {
+                message = "Поруч немає пари для " + first.FirstName + ": потрібна самотня доросла людина протилежної статі, не родич";
+                return false;
+            }
+            if (!_settlements.GodPair(first, b, out message)) return false;
+            _pairFirstId = -1;
+            return true;
+        }
+
+        /// <summary>Fix pack 6: Demolish. The first click on a building asks, a second click on it within
+        /// DemolishConfirmSeconds removes it (the destructive confirmation of this two-click power).</summary>
+        bool DemolishAt(Vector3 dir, out string message)
+        {
+            message = null;
+            var b = _settlements.BuildingNear(dir);
+            if (b == null) { _demolishArmedId = -1; message = "Клацніть по будівлі або будові, яку треба знести"; return false; }
+            if (_demolishArmedId != b.Id || Time.unscaledTime - _demolishArmedAt > DemolishConfirmSeconds)
+            {
+                _demolishArmedId = b.Id;
+                _demolishArmedAt = Time.unscaledTime;
+                message = "Знести «" + b.Name + "» назавжди? Клацніть по ній ще раз, щоб підтвердити (ПКМ або Esc — скасувати)";
+                return false;
+            }
+            _demolishArmedId = -1;
+            return _settlements.GodDemolish(b, out message);
+        }
+
+        /// <summary>Fix pack 6: BlessMarriage / Divorce from the person menu (the same cost and effect as the power).</summary>
+        public bool ApplyToPerson(GodPower p, VillagerData v, out string message)
+        {
+            message = null;
+            if (v == null || !v.Alive) return false;
+            if (!CanAfford(p)) { message = "Недостатньо віри (потрібно " + GodPowerInfo.Cost(p).ToString("0") + ")"; return false; }
+            bool ok;
+            switch (p)
+            {
+                case GodPower.BlessMarriage: ok = _settlements.GodBlessMarriage(v, out message); break;
+                case GodPower.Divorce: ok = _settlements.GodDivorce(v, out message); break;
+                default: ok = false; break;
+            }
+            if (!ok) return false;
+            Faith -= GodPowerInfo.Cost(p);
+            var view = _settlements.GetView(v.Id);
+            if (view != null) DivineEffect.Beam(view.transform.position, _planet.DirectionOf(view.transform.position), GodPowerInfo.Tint(p), 0.9f, 25f, 1.6f);
+            PowerApplied?.Invoke(p, v.Position.normalized, true);
+            return true;
+        }
+
+        /// <summary>Fix pack 6: Demolish from the building menu (the menu asks for the confirmation itself).</summary>
+        public bool DemolishBuilding(BuildingData b, out string message)
+        {
+            message = null;
+            if (b == null) return false;
+            if (!CanAfford(GodPower.Demolish)) { message = "Недостатньо віри (потрібно " + GodPowerInfo.Cost(GodPower.Demolish).ToString("0") + ")"; return false; }
+            Vector3 at = b.Position.normalized;
+            if (!_settlements.GodDemolish(b, out message)) return false;
+            Faith -= GodPowerInfo.Cost(GodPower.Demolish);
+            PowerApplied?.Invoke(GodPower.Demolish, at, true);
             return true;
         }
 

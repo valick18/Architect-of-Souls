@@ -372,11 +372,28 @@ namespace VillageLife.God
             if (adult && v.Gender == Gender.Female && v.IsMarried && !v.Pregnant && v.ChildrenIds.Count == 0 &&
                 v.AgeYears <= sp.FertileMaxAge && s.ChildlessSinceDay >= 0 && day - s.ChildlessSinceDay >= 1)
                 Consider(PersonalNeed.Child, 0.25f, ref need, ref urgency);
-            if (adult && !v.IsMarried && v.AgeYears >= sp.AdultAge + 4f && v.AgeYears <= sp.FertileMaxAge)
+            // Fix pack 5: people find partners themselves (courtship, weddings with friendly neighbours). A single prays for
+            // one only after two days with nobody suitable at home, or now and then (1 day in 16) after 24; it used to be
+            // every unmarried adult from 20 on, so the god had to pair almost everybody
+            if (adult && !v.IsMarried && v.AgeYears >= sp.AdultAge + 4f && v.AgeYears <= sp.FertileMaxAge &&
+                (_settlements.LonelyDays(v) >= 2 || (v.AgeYears >= sp.AdultAge + 8f && RarePartnerPrayer(v, day))))
                 Consider(PersonalNeed.Partner, 0.2f, ref need, ref urgency);
             if (stage == LifeStage.Elder && knowledge && v.Traits != null && v.Traits.Curiosity > 0.55f)
                 Consider(PersonalNeed.Knowledge, 0.15f, ref need, ref urgency);
             return urgency > 0f;
+        }
+
+        /// <summary>Fix pack 5: a stable roll per villager and day (1 in 16), so the prayer does not flicker in the list.</summary>
+        static bool RarePartnerPrayer(VillagerData v, int day)
+        {
+            unchecked
+            {
+                uint h = (uint)v.Id * 2654435761u ^ (uint)day * 40503u;
+                h ^= h >> 15;
+                h *= 2246822519u;
+                h ^= h >> 13;
+                return (h & 15u) == 0u;
+            }
         }
 
         /// <summary>Answers one villager's prayer directly (costs faith). Grants prayer faith and happiness.</summary>

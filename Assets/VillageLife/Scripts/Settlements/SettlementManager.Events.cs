@@ -317,7 +317,7 @@ namespace VillageLife.Settlements
         bool TryPlanTechBuilding(SettlementRuntime rt, int pop)
         {
             var s = rt.Data;
-            int farms = 0, wells = 0, pens = 0, towers = 0, shops = 0, granaries = 0, shrines = 0, smithies = 0, taverns = 0, barns = 0;
+            int farms = 0, wells = 0, pens = 0, towers = 0, shops = 0, granaries = 0, shrines = 0, smithies = 0, taverns = 0, barns = 0, schools = 0;
             foreach (var b in s.Buildings)
             {
                 switch (b.Type)
@@ -332,10 +332,11 @@ namespace VillageLife.Settlements
                     case BuildingType.Smithy: smithies++; break;
                     case BuildingType.Tavern: taverns++; break;
                     case BuildingType.Barn: barns++; break;
+                    case BuildingType.School: schools++; break;   // Fix pack 6B
                 }
             }
             BuildingType? type = null;
-            if (TechTree.Has(s, TechId.Wells) && wells == 0 && (!s.HasWater || pop >= 8)) type = BuildingType.Well;
+            if (WellWanted(rt, pop, wells)) type = BuildingType.Well;   // Fix pack 6B: was one well only (wells == 0 && (!HasWater || pop >= 8)); now 1 per ~10 people when water is far or people were thirsty
             else if (TechTree.Has(s, TechId.Farming) && pop >= 5 && farms < 1 + pop / 10) type = BuildingType.Farm;
             else if (pens == 0 && BuildingCatalog.Unlocked(BuildingType.Pen, s) && (TechTree.Has(s, TechId.Herding) || TameAnimals(s.Id) > 0))
                 type = BuildingType.Pen;
@@ -343,6 +344,7 @@ namespace VillageLife.Settlements
                 type = BuildingType.Watchtower;
             else if (granaries == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Granary, s)) type = BuildingType.Granary;
             else if (shops == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Workshop, s)) type = BuildingType.Workshop;
+            else if (BuildingCatalog.Unlocked(BuildingType.School, s) && SchoolWanted(rt, schools)) type = BuildingType.School;   // Fix pack 6B: 4+ children
             // Stage 13: more kinds of buildings, and more (bigger) pens when the herd grows
             else if (shrines == 0 && pop >= 6) type = BuildingType.Shrine;
             else if (smithies == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Smithy, s)) type = BuildingType.Smithy;
@@ -398,6 +400,8 @@ namespace VillageLife.Settlements
                 Notifications.Post("«" + rt.Data.Name + "»: відкрилася корчма, люди вечорами збираються разом", b.Position);
             else if (b.Type == BuildingType.Barn)
                 Notifications.Post("«" + rt.Data.Name + "»: збудовано хлів, на пасовищі вміщується більше худоби", b.Position);
+            else if (b.Type == BuildingType.School)   // Fix pack 6B
+                Notifications.Post("«" + rt.Data.Name + "»: відкрилася школа! Удень діти вчитимуться грамоти й ремесел", b.Position);
         }
     }
 }

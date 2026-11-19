@@ -317,6 +317,7 @@ namespace VillageLife.UI
                 case BuildingType.Smithy: return "Кузня буде!";
                 case BuildingType.Tavern: return "Скоро корчма!";
                 case BuildingType.Barn: return "Хлів для худоби";
+                case BuildingType.School: return "Школа для дітей!";   // Fix pack 6B
             }
             return Pick(Build, v, slot);
         }

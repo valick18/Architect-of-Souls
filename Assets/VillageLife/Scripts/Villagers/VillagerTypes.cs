@@ -18,6 +18,11 @@ namespace VillageLife.Villagers
             "приручає тварину", "полює", "пасе худобу", "б'ється з хижаком", "молиться"
         };
         public static string GetName(ActionType a) => Names[(int)a];
+
+        /// <summary>Fix pack 6B: the action as the panels show it (a lesson at the school reads as such).</summary>
+        public static string Describe(VillagerData v) =>
+            v == null ? "" : v.Action == ActionType.Study && v.TargetBuildingId >= 0
+                ? (v.Profession == VillageLife.Jobs.Profession.Scholar ? "навчає дітей у школі" : "навчається в школі") : GetName(v.Action);
     }
 
     [Serializable]

@@ -86,6 +86,10 @@ namespace VillageLife.UI
         static readonly GodPower[] GroundPowers =
             { GodPower.FoodGift, GodPower.Rain, GodPower.Heal, GodPower.Festival, GodPower.Lightning, GodPower.CreateMan, GodPower.CreateWoman };
         static readonly VillagerPower[] Blessings = { VillagerPower.Heal, VillagerPower.Inspire, VillagerPower.Matchmake, VillagerPower.Grow };
+        /// <summary>Fix pack 6: the god's powers over a marriage in the person menu.</summary>
+        static readonly GodPower[] MarriagePowers = { GodPower.BlessMarriage, GodPower.Divorce };
+        /// <summary>Fix pack 6: building id whose demolition the menu asks to confirm (-1 = none); _confirmNext is handed to Open.</summary>
+        int _confirmDemolishId = -1, _confirmNext = -1;
 
         public bool IsOpen => _open;
 
@@ -123,6 +127,8 @@ namespace VillageLife.UI
 
         void Open(ContextRequest request)
         {
+            _confirmDemolishId = _confirmNext;   // Fix pack 6: -1 for every new right click
+            _confirmNext = -1;
             _req = request;
             _open = true;
             _openedFrame = Time.frameCount;
@@ -609,6 +615,34 @@ namespace VillageLife.UI
                     if (msg != null) Notifications.Post(msg);
                 }, PowerLocks.IconOf(vp));
             }
+            // Fix pack 6: love and marriage by the god's will (the same powers as in the «Життя» tab)
+            if (stage >= LifeStage.Adult && !v.IsCaptive)
+            {
+                if (!v.IsMarried)
+                {
+                    float pc = GodPowerInfo.Cost(GodPower.Matchmaker);
+                    Add(GodPowerInfo.Name(GodPower.Matchmaker) + "… (" + pc.ToString("0") + " віри, клік біля другої людини)", _god.Faith >= pc, () =>
+                    {
+                        if (!v.Alive || !SettlementManager.CanBePaired(v)) return;
+                        if (!(_interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == GodPower.Matchmaker)) _interaction.TogglePower(GodPower.Matchmaker);
+                        _god.BeginPairing(v);
+                        Notifications.Post("Клацніть біля того, з ким бог зведе " + v.FirstName + " (ПКМ або Esc — скасувати)");
+                    }, PowerLocks.IconOf(GodPower.Matchmaker));
+                }
+                else
+                {
+                    foreach (var mp in MarriagePowers)
+                    {
+                        var marriagePower = mp;
+                        float mc = GodPowerInfo.Cost(mp);
+                        Add(GodPowerInfo.Name(mp) + " (" + mc.ToString("0") + " віри)", _god.Faith >= mc, () =>
+                        {
+                            _god.ApplyToPerson(marriagePower, v, out string msg);
+                            if (msg != null) Notifications.Post(msg);
+                        }, PowerLocks.IconOf(mp));
+                    }
+                }
+            }
             return true;
         }
 
@@ -635,6 +669,20 @@ namespace VillageLife.UI
             if (view == null || view.Data == null) return false;
             var b = view.Data;
             var rt = _settlements.GetRuntime(b.SettlementId);
+            float demolishCost = GodPowerInfo.Cost(GodPower.Demolish);   // Fix pack 6
+            if (_confirmDemolishId == b.Id)
+            {
+                // Fix pack 6: the destructive action asks first (the row below re-opened the menu in this state)
+                Header((b.UnderConstruction ? "Розібрати будову «" : "Знести «") + b.Name + "» назавжди?");
+                if (b.Residents.Count > 0) Info("Мешканці (" + b.Residents.Count + ") лишаться без даху");
+                Add("Так, знести (" + demolishCost.ToString("0") + " віри)", _god.Faith >= demolishCost, () =>
+                {
+                    _god.DemolishBuilding(b, out string msg);
+                    if (msg != null) Notifications.Post(msg);
+                }, PowerLocks.IconOf(GodPower.Demolish));
+                Add("Ні, залишити", true, () => { });
+                return true;
+            }
             Header(b.Name + (b.UnderConstruction ? " · " + Mathf.RoundToInt(b.Progress01 * 100f) + "%" : ""));
             Add("Відкрити панель будівлі", true, () =>
             {
@@ -704,6 +752,13 @@ namespace VillageLife.UI
                 }
                 if (names.Length > 0) Info("Живуть: " + names);
             }
+            // Fix pack 6: the god removes it (asks first: the menu re-opens with the confirmation)
+            int demolishId = b.Id;
+            Add((b.UnderConstruction ? "Розібрати будову" : "Знести будівлю") + "… (" + demolishCost.ToString("0") + " віри)", _god.Faith >= demolishCost, () =>
+            {
+                _confirmNext = demolishId;
+                Open(_req);
+            }, PowerLocks.IconOf(GodPower.Demolish));
             return true;
         }
 

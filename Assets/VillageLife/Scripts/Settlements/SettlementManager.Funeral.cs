@@ -71,6 +71,12 @@ namespace VillageLife.Settlements
         {
             float fr = CemeteryView.FenceRadius;
             float r = Mathf.Max(rt.Radius, 6f);
+            // Fix pack 5: first a place whose gate opens onto free ground, with a walkable lane round the fence; the old
+            // tiers below (lanes of 1.0 / 0.4 or even overlapping fences, fields in front of the gate) stay as a fallback
+            System.Func<Vector3, bool> open = d => YardSpotOpen(rt, d);
+            if (FindFreeSpot(rt, r * 0.95f, r * 1.5f, fr + 1.5f, out spot, open)) return true;
+            if (FindFreeSpot(rt, r * 1.3f, r * 2.6f, fr + 1.5f, out spot, open)) return true;
+            if (FindFreeSpot(rt, r * 2f, r * 4.5f, fr + 1.5f, out spot, open)) return true;
             if (FindFreeSpot(rt, r * 0.95f, r * 1.5f, fr + 1.5f, out spot)) return true;
             if (FindFreeSpot(rt, r * 1.3f, r * 2.6f, fr + 1.0f, out spot)) return true;
             if (FindFreeSpot(rt, r * 2f, r * 4.5f, fr + 0.4f, out spot)) return true;
@@ -227,7 +233,7 @@ namespace VillageLife.Settlements
             Vector3 up = grave.normalized;
             Vector3 f = Tangent(up, CemeteryView.Forward(YardCenter(s, c.Yard), s.Center), Vector3.forward);
             Vector3 right = Vector3.Cross(up, f).normalized;   // the pit's local +X
-            return Offset(up, f * along + right * across);
+            return InsideYard(s, c.Yard, grave, Offset(up, f * along + right * across));   // Fix pack 5: never on the rails
         }
 
         /// <summary>Stage 25: the one fixed place of the gravedigger: beside the pit's long side, opposite the heap.</summary>
@@ -371,7 +377,7 @@ namespace VillageLife.Settlements
         }
 
         /// <summary>A land point between minR and maxR from the campfire, clear of buildings, trees, water, cemetery and pasture.</summary>
-        bool FindFreeSpot(SettlementRuntime rt, float minR, float maxR, float clearance, out Vector3 spot)
+        bool FindFreeSpot(SettlementRuntime rt, float minR, float maxR, float clearance, out Vector3 spot, System.Func<Vector3, bool> accept = null)
         {
             var s = rt.Data;
             float R = _planet.Data.Radius;
@@ -402,6 +408,7 @@ namespace VillageLife.Settlements
                     for (int y = 0; y < YardCount(s); y++) clear = Mathf.Min(clear, SphericalMath.ArcDistance(YardCenter(s, y), d, R) - CemeteryView.FenceRadius);
                     if (s.HasPasture) clear = Mathf.Min(clear, SphericalMath.ArcDistance(s.Pasture, d, R) - PastureRadiusOf(s));
                     if (clear < clearance) continue;
+                    if (accept != null && !accept(d)) continue;   // Fix pack 5
                     float score = Mathf.Min(clear, clearance * 2f) - ring * 0.5f;
                     if (score > bestScore) { bestScore = score; spot = d; }
                 }
@@ -411,6 +418,70 @@ namespace VillageLife.Settlements
         }
 
         static float BuildingCatalog_Footprint(BuildingData b) => BuildingCatalog.Footprint(b.Type);
+
+        /// <summary>
+        /// Fix pack 5: a cemetery at d (its gate faces the village) can be walked into and out of: the ground 2.2 units in
+        /// front of the gate is dry and clear of houses and fields, and a lane of FenceLane stays between its fence and
+        /// the fences of the other cemeteries and the pasture.
+        /// </summary>
+        bool YardSpotOpen(SettlementRuntime rt, Vector3 d)
+        {
+            var s = rt.Data;
+            float R = _planet.Data.Radius, fr = CemeteryView.FenceRadius;
+            Vector3 gate = SphericalMath.MoveTowards(d, s.Center, (fr + 2.2f) / R);
+            if (_planet.Data.IsWater(gate)) return false;
+            foreach (var b in s.Buildings)
+            {
+                if (b == null) continue;
+                float reach = b.Type == BuildingType.Farm ? FieldHalf * 1.42f : BuildingCatalog.Footprint(b.Type);
+                if (SphericalMath.ArcDistance(gate, b.Position, R) < reach + 1.2f) return false;
+            }
+            for (int y = 0; y < YardCount(s); y++)
+            {
+                Vector3 yc = YardCenter(s, y);
+                if (SphericalMath.ArcDistance(d, yc, R) < 2f * fr + FenceLane || SphericalMath.ArcDistance(gate, yc, R) < fr + 1.5f) return false;
+            }
+            if (s.HasPasture)
+            {
+                float pr = PastureRadiusOf(s);
+                if (SphericalMath.ArcDistance(d, s.Pasture, R) < pr + fr + FenceLane || SphericalMath.ArcDistance(gate, s.Pasture, R) < pr + 1.5f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Fix pack 5: places of the funeral inside a cemetery stay this far from its centre (the rails are at 6.2,
+        /// walkers are kept 0.65 off them, the path grid 0.75).</summary>
+        const float YardInner = CemeteryView.FenceRadius - 0.9f;
+
+        /// <summary>
+        /// Fix pack 5: a place at a grave pulled inside the fence. The gravedigger's and the helpers' places at the front graves
+        /// (5.55-5.7 from the centre) and many mourners' places (2.4-4.2 round the grave in any direction) lay on the rails or
+        /// outside: nobody could reach them, people pressed against the fence. Graves of old overfull yards that lie outside
+        /// the fence keep their places.
+        /// </summary>
+        Vector3 InsideYard(SettlementData s, int yard, Vector3 grave, Vector3 p)
+        {
+            float R = _planet.Data.Radius;
+            Vector3 c = YardCenter(s, yard).normalized;
+            if (SphericalMath.ArcDistance(grave, c, R) > CemeteryView.FenceRadius - 0.5f) return p;
+            if (SphericalMath.ArcDistance(p, c, R) <= YardInner) return p;
+            SphericalMath.TangentBasis(c, out var t1, out _);
+            Vector3 t = SphericalMath.ProjectTangent(p - c, c, t1);
+            return SphericalMath.Rotate(c, t, YardInner / R);
+        }
+
+        /// <summary>Fix pack 5: a helper's place round the grave, inside the fence.</summary>
+        Vector3 YardRingSpot(SettlementData s, CorpseRecord c, Vector3 grave, float ang, float dist) =>
+            InsideYard(s, c.Yard, grave, GraveRingSpot(grave, ang, dist));
+
+        /// <summary>Fix pack 5: the place of mourner i at the grave: inside the fence and at most 4.6 from the grave.</summary>
+        Vector3 MournerSpot(SettlementData s, CorpseRecord c, Vector3 grave, int i)
+        {
+            Vector3 p = YardRingSpot(s, c, grave, i * 2.39996f, 2.4f + (i % 3) * 0.9f);
+            if (SphericalMath.ArcDistance(p, grave, _planet.Data.Radius) > 4.6f)
+                p = InsideYard(s, c.Yard, grave, SphericalMath.MoveTowards(grave, p, 2.4f / _planet.Data.Radius));
+            return p;
+        }
 
         // ---------------------------------------------------------------- the funeral
 
@@ -579,7 +650,7 @@ namespace VillageLife.Settlements
                                 for (int h = 0; h < BearerCount(c); h++)
                                 {
                                     var b = Bearer(c, h);
-                                    if (b == null || !StepToward(b, h == 0 ? FootPitSpot(s, c, grave) : GraveRingSpot(grave, 1.2f + h * 2.1f, 2.4f), 1.5f * minutes, 0.4f)) continue;
+                                    if (b == null || !StepToward(b, h == 0 ? FootPitSpot(s, c, grave) : YardRingSpot(s, c, grave, 1.2f + h * 2.1f, 2.4f), 1.5f * minutes, 0.4f)) continue;   // Fix pack 5: inside the fence
                                     if (h == 0) { DigAt(b, grave); diggers++; continue; }
                                     b.LookAt = grave;
                                     b.HasLookAt = true;
@@ -598,7 +669,7 @@ namespace VillageLife.Settlements
                             {
                                 var b = h < 0 ? u : Bearer(c, h);
                                 if (b == null) continue;
-                                Vector3 spot = h < 0 ? LeaderPitSpot(s, c, grave) : h == 0 ? FootPitSpot(s, c, grave) : GraveRingSpot(grave, 1.2f + h * 2.1f, 2.4f);   // Stage 25
+                                Vector3 spot = h < 0 ? LeaderPitSpot(s, c, grave) : h == 0 ? FootPitSpot(s, c, grave) : YardRingSpot(s, c, grave, 1.2f + h * 2.1f, 2.4f);   // Stage 25 (Fix pack 5: inside the fence)
                                 if (!StepToward(b, spot, 1.5f * minutes, 0.4f)) continue;
                                 if (k >= lower && h <= 0) { DigAt(b, grave); continue; }   // filling the grave
                                 b.LookAt = grave;
@@ -722,7 +793,10 @@ namespace VillageLife.Settlements
             float d = SphericalMath.ArcDistance(u.Position, target, R);
             u.HasLookAt = false;
             if (d <= reach) { u.Phase = ActionPhase.Performing; u.Action = ActionType.Idle; return true; }
-            Vector3 next = SphericalMath.MoveTowards(u.Position, target, Mathf.Min(units, d) / R);
+            // Fix pack 5: round the fence to its gate and through it, not across the rails
+            Vector3 aim = GateWaypoint(u, target);
+            float da = SphericalMath.ArcDistance(u.Position, aim, R);
+            Vector3 next = SphericalMath.MoveTowards(u.Position, aim, Mathf.Min(units, da) / R);
             if (_planet.Data.IsWater(next)) return true;   // cannot get closer
             u.PreviousPosition = u.Position;
             u.Position = next;
@@ -774,7 +848,7 @@ namespace VillageLife.Settlements
                 if (msp.IsInfant(o.AgeYears)) continue;   // rides with its mother
                 if (!close && (others >= maxOthers || o.Sick || msp.StageOf(o.AgeYears) == LifeStage.Child || IsBusyElsewhere(rt, o))) continue;
                 bool busy = MournerBusy(o);
-                Vector3 spot = GraveRingSpot(grave, n * 2.39996f, 2.4f + (n % 3) * 0.9f);
+                Vector3 spot = MournerSpot(rt.Data, c, grave, n);   // Fix pack 5: inside the fence, never on the rails
                 if (c.Phase >= 2 && !busy && (_planet.Data.IsWater(spot) || !_brain.OrderMove(o, rt, spot))) continue;   // Stage 16: in procession first
                 c.Mourners.Add(o.Id);
                 o.MourningFor = c.VillagerId;
@@ -825,7 +899,7 @@ namespace VillageLife.Settlements
                 float d = SphericalMath.ArcDistance(o.Position, grave, R);
                 if (d > 5.2f)
                 {
-                    Vector3 ring = GraveRingSpot(grave, idx * 2.39996f, 2.4f + (idx % 3) * 0.9f);
+                    Vector3 ring = MournerSpot(rt.Data, c, grave, idx);   // Fix pack 5
                     if (o.Action != ActionType.MoveOrder || SphericalMath.ArcDistance(o.Destination, ring, R) > 2f)
                     {
                         o.HoldUntil = 0;
@@ -896,7 +970,7 @@ namespace VillageLife.Settlements
                 if (best == null) continue;
                 _brain.StopCurrent(best, rt);
                 best.Undertaker = true;
-                Karma.Good(best, 1, "ніс(ла) домовину на похороні");   // Stage 23
+                // Fix pack 6: carrying the coffin is karma-neutral now (was Karma.Good +1 "ніс(ла) домовину на похороні")
                 best.Task.Active = false;
                 c.CarrierId = best.Id;
                 c.Phase = 0;
@@ -910,7 +984,7 @@ namespace VillageLife.Settlements
                     if (more == null) break;
                     _brain.StopCurrent(more, rt);
                     more.Undertaker = true;
-                    Karma.Good(more, 1, "ніс(ла) домовину на похороні");
+                    // Fix pack 6: a pallbearer earns no good deed any more (karma-neutral)
                     more.Task.Active = false;
                     c.Helpers.Add(more.Id);
                 }

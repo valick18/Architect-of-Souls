@@ -4,7 +4,8 @@ namespace VillageLife.Villagers
 {
     /// <summary>
     /// Stage 23: good and evil deeds of a person. Good deeds (healing the sick, taking in an orphan, building for the
-    /// village, carrying the dead, putting out fires, helping the family) raise GoodDeeds; evil ones stay in Misdeeds
+    /// village, digging graves for the dead, putting out fires, helping the family) raise GoodDeeds; evil ones stay in Misdeeds
+    /// (Fix pack 6: carrying a coffin is karma-neutral; digging the grave still counts)
     /// (pranks, theft, fights, betrayal, coups). The window «Добро і зло» lists the kindest and the most wicked
     /// people, the god blesses or punishes them there.
     /// </summary>

@@ -45,6 +45,17 @@ namespace VillageLife.Villagers.AI
 
         readonly System.Collections.Generic.Dictionary<int, AnimalJob> _jobs = new System.Collections.Generic.Dictionary<int, AnimalJob>();
 
+        /// <summary>
+        /// Fix pack 5: runtime watch of a walk (not saved): how far the villager tried to walk since it last got 2 units
+        /// further. A walk never timed out: a walker pressed against a fence, a wall or a crowd kept its action (eating
+        /// included) for ever and starved there. Every 12 units tried in vain it goes one level up (Pathfinder.Stuck).
+        /// </summary>
+        sealed class WalkWatch { public Vector3 Anchor; public float Tried; public int Level; }
+        readonly System.Collections.Generic.Dictionary<int, WalkWatch> _walks = new System.Collections.Generic.Dictionary<int, WalkWatch>();
+        const float StuckWalk = 12f, StuckProgress = 2f;
+        /// <summary>Fix pack 5: from this level on the walk is given up (the villager decides again).</summary>
+        const int StuckGiveUp = 3;
+
         static bool IsAnimalAction(ActionType a) => a == ActionType.Hunt || a == ActionType.Tame || a == ActionType.Fight;
 
         public VillagerBrain(PlanetData planet, int seed)
@@ -153,6 +164,22 @@ namespace VillageLife.Villagers.AI
             return true;
         }
 
+        /// <summary>
+        /// Fix pack 5: courtship. Two single adults who like each other go to meet and talk (SettlementManager.Life picks
+        /// the pair and the hour). It is their own wish, not an order of the god (no OrderUntil), so hunger, thirst and
+        /// danger still come first and the talk ends as any other.
+        /// </summary>
+        public bool StartCourtship(VillagerData v, VillagerData p, IVillageContext c)
+        {
+            if (v == null || p == null || v == p || !v.Alive || !p.Alive || v.Carried || p.Carried || v.Possessed || p.Possessed) return false;
+            if (v.OrderUntil > c.NowMinutes || p.OrderUntil > c.NowMinutes) return false;
+            var ch = ActionChoice.None(ActionType.Socialize, p.Position);
+            ch.PartnerId = p.Id;
+            ch.Score = 0.8f;
+            Start(v, c, ch);
+            return v.Action == ActionType.Socialize && v.PartnerId == p.Id;
+        }
+
         public bool OrderMove(VillagerData v, IVillageContext c, Vector3 dir)
         {
             dir.Normalize();
@@ -256,7 +283,7 @@ namespace VillageLife.Villagers.AI
         // Fix pack 3: survival tiers. Urgent: time to drop everything and go to eat / drink; it leaves about four hours
         // before the need runs out (even while working: food -5.9/h, water -9.8/h), enough to walk to the stores, a
         // bush, a spring or the shore. Lethal: below NeedInfo.Critical; even an order of the god gives way.
-        public const float UrgentFood = 35f, UrgentWater = 45f;
+        public const float UrgentFood = 35f, UrgentWater = 50f;   // Fix pack 6B: water was 45
 
         /// <summary>Fix pack 3: hungry or thirsty enough to leave work, duties and gatherings and go to eat / drink.</summary>
         public static bool HasUrgentNeed(VillagerData v) =>
@@ -335,6 +362,7 @@ namespace VillageLife.Villagers.AI
                 cause = v.Need(NeedType.Water) <= 0f ? "спраги" : v.Need(NeedType.Food) <= 0f ? "голоду" : "виснаження";
             Release(v, c);
             ToIdle(v);
+            _walks.Remove(v.Id);   // Fix pack 5
             v.Alive = false;
             v.Sick = false;
             Died?.Invoke(v, cause);
@@ -466,6 +494,7 @@ namespace VillageLife.Villagers.AI
                     SocialUtil.CountMeeting(v, p);
                     break;
             }
+            if (ch.Type == ActionType.Study && ch.BuildingId >= 0) v.TargetBuildingId = ch.BuildingId;   // Fix pack 6B: a lesson at the school
             if (v.Phase == ActionPhase.Moving && SphericalMath.ArcDistance(v.Position, v.Destination, _planet.Radius) < 0.3f)
                 v.Phase = ActionPhase.Performing;
         }
@@ -559,7 +588,12 @@ namespace VillageLife.Villagers.AI
                               (v.Action == ActionType.Play ? 1.3f : 1f) * (v.Need(NeedType.Rest) < 15f ? 0.7f : 1f) *
                               (c.IsRaining ? 0.9f : 1f);
                 var r = Move(v, speed * minutes);
-                if (r == MoveResult.Blocked) return true;
+                if (r == MoveResult.Blocked)
+                {
+                    // Fix pack 6B: a drinker stopped at the water edge (or by the crowd at the spring) drinks where it stands
+                    if (v.Action == ActionType.Drink && NearDrinkingWater6B(v, c)) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; return false; }
+                    return true;
+                }
                 if (r == MoveResult.Moving) return false;
                 v.Phase = ActionPhase.Performing;
                 v.ActionMinutes = 0f;
@@ -598,16 +632,20 @@ namespace VillageLife.Villagers.AI
                 distance *= 0.55f;
                 v.SetNeed(NeedType.Rest, v.Need(NeedType.Rest) - distance * 0.4f);
             }
+            // Fix pack 5: a goal on the rails of a fence moves just off them (it could never be reached)
+            if (Pathfinder.ReachableGoal != null && !swimming) v.Destination = Pathfinder.ReachableGoal(v, v.Destination);
             float maxAngle = distance / _planet.Radius;
             if (SphericalMath.AngleRad(v.Position, v.Destination) <= maxAngle)
             {
                 v.Position = v.Destination;
+                if (_walks.TryGetValue(v.Id, out var done)) { done.Anchor = v.Position; done.Tried = 0f; done.Level = 0; }   // Fix pack 5
                 return MoveResult.Arrived;
             }
             if (v.Action == ActionType.Drink && SphericalMath.ArcDistance(v.Position, v.Destination, _planet.Radius) <= 2.8f)
             {
                 return MoveResult.Arrived;
             }
+            if (WatchWalk(v, distance)) return MoveResult.Blocked;   // Fix pack 5: stuck for long: give the action up
             Vector3 waypoint = Pathfinder.Steer(v, _planet.Radius);   // Stage 19: round houses and trees, not through them
             Vector3 next = SphericalMath.MoveTowards(v.Position, waypoint, maxAngle);
             if (CrowdAvoidance.Resolver != null)
@@ -622,6 +660,60 @@ namespace VillageLife.Villagers.AI
             }
             v.Position = next;
             return MoveResult.Moving;
+        }
+
+        /// <summary>Fix pack 5: counts a step of a walk; true when the walker has been stuck so long that it gives the action up.</summary>
+        bool WatchWalk(VillagerData v, float distance)
+        {
+            if (!_walks.TryGetValue(v.Id, out var w)) _walks[v.Id] = w = new WalkWatch { Anchor = v.Position };
+            if (Dist(v.Position, w.Anchor) > StuckProgress) { w.Anchor = v.Position; w.Tried = 0f; w.Level = 0; return false; }
+            w.Tried += distance;
+            if (w.Tried < StuckWalk) return false;
+            w.Tried = 0f;
+            w.Level++;
+            Pathfinder.Forget(v.Id);   // level 1 and up: a fresh route (through the gate)
+            Pathfinder.Stuck?.Invoke(v, w.Level);
+            return w.Level >= StuckGiveUp;
+        }
+
+        /// <summary>Fix pack 6B: close enough to the village water (its spring / well, or any water edge) to drink.</summary>
+        bool NearDrinkingWater6B(VillagerData v, IVillageContext c)
+        {
+            var n = c.GetNode(v.TargetNodeId);
+            if (n != null && SphericalMath.ArcDistance(v.Position, n.Position, _planet.Radius) < 4f) return true;
+            return ShoreUtil.NearestWater(_planet, v.Position, 2.5f, out _, out _);
+        }
+
+        /// <summary>
+        /// Fix pack 6B: a lesson at the school (Study with TargetBuildingId = the school). Pupils add a little knowledge and
+        /// practise a skill (x1.6 with a scholar teaching next to the school); a teaching scholar adds more than by the fire.
+        /// Returns false when this is no lesson (an adult whose school is gone studies by the fire as before).
+        /// </summary>
+        bool PerformSchool6B(VillagerData v, IVillageContext c, SpeciesDefinition sp, float minutes, out bool done)
+        {
+            done = true;
+            var stage = sp.StageOf(v.AgeYears);
+            var school = c.GetBuilding(v.TargetBuildingId);
+            if (school == null || school.Type != BuildingType.School || !school.Usable || school.Burned)
+            {
+                v.TargetBuildingId = -1;
+                return stage < LifeStage.Adult;   // the pupils go home
+            }
+            float hours = minutes / 60f;
+            v.HasLookAt = true;
+            v.LookAt = school.Position;
+            if (stage >= LifeStage.Adult)
+            {
+                c.AddResearch(hours * (0.5f + v.Traits.Intelligence) * 1.8f);   // teaching (a scholar by the fire: x1.6)
+                done = v.ActionMinutes > 150f || !c.IsSchoolHours(v.Position) || v.Need(NeedType.Rest) < 20f;
+                return true;
+            }
+            float teacher = c.TeachersNear(school.Position, BuildingCatalog.Footprint(school.Type) + 5f) > 0 ? 1.6f : 1f;
+            c.AddResearch(hours * (0.12f + 0.18f * v.Traits.Intelligence) * teacher);
+            v.AddXp((SkillType)((v.Id + (int)(c.NowMinutes / 60.0)) % SkillInfo.Count), hours * 0.5f * teacher);
+            v.SetNeed(NeedType.Social, v.Need(NeedType.Social) + minutes * 0.08f);
+            done = v.ActionMinutes > 180f || !c.IsSchoolHours(v.Position) || v.Need(NeedType.Rest) < 20f || HasUrgentNeed(v);
+            return true;
         }
 
         bool OnArrive(VillagerData v, IVillageContext c)
@@ -703,6 +795,7 @@ namespace VillageLife.Villagers.AI
                 case ActionType.Build:
                     return PerformBuild(v, c, sp, minutes);
                 case ActionType.Study:
+                    if (v.TargetBuildingId >= 0 && PerformSchool6B(v, c, sp, minutes, out bool schoolDone)) return schoolDone;   // Fix pack 6B
                     c.AddResearch(minutes / 60f * (0.5f + v.Traits.Intelligence) * (v.Profession == Profession.Scholar ? 1.6f : 0.8f));
                     v.HasLookAt = true;
                     v.LookAt = c.Camp;

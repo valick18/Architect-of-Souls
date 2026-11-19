@@ -588,6 +588,16 @@ namespace VillageLife.Settlements
             var lrt = GetRuntime(loser.Id);
             if (wrt == null || lrt == null) return;
             EndWarPair(winner, loser);
+            // Fix pack 6B: a conquered village close by is annexed whole (people with their homes, wells, fields and stock)
+            if (MergeBlocker6B(winner, loser) == null)
+            {
+                string lname = loser.Name;
+                int pop = lrt.Population;
+                MergeSettlements6B(winner, loser, true);
+                Notifications.Post("ЗАВОЮВАННЯ: «" + winner.Name + "» приєднало підкорене «" + lname + "»: " + pop + " мешк., їхні хати, колодязі, поля й запаси тепер належать «" +
+                                   winner.Name + "». Тепер це одне поселення.", winner.Center);
+                return;
+            }
             var people = new List<VillagerData>(lrt.Residents);
             int moved = 0;
             foreach (var v in people)

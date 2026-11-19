@@ -43,7 +43,9 @@ namespace VillageLife.Settlements
     /// <summary>
     /// Fix pack (UI): what a council (or a running war) is heading towards, for the forecast of the Diplomacy window.
     /// </summary>
-    public enum DiplomacyIntent { Alliance, BreakAlliance, War, Tribute, Envoys, Peace, Conquest }
+    public enum DiplomacyIntent { Alliance, BreakAlliance, War, Tribute, Envoys, Peace, Conquest,
+        // Fix pack 6B (appended): two settlements become one
+        Union }
 
     /// <summary>
     /// Fix pack (UI): one line of the diplomacy forecast. Built by SettlementManager.ForecastDiplomacy from the same rules
@@ -626,7 +628,7 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             int pop = rt.Population;
-            if (pop < 6 || !(pop > s.Beds + 6 || pop > 35)) return;
+            if (pop < 6 || !(pop > s.Beds + 6 || pop > 60)) return;   // Fix pack 6B: was pop > 35: every village was split at 35 people
             if (day - s.LastMigrationDay < MigrationIntervalDays) return;
             s.LastMigrationDay = day; // also when nobody leaves: try again in 3 days
             var sp = SpeciesRegistry.Get(s.SpeciesId);
@@ -845,6 +847,7 @@ namespace VillageLife.Settlements
                     ForecastCouncil(s, o, s.ContactRelations[k], into);
                 }
             }
+            ForecastUnions6B(into);   // Fix pack 6B: «Об'єднання»
             // an alliance (or its end) concerns the pair: keep the line of the side that is closer to it
             for (int i = into.Count - 1; i >= 0; i--)
             {

@@ -734,6 +734,7 @@ namespace VillageLife.UI
             _shownForecast.Sort(CompareForecast);
             int shown = 0;
             shown += ForecastGroup(c, "Війни: як можуть скінчитися", DiplomacyIntent.Peace, DiplomacyIntent.Conquest);
+            shown += ForecastGroup(c, "Об'єднання поселень", DiplomacyIntent.Union, DiplomacyIntent.Union);   // Fix pack 6B
             shown += ForecastGroup(c, "Загроза війни й данини", DiplomacyIntent.War, DiplomacyIntent.Tribute);
             shown += ForecastGroup(c, "Можливі союзи", DiplomacyIntent.Alliance, DiplomacyIntent.Alliance);
             shown += ForecastGroup(c, "Союзи під загрозою", DiplomacyIntent.BreakAlliance, DiplomacyIntent.BreakAlliance);
@@ -809,6 +810,7 @@ namespace VillageLife.UI
                 case DiplomacyIntent.Tribute: return a + " може вимагати данину від " + b;
                 case DiplomacyIntent.Envoys: return a + " може надіслати послів миру до " + b;
                 case DiplomacyIntent.Conquest: return a + " підкорює " + b;
+                case DiplomacyIntent.Union: return a + " і " + b + " об'єднуються в одне поселення";   // Fix pack 6B
                 default: return a + " і " + b + " можуть укласти мир";
             }
         }
@@ -823,6 +825,7 @@ namespace VillageLife.UI
                 case DiplomacyIntent.Tribute: return "данина";
                 case DiplomacyIntent.Envoys: return "посли";
                 case DiplomacyIntent.Conquest: return "завоювання";
+                case DiplomacyIntent.Union: return "об'єднання";   // Fix pack 6B
                 default: return "мир";
             }
         }
@@ -831,6 +834,7 @@ namespace VillageLife.UI
         {
             switch (i)
             {
+                case DiplomacyIntent.Union:   // Fix pack 6B: coloured like an alliance
                 case DiplomacyIntent.Alliance: return AllyColor;
                 case DiplomacyIntent.BreakAlliance: return UiToolkitRoot.Accent;
                 case DiplomacyIntent.War:

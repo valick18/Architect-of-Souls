@@ -69,5 +69,15 @@ namespace VillageLife.Villagers.AI
         Vector3 PenPoint { get; }
         bool HasOpenPrayer { get; }
         void OnPrayed(VillagerData v, float minutes);
+
+        // ---- Fix pack 6B: water and school ----
+        /// <summary>Nearest water node of the village ignoring dangers (a thirsty villager risks it).</summary>
+        ResourceNode FindWaterAnywhere(Vector3 from, float maxDistance);
+        /// <summary>Nearest usable, unburnt school of the village within maxDistance (null = none).</summary>
+        BuildingData FindSchool(Vector3 from, float maxDistance);
+        /// <summary>Daytime school hours (8-16 local solar time) at this place.</summary>
+        bool IsSchoolHours(Vector3 dir);
+        /// <summary>Grown-up scholars teaching (studying) within radius of the point.</summary>
+        int TeachersNear(Vector3 at, float radius);
     }
 }

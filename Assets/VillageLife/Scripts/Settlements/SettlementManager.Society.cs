@@ -263,7 +263,7 @@ namespace VillageLife.Settlements
             if (lover == null || !lover.Alive) { v.LoverId = -1; return; }
             if (!v.IsMarried && !lover.IsMarried) return; // free lovers: they may simply marry
             var woman = v.Gender == Gender.Female ? v : lover;
-            bool child = woman.Pregnant && woman.PregnancyFatherId != woman.SpouseId;
+            bool child = woman.Pregnant && woman.PregnancyFatherId >= 0 && woman.PregnancyFatherId != woman.SpouseId;   // Fix pack 6: a child of the god's blessing (-1) betrays nobody
             double chance = 0.01 * (TechTree.Has(rt.Data, TechId.Law) ? 1.8 : 1.0) * (child ? 3.0 : 1.0);
             if (_rng.NextDouble() < chance) ExposeAffair(rt, v, lover);
         }
@@ -360,6 +360,7 @@ namespace VillageLife.Settlements
 
         void DailySociety(SettlementRuntime rt)
         {
+            DailyMarriages(rt);   // Fix pack 6: couples drift apart or closer, a long crisis may end in a divorce (SettlementManager.Marriage)
             if (rt.Population < 3) return;
             TryAdopt(rt);
             TryCoup(rt);

@@ -200,7 +200,7 @@ namespace VillageLife.Interaction
             var v = PickUnder<VillagerView>(pos, skip);
             if (v != null && Carried == null)
             {
-                HoverText = v.Data.FullName + " · " + ActionInfo.GetName(v.Data.Action) +
+                HoverText = v.Data.FullName + " · " + ActionInfo.Describe(v.Data) + (v.Data.Pregnant ? " · вагітна" : "") +   // Fix pack 6
                             (ContextMenuRequested != null ? "  (перетягніть, щоб дати роботу; ПКМ: накази)" : "  (перетягніть, щоб дати роботу)");
                 return;
             }
@@ -418,6 +418,7 @@ namespace VillageLife.Interaction
         public void TogglePower(GodPower p)
         {
             if (Mode == InteractionMode.GodPower && ActivePower == p) { CancelMode(); return; }
+            if (_god != null) _god.CancelPending();   // Fix pack 6: a new power forgets the first click of a two-click power
             Select(null);
             HasSite = false;
             Mode = InteractionMode.GodPower;
@@ -439,6 +440,7 @@ namespace VillageLife.Interaction
 
         public void CancelMode()
         {
+            if (_god != null) _god.CancelPending();   // Fix pack 6
             RelocateTarget = null;
             Mode = InteractionMode.Normal;
             ActivePower = GodPower.None;

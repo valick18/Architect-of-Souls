@@ -368,7 +368,11 @@ namespace VillageLife.UI
                 text += "  Гнів дає віру страху (половина заподіяної шкоди), але люди стають нещасними." +
                         (god != null && god.FearFaith > 0f ? " Зібрано віри страху: " + god.FearFaith.ToString("0") + "." : "");
             if (powerMode && show == _interaction.ActivePower)
+            {
                 text += "   Клацніть на землі, щоб застосувати. ПКМ або Esc: скасувати.";
+                string pending = god != null ? god.PendingHint : null;   // Fix pack 6: the first of two clicks
+                if (pending != null) text += "  " + pending;
+            }
             if (_info.text != text) _info.text = text;
             _info.style.width = Mathf.Max(BarWidth(), 620f);   // Fix pack 4: the measured bar
             if (_info.style.display != DisplayStyle.Flex) _info.style.display = DisplayStyle.Flex;

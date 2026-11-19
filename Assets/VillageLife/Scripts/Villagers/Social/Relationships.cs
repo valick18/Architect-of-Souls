@@ -13,6 +13,9 @@ namespace VillageLife.Villagers
 
     public static class SocialUtil
     {
+        /// <summary>Fix pack 5: how much faster affection grows between two who may court (was 1.6).</summary>
+        public const float CourtshipWarmth = 2.2f;
+
         public static Relationship Get(VillagerData v, int otherId, bool create)
         {
             for (int i = 0; i < v.Relationships.Count; i++)
@@ -39,7 +42,7 @@ namespace VillageLife.Villagers
             float clash = a.Traits.Aggression * b.Traits.Aggression;
             float delta = (6f + 10f * warmth) * h;
             if (clash > 0.45f && rng.NextDouble() < 0.3 * h * 10.0) delta = -12f * h * 3f;
-            else if (CanCourt(a, b)) delta *= 1.6f; // romance between unmarried adults grows faster
+            else if (CanCourt(a, b)) delta *= CourtshipWarmth; // romance between unmarried adults grows faster
             Change(a, b, delta);
         }
 
