@@ -1,0 +1,192 @@
+using System;
+using UnityEngine;
+using VillageLife.Animals;
+using VillageLife.CameraSystem;
+using VillageLife.Core;
+using VillageLife.Settlements;
+
+namespace VillageLife.Saving
+{
+    /// <summary>
+    /// Game-level save / load / new game, working on GameRoot.Instance (GameRoot itself stays untouched).
+    /// UI code calls these; they never throw.
+    /// </summary>
+    public static class GameSession
+    {
+        public const float NewGameFaith = 80f;
+
+        /// <summary>Raised after a game was loaded or a new game was started.</summary>
+        public static event Action SessionChanged;
+
+        public static bool IsReady
+        {
+            get
+            {
+                var root = GameRoot.Instance;
+                return root != null && root.Clock != null && root.SettlementSystem != null && root.Powers != null;
+            }
+        }
+
+        /// <summary>Snapshot of the running game (null if the game is not booted).</summary>
+        public static SaveGame Capture()
+        {
+            if (!IsReady) return null;
+            var root = GameRoot.Instance;
+            var save = root.SettlementSystem.Capture(root.Clock.State, root.Powers.Faith);
+            if (save != null && AnimalManager.Instance != null)
+            {
+                try { save.Animals = AnimalManager.Instance.Capture(); }
+                catch (Exception e) { Debug.LogError("[VillageLife] Capturing animals failed: " + e); }
+            }
+            return save;
+        }
+
+        public static bool SaveTo(int slot) => SaveTo(slot, -1);
+
+        /// <summary>Saves into a slot. speedIndexOverride &gt;= 0 replaces the clock speed in the file
+        /// (the menu pauses the clock while open and passes the speed the player had before).</summary>
+        public static bool SaveTo(int slot, int speedIndexOverride)
+        {
+            try
+            {
+                var save = Capture();
+                if (save == null) return false;
+                if (speedIndexOverride >= 0) save.SpeedIndex = Mathf.Clamp(speedIndexOverride, 0, SimulationTime.SpeedSteps.Length - 1);
+                return SaveSystem.Save(slot, save);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[VillageLife] Save failed: " + e);
+                return false;
+            }
+        }
+
+        public static bool LoadFrom(int slot)
+        {
+            if (!IsReady) return false;
+            var save = SaveSystem.Load(slot);
+            if (save == null)
+            {
+                Notifications.Post("Не вдалося завантажити збереження (слот " + slot + ")");
+                return false;
+            }
+            return Apply(save);
+        }
+
+        /// <summary>Replaces the running world with a snapshot.</summary>
+        public static bool Apply(SaveGame save)
+        {
+            if (!IsReady || save == null) return false;
+            var root = GameRoot.Instance;
+            var time = root.Clock.State;
+            ResetInteraction(root);
+
+            // Time first: villager views and the manager's day bookkeeping read it during Restore.
+            time.TotalMinutes = Math.Max(0.0, save.TotalMinutes);
+            time.TickCount = Math.Max(0L, save.TickCount);
+            try
+            {
+                root.SettlementSystem.Restore(save);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[VillageLife] Restoring the world failed: " + e);
+                try { root.SettlementSystem.ClearAll(); } catch (Exception e2) { Debug.LogError("[VillageLife] ClearAll failed: " + e2); }
+                ClearAnimals(); VillageLife.Core.GameRoot.Instance?.SettlementSystem?.WrathClear(); VillageLife.God.Trials.Instance?.ClearAll();
+                ResetTerrain(root);
+                Notifications.Post("Помилка під час завантаження: збереження пошкоджене. Почато порожній світ.");
+                RaiseChanged();
+                return false;
+            }
+            RestoreAnimals(save);
+            time.SetSpeedIndex(save.SpeedIndex);
+            root.Powers.SetFaith(save.Faith);
+            FocusCamera(root);
+            Notifications.Post("Гру завантажено: день " + time.Day + ", рік " + time.Year + ", " +
+                               root.SettlementSystem.TotalPopulation + " мешк.");
+            RaiseChanged();
+            return true;
+        }
+
+        public static void NewGame()
+        {
+            if (!IsReady) return;
+            var root = GameRoot.Instance;
+            var time = root.Clock.State;
+            ResetInteraction(root);
+            var defaults = new SimulationTime();
+            time.TotalMinutes = defaults.TotalMinutes;   // day 1, 08:00
+            time.TickCount = 0;
+            time.SetSpeedIndex(defaults.SpeedIndex);
+            try { root.SettlementSystem.ClearAll(); }
+            catch (Exception e) { Debug.LogError("[VillageLife] ClearAll failed: " + e); }
+            ClearAnimals(); VillageLife.Core.GameRoot.Instance?.SettlementSystem?.WrathClear(); VillageLife.God.Trials.Instance?.ClearAll();
+            try { AnimalManager.Instance?.SpawnAroundAll(); }
+            catch (Exception e) { Debug.LogError("[VillageLife] Spawning animals failed: " + e); }
+            ResetTerrain(root);
+            root.Powers.SetFaith(NewGameFaith);
+            if (root.CameraRig != null) root.CameraRig.SetLevel(ZoomLevel.Planet);
+            Notifications.Post("Нова гра. Планета чекає на життя. Створіть чоловіка й жінку (панель внизу, клавіші M і N).");
+            RaiseChanged();
+        }
+
+        static void RestoreAnimals(SaveGame save)
+        {
+            var am = AnimalManager.Instance;
+            if (am == null) return;
+            try { am.Restore(save.Animals); }
+            catch (Exception e)
+            {
+                Debug.LogError("[VillageLife] Restoring animals failed: " + e);
+                try { am.ClearAll(); am.SpawnAroundAll(); } catch (Exception e2) { Debug.LogError("[VillageLife] Animal reset failed: " + e2); }
+            }
+        }
+
+        static void ClearAnimals()
+        {
+            var am = AnimalManager.Instance;
+            if (am == null) return;
+            try { am.ClearAll(); }
+            catch (Exception e) { Debug.LogError("[VillageLife] Clearing animals failed: " + e); }
+        }
+
+        /// <summary>Removes every divine terrain edit and rebuilds the planet (only if it was edited).</summary>
+        static void ResetTerrain(GameRoot root)
+        {
+            if (root.World == null) return;
+            try { root.World.ReplaceTerrainEdits(null); }
+            catch (Exception e) { Debug.LogError("[VillageLife] Resetting the terrain failed: " + e); }
+        }
+
+        static void ResetInteraction(GameRoot root)
+        {
+            if (root.Interaction == null) return;
+            root.Interaction.Select(null);
+            root.Interaction.CancelMode();
+        }
+
+        static void FocusCamera(GameRoot root)
+        {
+            var cam = root.CameraRig;
+            if (cam == null) return;
+            SettlementData target = null;
+            var list = root.SettlementSystem.Settlements;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (target == null) target = list[i];
+                if (list[i].Population > 0) { target = list[i]; break; }
+            }
+            if (target == null) { cam.SetLevel(ZoomLevel.Planet); return; }
+            cam.Teleport(target.Center, cam.RegionAltitude);
+            cam.FocusOn(target.Center, cam.SettlementAltitude);
+        }
+
+        static void RaiseChanged()
+        {
+            var handler = SessionChanged;
+            if (handler == null) return;
+            try { handler(); }
+            catch (Exception e) { Debug.LogException(e); }
+        }
+    }
+}

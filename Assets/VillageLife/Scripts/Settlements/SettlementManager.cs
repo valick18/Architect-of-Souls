@@ -1,0 +1,475 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using VillageLife.Audio;
+using VillageLife.Buildings;
+using VillageLife.CameraSystem;
+using VillageLife.Core;
+using VillageLife.Economy;
+using VillageLife.Jobs;
+using VillageLife.Villagers;
+using VillageLife.Villagers.AI;
+using VillageLife.World;
+
+namespace VillageLife.Settlements
+{
+    /// <summary>
+    /// Owns every settlement, villager and building on the planet. Simulates ALL villagers regardless of camera
+    /// position: settlements near the camera every tick, far ones in cheaper coarse steps (multi-level simulation).
+    /// Split in partial files: core (this), Life (families, births, ageing), Build (planner, homes), God (powers),
+    /// Events (research, health, events), Save (save/load), Diplomacy (contacts, caravans, migration).
+    /// </summary>
+    public sealed partial class SettlementManager : MonoBehaviour
+    {
+        public const float FullDetailDistance = 450f;
+
+        public event Action<SettlementData> SettlementFounded;
+        public event Action<VillagerData> VillagerRemoved;
+
+        readonly List<SettlementData> _settlements = new List<SettlementData>();
+        readonly List<SettlementRuntime> _runtimes = new List<SettlementRuntime>();
+        readonly Dictionary<int, SettlementRuntime> _runtimeById = new Dictionary<int, SettlementRuntime>();
+        readonly Dictionary<int, VillagerData> _villagers = new Dictionary<int, VillagerData>();
+        readonly List<VillagerData> _villagerList = new List<VillagerData>();
+        readonly Dictionary<int, VillagerView> _views = new Dictionary<int, VillagerView>();
+        readonly Dictionary<int, GameObject> _roots = new Dictionary<int, GameObject>();
+        readonly Dictionary<int, Transform> _natureRoots = new Dictionary<int, Transform>();
+        readonly Dictionary<int, GameObject> _dangerObjects = new Dictionary<int, GameObject>();
+        readonly List<KeyValuePair<VillagerData, string>> _pendingDeaths = new List<KeyValuePair<VillagerData, string>>();
+        readonly List<VillagerData> _scratch = new List<VillagerData>();
+
+        Planet _planet;
+        SimulationClock _clock;
+        PlanetCamera _camera;
+        VillagerBrain _brain;
+        VillagerFactory _factory;
+        NameGenerator _names;
+        System.Random _rng;
+        int _seed;
+        int _nextSettlementId = 1;
+        int _nextNodeId = 1;
+        int _nextBuildingId = 1;
+        int _nextDangerId = 1;
+        float _hourTimer;
+        int _lastDay = 1;
+        long _lodTick;   // multi-level simulation: staggers the cheap ticks of far-away settlements
+
+        public IReadOnlyList<SettlementData> Settlements => _settlements;
+        public IReadOnlyList<VillagerData> Villagers => _villagerList;
+        public NameGenerator Names => _names;
+        public VillagerBrain Brain => _brain;
+        public int TotalPopulation => _villagerList.Count;
+        public Planet World => _planet;
+        /// <summary>Stage 12: the nature roots of all settlements (trees, bushes, grass) for the seasons.</summary>
+        public IEnumerable<Transform> NatureRoots => _natureRoots.Values;
+
+        public void Init(Planet planet, SimulationClock clock, PlanetCamera camera, int seed)
+        {
+            _planet = planet;
+            _clock = clock;
+            _camera = camera;
+            _seed = seed;
+            _rng = new System.Random(seed);
+            _names = new NameGenerator(seed + 1);
+            _factory = new VillagerFactory(_names, seed + 2);
+            _brain = new VillagerBrain(planet.Data, seed + 3);
+            _brain.Died += (v, cause) => _pendingDeaths.Add(new KeyValuePair<VillagerData, string>(v, cause));
+            _brain.TaskCompleted += v => Notifications.Post(v.FirstName + (v.Gender == Gender.Female ? " виконала" : " виконав") + " завдання");
+            _brain.BuildingCompleted += OnBuildingCompleted;
+            _clock.Tick += OnTick;
+            InstallCrowdResolver();   // Stage 12
+            Notifications.Locator = LocateText;   // Stage 12: clickable events
+        }
+
+        void OnDestroy()
+        {
+            if (_clock != null) _clock.Tick -= OnTick;
+        }
+
+        public SettlementData GetSettlement(int id) => _runtimeById.TryGetValue(id, out var r) ? r.Data : null;
+        public SettlementRuntime GetRuntime(int id) => _runtimeById.TryGetValue(id, out var r) ? r : null;
+        public VillagerData GetVillager(int id) => _villagers.TryGetValue(id, out var v) ? v : null;
+        public VillagerView GetView(int id) => _views.TryGetValue(id, out var v) ? v : null;
+
+        public SettlementData NearestSettlement(Vector3 dir, float maxDistance)
+        {
+            SettlementData best = null;
+            float bestDist = maxDistance;
+            foreach (var s in _settlements)
+            {
+                if (s.Erased) continue;   // Stage 14: wiped off the planet
+                float d = SphericalMath.ArcDistance(dir, s.Center, _planet.Data.Radius);
+                if (d < bestDist) { best = s; bestDist = d; }
+            }
+            return best;
+        }
+
+        public bool IsRainingNear(Vector3 dir)
+        {
+            var s = NearestSettlement(dir, 160f);
+            return s != null && s.IsRaining;
+        }
+
+        public bool CanFoundAt(Vector3 dir, out string reason)
+        {
+            dir.Normalize();
+            if (_planet.Data.IsWater(dir)) { reason = "Точка знаходиться у воді"; return false; }
+            foreach (var s in _settlements)
+            {
+                float d = SphericalMath.ArcDistance(dir, s.Center, _planet.Data.Radius);
+                if (d < s.Radius * 6f)
+                {
+                    reason = "Занадто близько до поселення «" + s.Name + "» (" + d.ToString("0") + " од.)";
+                    return false;
+                }
+            }
+            reason = null;
+            return true;
+        }
+
+        // ---------- founding ----------
+
+        /// <summary>Founds a settlement with N founders. The first man and woman are a married couple.</summary>
+        public SettlementData Found(Vector3 dir, int founders, string name, SpeciesDefinition species)
+        {
+            founders = Mathf.Clamp(founders, 0, species.MaxFounders);
+            var rt = CreateSettlement(dir, name, species);
+            var s = rt.Data;
+            var root = _roots[s.Id].transform;
+            VillagerData firstMan = null, firstWoman = null;
+            for (int i = 0; i < founders; i++)
+            {
+                Gender g = i % 2 == 0 ? Gender.Male : Gender.Female;
+                var v = _factory.Create(s.Id, species.Id, g, _factory.FounderAge(i, founders), FindLandNear(s.Center, 6f));
+                v.CreatedByGod = true;
+                AddVillager(v, rt);
+                if (i == 0) firstMan = v;
+                if (i == 1) firstWoman = v;
+            }
+            if (firstMan != null && firstWoman != null) Marry(rt, firstMan, firstWoman, false);
+            if (founders > 0) Notifications.Post("Засновано поселення «" + s.Name + "»: " + founders + " мешк. (" + species.DisplayName + ")");
+            if (!s.HasWater) Notifications.Post("«" + s.Name + "»: поблизу немає води! Мешканцям загрожує спрага.");
+            return s;
+        }
+
+        SettlementRuntime CreateSettlement(Vector3 dir, string name, SpeciesDefinition species)
+        {
+            dir.Normalize();
+            var s = new SettlementData
+            {
+                Id = _nextSettlementId++,
+                Name = string.IsNullOrWhiteSpace(name) ? _names.NextPlace() : name.Trim(),
+                SpeciesId = species.Id,
+                Center = dir,
+                FoundedDay = _clock.State.Day,
+                Banner = Color.HSVToRGB((float)_rng.NextDouble(), 0.65f, 0.95f)
+            };
+            _names.ReservePlace(s.Name);
+            s.SurfacePoint = _planet.ApproxSurfacePoint(dir);
+            var rt = new SettlementRuntime(s, _planet.Data);
+            rt.Explored = OnExplored;
+            _settlements.Add(s);
+            _runtimes.Add(rt);
+            _runtimeById[s.Id] = rt;
+
+            var root = new GameObject("Settlement_" + s.Id + "_" + s.Name);
+            root.transform.SetParent(transform, false);
+            _roots[s.Id] = root;
+            var rng = new System.Random(_seed + s.Id * 7919);
+            WorldDecorator.Decorate(root.transform, _planet, s.Center, s.Radius, rng,
+                (type, at, amount, regen) => CreateNode(rt, type, at, amount, regen));
+            _natureRoots[s.Id] = root.transform.Find("Nature");
+            var camp = WorldDecorator.CreateCampfire(root.transform, _planet, s.Center);
+            camp.gameObject.AddComponent<StockpileView>().Init(s);
+
+            var shore = SiteSurvey.FindShorePoints(_planet.Data, s.Center, s.Radius * 4f, 8);
+            for (int i = 0; i < shore.Count; i++)
+            {
+                WorldDecorator.CreateWaterPoint(root.transform, _planet, CreateNode(rt, ResourceType.Water, shore[i], 0f, 0f));
+                if (i < 3)
+                {
+                    Vector3 spot = ShoreUtil.SnapToShore(_planet.Data, shore[i], 8f, 0.7f);   // Stage 12: right at the water edge
+                    WorldDecorator.CreateFishingSpot(root.transform, _planet, CreateNode(rt, ResourceType.Fish, spot, 25f, 12f));
+                }
+            }
+            s.HasWater = shore.Count > 0;
+            foreach (var z in SiteSurvey.PlaceDangers(_planet.Data, s.Center, rng, shore))
+            {
+                z.Id = _nextDangerId++;
+                s.Dangers.Add(z);
+                _dangerObjects[z.Id] = WorldDecorator.CreateDen(root.transform, _planet, z.Center, rng);
+            }
+            SettlementFounded?.Invoke(s);
+            return rt;
+        }
+
+        ResourceNode CreateNode(SettlementRuntime rt, ResourceType type, Vector3 dir, float amount, float regen)
+        {
+            var n = new ResourceNode
+            {
+                Id = _nextNodeId++, SettlementId = rt.Data.Id, Type = type, Position = dir.normalized,
+                Amount = amount, MaxAmount = amount, RegenPerDay = regen
+            };
+            rt.AddNode(n);
+            return n;
+        }
+
+        Vector3 FindLandNear(Vector3 center, float radius)
+        {
+            for (int i = 0; i < 30; i++)
+            {
+                Vector3 d = SphericalMath.RandomNearby(center, radius / _planet.Data.Radius, _rng);
+                if (!_planet.Data.IsWater(d)) return d;
+            }
+            return center;
+        }
+
+        void AddVillager(VillagerData v, SettlementRuntime rt)
+        {
+            v.DecisionCounter = v.Id % VillagerBrain.DecisionInterval;
+            if (v.BornDay == 0) v.BornDay = _clock.State.Day;
+            _villagers[v.Id] = v;
+            _villagerList.Add(v);
+            rt.AddResident(v);
+            var go = new GameObject("Villager");
+            go.transform.SetParent(_roots[rt.Data.Id].transform, false);
+            var view = go.AddComponent<VillagerView>();
+            view.Init(v, _planet, _clock, SpeciesRegistry.Get(v.SpeciesId));
+            _views[v.Id] = view;
+            go.AddComponent<VillagerSounds>().Init(view);
+        }
+
+        // ---------- player commands ----------
+
+        public bool OrderMove(VillagerData v, Vector3 dir)
+        {
+            var rt = GetRuntime(v.SettlementId);
+            return rt != null && _brain.OrderMove(v, rt, dir);
+        }
+
+        /// <summary>Stage 15: the god's own move order (right click): obeyed before any need.</summary>
+        public bool GodOrderMove(VillagerData v, Vector3 dir)
+        {
+            var rt = v != null ? GetRuntime(v.SettlementId) : null;
+            return rt != null && _brain.GodMove(v, rt, dir);
+        }
+
+        public bool AssignTask(VillagerData v, ResourceNode node, TaskPriority priority, out string reason)
+        {
+            reason = null;
+            var rt = GetRuntime(v.SettlementId);
+            if (rt == null || node == null) { reason = "Немає цілі"; return false; }
+            if (node.SettlementId != v.SettlementId) { reason = "Цей ресурс належить території іншого поселення"; return false; }
+            var sp = SpeciesRegistry.Get(v.SpeciesId);
+            if (sp.StageOf(v.AgeYears) == LifeStage.Child) { reason = v.FirstName + " ще дитина і не може працювати"; return false; }
+            if (!node.Available) { reason = "Ресурс вичерпано, чекайте відновлення"; return false; }
+            if (node.Type == ResourceType.Water) return OrderMove(v, node.Position);
+            return _brain.AssignTask(v, rt, sp, node, priority);
+        }
+
+        public bool AssignBuild(VillagerData v, BuildingData site, out string reason)
+        {
+            reason = null;
+            var rt = GetRuntime(v.SettlementId);
+            if (rt == null || site == null || site.SettlementId != v.SettlementId) { reason = "Це будівництво іншого поселення"; return false; }
+            if (!site.UnderConstruction) { reason = site.Name + " вже збудовано"; return false; }
+            var sp = SpeciesRegistry.Get(v.SpeciesId);
+            if (sp.StageOf(v.AgeYears) == LifeStage.Child) { reason = v.FirstName + " ще дитина і не може будувати"; return false; }
+            if (site.WoodNeeded > 0.01f && rt.Stock.Wood < 1f) { reason = "На складі немає деревини для будівництва"; return false; }
+            return _brain.AssignBuild(v, rt, sp, site, TaskPriority.High);
+        }
+
+        public void Stop(VillagerData v)
+        {
+            var rt = GetRuntime(v.SettlementId);
+            if (rt != null) _brain.StopCurrent(v, rt);
+        }
+
+        public void SetProfession(VillagerData v, Profession p)
+        {
+            if (v.Profession == p) return;
+            v.Profession = p;
+            AddHistory(v, _clock.State.Day, "нова справа: " + Jobs.ProfessionCatalog.GetName(p).ToLowerInvariant());   // Stage 18
+            if (!v.Task.Active && (v.Action == ActionType.Work || v.Action == ActionType.Build)) Stop(v);
+        }
+
+        public void SetCarried(VillagerData v, bool carried)
+        {
+            var rt = GetRuntime(v.SettlementId);
+            if (carried && rt != null) _brain.StopCurrent(v, rt);
+            v.Carried = carried;
+        }
+
+        /// <summary>Drops a carried villager at a land point near its settlement.</summary>
+        public bool PlaceVillager(VillagerData v, Vector3 dir, out string reason)
+        {
+            reason = null;
+            var rt = GetRuntime(v.SettlementId);
+            dir.Normalize();
+            if (rt == null) { v.Carried = false; return false; }
+            if (_planet.Data.IsWater(dir)) { reason = "Не можна опустити у воду"; v.Carried = false; return false; }
+            if (SphericalMath.ArcDistance(dir, rt.Camp, _planet.Data.Radius) > rt.Radius * 3.5f)
+            {
+                reason = v.FirstName + ": занадто далеко від поселення";
+                v.Carried = false;
+                return false;
+            }
+            _brain.PlaceAt(v, rt, dir);
+            return true;
+        }
+
+        // ---------- simulation ----------
+
+        void OnTick(float minutes)
+        {
+            var time = _clock.State;
+            _lodTick++;
+            for (int r = 0; r < _runtimes.Count; r++)
+            {
+                var rt = _runtimes[r];
+                rt.UtcHour = time.HourOfDay;
+                rt.Now = time.TotalMinutes;
+                if (rt.Data.RainMinutesLeft > 0f) rt.Data.RainMinutesLeft = Mathf.Max(0f, rt.Data.RainMinutesLeft - minutes);
+                if (rt.Data.FestivalMinutesLeft > 0f) rt.Data.FestivalMinutesLeft = Mathf.Max(0f, rt.Data.FestivalMinutesLeft - minutes);
+                rt.Regenerate(minutes, time.Season);
+                float step = VillagerStepMinutes(rt.Data, minutes);
+                if (step > 0f)
+                    for (int i = 0; i < rt.Residents.Count; i++)
+                        _brain.Tick(rt.Residents[i], rt, SpeciesRegistry.Get(rt.Residents[i].SpeciesId), step);
+                CheckBirths(rt);
+            }
+            ProcessDeaths();
+            TickFunerals(minutes);    // Stage 12: undertakers, burials, mourners
+            TickBurning(minutes);     // Stage 14: people on fire
+            TickFirefight(minutes);   // Stage 14: villagers put out house fires
+            TickCaravans(minutes);
+            TickCampaigns(minutes);   // Stage 10: warbands, battles, fistfights
+            _hourTimer += minutes;
+            if (_hourTimer >= 60f)
+            {
+                _hourTimer = 0f;
+                foreach (var rt in _runtimes)
+                {
+                    if (rt.Population == 0) { CheckWarnings(rt, time.Day); continue; }
+                    HourlyLife(rt);
+                    HourlySociety(rt);
+                    HourlyResearch(rt);
+                    HourlyHealth(rt);
+                    HourlyFunerals(rt);   // Stage 12
+                    HourlyVillageWorks(rt);   // Stage 12: pasture, roads, clearing burnt ruins
+                    HourlyFood(rt);           // Stage 18: fields, workshops, bees
+                    HourlyJustice(rt);        // Stage 18: verdicts of the community
+                    PlanBuildings(rt);
+                    CheckWarnings(rt, time.Day);
+                }
+                HourlyDiplomacy();
+                HourlyWar();
+            }
+            if (time.Day != _lastDay)
+            {
+                _lastDay = time.Day;
+                foreach (var rt in _runtimes) { DailyWeather(rt, time.Season); if (rt.Population > 0) { DailyEvents(rt, time.Season); DailyFood(rt); } }
+                DailyDiplomacy(time.Day); // may found settlements: must stay outside the loop over _runtimes
+                DailyWars(time.Day);       // Stage 8: peace, tribute, conquest (may move villagers)
+                DailyCouncil(time.Day);    // Stage 8: chiefs, policy, research, alliances, declarations of war
+                for (int i = 0; i < _runtimes.Count; i++) DailySociety(_runtimes[i]);
+                DailyAllies();             // Stage 10: dynastic marriages and feasts
+                DailyAbandoned(time.Day);  // Stage 14: plundered, resettled or vanishing empty villages
+            }
+        }
+
+        /// <summary>
+        /// Multi-level simulation (design doc 25.10). Full detail: the villagers get every tick (unchanged).
+        /// Simplified: every 4th tick with the 4 ticks of minutes; Aggregated (far side of the planet): every 8th
+        /// tick with 8x minutes. Owed minutes are accumulated per settlement and paid out when it becomes Full again.
+        /// Returns 0 when the villagers skip this tick.
+        /// </summary>
+        float VillagerStepMinutes(SettlementData s, float minutes)
+        {
+            if (s.Detail == SimulationDetail.Full)
+            {
+                if (s.LodPendingMinutes <= 0f) return minutes;
+                float flush = minutes + s.LodPendingMinutes;
+                s.LodPendingMinutes = 0f;
+                return flush;
+            }
+            int every = s.Detail == SimulationDetail.Simplified ? 4 : 8;
+            s.LodPendingMinutes += minutes;
+            if ((_lodTick + s.Id) % every != 0) return 0f;   // staggered per settlement
+            float step = s.LodPendingMinutes;
+            s.LodPendingMinutes = 0f;
+            return step;
+        }
+
+        void DailyWeather(SettlementRuntime rt, Season season)
+        {
+            double chance = season == Season.Autumn ? 0.45 : season == Season.Spring ? 0.35 : season == Season.Summer ? 0.2 : 0.1;
+            if (rt.Data.RainMinutesLeft <= 0f && _rng.NextDouble() < chance)
+            {
+                rt.Data.RainMinutesLeft = 90f + (float)_rng.NextDouble() * 240f;
+                if (rt.Population > 0) Notifications.Post("«" + rt.Data.Name + "»: почався дощ. Ягоди ростуть швидше, роботи на вулиці повільніші.");
+            }
+        }
+
+        void ProcessDeaths()
+        {
+            if (_pendingDeaths.Count == 0) return;
+            foreach (var pair in _pendingDeaths)
+            {
+                var v = pair.Key;
+                AudioManager.PlayAt(AudioManager.Sfx.Death, _planet.ApproxSurfacePoint(v.Position));
+                var rt = GetRuntime(v.SettlementId);
+                if (rt != null)
+                {
+                    OnDeathOfRelative(rt, v);
+                    rt.RemoveResident(v);
+                    rt.Data.Deaths++;
+                }
+                SpawnCorpse(v, pair.Value);   // Stage 12: the body stays until it is buried
+                _villagers.Remove(v.Id);
+                _villagerList.Remove(v);
+                if (_views.TryGetValue(v.Id, out var view)) { if (view != null) Destroy(view.gameObject); _views.Remove(v.Id); }
+                Notifications.Post(v.FullName + " (" + Mathf.FloorToInt(v.AgeYears) + ") " + (v.Gender == Gender.Female ? "померла" : "помер") + " від " + pair.Value, v.Position);
+                VillagerRemoved?.Invoke(v);
+            }
+            _pendingDeaths.Clear();
+        }
+
+        void CheckWarnings(SettlementRuntime rt, int day)
+        {
+            var s = rt.Data;
+            if (rt.Population == 0)
+            {
+                if (!s.ExtinctReported && (s.Deaths > 0 || s.Births > 0)) { s.ExtinctReported = true; Notifications.Post("Поселення «" + s.Name + "» вимерло"); }
+                return;
+            }
+            if (rt.Stock.Food < rt.Population && rt.AverageNeed(NeedType.Food) < 40f && s.LastHungerWarningDay != day)
+            {
+                s.LastHungerWarningDay = day;
+                Notifications.Post("«" + s.Name + "»: люди голодують і моляться про їжу. Допоможіть «Даром їжі» або «Благословенням врожаю».");
+            }
+            if (!s.HasWater && rt.AverageNeed(NeedType.Water) < 35f && s.LastThirstWarningDay != day)
+            {
+                s.LastThirstWarningDay = day;
+                Notifications.Post("«" + s.Name + "»: спрага! Пошліть дощ або переселіть людей ближче до води.");
+            }
+        }
+
+        void Update()
+        {
+            if (_camera == null) return;
+            Vector3 camPos = _camera.transform.position;
+            for (int i = 0; i < _settlements.Count; i++)
+            {
+                var s = _settlements[i];
+                float d = (camPos - s.SurfacePoint).magnitude;
+                s.Detail = d < FullDetailDistance ? SimulationDetail.Full :
+                           d < _planet.Data.Radius * 1.5f ? SimulationDetail.Simplified : SimulationDetail.Aggregated;
+                var root = _roots[s.Id];
+                bool active = s.Detail == SimulationDetail.Full;
+                if (root.activeSelf != active) root.SetActive(active);
+            }
+            UpdateCaravanViews(camPos);
+        }
+    }
+}

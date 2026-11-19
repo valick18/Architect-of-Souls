@@ -1,0 +1,256 @@
+using UnityEngine;
+using VillageLife.Economy;
+using VillageLife.Graphics;
+
+namespace VillageLife.World
+{
+    /// <summary>
+    /// Region-based nature around a settlement. Trees, pines and berry bushes are real resource nodes
+    /// (created through the callback, bound to a ResourceNodeView); rocks, grass, flowers, pebbles and reeds are
+    /// pure scenery merged into ONE mesh per settlement (thousands of details, a handful of draw calls).
+    /// Deterministic per settlement seed. Uses the procedural low-poly AssetLibrary.
+    /// </summary>
+    public static class WorldDecorator
+    {
+        public delegate ResourceNode NodeFactory(ResourceType type, Vector3 dir, float amount, float regenPerDay);
+
+        public static void Decorate(Transform parent, Planet planet, Vector3 center, float settlementRadius, System.Random rng, NodeFactory createNode)
+        {
+            var data = planet.Data;
+            var root = new GameObject("Nature").transform;
+            root.SetParent(parent, false);
+            var scenery = new MeshBuilder();
+            float area = settlementRadius * 3f;
+
+            for (int i = 0; i < 1100; i++)
+            {
+                Vector3 d = SphericalMath.RandomNearby(center, area / data.Radius, rng);
+                float dist = SphericalMath.ArcDistance(d, center, data.Radius);
+                var s = data.Sample(d);
+                if (s.IsWater) continue;
+                bool clearing = dist < 24f; // keep the village ring free for huts
+                double roll = rng.NextDouble();
+                switch (s.Biome)
+                {
+                    case Biome.Forest:
+                        if (!clearing && roll < 0.42) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 20f, 1f), s.Biome);
+                        else if (!clearing && roll < 0.54) BerryIf(root, planet, d, rng, createNode(ResourceType.Berries, d, 8f, 5f));
+                        else if (roll < 0.6) Bush(root, planet, d, rng);
+                        else if (roll < 0.64) Rock(root, planet, d, rng, false);
+                        else if (!clearing && roll < 0.65) StoneIf(root, planet, d, rng, createNode(ResourceType.Stone, d, 30f, 0.4f));
+                        break;
+                    case Biome.Grassland:
+                        if (!clearing && roll < 0.06) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 20f, 1f), s.Biome);
+                        else if (!clearing && roll < 0.14) BerryIf(root, planet, d, rng, createNode(ResourceType.Berries, d, 8f, 5f));
+                        else if (roll < 0.17) Rock(root, planet, d, rng, false);
+                        else if (!clearing && roll < 0.18) StoneIf(root, planet, d, rng, createNode(ResourceType.Stone, d, 30f, 0.4f));
+                        break;
+                    case Biome.Beach:
+                        if (roll < 0.04) Rock(root, planet, d, rng, true);
+                        break;
+                    case Biome.Desert:
+                        if (roll < 0.04) Cactus(root, planet, d, rng); else if (roll < 0.09) Rock(root, planet, d, rng, true);
+                        break;
+                    case Biome.Tundra:
+                        if (!clearing && roll < 0.09) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 15f, 0.8f), s.Biome);
+                        else if (roll < 0.17) Rock(root, planet, d, rng, false);
+                        break;
+                    case Biome.Mountain:
+                        if (!clearing && roll < 0.04) StoneIf(root, planet, d, rng, createNode(ResourceType.Stone, d, 40f, 0.5f));
+                        else if (roll < 0.22) Rock(root, planet, d, rng, false);
+                        else if (!clearing && roll < 0.28) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 15f, 0.8f), s.Biome);
+                        break;
+                    case Biome.Snow:
+                        if (roll < 0.06) Rock(root, planet, d, rng, false);
+                        break;
+                }
+            }
+
+            // Ground details merged into one mesh: grass, flowers, pebbles.
+            for (int i = 0; i < 2600; i++)
+            {
+                Vector3 d = SphericalMath.RandomNearby(center, area * 0.8f / data.Radius, rng);
+                var s = data.Sample(d);
+                if (s.IsWater) continue;
+                double roll = rng.NextDouble();
+                bool lush = s.Biome == Biome.Grassland || s.Biome == Biome.Forest;
+                bool dry = s.Biome == Biome.Desert || s.Biome == Biome.Tundra || s.Biome == Biome.Beach;
+                if (s.Biome == Biome.Snow) continue;
+                if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.4f)) continue;
+                if (lush && roll < 0.7) AssetLibrary.AddGrassTuft(scenery, rng, false);
+                else if (lush && roll < 0.86) AssetLibrary.AddFlower(scenery, rng);
+                else if (dry && roll < 0.35) AssetLibrary.AddGrassTuft(scenery, rng, true);
+                else AssetLibrary.AddPebbles(scenery, rng, s.Biome == Biome.Desert || s.Biome == Biome.Beach);
+            }
+            // Reeds along the shore
+            for (int i = 0; i < 400; i++)
+            {
+                Vector3 d = SphericalMath.RandomNearby(center, area / data.Radius, rng);
+                float e = data.ElevationAt(d);
+                if (e < 0f || e > 0.6f) continue;
+                if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.3f)) continue;
+                AssetLibrary.AddReeds(scenery, rng);
+            }
+            scenery.ResetTransform();
+            if (scenery.VertexCount > 0)
+            {
+                var asset = scenery.Build("Scenery");
+                var go = asset.Spawn("Scenery", root);
+                go.transform.position = Vector3.zero;
+                go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        // A null node means "no resource here" (used when a saved game rebuilds its own resource nodes).
+        static void TreeIf(Transform root, Planet planet, Vector3 d, System.Random rng, ResourceNode node, Biome biome)
+        {
+            if (node != null) SpawnTree(root, planet, d, rng, node, biome);
+        }
+
+        static void StoneIf(Transform root, Planet planet, Vector3 d, System.Random rng, ResourceNode node)
+        {
+            if (node != null) SpawnStone(root, planet, d, rng, node);
+        }
+
+        /// <summary>Stage 14: a stone outcrop to quarry: a big grey block with loose stones (they vanish when it is worked out).</summary>
+        public static ResourceNodeView SpawnStone(Transform parent, Planet planet, Vector3 d, System.Random rng, ResourceNode node)
+        {
+            int v = rng.Next(AssetLibrary.Variants);
+            var t = Anchor(parent, planet, d, rng, "Quarry", 1.1f, 1.4f);
+            AssetLibrary.Rock((v + 2) % AssetLibrary.Variants, false).Spawn("Base", t, Vector3.zero, Quaternion.identity, new Vector3(1.3f, 0.5f, 1.3f));
+            var parts = new GameObject[3];
+            parts[0] = AssetLibrary.Rock(v, false).Spawn("Block", t, new Vector3(0f, 0.2f, 0f), Quaternion.identity, new Vector3(1.2f, 1.6f, 1.1f));
+            parts[1] = AssetLibrary.Rock((v + 1) % AssetLibrary.Variants, false).Spawn("Stone", t, new Vector3(0.9f, 0f, 0.6f), Quaternion.Euler(0f, 40f, 0f), Vector3.one * 0.5f);
+            parts[2] = AssetLibrary.Rock((v + 3) % AssetLibrary.Variants, false).Spawn("Stone", t, new Vector3(-0.8f, 0f, -0.5f), Quaternion.Euler(0f, 110f, 0f), Vector3.one * 0.45f);
+            var view = t.gameObject.AddComponent<ResourceNodeView>();
+            view.Bind(node, parts, null, 1.5f, 0.7f);
+            return view;
+        }
+
+        static void BerryIf(Transform root, Planet planet, Vector3 d, System.Random rng, ResourceNode node)
+        {
+            if (node != null) SpawnBerryBush(root, planet, d, rng, node);
+        }
+
+        static bool PlaceScenery(MeshBuilder b, Planet planet, Vector3 dir, System.Random rng, float minScale, float maxScale)
+        {
+            planet.TryGetGround(dir, out var p, out var normal);
+            Vector3 up = Vector3.Slerp(dir, normal, 0.5f).normalized;
+            Quaternion rot = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+            b.SetTRS(p - planet.Center - dir * 0.05f, rot, Vector3.one * Mathf.Lerp(minScale, maxScale, (float)rng.NextDouble()));
+            return true;
+        }
+
+        public static Transform Anchor(Transform parent, Planet planet, Vector3 dir, System.Random rng, string name, float minScale, float maxScale)
+        {
+            planet.TryGetGround(dir, out var p, out _);
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            t.position = p - dir * 0.1f;
+            t.rotation = Quaternion.FromToRotation(Vector3.up, dir) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+            t.localScale = Vector3.one * Mathf.Lerp(minScale, maxScale, (float)rng.NextDouble());
+            return t;
+        }
+
+        public static ResourceNodeView SpawnTree(Transform parent, Planet planet, Vector3 d, System.Random rng, ResourceNode node, Biome biome)
+        {
+            int v = rng.Next(AssetLibrary.Variants);
+            bool conifer = biome == Biome.Tundra || biome == Biome.Mountain || biome == Biome.Snow ||
+                           (biome == Biome.Forest && planet.Data.Sample(d).TemperatureC < 9f);
+            var t = Anchor(parent, planet, d, rng, conifer ? "Pine" : "Tree", 0.85f, 1.35f);
+            GameObject trunk, crown;
+            if (conifer)
+            {
+                trunk = AssetLibrary.PineTrunk(v).Spawn("Trunk", t);
+                crown = AssetLibrary.PineLeaves(v, biome != Biome.Forest).Spawn("Leaves", t);
+            }
+            else
+            {
+                trunk = AssetLibrary.TreeTrunk(v).Spawn("Trunk", t);
+                crown = AssetLibrary.TreeCrown(v).Spawn("Crown", t);
+            }
+            var view = t.gameObject.AddComponent<ResourceNodeView>();
+            view.Bind(node, new[] { crown }, trunk.transform, 1.6f, 1.6f);
+            t.gameObject.AddComponent<WindSway>();
+            return view;
+        }
+
+        public static ResourceNodeView SpawnBerryBush(Transform parent, Planet planet, Vector3 d, System.Random rng, ResourceNode node)
+        {
+            int v = rng.Next(AssetLibrary.Variants);
+            var t = Anchor(parent, planet, d, rng, "BerryBush", 0.8f, 1.2f);
+            AssetLibrary.Bush(v).Spawn("Bush", t);
+            var berries = AssetLibrary.Berries(v).Spawn("Berries", t);
+            var view = t.gameObject.AddComponent<ResourceNodeView>();
+            view.Bind(node, new[] { berries }, null, 0.9f, 0.4f);
+            return view;
+        }
+
+        static void Bush(Transform parent, Planet planet, Vector3 d, System.Random rng)
+        {
+            var t = Anchor(parent, planet, d, rng, "Bush", 0.7f, 1.2f);
+            AssetLibrary.Bush(rng.Next(AssetLibrary.Variants)).Spawn("Bush", t);
+        }
+
+        static void Rock(Transform parent, Planet planet, Vector3 d, System.Random rng, bool sandy)
+        {
+            var t = Anchor(parent, planet, d, rng, "Rock", 0.6f, 1.8f);
+            AssetLibrary.Rock(rng.Next(AssetLibrary.Variants), sandy).Spawn("Rock", t);
+        }
+
+        static void Cactus(Transform parent, Planet planet, Vector3 d, System.Random rng)
+        {
+            var t = Anchor(parent, planet, d, rng, "Cactus", 0.8f, 1.3f);
+            AssetLibrary.Cactus(rng.Next(AssetLibrary.Variants)).Spawn("Cactus", t);
+        }
+
+        public static void CreateWaterPoint(Transform parent, Planet planet, ResourceNode node)
+        {
+            var rng = new System.Random(node.Id);
+            var t = Anchor(parent, planet, node.Position, rng, "WaterAccess", 1f, 1f);
+            AssetLibrary.WaterSpring().Spawn("Spring", t);
+            t.gameObject.AddComponent<ResourceNodeView>().Bind(node, null, null, 1.3f, 0.3f);
+        }
+
+        public static void CreateFishingSpot(Transform parent, Planet planet, ResourceNode node)
+        {
+            var rng = new System.Random(node.Id);
+            // Stage 12: the dock stands right at the water edge (also repairs spots of old saves that lay inland)
+            node.Position = ShoreUtil.SnapToShore(planet.Data, node.Position, 8f, 0.7f);
+            var t = Anchor(parent, planet, node.Position, rng, "FishingSpot", 1f, 1f);
+            if (ShoreUtil.NearestWater(planet.Data, node.Position, 9f, out var toWater, out _))
+            {
+                Vector3 up = node.Position.normalized;
+                Vector3 w = SphericalMath.ProjectTangent(toWater, up, toWater);
+                t.rotation = Quaternion.LookRotation(Vector3.Cross(w, up), up);   // the dock's +X (posts, rod) over the water
+            }
+            AssetLibrary.FishingDock().Spawn("Dock", t);
+            var fish = AssetLibrary.FishProp().Spawn("Fish", t, new Vector3(-0.6f, 0.36f, 0.2f), Quaternion.Euler(0f, 30f, 0f), Vector3.one);
+            t.gameObject.AddComponent<ResourceNodeView>().Bind(node, new[] { fish }, null, 1.4f, 0.4f);
+        }
+
+        public static GameObject CreateDen(Transform parent, Planet planet, Vector3 dir, System.Random rng)
+        {
+            var t = Anchor(parent, planet, dir, rng, "WolfDen", 1f, 1f);
+            AssetLibrary.Den().Spawn("Den", t);
+            return t.gameObject;
+        }
+
+        public static Transform CreateCampfire(Transform parent, Planet planet, Vector3 center)
+        {
+            var t = Anchor(parent, planet, center, new System.Random(1), "Campfire", 1f, 1f);
+            AssetLibrary.CampfireBase().Spawn("FirePit", t);
+            var flame = AssetLibrary.Flame().Spawn("Flame", t, new Vector3(0f, 0.1f, 0f), Quaternion.identity, Vector3.one, false);
+            var light = new GameObject("FireLight").AddComponent<Light>();
+            light.transform.SetParent(t, false);
+            light.transform.localPosition = new Vector3(0f, 1.3f, 0f);
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.58f, 0.25f);
+            light.range = 24f;      // Stage 11: the village is lit at night
+            light.intensity = 2.8f;
+            light.shadows = LightShadows.None;
+            flame.AddComponent<FireFlicker>().Init(light);
+            return t;
+        }
+    }
+}

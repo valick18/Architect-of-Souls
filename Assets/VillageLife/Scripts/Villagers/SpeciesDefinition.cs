@@ -1,0 +1,58 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VillageLife.Villagers
+{
+    /// <summary>Data for a creature type. Only humans exist now; new species are new assets.</summary>
+    [CreateAssetMenu(menuName = "Village Life/Species", fileName = "Species")]
+    public sealed class SpeciesDefinition : ScriptableObject
+    {
+        public string Id = "human";
+        public string DisplayName = "Люди";
+        public float BodyScale = 1f;
+        public float LifespanYears = 70f;
+        [Tooltip("World units per game minute.")]
+        public float WalkSpeed = 0.8f;
+        public float LearningRate = 1f;
+        public float MinComfortTemp = 4f;
+        public float MaxComfortTemp = 28f;
+        public float TeenAge = 10f;
+        public float AdultAge = 16f;
+        public float ElderAge = 60f;
+        public float FertileMaxAge = 45f;
+        [Tooltip("Accelerated life: how many game days one year of a villager's life lasts.")]
+        public float GameDaysPerYear = 1f;
+        public float PregnancyYears = 0.6f;
+        public float BirthCooldownYears = 1.5f;
+        public int MinFounders = 1;
+        public int MaxFounders = 20;
+        public int DefaultFounders = 2;
+
+        public float MinutesPerYear => GameDaysPerYear * 1440f;
+
+        public LifeStage StageOf(float age) =>
+            age < TeenAge ? LifeStage.Child : age < AdultAge ? LifeStage.Teen : age < ElderAge ? LifeStage.Adult : LifeStage.Elder;
+
+        public static SpeciesDefinition CreateHuman()
+        {
+            var s = CreateInstance<SpeciesDefinition>();
+            s.name = "Human";
+            return s;
+        }
+    }
+
+    public static class SpeciesRegistry
+    {
+        static readonly Dictionary<string, SpeciesDefinition> All = new Dictionary<string, SpeciesDefinition>();
+
+        public static void Register(SpeciesDefinition s) => All[s.Id] = s;
+        public static IEnumerable<SpeciesDefinition> Species => All.Values;
+
+        public static SpeciesDefinition Get(string id)
+        {
+            if (All.TryGetValue(id, out var s) && s != null) return s;
+            if (!All.ContainsKey("human") || All["human"] == null) Register(SpeciesDefinition.CreateHuman());
+            return All["human"];
+        }
+    }
+}

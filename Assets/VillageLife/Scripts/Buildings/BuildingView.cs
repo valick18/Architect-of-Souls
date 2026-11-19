@@ -1,0 +1,496 @@
+using System.Collections.Generic;
+using UnityEngine;
+using VillageLife.Economy;
+using VillageLife.Graphics;
+using VillageLife.Settlements;
+using VillageLife.World;
+
+namespace VillageLife.Buildings
+{
+    /// <summary>
+    /// Visual of a building: a construction site (stakes, rope, logs) while being built, the model rising from
+    /// the ground with progress, the finished model afterwards and the next level's model during an upgrade.
+    /// Door faces the campfire. Trigger collider for picking / drag targets.
+    /// Ground fit: the ground is sampled (raycast along the planet normal) at the centre, on the footprint ring and
+    /// at the corners / edges of the foundation; the building stands on the HIGHEST sample and a foundation
+    /// (stone plinth, or an earth bank for fields and pens) reaches down below the LOWEST one, so nothing is
+    /// buried on the uphill side or floats on the downhill side. Re-fitted when the god edits the terrain nearby.
+    /// </summary>
+    public sealed partial class BuildingView : MonoBehaviour
+    {
+        public BuildingData Data { get; private set; }
+
+        /// <summary>Stage 13: every live building view (villagers look for a shrine, a tavern or a smithy nearby).</summary>
+        public static readonly List<BuildingView> All = new List<BuildingView>();
+
+        /// <summary>Nearest finished, not burnt building of a type within maxDist world units (null when none).</summary>
+        public static BuildingView NearestUsable(Vector3 worldPos, BuildingType type, float maxDist)
+        {
+            BuildingView best = null;
+            float bd = maxDist * maxDist;
+            for (int i = 0; i < All.Count; i++)
+            {
+                var v = All[i];
+                if (v == null || v.Data == null || v.Data.Type != type || !v.Data.Usable || v.Data.Burned || v.Data.UnderConstruction) continue;
+                float d = (v.transform.position - worldPos).sqrMagnitude;
+                if (d < bd) { bd = d; best = v; }
+            }
+            return best;
+        }
+        GameObject _site, _model, _plinth;
+        int _shownLevel = -1;
+        float _timer;
+        Planet _planet;
+        Vector3 _up;
+        Quaternion _rot;
+        float _minH, _maxH;     // ground heights along the up axis (from the planet centre)
+        bool _refit;
+
+        // Stage 18: crops on the field, goods in the store, sails / smoke / bees on workshops
+        bool _plotShown;
+
+        void AttachFoodViews()
+        {
+            if (_model == null || Data == null) return;
+            switch (Data.Type)
+            {
+                case BuildingType.Farm:
+                    _plotShown = Data.Crop >= 0;
+                    if (_plotShown) _model.AddComponent<FieldView>().Init(Data);
+                    break;
+                case BuildingType.Storehouse:
+                {
+                    var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
+                    var s = sm != null ? sm.GetSettlement(Data.SettlementId) : null;
+                    if (s != null) _model.AddComponent<StoreGoodsView>().Init(s);
+                    break;
+                }
+                case BuildingType.Windmill:
+                case BuildingType.Bakery:
+                case BuildingType.Dairy:
+                case BuildingType.Smokehouse:
+                case BuildingType.Apiary:
+                case BuildingType.Pantry:
+                case BuildingType.Watermill:
+                case BuildingType.Winery:
+                    _model.AddComponent<WorkshopFx>().Init(Data, _model.transform);
+                    break;
+            }
+        }
+
+        // Stage 17: construction piece by piece (log by log, stone by stone)
+        ConstructionMesh _cm;
+        Mesh _partial;
+        int _shownPieces = -1;
+        GameObject _placing, _scaffold;
+        Transform _plank;
+        float _placeT = -1f;
+        Vector3 _placeCenter;
+
+        const float TopOffset = 0.03f;   // foundation top above the highest ground sample
+        const float BottomExtra = 0.3f;  // foundation reaches this far below the lowest sample
+
+        public void Init(BuildingData data, Planet planet, Vector3 camp)
+        {
+            Data = data;
+            _planet = planet;
+            name = "Building_" + data.Id + "_" + data.Type;
+            planet.TryGetGround(data.Position, out var p, out _);
+            _up = data.Position.normalized;
+            Vector3 toCamp = SphericalMath.ProjectTangent(planet.ApproxSurfacePoint(camp) - p, _up, Vector3.forward);
+            _rot = Quaternion.LookRotation(toCamp, _up);
+            data.HeadingDeg = 0f;
+            float foot = BuildingCatalog.Footprint(data.Type);
+            var col = gameObject.AddComponent<SphereCollider>();
+            col.isTrigger = true;
+            col.radius = foot;
+            col.center = new Vector3(0f, 1.5f, 0f);
+            planet.TerrainChanged += OnTerrainChanged;
+            if (!All.Contains(this)) All.Add(this);
+            Fit();
+            Refresh();
+        }
+
+        void OnDestroy()
+        {
+            if (_partial != null) Destroy(_partial);
+            All.Remove(this);
+            if (_planet != null) _planet.TerrainChanged -= OnTerrainChanged;
+        }
+
+        void OnTerrainChanged(Vector3 center, float radius)
+        {
+            if (Data == null || _planet == null) return;
+            if (float.IsInfinity(radius) ||
+                SphericalMath.ArcDistance(center, Data.Position, _planet.Data.Radius) < radius + BuildingCatalog.Footprint(Data.Type) + 1f)
+                _refit = true;
+        }
+
+        /// <summary>Foundation shape of the model at this level: half sizes in local x / z, round or box, earth or stone.</summary>
+        static void FoundationOf(BuildingType t, int level, out float hx, out float hz, out bool round, out bool earth)
+        {
+            round = false; earth = false;
+            switch (t)
+            {
+                case BuildingType.Farm: hx = 3.85f; hz = 3.85f; earth = true; return;
+                case BuildingType.Pen: hx = 3.55f; hz = 3.55f; round = true; earth = true; return;
+                case BuildingType.Storehouse: hx = 2.3f; hz = 1.8f; return;
+                case BuildingType.Well: hx = 1.05f; hz = 1.05f; round = true; return;
+                case BuildingType.Watchtower: hx = 1.45f; hz = 1.45f; return;
+                case BuildingType.Workshop: hx = 2.45f; hz = 1.9f; return;
+                case BuildingType.Granary: hx = 1.8f; hz = 2.8f; return;
+                case BuildingType.Shrine: hx = 1.95f; hz = 1.95f; round = true; return;
+                case BuildingType.Smithy: hx = 2.45f; hz = 1.95f; return;
+                case BuildingType.Tavern: hx = 2.85f; hz = 2.25f; return;
+                case BuildingType.Barn: hx = 2.95f; hz = 2.35f; return;
+                case BuildingType.Windmill: hx = 1.9f; hz = 1.9f; round = true; return;   // Stage 18
+                case BuildingType.Watermill: hx = 2.3f; hz = 1.9f; return;   // Stage 21
+                case BuildingType.Winery: hx = 2.4f; hz = 1.9f; return;
+                case BuildingType.Bakery: hx = 2.45f; hz = 1.95f; return;
+                case BuildingType.Dairy: hx = 2.3f; hz = 1.85f; return;
+                case BuildingType.Smokehouse: hx = 1.6f; hz = 1.5f; return;
+                case BuildingType.Apiary: hx = 3.0f; hz = 2.4f; earth = true; return;
+                case BuildingType.Pantry: hx = 2.3f; hz = 1.8f; return;
+            }
+            if (level >= 3) { hx = 2.5f; hz = 2.1f; return; }
+            if (level >= 2) { hx = 2.35f; hz = 1.95f; return; }
+            hx = 2.1f; hz = 2.1f; round = true;
+        }
+
+        /// <summary>Samples the ground and places the building on the highest point; rebuilds foundation and site.</summary>
+        void Fit()
+        {
+            int level = Mathf.Max(1, Data.UnderConstruction ? Data.TargetLevel : Data.Level);
+            FoundationOf(Data.Type, level, out float hx, out float hz, out bool round, out _);
+            float foot = BuildingCatalog.Footprint(Data.Type);
+            Vector3 center = _planet.Center;
+            Vector3 right = _rot * Vector3.right, fwd = _rot * Vector3.forward;
+            _planet.TryGetGround(_up, out var g0, out _);
+            Vector3 basePoint = g0;
+            _minH = _maxH = Vector3.Dot(g0 - center, _up);
+
+            void Sample(float x, float z)
+            {
+                Vector3 w = basePoint + right * x + fwd * z;
+                _planet.TryGetGround((w - center).normalized, out var g, out _);
+                float h = Vector3.Dot(g - center, _up);
+                if (h < _minH) _minH = h;
+                if (h > _maxH) _maxH = h;
+            }
+
+            const int ring = 12;
+            for (int i = 0; i < ring; i++)
+            {
+                float a = i * Mathf.PI * 2f / ring;
+                Sample(Mathf.Cos(a) * foot, Mathf.Sin(a) * foot);
+            }
+            if (round)
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = (i + 0.5f) * Mathf.PI * 0.25f;
+                    Sample(Mathf.Cos(a) * hx, Mathf.Sin(a) * hx);
+                }
+            }
+            else
+            {
+                for (int ix = -1; ix <= 1; ix++)
+                    for (int iz = -1; iz <= 1; iz++)
+                        if (ix != 0 || iz != 0) Sample(ix * hx, iz * hz);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * Mathf.PI * 0.5f + 0.4f;
+                Sample(Mathf.Cos(a) * hx * 0.5f, Mathf.Sin(a) * hz * 0.5f);
+            }
+
+            transform.SetPositionAndRotation(center + _up * (_maxH + TopOffset), _rot);
+            RebuildFoundation(level);
+            if (_site != null) Destroy(_site);
+            _site = AssetLibrary.BuildSite(foot, Depth).Spawn("Site", transform);
+            _site.SetActive(Data.UnderConstruction);
+        }
+
+        /// <summary>Distance from the foundation top down to the lowest ground sample plus the safety margin.</summary>
+        float Depth => (_maxH - _minH) + TopOffset + BottomExtra;
+
+        void RebuildFoundation(int level)
+        {
+            FoundationOf(Data.Type, level, out float hx, out float hz, out bool round, out bool earth);
+            if (_plinth != null) Destroy(_plinth);
+            _plinth = AssetLibrary.Plinth(hx, hz, Depth, round, earth).Spawn("Foundation", transform);
+        }
+
+        AssetMesh ModelFor(int level)
+        {
+            switch (Data.Type)
+            {
+                case BuildingType.Storehouse: return AssetLibrary.Storehouse();
+                case BuildingType.Farm: return Data.Crop >= 0 ? AssetLibrary.FarmPlot(Data.Crop == (int)CropKind.Rice) : AssetLibrary.Farm();   // Stage 18
+                case BuildingType.Well: return AssetLibrary.Well();
+                case BuildingType.Pen: return AssetLibrary.Pen();
+                case BuildingType.Watchtower: return AssetLibrary.Watchtower();
+                case BuildingType.Workshop: return AssetLibrary.Workshop();
+                case BuildingType.Granary: return AssetLibrary.Granary();
+                case BuildingType.Shrine: return AssetLibrary.Shrine();
+                case BuildingType.Smithy: return AssetLibrary.Smithy();
+                case BuildingType.Tavern: return AssetLibrary.Tavern();
+                case BuildingType.Barn: return AssetLibrary.Barn();
+                case BuildingType.Windmill: return AssetLibrary.Windmill();   // Stage 18
+                case BuildingType.Watermill: return AssetLibrary.Watermill();   // Stage 21
+                case BuildingType.Winery: return AssetLibrary.Winery();
+                case BuildingType.Bakery: return AssetLibrary.Bakery();
+                case BuildingType.Dairy: return AssetLibrary.Dairy();
+                case BuildingType.Smokehouse: return AssetLibrary.Smokehouse();
+                case BuildingType.Apiary: return AssetLibrary.Apiary();
+                case BuildingType.Pantry: return AssetLibrary.Pantry();
+            }
+            // Stage 13: every home has one of four looks, picked from its id
+            int v = Mathf.Abs(Data.Id * 7 + 3) % AssetLibrary.HouseVariants;
+            return level >= 3 ? AssetLibrary.StoneHouse(v) : AssetLibrary.Hut(level, v);
+        }
+
+        void Update()
+        {
+            AnimatePlacing();
+            _timer -= Time.deltaTime;
+            if (_timer > 0f) return;
+            _timer = 0.25f;
+            Refresh();
+        }
+
+        void Refresh()
+        {
+            if (Data == null) return;
+            int level = Data.UnderConstruction ? Data.TargetLevel : Data.Level;
+            if (_refit) { _refit = false; Fit(); }
+            if (RefreshFire()) return;   // Stage 12: charring while it burns, a charred frame afterwards
+            if (level != _shownLevel)
+            {
+                bool first = _shownLevel < 0;
+                _shownLevel = level;
+                if (_model != null) Destroy(_model);
+                _model = ModelFor(level).Spawn("Model", transform);
+                ResetConstruction();
+                AttachFoodViews();
+                if (!first) RebuildFoundation(Mathf.Max(1, level)); // hut -> house changes the foundation shape
+            }
+            // Stage 18: a field that got (or changed) its crop gets the plot without the old wheat
+            if (Data.Type == BuildingType.Farm && (Data.Crop >= 0) != _plotShown && !Data.UnderConstruction) { _shownLevel = -3; return; }
+            bool building = Data.UnderConstruction;
+            if (_site != null) _site.SetActive(building);
+            if (building && ShowConstruction()) return;
+            if (!building) EndConstruction();
+            float k = building ? Mathf.Lerp(0.06f, 1f, Data.Progress01) : 1f;
+            if (building && Data.Level >= 1) k = Mathf.Lerp(0.5f, 1f, Data.Progress01); // upgrading on top of the old house
+            Vector3 target = new Vector3(1f, k, 1f);
+            _model.transform.localScale = Vector3.Lerp(_model.transform.localScale, target, 0.5f);
+        }
+
+        // ---------------------------------------------------------------- Stage 17: piece by piece
+
+        /// <summary>Shows only the pieces laid so far; the newest one is lowered into place. False = old squash look.</summary>
+        bool ShowConstruction()
+        {
+            if (_model == null) return false;
+            var asset = ModelFor(Mathf.Max(1, _shownLevel));
+            if (_cm == null) _cm = ConstructionMesh.For(asset);
+            var mf = _model.GetComponent<MeshFilter>();
+            if (_cm == null || mf == null || _cm.PieceCount < 4) return false;
+            _model.transform.localScale = Vector3.one;
+            float work = Data.WorkRequired > 0f ? Mathf.Clamp01(Data.WorkDone / Data.WorkRequired) : Data.Progress01;
+            float wood = Mathf.Clamp01(Data.WoodDelivered / Mathf.Max(1f, Data.WoodRequired));
+            float p = Mathf.Clamp01(work * 0.9f + wood * 0.1f);
+            if (Data.Level >= 1) p = Mathf.Lerp(0.4f, 1f, p);   // upgrading over the standing house
+            int n = Mathf.Clamp(Mathf.FloorToInt(p * _cm.PieceCount), 0, _cm.PieceCount);
+            if (n == _shownPieces) return true;
+            int prev = _shownPieces;
+            _shownPieces = n;
+            bool animate = prev >= 0 && n > prev && n > 0;
+            SetPartial(mf, animate ? n - 1 : n);
+            if (animate) StartPlacing(n - 1);   // Stage 20: no scaffold (it looked worse than the bare build)
+            return true;
+        }
+
+        void SetPartial(MeshFilter mf, int count)
+        {
+            var old = _partial;
+            _partial = _cm.MeshUpTo(count);
+            mf.sharedMesh = _partial;
+            if (old != null) Destroy(old);
+        }
+
+        void StartPlacing(int index)
+        {
+            if (_placing != null) FinishPlacing();
+            var mesh = _cm.PieceMesh(index, out _placeCenter, out int sub);
+            if (mesh == null) return;
+            var mr0 = _model.GetComponent<MeshRenderer>();
+            var mats = mr0 != null ? mr0.sharedMaterials : null;
+            _placing = new GameObject("Placing");
+            _placing.transform.SetParent(_model.transform, false);
+            _placing.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = _placing.AddComponent<MeshRenderer>();
+            if (mats != null && sub < mats.Length) mr.sharedMaterial = mats[sub];
+            _placeT = 0f;
+            AnimatePlacing();
+            bool stone = Data.Type == BuildingType.Watchtower || Data.Type == BuildingType.Windmill || Data.Type == BuildingType.Shrine || (Data.Type == BuildingType.Hut && _shownLevel >= 3);
+            VillageLife.Audio.AudioManager.PlayAt(stone ? VillageLife.Audio.AudioManager.Sfx.Stone : VillageLife.Audio.AudioManager.Sfx.Hammer, transform.position, 0.6f);   // Stage 19
+        }
+
+        void AnimatePlacing()
+        {
+            if (_placing == null || _placeT < 0f) return;
+            _placeT += Time.unscaledDeltaTime / 0.45f;
+            float e = Mathf.Clamp01(_placeT);
+            float drop = (1f - e) * (1f - e) * 1.1f;
+            _placing.transform.localPosition = _placeCenter + Vector3.up * drop;
+            _placing.transform.localRotation = Quaternion.Euler((1f - e) * 12f, 0f, (1f - e) * -8f);
+            if (e >= 1f) FinishPlacing();
+        }
+
+        void FinishPlacing()
+        {
+            if (_placing != null)
+            {
+                var mf = _placing.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
+                Destroy(_placing);
+                _placing = null;
+            }
+            _placeT = -1f;
+            if (_model != null && _cm != null && Data != null && Data.UnderConstruction && _shownPieces >= 0)
+            {
+                var mmf = _model.GetComponent<MeshFilter>();
+                if (mmf != null) SetPartial(mmf, _shownPieces);
+            }
+        }
+
+        /// <summary>Poles at the corners and a plank walkway at the height the builders have reached.</summary>
+        void UpdateScaffold(int n)
+        {
+            if (_cm == null || _cm.Top - _cm.Bottom < 1.6f) return;   // fields, pens, wells: no scaffold
+            if (_scaffold == null)
+            {
+                FoundationOf(Data.Type, Mathf.Max(1, _shownLevel), out float hx, out float hz, out _, out _);
+                hx += 0.35f; hz += 0.35f;
+                var wood = VillageLife.Core.MaterialFactory.Get(new Color(0.55f, 0.4f, 0.24f));
+                var plankMat = VillageLife.Core.MaterialFactory.Get(new Color(0.68f, 0.52f, 0.32f));
+                _scaffold = new GameObject("Scaffold");
+                _scaffold.transform.SetParent(transform, false);
+                float h = _cm.Top * 0.9f;
+                for (int i = 0; i < 4; i++)
+                {
+                    float x = (i & 1) == 0 ? -hx : hx, z = (i & 2) == 0 ? -hz : hz;
+                    VillageLife.Core.PrimitiveFactory.Create("Pole", PrimitiveType.Cube, _scaffold.transform, new Vector3(x, h * 0.5f, z), new Vector3(0.1f, h, 0.1f), wood);
+                }
+                _plank = new GameObject("Walkway").transform;
+                _plank.SetParent(_scaffold.transform, false);
+                VillageLife.Core.PrimitiveFactory.Create("Plank", PrimitiveType.Cube, _plank, new Vector3(0f, 0f, -hz), new Vector3(hx * 2f + 0.2f, 0.06f, 0.35f), plankMat);
+                VillageLife.Core.PrimitiveFactory.Create("Plank", PrimitiveType.Cube, _plank, new Vector3(0f, 0f, hz), new Vector3(hx * 2f + 0.2f, 0.06f, 0.35f), plankMat);
+                VillageLife.Core.PrimitiveFactory.Create("Plank", PrimitiveType.Cube, _plank, new Vector3(-hx, 0f, 0f), new Vector3(0.35f, 0.06f, hz * 2f), plankMat);
+                VillageLife.Core.PrimitiveFactory.Create("Plank", PrimitiveType.Cube, _plank, new Vector3(hx, 0f, 0f), new Vector3(0.35f, 0.06f, hz * 2f), plankMat);
+                foreach (var r in _scaffold.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            float y = Mathf.Clamp(_cm.HeightAt(Mathf.Max(1, n)) - 0.9f, 0.4f, _cm.Top * 0.85f);
+            if (_plank != null) _plank.localPosition = new Vector3(0f, y, 0f);
+            _scaffold.SetActive(n < _cm.PieceCount);
+        }
+
+        void ResetConstruction()
+        {
+            if (_placing != null) { var mf = _placing.GetComponent<MeshFilter>(); if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh); Destroy(_placing); _placing = null; }
+            _placeT = -1f;
+            if (_partial != null) { Destroy(_partial); _partial = null; }
+            if (_scaffold != null) { Destroy(_scaffold); _scaffold = null; _plank = null; }
+            _cm = null;
+            _shownPieces = -1;
+        }
+
+        /// <summary>Finished: the whole model again, scaffold gone.</summary>
+        void EndConstruction()
+        {
+            if (_partial == null && _scaffold == null && _placing == null) return;
+            ResetConstruction();
+            if (_model != null)
+            {
+                var mf = _model.GetComponent<MeshFilter>();
+                if (mf != null) mf.sharedMesh = ModelFor(Mathf.Max(1, _shownLevel)).Mesh;
+                VillageLife.Graphics.GestureFx.Dust(transform.position, _up);
+            }
+        }
+
+        public string Describe()
+        {
+            if (Data == null) return "";
+            string s = Data.Name;
+            if (Data.UnderConstruction)
+                s += ": будується " + Mathf.RoundToInt(Data.Progress01 * 100f) + "% (деревина " + Data.WoodDelivered.ToString("0") + "/" +
+                     Data.WoodRequired.ToString("0") + ", будівельників " + Data.Builders + ")";
+            else if (Data.Beds > 0) s += ": мешканців " + Data.Residents.Count + "/" + Data.Beds;
+            // Stage 18: crop and stage of a field, work of a workshop
+            if (!Data.UnderConstruction && Data.Type == BuildingType.Farm && Data.Crop >= 0)
+            {
+                string[] stages = { "оранка", "сівба", "сходи", "ріст", "дозрівання", "урожай готовий", "стерня" };
+                var crop = (CropKind)Mathf.Clamp(Data.Crop, 0, CropInfo.Count - 1);
+                s += "\n" + CropInfo.FieldName(crop) + ": " + stages[Mathf.Clamp(Data.CropStage, 0, 6)] +
+                     (Data.CropStage >= 2 && Data.CropStage <= 4 ? " (" + Mathf.RoundToInt(100f * Data.CropDays / CropInfo.GrowDays(crop)) + "%)" : "");
+            }
+            else if (!Data.UnderConstruction && (Data.Type == BuildingType.Windmill || Data.Type == BuildingType.Bakery || Data.Type == BuildingType.Dairy ||
+                     Data.Type == BuildingType.Smokehouse || Data.Type == BuildingType.Pantry || Data.Type == BuildingType.Apiary ||
+                     Data.Type == BuildingType.Watermill || Data.Type == BuildingType.Winery))
+                s += "\n" + (Data.Producing ? "Працює" + (Data.WorkerId >= 0 ? " (є працівник)" : "") : "Чекає на сировину або працівника");
+            return s;
+        }
+    }
+
+    /// <summary>Communal stock next to the campfire: the food basket fills, the woodpile grows with the stock.</summary>
+    public sealed class StockpileView : MonoBehaviour
+    {
+        SettlementData _data;
+        GameObject _basket;
+        Transform _woodRoot;
+        GameObject[] _logs;
+        float _timer;
+
+        public void Init(SettlementData data)
+        {
+            _data = data;
+            _basket = AssetLibrary.FoodBasket().Spawn("FoodBasket", transform, new Vector3(2.4f, 0f, 0.8f), Quaternion.identity, Vector3.one);
+            _woodRoot = new GameObject("WoodPile").transform;
+            _woodRoot.SetParent(transform, false);
+            _woodRoot.localPosition = new Vector3(-2.6f, 0.15f, 0.6f);
+            _logs = new GameObject[12];
+            var log = AssetLibrary.LogPiece();
+            for (int i = 0; i < _logs.Length; i++)
+            {
+                int row = i < 5 ? 0 : i < 9 ? 1 : i < 11 ? 2 : 3;
+                int idx = i < 5 ? i : i < 9 ? i - 5 : i < 11 ? i - 9 : 0;
+                int inRow = row == 0 ? 5 : row == 1 ? 4 : row == 2 ? 2 : 1;
+                float z = (idx - (inRow - 1) * 0.5f) * 0.33f;
+                _logs[i] = log.Spawn("Log", _woodRoot, new Vector3(0f, row * 0.28f, z), Quaternion.identity, Vector3.one);
+            }
+            Refresh();
+        }
+
+        void Update()
+        {
+            _timer -= Time.deltaTime;
+            if (_timer > 0f) return;
+            _timer = 0.5f;
+            Refresh();
+        }
+
+        void Refresh()
+        {
+            if (_data == null) return;
+            int shown = Mathf.Clamp(Mathf.CeilToInt(_data.Stock.Wood / 3f), 0, _logs.Length);
+            for (int i = 0; i < _logs.Length; i++) _logs[i].SetActive(i < shown);
+            float food = Mathf.Clamp01(_data.Stock.Food / 30f);
+            // Stage 18: once the village has a storehouse the food is kept (and shown) there, not in the basket by the fire
+            var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
+            _basket.SetActive(_data.Stock.Food >= 1f && (sm == null || !sm.HasStorehouse(_data)));
+            _basket.transform.localScale = Vector3.one * (0.7f + 0.6f * food);
+        }
+    }
+}

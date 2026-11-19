@@ -1,0 +1,215 @@
+using UnityEngine;
+using VillageLife.Core;
+using VillageLife.World;
+
+namespace VillageLife.CameraSystem
+{
+    public enum ZoomLevel { Planet, Region, Settlement }
+
+    /// <summary>
+    /// Orbit camera for a spherical world. State = focus direction on the planet + altitude + heading.
+    /// One continuous controller covers planet, region and settlement views; pitch is derived from
+    /// altitude (top-down from space, isometric-like near the ground). All motion is smoothed.
+    /// </summary>
+    [RequireComponent(typeof(UnityEngine.Camera))]
+    public sealed class PlanetCamera : MonoBehaviour
+    {
+        public float MinAltitude = 4f;
+        public float SettlementAltitude = 40f;
+        public float RegionAltitude = 180f;
+        public float PlanetAltitude = 1400f;
+        public float MaxAltitude = 2100f;
+        public float KeyPanSpeed = 0.8f;
+        public float KeyRotateSpeed = 90f;
+        public float Smoothing = 6f;
+        public float GroundClearance = 1.5f;
+
+        Planet _planet;
+        UnityEngine.Camera _cam;
+        Vector3 _focus = Vector3.forward, _targetFocus = Vector3.forward;
+        Vector3 _heading = Vector3.up, _targetHeading = Vector3.up;
+        float _altitude = 1400f, _targetAltitude = 1400f;
+        float _pitchOffset, _targetPitchOffset;
+        Transform _follow;
+
+        public UnityEngine.Camera Cam => _cam;
+        public float Altitude => _altitude;
+        public Vector3 FocusDirection => _focus;
+        public Transform FollowTarget => _follow;
+
+        /// <summary>While true another controller (Possession.PossessionController) owns the camera transform:
+        /// LateUpdate does nothing.</summary>
+        public bool ExternalControl { get; set; }
+
+        public ZoomLevel Level =>
+            _altitude > RegionAltitude * 2.5f ? ZoomLevel.Planet :
+            _altitude > SettlementAltitude * 2.5f ? ZoomLevel.Region : ZoomLevel.Settlement;
+
+        public void Init(Planet planet)
+        {
+            _planet = planet;
+            _cam = GetComponent<UnityEngine.Camera>();
+            float r = planet.Data.Radius;
+            RegionAltitude = r * 0.3f;
+            PlanetAltitude = r * 2.3f;
+            MaxAltitude = r * 3.5f;
+            _cam.clearFlags = CameraClearFlags.SolidColor;
+            Teleport(Vector3.forward, PlanetAltitude);
+        }
+
+        public void Teleport(Vector3 dir, float altitude)
+        {
+            _focus = _targetFocus = dir.normalized;
+            _altitude = _targetAltitude = Mathf.Clamp(altitude, MinAltitude, MaxAltitude);
+            _heading = _targetHeading = SphericalMath.ProjectTangent(Vector3.up, _focus, Vector3.right);
+            _follow = null;
+            if (_planet != null) Apply();
+        }
+
+        public void FocusOn(Vector3 dir, float altitude, Transform follow = null)
+        {
+            _targetFocus = dir.normalized;
+            _targetAltitude = Mathf.Clamp(altitude, MinAltitude, MaxAltitude);
+            _follow = follow;
+        }
+
+        public void SetLevel(ZoomLevel level)
+        {
+            if (level == ZoomLevel.Planet) _follow = null;
+            _targetAltitude = level == ZoomLevel.Planet ? PlanetAltitude :
+                              level == ZoomLevel.Region ? RegionAltitude : SettlementAltitude;
+        }
+
+        public void StopFollowing() => _follow = null;
+
+        /// <summary>Takes the camera back from an external controller: continues smoothly from the current
+        /// camera transform and flies up to the given altitude above 'dir'.</summary>
+        public void ResumeFrom(Vector3 dir, float altitude)
+        {
+            ExternalControl = false;
+            if (_planet == null) return;
+            Vector3 up = dir.sqrMagnitude > 1e-6f ? dir.normalized : _focus;
+            Vector3 ground = _planet.Center + up * _planet.Data.SurfaceRadius(up);
+            _heading = _targetHeading = SphericalMath.ProjectTangent(transform.forward, up, _heading);
+            _focus = _targetFocus = up;
+            _altitude = Mathf.Clamp((transform.position - ground).magnitude, MinAltitude, MaxAltitude);
+            _targetAltitude = Mathf.Clamp(altitude, MinAltitude, MaxAltitude);
+            _pitchOffset = _targetPitchOffset = 0f;
+            _follow = null;
+        }
+
+        /// <summary>Drag-to-rotate the globe / pan the map, in screen pixels.</summary>
+        public void PanPixels(Vector2 pixelDelta)
+        {
+            if (_planet == null || pixelDelta.sqrMagnitude < 0.0001f) return;
+            _follow = null;
+            float worldPerPixel = 2f * _altitude * Mathf.Tan(_cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, Screen.height);
+            Vector3 up = _targetFocus;
+            Vector3 fwd = SphericalMath.ProjectTangent(_targetHeading, up, Vector3.up);
+            Vector3 right = Vector3.Cross(up, fwd);
+            Vector3 move = -(right * pixelDelta.x + fwd * pixelDelta.y);
+            MoveFocus(move, move.magnitude * worldPerPixel / _planet.Data.Radius);
+        }
+
+        void MoveFocus(Vector3 tangent, float angle)
+        {
+            if (angle <= 0f || tangent.sqrMagnitude < 1e-8f) return;
+            angle = Mathf.Min(angle, 0.5f);
+            Vector3 newFocus = SphericalMath.Rotate(_targetFocus, tangent, angle);
+            _targetHeading = SphericalMath.ProjectTangent(_targetHeading, newFocus, tangent);
+            _targetFocus = newFocus;
+        }
+
+        void RotateHeading(float degrees)
+        {
+            _targetHeading = Quaternion.AngleAxis(degrees, _targetFocus) * _targetHeading;
+        }
+
+        void LateUpdate()
+        {
+            if (_planet == null || ExternalControl) return;
+            float dt = Time.unscaledDeltaTime;
+            HandleKeys(dt);
+            HandleMouse();
+
+            if (_follow != null)
+            {
+                if (!_follow.gameObject.activeInHierarchy) _follow = null;
+                else _targetFocus = _planet.DirectionOf(_follow.position);
+            }
+
+            float k = MathUtil.Damp(Smoothing, dt);
+            _focus = Vector3.Slerp(_focus, _targetFocus, k).normalized;
+            _altitude = Mathf.Exp(Mathf.Lerp(Mathf.Log(_altitude), Mathf.Log(_targetAltitude), k));
+            _pitchOffset = Mathf.Lerp(_pitchOffset, _targetPitchOffset, k);
+            _targetHeading = SphericalMath.ProjectTangent(_targetHeading, _targetFocus, Vector3.up);
+            _heading = SphericalMath.ProjectTangent(Vector3.Slerp(_heading, _targetHeading, k), _focus, _targetHeading);
+            Apply();
+        }
+
+        void HandleKeys(float dt)
+        {
+            Vector2 move = Vector2.zero;
+            if (InputService.Held(GameAction.MoveForward)) move.y += 1f;
+            if (InputService.Held(GameAction.MoveBack)) move.y -= 1f;
+            if (InputService.Held(GameAction.MoveRight)) move.x += 1f;
+            if (InputService.Held(GameAction.MoveLeft)) move.x -= 1f;
+            if (move != Vector2.zero)
+            {
+                _follow = null;
+                Vector3 up = _targetFocus;
+                Vector3 fwd = SphericalMath.ProjectTangent(_targetHeading, up, Vector3.up);
+                Vector3 right = Vector3.Cross(up, fwd);
+                float speed = KeyPanSpeed * (InputService.Held(GameAction.FastMove) ? 3f : 1f);
+                MoveFocus(right * move.x + fwd * move.y, speed * _altitude * dt / _planet.Data.Radius);
+            }
+            if (InputService.Held(GameAction.RotateLeft)) RotateHeading(-KeyRotateSpeed * dt);
+            if (InputService.Held(GameAction.RotateRight)) RotateHeading(KeyRotateSpeed * dt);
+            if (InputService.Pressed(GameAction.PlanetView)) SetLevel(ZoomLevel.Planet);
+        }
+
+        void HandleMouse()
+        {
+            if (!UiBlocker.IsPointerOverUi)
+            {
+                float s = InputService.Scroll;
+                if (Mathf.Abs(s) > 0.01f)
+                    _targetAltitude = Mathf.Clamp(_targetAltitude * Mathf.Pow(0.82f, s), MinAltitude, MaxAltitude);
+            }
+            if (InputService.MiddleHeld)
+            {
+                Vector2 d = InputService.PointerDelta;
+                RotateHeading(d.x * 0.25f);
+                _targetPitchOffset = Mathf.Clamp(_targetPitchOffset - d.y * 0.15f, -25f, 30f);
+            }
+        }
+
+        void Apply()
+        {
+            Vector3 c = _planet.Center;
+            float r = _planet.Data.Radius;
+            Vector3 up = _focus;
+            // Long flights rise above the surface and descend at the destination (smooth level transition).
+            float arc = SphericalMath.AngleRad(_focus, _targetFocus) * r;
+            float alt = Mathf.Max(_altitude, Mathf.Min(arc * 0.6f, PlanetAltitude));
+            Vector3 focusPoint = c + up * _planet.Data.SurfaceRadius(up);
+
+            float t = Mathf.InverseLerp(Mathf.Log(MinAltitude), Mathf.Log(RegionAltitude * 2f), Mathf.Log(alt));
+            float pitch = Mathf.Clamp(40f + 49f * Mathf.Pow(t, 2.5f) + _pitchOffset, 12f, 89.5f) * Mathf.Deg2Rad;
+            Vector3 pos = focusPoint + (-_heading * Mathf.Cos(pitch) + up * Mathf.Sin(pitch)) * alt;
+
+            // Never go below the terrain.
+            Vector3 radial = pos - c;
+            float dist = radial.magnitude;
+            Vector3 pdir = radial / Mathf.Max(dist, 0.001f);
+            float minR = _planet.Data.SurfaceRadius(pdir) + GroundClearance;
+            if (dist < minR) pos = c + pdir * minR;
+
+            transform.position = pos;
+            Vector3 look = focusPoint - pos;
+            if (look.sqrMagnitude > 1e-6f) transform.rotation = Quaternion.LookRotation(look.normalized, up);
+            _cam.nearClipPlane = Mathf.Clamp(alt * 0.01f, 0.05f, 30f);
+            _cam.farClipPlane = alt + r * 2.2f;
+        }
+    }
+}
