@@ -459,18 +459,64 @@ namespace VillageLife.Buildings
             _basket = AssetLibrary.FoodBasket().Spawn("FoodBasket", transform, new Vector3(2.4f, 0f, 0.8f), Quaternion.identity, Vector3.one);
             _woodRoot = new GameObject("WoodPile").transform;
             _woodRoot.SetParent(transform, false);
-            _woodRoot.localPosition = new Vector3(-2.6f, 0.15f, 0.6f);
+            PlaceWoodPile();   // Stage 25: on land next to the campfire, never over water
             _logs = new GameObject[12];
             var log = AssetLibrary.LogPiece();
-            for (int i = 0; i < _logs.Length; i++)
-            {
-                int row = i < 5 ? 0 : i < 9 ? 1 : i < 11 ? 2 : 3;
-                int idx = i < 5 ? i : i < 9 ? i - 5 : i < 11 ? i - 9 : 0;
-                int inRow = row == 0 ? 5 : row == 1 ? 4 : row == 2 ? 2 : 1;
-                float z = (idx - (inRow - 1) * 0.5f) * 0.33f;
-                _logs[i] = log.Spawn("Log", _woodRoot, new Vector3(0f, row * 0.28f, z), Quaternion.identity, Vector3.one);
-            }
+            int[] layerCount = { 5, 4, 3 };   // Stage 25: pyramid of parallel logs
+            int n = 0;
+            for (int layer = 0; layer < layerCount.Length; layer++)
+                for (int k = 0; k < layerCount[layer]; k++)
+                {
+                    float z = (k - (layerCount[layer] - 1) * 0.5f) * 0.34f;
+                    _logs[n++] = log.Spawn("Log", _woodRoot, new Vector3(0f, 0.17f + layer * 0.29f, z), Quaternion.identity, Vector3.one);
+                }
             Refresh();
+        }
+
+        // Stage 25: pick a dry spot beside the fire (all footprint and ring samples on land) and rest the pile on the ground
+        void PlaceWoodPile()
+        {
+            var planet = Planet.Instance;
+            if (planet == null) { _woodRoot.localPosition = new Vector3(-2.6f, 0.1f, 0.6f); return; }
+            var pd = planet.Data;
+            float R = pd.Radius;
+            Vector3 dir = transform.up;
+            Vector3 best = new Vector3(-2.6f, 0f, 0.6f);
+            int bestHits = int.MaxValue;
+            float[] radii = { 2.8f, 3.6f, 4.6f };
+            for (int ri = 0; ri < radii.Length && bestHits > 0; ri++)
+                for (int ai = 0; ai < 12 && bestHits > 0; ai++)
+                {
+                    float ang = 180f + ((ai & 1) == 0 ? 1 : -1) * ((ai + 1) / 2) * 30f;
+                    float rad = ang * Mathf.Deg2Rad;
+                    Vector3 local = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) * radii[ri];
+                    int hits = 0;
+                    for (int s = 0; s < 13; s++)
+                    {
+                        Vector3 off = s == 0 ? Vector3.zero : new Vector3(Mathf.Cos(s * 0.5236f * 2f), 0f, Mathf.Sin(s * 0.5236f * 2f)) * 1.5f;
+                        Vector3 w = transform.TransformDirection(local + off);
+                        float len = w.magnitude;
+                        Vector3 d = len < 1e-4f ? dir : SphericalMath.Rotate(dir, w / len, len / R);
+                        if (pd.IsWater(d)) hits++;
+                    }
+                    if (hits < bestHits) { bestHits = hits; best = local; }
+                }
+            Vector3 wd = transform.TransformDirection(best);
+            Vector3 cd = SphericalMath.Rotate(dir, wd.normalized, wd.magnitude / R);
+            if (pd.IsWater(cd)) cd = dir;   // fallback: never over water
+            if (!planet.TryGetGround(cd, out var p0, out var n0)) { _woodRoot.localPosition = best + new Vector3(0f, 0.1f, 0f); return; }
+            Quaternion rot = Quaternion.FromToRotation(transform.up, n0) * transform.rotation;
+            // the pile rests on the highest ground under its footprint
+            float rise = 0f;
+            Vector3[] foot = { new Vector3(-0.8f, 0f, -0.8f), new Vector3(0.8f, 0f, -0.8f), new Vector3(-0.8f, 0f, 0.8f), new Vector3(0.8f, 0f, 0.8f) };
+            for (int i = 0; i < foot.Length; i++)
+            {
+                Vector3 fw = rot * foot[i];
+                Vector3 fd = SphericalMath.Rotate(cd, fw.normalized, fw.magnitude / R);
+                if (!pd.IsWater(fd) && planet.TryGetGround(fd, out var fp, out _)) rise = Mathf.Max(rise, Vector3.Dot(fp - p0, n0));
+            }
+            _woodRoot.rotation = rot;
+            _woodRoot.position = p0 + n0 * (rise + 0.02f);
         }
 
         void Update()

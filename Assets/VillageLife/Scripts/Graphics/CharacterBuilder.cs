@@ -31,6 +31,8 @@ namespace VillageLife.Graphics
         public GameObject Spear, Club, Staff, Stick, Scroll;
         /// <summary>Stage 17: a spade for graves and a pickaxe for the quarry.</summary>
         public GameObject Shovel, Pick;
+        /// <summary>Stage 25: metal weapons by the village's techs (bronze / iron spear, bronze short sword, iron sword) and a round shield in the left hand.</summary>
+        public GameObject BronzeSpear, IronSpear, ShortSword, IronSword, Shield;
         public MeshFilter MouthFilter;
         /// <summary>0 = frown, 1 = neutral, 2 = smile.</summary>
         public readonly Mesh[] MouthMeshes = new Mesh[3];
@@ -1210,6 +1212,81 @@ namespace VillageLife.Graphics
             return _scroll;
         }
 
+        // ---------- Stage 25: metal weapons ----------
+
+        static readonly Color Bronze = new Color(0.78f, 0.53f, 0.26f), BronzeEdge = new Color(0.92f, 0.72f, 0.42f);
+        static readonly Color GripLeather = new Color(0.36f, 0.22f, 0.13f);
+        static AssetMesh _bronzeSpear, _ironSpear, _shortSword, _ironSword, _shield;
+
+        /// <summary>Stage 25: spear like <see cref="SpearProp"/> (local Z, butt -0.75) with a socketed leaf-shaped metal head.</summary>
+        public static AssetMesh MetalSpearProp(bool iron)
+        {
+            if (iron && _ironSpear != null && _ironSpear.Mesh != null) return _ironSpear;
+            if (!iron && _bronzeSpear != null && _bronzeSpear.Mesh != null) return _bronzeSpear;
+            var b = new MeshBuilder();
+            int wood = b.Col(Wood, 0.2f), metal = iron ? b.Col(Iron, 0.6f) : b.Col(Bronze, 0.6f), edge = iron ? b.Col(Edge, 0.8f) : b.Col(BronzeEdge, 0.75f);
+            b.Beam(new Vector3(0f, 0f, -0.75f), new Vector3(0f, 0f, 0.96f), 0.014f, 6, wood);
+            b.Beam(new Vector3(0f, 0f, 0.9f), new Vector3(0f, 0f, 1.0f), 0.019f, 6, metal);   // socket
+            b.SetTRS(new Vector3(0f, 0f, 1.08f), Quaternion.identity, new Vector3(0.9f, 0.22f, 2.6f));
+            b.Octa(Vector3.zero, 0.045f, edge);
+            b.ResetTransform();
+            b.Beam(new Vector3(0f, 0f, 1.0f), new Vector3(0f, 0f, 1.17f), 0.006f, 4, metal);    // midrib
+            var m = b.Build(iron ? "IronSpear" : "BronzeSpear");
+            if (iron) _ironSpear = m; else _bronzeSpear = m;
+            return m;
+        }
+
+        /// <summary>Stage 25: bronze short sword along local -Y from the grip: leaf blade (0.38) with its edges along local Z, small guard.</summary>
+        public static AssetMesh ShortSwordProp()
+        {
+            if (_shortSword != null && _shortSword.Mesh != null) return _shortSword;
+            var b = new MeshBuilder();
+            int grip = b.Col(GripLeather, 0.1f), metal = b.Col(Bronze, 0.6f), edge = b.Col(BronzeEdge, 0.75f);
+            b.Beam(new Vector3(0f, 0.06f, 0f), new Vector3(0f, -0.06f, 0f), 0.017f, 6, grip);
+            b.Octa(new Vector3(0f, 0.075f, 0f), 0.024f, metal);                                  // pommel
+            b.Box(new Vector3(0f, -0.07f, 0f), new Vector3(0.026f, 0.025f, 0.09f), metal);      // guard
+            b.Box(new Vector3(0f, -0.22f, 0f), new Vector3(0.01f, 0.28f, 0.05f), edge);
+            b.Box(new Vector3(0f, -0.22f, 0f), new Vector3(0.016f, 0.28f, 0.016f), metal);     // midrib
+            b.SetTRS(new Vector3(0f, -0.38f, 0f), Quaternion.identity, new Vector3(0.25f, 2.0f, 1.0f));
+            b.Octa(Vector3.zero, 0.04f, edge);                                                    // leaf point
+            b.ResetTransform();
+            _shortSword = b.Build("ShortSword");
+            return _shortSword;
+        }
+
+        /// <summary>Stage 25: iron sword along local -Y from the grip: long straight blade (0.62), edges along local Z, crossguard and pommel.</summary>
+        public static AssetMesh IronSwordProp()
+        {
+            if (_ironSword != null && _ironSword.Mesh != null) return _ironSword;
+            var b = new MeshBuilder();
+            int grip = b.Col(GripLeather, 0.1f), iron = b.Col(Iron, 0.6f), edge = b.Col(Edge, 0.85f), dark = b.Col(WoodDark, 0.2f);
+            b.Beam(new Vector3(0f, 0.08f, 0f), new Vector3(0f, -0.06f, 0f), 0.016f, 6, grip);
+            b.Octa(new Vector3(0f, 0.1f, 0f), 0.028f, iron);                                     // pommel
+            b.Box(new Vector3(0f, -0.075f, 0f), new Vector3(0.03f, 0.03f, 0.2f), iron);          // crossguard
+            b.Octa(new Vector3(0f, -0.075f, 0.1f), 0.02f, iron);
+            b.Octa(new Vector3(0f, -0.075f, -0.1f), 0.02f, iron);
+            b.Box(new Vector3(0f, -0.38f, 0f), new Vector3(0.012f, 0.58f, 0.048f), edge);
+            b.Box(new Vector3(0f, -0.36f, 0f), new Vector3(0.018f, 0.5f, 0.012f), dark);        // fuller
+            b.SetTRS(new Vector3(0f, -0.67f, 0f), Quaternion.identity, new Vector3(0.25f, 1.6f, 1.0f));
+            b.Octa(Vector3.zero, 0.025f, edge);                                                   // point
+            b.ResetTransform();
+            _ironSword = b.Build("IronSword");
+            return _ironSword;
+        }
+
+        /// <summary>Stage 25: round wooden shield with an iron rim and boss; disc along local Y (spawned rotated so it faces out of the left hand).</summary>
+        public static AssetMesh ShieldProp()
+        {
+            if (_shield != null && _shield.Mesh != null) return _shield;
+            var b = new MeshBuilder();
+            int wood = b.Col(Wood, 0.15f), plank = b.Col(WoodDark, 0.15f), iron = b.Col(Iron, 0.55f);
+            b.Cylinder(new Vector3(0f, 0f, 0f), 0.23f, 0.23f, 0.025f, 14, wood, plank, 0f, null, plank);
+            b.Cylinder(new Vector3(0f, -0.003f, 0f), 0.245f, 0.245f, 0.022f, 14, iron);          // rim
+            b.Ellipsoid(new Vector3(0f, 0.03f, 0f), new Vector3(0.06f, 0.035f, 0.06f), 3, 8, iron); // boss
+            _shield = b.Build("RoundShield");
+            return _shield;
+        }
+
         static void BuildProps(CharacterRig r, Ctx c)
         {
             var hand = r.Joints[CharacterRig.JHandR];
@@ -1236,6 +1313,18 @@ namespace VillageLife.Graphics
             r.Pick = PickProp().Spawn("Pickaxe", hand, grip, Quaternion.Euler(-25f, 0f, 0f), Vector3.one);
             r.Shovel.SetActive(false);
             r.Pick.SetActive(false);
+            // Stage 25: metal weapons (spears like the stone spear, swords like the club) and a shield on the left hand
+            r.BronzeSpear = MetalSpearProp(false).Spawn("BronzeSpear", hand, grip, Quaternion.identity, Vector3.one);
+            r.IronSpear = MetalSpearProp(true).Spawn("IronSpear", hand, grip, Quaternion.identity, Vector3.one);
+            r.ShortSword = ShortSwordProp().Spawn("ShortSword", hand, grip, Quaternion.Euler(-15f, 0f, 0f), Vector3.one);
+            r.IronSword = IronSwordProp().Spawn("IronSword", hand, grip, Quaternion.Euler(-15f, 0f, 0f), Vector3.one);
+            var handL = r.Joints[CharacterRig.JHandL];
+            r.Shield = ShieldProp().Spawn("RoundShield", handL, new Vector3(-0.035f, -0.06f, 0.01f) * hk, Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+            r.BronzeSpear.SetActive(false);
+            r.IronSpear.SetActive(false);
+            r.ShortSword.SetActive(false);
+            r.IronSword.SetActive(false);
+            r.Shield.SetActive(false);
         }
     }
 }

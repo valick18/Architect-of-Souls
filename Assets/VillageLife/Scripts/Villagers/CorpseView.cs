@@ -187,7 +187,7 @@ namespace VillageLife.Villagers
 
     /// <summary>
     /// Stage 12-13: a cemetery of the settlement: stone posts and a picket fence, a roofed gate facing the village,
-    /// a gravel path, a tree, a memorial cross, a bench and lanterns. Up to 16 graves in rows of four: mounds (with a
+    /// a gravel path, a tree, a memorial cross, a bench and lanterns. Up to 12 graves in three rows of four (Stage 25: with clear gaps): mounds (with a
     /// stone border for stone graves), wooden crosses or roofed crosses, headstones, stone crosses or obelisks with
     /// masonry, flowers and candles on fresh graves. Every piece stands on the real ground. When it is full the
     /// villagers lay out a new cemetery.
@@ -195,7 +195,7 @@ namespace VillageLife.Villagers
     public sealed class CemeteryView : MonoBehaviour
     {
         public const float FenceRadius = 6.2f;
-        public const int Capacity = 16;
+        public const int Capacity = 12;   // Stage 25: three rows of four with clear gaps (was 16 touching graves)
         /// <summary>Stage 16: whose cemetery (the cemetery window opens on a click).</summary>
         public int SettlementId = -1, Yard;
         Planet _planet;
@@ -274,16 +274,22 @@ namespace VillageLife.Villagers
         }
 
         /// <summary>
-        /// Local offset of grave i: four rows of four, two graves on each side of the path (x = ±1.4, ±3.0),
-        /// from the gate inwards (old saves may hold more: a second field behind the fence).
+        /// Local offset of grave i. Stage 25: three rows of four, two graves on each side of the path
+        /// (x = ±1.5, ±3.4; a grave is 1.0 x 2.05, so 0.9 between neighbours and 0.55 to the path),
+        /// rows 3.0 apart (0.95 between rows), from the gate inwards, all inside the fence. Old saves may hold
+        /// more graves in one yard: they go to further fields behind the fence, laid out the same way.
         /// </summary>
         public static Vector2 GraveOffset(int i)
         {
-            int ring = i / 16, k = i % 16;
+            if (i < 0) i = 0;
+            int ring = i / Capacity, k = i % Capacity;
             int row = k / 4, col = k % 4;
-            float[] xs = { -3.0f, -1.4f, 1.4f, 3.0f };
-            return new Vector2(xs[col] + ring * 0.85f, 2.6f - row * 2.0f - ring * 9.5f);
+            float x = col == 0 ? -GraveOuterX : col == 1 ? -GraveInnerX : col == 2 ? GraveInnerX : GraveOuterX;
+            return new Vector2(x, GraveFirstRowZ - row * GraveRowStep - ring * 11f);
         }
+
+        /// <summary>Stage 25: the grave grid (local units; see GraveOffset).</summary>
+        public const float GraveInnerX = 1.5f, GraveOuterX = 3.4f, GraveFirstRowZ = 3.0f, GraveRowStep = 3.0f;
 
         /// <summary>Stage 20: a continuous strip of gravel lying on the ground (no steps, no gaps).</summary>
         void BuildPath(Material mat)

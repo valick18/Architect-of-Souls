@@ -207,8 +207,10 @@ namespace VillageLife.World
         public static void CreateWaterPoint(Transform parent, Planet planet, ResourceNode node)
         {
             var rng = new System.Random(node.Id);
+            node.Position = ShoreUtil.SpringSpot(planet.Data, node.Position, 4f);   // Stage 25: sea coast: fresh spring on land, set back from the sea
             var t = Anchor(parent, planet, node.Position, rng, "WaterAccess", 1f, 1f);
-            AssetLibrary.WaterSpring().Spawn("Spring", t);
+            // Stage 25: the pool surface lies on the ground (the anchor sits 0.1 below it)
+            AssetLibrary.WaterSpring().Spawn("Spring", t, new Vector3(0f, 0.14f, 0f), Quaternion.identity, Vector3.one * 1.3f);
             t.gameObject.AddComponent<ResourceNodeView>().Bind(node, null, null, 1.3f, 0.3f);
         }
 
@@ -224,8 +226,12 @@ namespace VillageLife.World
                 Vector3 w = SphericalMath.ProjectTangent(toWater, up, toWater);
                 t.rotation = Quaternion.LookRotation(Vector3.Cross(w, up), up);   // the dock's +X (posts, rod) over the water
             }
-            AssetLibrary.FishingDock().Spawn("Dock", t);
-            var fish = AssetLibrary.FishProp().Spawn("Fish", t, new Vector3(-0.6f, 0.36f, 0.2f), Quaternion.Euler(0f, 30f, 0f), Vector3.one);
+            // Stage 25: the dock stands above the sand on shore posts instead of lying flat in it
+            AssetLibrary.FishingDock().Spawn("Dock", t, new Vector3(0f, 0.35f, 0f), Quaternion.identity, Vector3.one);
+            var post = AssetLibrary.LogPiece();
+            for (int s = -1; s <= 1; s += 2)
+                post.Spawn("ShorePost", t, new Vector3(-1.0f, 0.15f, 0.5f * s), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.7f, 0.6f, 0.6f));
+            var fish = AssetLibrary.FishProp().Spawn("Fish", t, new Vector3(-0.6f, 0.71f, 0.2f), Quaternion.Euler(0f, 30f, 0f), Vector3.one);
             t.gameObject.AddComponent<ResourceNodeView>().Bind(node, new[] { fish }, null, 1.4f, 0.4f);
         }
 

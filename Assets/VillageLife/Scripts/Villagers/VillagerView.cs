@@ -216,6 +216,8 @@ namespace VillageLife.Villagers
         }
 
         const int ToolAxe = 0, ToolHammer = 1, ToolRod = 2, ToolSpear = 3, ToolClub = 4, ToolStaff = 5, ToolStick = 6, ToolScroll = 7, ToolShovel = 8, ToolPick = 9;
+        // Stage 25: metal weapons chosen by the settlement's techs (ArmWeapon)
+        const int ToolBronzeSpear = 10, ToolIronSpear = 11, ToolShortSword = 12, ToolIronSword = 13;
 
         /// <summary>0 axe, 1 hammer, 2 fishing rod, 3 spear, 4 club, 5 shepherd's staff, 6 walking stick, 7 scroll, -1 none.</summary>
         void SetTool(int tool)
@@ -233,10 +235,56 @@ namespace VillageLife.Villagers
             if (r.Scroll != null) r.Scroll.SetActive(tool == ToolScroll);
             if (r.Shovel != null) r.Shovel.SetActive(tool == ToolShovel);   // Stage 17
             if (r.Pick != null) r.Pick.SetActive(tool == ToolPick);
+            if (r.BronzeSpear != null) r.BronzeSpear.SetActive(tool == ToolBronzeSpear);   // Stage 25
+            if (r.IronSpear != null) r.IronSpear.SetActive(tool == ToolIronSpear);
+            if (r.ShortSword != null) r.ShortSword.SetActive(tool == ToolShortSword);
+            if (r.IronSword != null) r.IronSword.SetActive(tool == ToolIronSword);
+            if (r.Shield != null) r.Shield.SetActive(tool == ToolIronSword);
         }
 
         /// <summary>Fighters with the hunter profession (and every third villager) use a spear, the rest a club.</summary>
         bool UsesSpear() => Data.Profession == Profession.Hunter || CharacterBuilder.Hash(Data.Id, 83) % 3 == 0;
+
+        // ---------- Stage 25: weapons by the village's technology ----------
+
+        /// <summary>Stage 25: set by PossessionController while the god's body is in a fight, so the weapon stays in hand between blows.</summary>
+        public bool ArmedForFight;
+        int _weaponTier = -1;
+        float _weaponCheckAt;
+
+        /// <summary>Stage 25: 0 = no metal (club / wooden spear), 1 = Bronze, 2 = Iron.</summary>
+        public static int WeaponTierOf(VillageLife.Settlements.SettlementData s) =>
+            VillageLife.Technologies.TechTree.Has(s, VillageLife.Technologies.TechId.Iron) ? 2 :
+            VillageLife.Technologies.TechTree.Has(s, VillageLife.Technologies.TechId.Bronze) ? 1 : 0;
+
+        /// <summary>Stage 25: the settlement's metal, cached and re-read every ~6 s (techs change rarely).</summary>
+        int WeaponTier()
+        {
+            if (_weaponTier < 0 || Time.time >= _weaponCheckAt)
+            {
+                _weaponCheckAt = Time.time + 6f + (Data.Id % 13) * 0.25f;
+                var root = GameRoot.Instance;
+                var s = root != null && root.SettlementSystem != null ? root.SettlementSystem.GetSettlement(Data.SettlementId) : null;
+                _weaponTier = WeaponTierOf(s);
+            }
+            return _weaponTier;
+        }
+
+        static bool IsSword(int tool) => tool == ToolShortSword || tool == ToolIronSword;
+
+        /// <summary>Stage 25: the stone-age spear / club replaced by the village's metal weapon. Hunters (and every hunt) keep
+        /// a spear with a bronze or iron head; with Bronze the other spear fighters get a bronze spear and the club fighters a
+        /// short sword; with Iron everyone else fights with an iron sword and a shield. The god's body always gets the sword,
+        /// matching its Slash / Smash strikes.</summary>
+        int ArmWeapon(int tool, ActionType action)
+        {
+            if (tool != ToolSpear && tool != ToolClub) return tool;
+            int tier = WeaponTier();
+            if (tier == 0) return tool;
+            bool keepSpear = tool == ToolSpear && (action == ActionType.Hunt || !Data.Possessed && (Data.Profession == Profession.Hunter || tier == 1));
+            if (keepSpear) return tier >= 2 ? ToolIronSpear : ToolBronzeSpear;
+            return tier >= 2 ? ToolIronSword : ToolShortSword;
+        }
 
         /// <summary>Plain standing / walking actions where the hands are free.</summary>
         static bool IdleLike(ActionType a) =>
@@ -365,10 +413,13 @@ namespace VillageLife.Villagers
             // a new pose (action, idle variant, emotion, dance move) cross-fades slower than the per-frame follow
             if (_key != _poseKey) { if (_poseKey >= 0 && _moveBlend < 0.05f) _blendSlow = CrossfadeTime; _poseKey = _key; }
 
-            int tool = ChooseTool(performing, moving, action);
+            int tool = ArmWeapon(ChooseTool(performing, moving, action), action);   // Stage 25: metal weapons by the village's techs
+            if (tool < 0 && ArmedForFight && WeaponTier() > 0 && (IdleLike(action) || action == ActionType.Fight))
+                tool = ArmWeapon(ToolClub, ActionType.Fight);   // Stage 25: the possessed body keeps its sword drawn in a fight
             UpdateLook(dt, moving, performing, action);
             Modifiers(t, performing, moving, tool);
             tool = ApplyGesture(t, dt, tool);   // Stage 12: strikes, reactions, pranks, romance, miracles
+            tool = ArmWeapon(tool, action);     // Stage 25: strike gestures ask for the club / spear
             SetTool(tool);
 
             ApplyPose(dt, true, t);
@@ -1145,7 +1196,7 @@ namespace VillageLife.Villagers
             }
         }
 
-        /// <summary>Combat stance with guard; strikes every 2.4 s (spear thrust or overhead club blow) and side dodges.</summary>
+        /// <summary>Combat stance with guard; strikes every 2.4 s (spear thrust or overhead club blow, Stage 25: sword slashes) and side dodges.</summary>
         /// <summary>Stage 12: a boxer's stance with clear jab / cross / hook / duck cycles (or spear thrusts and club blows).</summary>
         void FightPose(Vector3[] a, float t)
         {
@@ -1162,21 +1213,34 @@ namespace VillageLife.Villagers
             Arm(a, 0, -64f + bob * 3f, 12f, -104f, -26f, 0f);
             Arm(a, 1, -52f + bob * 3f, 14f, -116f, -22f, 0f);
             _tHop = Mathf.Max(0f, bob) * 0.025f;
-            bool spear = UsesSpear();
+            // Stage 25: the weapon actually held (metal by the village's techs); a sword slashes instead of punching
+            int weapon = ArmWeapon(UsesSpear() ? ToolSpear : ToolClub, ActionType.Fight);
+            bool sword = IsSword(weapon);
+            bool spear = !sword && UsesSpear();
             switch (move)
             {
                 case 0:   // jab (left) or spear thrust
                     if (spear) Arm(a, 1, Mathf.Lerp(Mathf.Lerp(10f, 28f, cock), -80f, s), 10f, Mathf.Lerp(-60f, -4f, s), -8f, Mathf.Lerp(34f, 70f, s));
+                    else if (sword)   // Stage 25: forehand diagonal slash
+                        Arm(a, 1, Mathf.Lerp(Mathf.Lerp(-52f, -142f, cock), -52f, s), Mathf.Lerp(Mathf.Lerp(14f, 76f, cock), -16f, s),
+                            Mathf.Lerp(-116f, -12f, Mathf.Max(cock, s)), Mathf.Lerp(30f, -20f, s));
                     else Arm(a, 0, Mathf.Lerp(-64f, -92f, s), Mathf.Lerp(12f, 4f, s), Mathf.Lerp(-104f, -6f, s), -6f);
-                    a[JChest].y = -18f * s;
+                    a[JChest].y = sword ? 26f * cock - 32f * s : -18f * s;
                     break;
-                case 1:   // cross (right) or club blow
-                    if (spear) Arm(a, 1, Mathf.Lerp(Mathf.Lerp(-52f, -168f, cock), -36f, s), 14f, Mathf.Lerp(-80f, -10f, s), -10f);
+                case 1:   // cross (right) or club blow (Stage 25: an overhead cut with a sword)
+                    if (spear || sword) Arm(a, 1, Mathf.Lerp(Mathf.Lerp(-52f, -168f, cock), -36f, s), 14f, Mathf.Lerp(-80f, -10f, s), -10f);
                     else Arm(a, 1, Mathf.Lerp(Mathf.Lerp(-52f, -28f, cock), -94f, s), Mathf.Lerp(14f, 4f, s), Mathf.Lerp(Mathf.Lerp(-116f, -138f, cock), -4f, s), -6f);
                     a[JChest].y = 12f * cock - 28f * s;
                     a[JSpine].x += 12f * s;
                     break;
                 case 2:   // hook
+                    if (sword)   // Stage 25: backhand slash with the sword
+                    {
+                        Arm(a, 1, Mathf.Lerp(Mathf.Lerp(-52f, -120f, cock), -60f, s), Mathf.Lerp(Mathf.Lerp(14f, -40f, cock), 50f, s),
+                            Mathf.Lerp(-116f, -24f, Mathf.Max(cock, s)), Mathf.Lerp(-20f, 30f, s));
+                        a[JChest].y = -22f * cock + 30f * s;
+                        break;
+                    }
                     Arm(a, 0, Mathf.Lerp(-64f, -86f, Mathf.Max(cock, s)), Mathf.Lerp(Mathf.Lerp(12f, 60f, cock), -4f, s), -94f, Mathf.Lerp(-26f, 10f, s));
                     a[JChest].y = -14f * cock + 32f * s;
                     break;
@@ -1287,6 +1351,8 @@ namespace VillageLife.Villagers
                 {
                     case ToolSpear: Arm(a, 1, 4f - swing * 8f, 10f, -16f, -4f, 2f); break;    // trailed low, tip forward
                     case ToolClub: Arm(a, 1, -8f - swing * 14f, 9f, -28f, -6f, 4f); break;
+                    case ToolBronzeSpear: case ToolIronSpear: Arm(a, 1, 4f - swing * 8f, 10f, -16f, -4f, 2f); break;   // Stage 25
+                    case ToolShortSword: case ToolIronSword: Arm(a, 1, -8f - swing * 14f, 9f, -28f, -6f, 4f); break;
                     case ToolStaff: Arm(a, 1, -32f - swing * 10f, 10f, -24f, -6f, 0f); break;  // crook planted with each step
                     case ToolStick: Arm(a, 1, -14f - swing * 9f, 9f, -16f, -4f, 0f); break;    // stick upright beside the elder
                 }

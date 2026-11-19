@@ -348,6 +348,7 @@ namespace VillageLife.Settlements
             TickFunerals(minutes);    // Stage 12: undertakers, burials, mourners
             TickBurning(minutes);     // Stage 14: people on fire
             TickFirefight(minutes);   // Stage 14: villagers put out house fires
+            TickHearths(minutes);     // Stage 25: the campfire, small fires, arson
             TickCaravans(minutes);
             TickCampaigns(minutes);   // Stage 10: warbands, battles, fistfights
             _hourTimer += minutes;
@@ -365,6 +366,9 @@ namespace VillageLife.Settlements
                     HourlyVillageWorks(rt);   // Stage 12: pasture, roads, clearing burnt ruins
                     HourlyFood(rt);           // Stage 18: fields, workshops, bees
                     HourlyJustice(rt);        // Stage 18: verdicts of the community
+                    HourlyHearth(rt);         // Stage 25: the old campfire is cleared when the village has grown
+                    HourlyPersonalFires(rt);  // Stage 25: people light fires of their own
+                    HourlyArson(rt);          // Stage 25: rare arson after a bitter quarrel
                     PlanBuildings(rt);
                     CheckWarnings(rt, time.Day);
                 }

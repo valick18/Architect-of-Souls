@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using VillageLife.Animals;
 using VillageLife.Buildings;
 using VillageLife.CameraSystem;
 using VillageLife.Core;
@@ -54,6 +55,8 @@ namespace VillageLife.Interaction
         public VillagerView Selected { get; private set; }
         public VillagerView Carried { get; private set; }
         public BuildingView SelectedBuilding { get; private set; }
+        /// <summary>Stage 25: the animal (wild or tame) the god clicked; AnimalPanel shows its info.</summary>
+        public AnimalView SelectedAnimal { get; private set; }
         public string HoverText { get; private set; }
         public bool HasSite { get; private set; }
         public Vector3 SiteDirection { get; private set; }
@@ -87,6 +90,7 @@ namespace VillageLife.Interaction
         void Update()
         {
             if (_camera == null) return;
+            if (SelectedAnimal != null && (SelectedAnimal.Data == null || !SelectedAnimal.Data.Alive || SelectedAnimal.Data.State == AnimalState.Dead)) SelectedAnimal = null;   // Stage 25
             if (Possession.PossessionController.Instance != null && Possession.PossessionController.Instance.IsActive)
             {
                 // The god is inside a villager's body: PossessionController owns all input (incl. the Possess hotkey).
@@ -152,7 +156,7 @@ namespace VillageLife.Interaction
             if (InputService.Pressed(GameAction.Cancel))
             {
                 GUIUtility.keyboardControl = 0;
-                if (Mode != InteractionMode.Normal) CancelMode(); else { Select(null); SelectBuilding(null); }
+                if (Mode != InteractionMode.Normal) CancelMode(); else { Select(null); SelectBuilding(null); SelectAnimal(null); }   // Stage 25
             }
         }
 
@@ -198,6 +202,13 @@ namespace VillageLife.Interaction
             {
                 HoverText = v.Data.FullName + " · " + ActionInfo.GetName(v.Data.Action) +
                             (ContextMenuRequested != null ? "  (перетягніть, щоб дати роботу; ПКМ: накази)" : "  (перетягніть, щоб дати роботу)");
+                return;
+            }
+            var an = PickUnder<AnimalView>(pos, skip);   // Stage 25: animal hover text
+            if (an != null && an.Data != null && an.Data.Alive)
+            {
+                var ad = an.Data;
+                HoverText = ad.Name + (ad.Tame ? " (свійська)" : " (дика)") + " · здоров'я " + Mathf.RoundToInt(ad.Health) + "/" + Mathf.RoundToInt(ad.MaxHealth) + " · клацніть, щоб дізнатися більше";
                 return;
             }
             var b = PickUnder<BuildingView>(pos, skip);
@@ -295,16 +306,41 @@ namespace VillageLife.Interaction
                 return;
             }
             var v = VillagerUnder(screenPos);
-            SelectBuilding(v == null ? PickUnder<BuildingView>(screenPos, null) : null);
+            var animal = v == null ? PickUnder<AnimalView>(screenPos, null) : null;   // Stage 25
+            if (animal != null && (animal.Data == null || !animal.Data.Alive)) animal = null;
+            SelectBuilding(v == null && animal == null ? PickUnder<BuildingView>(screenPos, null) : null);
             Select(v);
-            if (v == null && SelectedBuilding == null)   // Stage 16: the cemetery window
+            SelectAnimal(animal);   // Stage 25 (clears villager and building when set; null = empty ground)
+            if (v == null && animal == null && SelectedBuilding == null)   // Stage 16: the cemetery window
             {
                 var cemetery = PickUnder<CemeteryView>(screenPos, null);
                 if (cemetery != null && cemetery.SettlementId >= 0) VillageLife.UI.CemeteryPanel.Open(cemetery.SettlementId, cemetery.Yard);
             }
         }
 
-        public void SelectBuilding(BuildingView b) => SelectedBuilding = b;
+        public void SelectBuilding(BuildingView b)
+        {
+            SelectedBuilding = b;
+            if (b != null) SelectedAnimal = null;   // Stage 25
+        }
+
+        /// <summary>Stage 25: selects an animal (null clears). Selecting one deselects the villager and the building.</summary>
+        public void SelectAnimal(AnimalView a)
+        {
+            if (a != null)
+            {
+                Select(null);
+                SelectedBuilding = null;
+            }
+            SelectedAnimal = a;
+        }
+
+        /// <summary>Stage 25: the camera follows the selected animal.</summary>
+        public void FocusOnSelectedAnimal()
+        {
+            if (SelectedAnimal == null || SelectedAnimal.Data == null) return;
+            _camera.FocusOn(SelectedAnimal.Data.Position, Mathf.Min(_camera.Altitude, _camera.SettlementAltitude * 0.6f), SelectedAnimal.transform);
+        }
 
         void RightClick(Vector2 screenPos)
         {
@@ -366,7 +402,7 @@ namespace VillageLife.Interaction
             if (Selected == view) return;
             if (Selected != null) Selected.SetSelected(false);
             Selected = view;
-            if (view != null) SelectedBuilding = null;
+            if (view != null) { SelectedBuilding = null; SelectedAnimal = null; }   // Stage 25
             if (view != null) view.SetSelected(true);
             SelectionChanged?.Invoke(view);
         }

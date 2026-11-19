@@ -193,8 +193,9 @@ namespace VillageLife.Possession
             return k;
         }
 
+        // Stage 25: named after the weapon VillagerView puts in the body's hand (VillagerView.WeaponTierOf)
         static string WeaponName(SettlementData s) =>
-            TechTree.Has(s, TechId.Iron) ? "залізний меч" : TechTree.Has(s, TechId.Bronze) ? "бронзовий меч" :
+            VillagerView.WeaponTierOf(s) >= 2 ? "залізний меч і щит" : VillagerView.WeaponTierOf(s) == 1 ? "бронзовий короткий меч" :
             TechTree.Has(s, TechId.Hunting) ? "спис" : TechTree.Has(s, TechId.StoneTools) ? "кам'яний кийок" : "кулаки";
 
         // ---------------------------------------------------------------- the player's strikes
@@ -352,6 +353,7 @@ namespace VillageLife.Possession
             if (_attackCooldown > 0f) _attackCooldown -= dt;
             if (_blessCooldown > 0f) _blessCooldown -= dt;
             _blocking = InputService.Held(GameAction.Block) && !_inWater;
+            if (_view != null) _view.ArmedForFight = (_brawlers.Count > 0 || _blocking) && !_inWater;   // Stage 25: the village's weapon stays in hand
             if (_blocking && me.Action == ActionType.Idle) { me.Action = ActionType.Fight; me.Phase = ActionPhase.Performing; }
             if (_blocking) VillagerView.Play(me.Id, Gesture.Block, 0.25f);   // Stage 12: forearms up while B is held
 

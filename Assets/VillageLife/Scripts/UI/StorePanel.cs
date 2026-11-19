@@ -20,7 +20,7 @@ namespace VillageLife.UI
         SettlementManager _settlements;
         VisualElement _win, _list;
         Label _summary, _money, _title;
-        readonly List<Button> _tabs = new List<Button>();
+        TabBar _tabs;   // Stage 25: real tabs
         readonly Dictionary<int, (VisualElement row, Image icon, Label have, Label eat, Label made, Label sold, Label winter)> _rows =
             new Dictionary<int, (VisualElement, Image, Label, Label, Label, Label, Label)>();
         int _group = -1;
@@ -49,27 +49,19 @@ namespace VillageLife.UI
             mrow.Add(UiToolkitRoot.Icon("money", 18));
             mrow.Add(_money);
             _win.Add(mrow);
-            var tabs = UiToolkitRoot.Row();
-            tabs.style.marginTop = 6; tabs.style.marginBottom = 6;
             string[] names = { "Усе", FoodInfo.GroupName(FoodGroup.Grain), FoodInfo.GroupName(FoodGroup.Vegetables), FoodInfo.GroupName(FoodGroup.Fruit), FoodInfo.GroupName(FoodGroup.Animal), FoodInfo.GroupName(FoodGroup.Prepared) };
-            for (int i = 0; i < names.Length; i++)
-            {
-                int g = i - 1;
-                var b = UiToolkitRoot.Button(names[i], null, () => { _group = g; Refresh(true); });
-                b.style.flexGrow = 1;
-                _tabs.Add(b);
-                tabs.Add(b);
-            }
-            _win.Add(tabs);
+            _tabs = new TabBar(names, 0, i => { _group = i - 1; Refresh(true); });
+            _tabs.style.marginTop = 8;
+            _win.Add(_tabs);
             _win.Add(Header());
-            var scroll = new ScrollView(ScrollViewMode.Vertical);
-            scroll.style.maxHeight = 470;
+            var scroll = UiToolkitRoot.Scroll(470);
             _list = scroll.contentContainer;
             for (int i = 0; i < FoodInfo.Count; i++)
             {
                 var k = (FoodKind)i;
                 var row = UiToolkitRoot.Row();
                 row.style.height = 30;
+                row.style.flexShrink = 0;
                 if (i % 2 == 0) row.style.backgroundColor = new Color(1f, 1f, 1f, 0.035f);
                 var icon = UiToolkitRoot.Icon(FoodInfo.Icon(k), 24);
                 row.Add(icon);
@@ -136,7 +128,7 @@ namespace VillageLife.UI
                             (food >= reserve ? " ✓" : " — бракує " + (reserve - food).ToString("0"));
             _summary.style.color = food >= reserve ? UiToolkitRoot.Text : UiToolkitRoot.Warn;
             _money.text = "Монет: " + st.Money.ToString("0") + " · виручено вчора " + led.MoneyEarned.ToString("0") + ", витрачено " + led.MoneySpent.ToString("0");
-            for (int i = 0; i < _tabs.Count; i++) UiToolkitRoot.SetOn(_tabs[i], _group == i - 1);
+            _tabs.Select(_group + 1, false);
             float totalKeep = Mathf.Max(1f, st.LastingFood);
             foreach (var kv in _rows)
             {
@@ -177,8 +169,7 @@ namespace VillageLife.UI
                 _win.style.left = new Length(50, LengthUnit.Percent);
                 _win.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
                 _win.style.top = 80;
-                _scroll = new ScrollView(ScrollViewMode.Vertical);
-                _scroll.style.maxHeight = 460;
+                _scroll = UiToolkitRoot.Scroll(460);   // Stage 25
                 _win.Add(_scroll);
                 ui.Add(_win);
             }

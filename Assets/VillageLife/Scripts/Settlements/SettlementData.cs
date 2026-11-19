@@ -141,6 +141,15 @@ namespace VillageLife.Settlements
         public Vector3 WaterShore;
         /// <summary>Stage 24: the square round the fire (0 grass, 1 trodden earth, 2 stone, 3 paved square, 4 main square).</summary>
         public int PlazaLevel;
+        /// <summary>Stage 25: the village campfire (SettlementManager.Hearth): 0 unlit, 1 burning, 2 embers, 3 cleared for good.</summary>
+        public int HearthState;
+        /// <summary>Stage 25: game minutes the fire still burns / the embers still glow; lighting progress 0..1.</summary>
+        public float HearthFuel, HearthEmbers, HearthLight;
+        /// <summary>Stage 25: the fire keeper's villager id + 1 (0 = nobody) and since when he tends it.</summary>
+        public int HearthKeeper;
+        public double HearthKeeperSince;
+        /// <summary>Stage 25: lit at least once; the god brought the fire back (it is not cleared by growth again).</summary>
+        public bool HearthEverLit, HearthGodKept;
         /// <summary>Stage 13: 0..3, the pasture fence moves outwards when the herd outgrows it.</summary>
         public int PastureLevel;
         /// <summary>Stage 14: day the settlement became empty (-1 = inhabited) and whether its ruins are gone for good.</summary>

@@ -68,6 +68,8 @@ namespace VillageLife.Villagers
             if (g == Gesture.None) { _gKind = Gesture.None; return; }
             // a continuous block is only refreshed, never restarted
             if (g == Gesture.Block && _gKind == Gesture.Block && _gDelay <= 0f) { _gDur = Mathf.Max(_gDur, _gTime + Mathf.Max(0.15f, duration)); return; }
+            // Stage 25: digging is continuous too: a running dig is extended (same rhythm, no fade, no restart)
+            if (g == Gesture.Dig && _gKind == Gesture.Dig && _gDelay <= 0f && _gTime < _gDur) { _gDur = Mathf.Max(_gDur, _gTime + Mathf.Max(0.5f, duration)); return; }
             _gKind = g;
             _gTime = 0f;
             _gDur = duration > 0f ? duration : DefaultDuration(g);

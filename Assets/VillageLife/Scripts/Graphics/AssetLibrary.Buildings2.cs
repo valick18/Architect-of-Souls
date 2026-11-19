@@ -156,7 +156,8 @@ namespace VillageLife.Graphics
                 b.Beam(new Vector3(x, ry + 0.02f, half), new Vector3(x, ridge + 0.03f, 0f), 0.06f, 4, timber);
             }
             b.Beam(new Vector3(-over, ridge + 0.05f, 0f), new Vector3(over, ridge + 0.05f, 0f), 0.1f, 6, timber);
-            b.Box(new Vector3(-1.4f, ridge, -0.8f), new Vector3(0.65f, 1.7f, 0.65f), stone, stoneDark);
+            // Stage 25: the tower variant (2) has no chimney - it stood inside the tower's cone
+            if (v != 2) b.Box(new Vector3(-1.4f, ridge, -0.8f), new Vector3(0.65f, 1.7f, 0.65f), stone, stoneDark);
             // door with timber frame and a small porch roof
             b.Box(new Vector3(0f, 1.05f, hz + 0.04f), new Vector3(0.95f, 1.6f, 0.1f), door);
             b.Beam(new Vector3(-0.55f, 0.25f, hz + 0.1f), new Vector3(-0.55f, 1.95f, hz + 0.1f), 0.07f, 4, timber);

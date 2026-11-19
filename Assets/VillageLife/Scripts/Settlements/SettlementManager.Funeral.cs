@@ -205,9 +205,46 @@ namespace VillageLife.Settlements
         {
             if (_pits.TryGetValue(c.VillagerId, out var pit) && pit != null) return pit;
             if (!_roots.TryGetValue(s.Id, out var root) || root == null) return null;
-            pit = GravePitView.Create(root.transform, _planet, grave, CemeteryView.Forward(YardCenter(s, c.Yard), s.Center));
+            pit = GravePitView.Create(root.transform, _planet, grave, CemeteryView.Forward(YardCenter(s, c.Yard), s.Center), HeapSide(c));   // Stage 25
             _pits[c.VillagerId] = pit;
             return pit;
+        }
+
+        /// <summary>
+        /// Stage 25: the side of the pit the earth is heaped on (+1 = the yard's right, -1 = left): into the gap
+        /// between the two graves of a side, so the path and the fence stay free; workers stand on the other side.
+        /// </summary>
+        static float HeapSide(CorpseRecord c)
+        {
+            float x = CemeteryView.GraveOffset(c.Slot).x;
+            float sx = x >= 0f ? 1f : -1f;
+            return Mathf.Abs(x) < (CemeteryView.GraveInnerX + CemeteryView.GraveOuterX) * 0.5f ? sx : -sx;
+        }
+
+        /// <summary>Stage 25: a point in the grave's own frame (along = towards the gate / foot end, across = to its right).</summary>
+        Vector3 PitSpot(SettlementData s, CorpseRecord c, Vector3 grave, float along, float across)
+        {
+            Vector3 up = grave.normalized;
+            Vector3 f = Tangent(up, CemeteryView.Forward(YardCenter(s, c.Yard), s.Center), Vector3.forward);
+            Vector3 right = Vector3.Cross(up, f).normalized;   // the pit's local +X
+            return Offset(up, f * along + right * across);
+        }
+
+        /// <summary>Stage 25: the one fixed place of the gravedigger: beside the pit's long side, opposite the heap.</summary>
+        Vector3 DiggerSpot(SettlementData s, CorpseRecord c, Vector3 grave) => PitSpot(s, c, grave, 0.45f, -HeapSide(c) * 0.95f);
+
+        /// <summary>Stage 25: the leading bearer digs and fills beside the digger (same side, nearer the head).</summary>
+        Vector3 LeaderPitSpot(SettlementData s, CorpseRecord c, Vector3 grave) => PitSpot(s, c, grave, -0.6f, -HeapSide(c) * 0.95f);
+
+        /// <summary>Stage 25: the first helper works at the foot end, in the gap before the next row.</summary>
+        Vector3 FootPitSpot(SettlementData s, CorpseRecord c, Vector3 grave) => PitSpot(s, c, grave, 1.55f, 0f);
+
+        /// <summary>Stage 25: stands still on the spot (no leftover interpolation from the last step).</summary>
+        static void StandStill(VillagerData u)
+        {
+            u.PreviousPosition = u.Position;
+            u.Destination = u.Position;
+            u.Phase = ActionPhase.Performing;
         }
 
         /// <summary>
@@ -226,17 +263,21 @@ namespace VillageLife.Settlements
             }
             Vector3 grave = PlotDirection(rt.Data, c);
             var pit = PitFor(rt.Data, c, grave);
+            // Stage 25: ONE fixed spot beside the pit for walking, digging and waiting (it used to walk between two
+            // spots: here and in the burial phase, every tick), and once there it stays put: no reach test that a
+            // tiny offset could fail, so it never flips back to walking
+            Vector3 spot = DiggerSpot(rt.Data, c, grave);
+            bool settled = d.Phase == ActionPhase.Performing && SphericalMath.ArcDistance(d.Position, spot, _planet.Data.Radius) <= 0.6f;
+            if (!settled && !StepToward(d, spot, 1.8f * minutes, 0.3f)) return;
+            StandStill(d);
             if (c.DugMinutes >= GraveDigMinutes)
             {
                 if (pit != null) pit.SetDug(1f, false);
-                if (StepToward(d, GraveRingSpot(grave, 2.2f, 1.9f), 1.6f * minutes, 0.4f))
-                {
-                    d.LookAt = grave;
-                    d.HasLookAt = true;
-                }
+                d.Action = ActionType.Idle;   // waits by the grave for the procession, facing it
+                d.LookAt = grave;
+                d.HasLookAt = true;
                 return;
             }
-            if (!StepToward(d, GraveRingSpot(grave, 0.2f, 1.05f), 1.8f * minutes, 0.35f)) return;
             DigAt(d, grave);
             c.DugMinutes += minutes;
             if (pit != null) pit.SetDug(c.DugMinutes / GraveDigMinutes, true);
@@ -513,11 +554,11 @@ namespace VillageLife.Settlements
                             {
                                 // Stage 17: the grave is not ready yet: the coffin rests beside it, two bearers help the digger
                                 int diggers = c.DiggerId >= 0 ? 1 : 0;
-                                if (StepToward(u, GraveRingSpot(grave, 3.3f, 1.05f), 1.5f * minutes, 0.35f)) { DigAt(u, grave); diggers++; }
+                                if (StepToward(u, LeaderPitSpot(s, c, grave), 1.5f * minutes, 0.35f)) { DigAt(u, grave); diggers++; }   // Stage 25: beside the digger, not in the pit
                                 for (int h = 0; h < BearerCount(c); h++)
                                 {
                                     var b = Bearer(c, h);
-                                    if (b == null || !StepToward(b, GraveRingSpot(grave, 1.2f + h * 2.1f, 1.6f + (h > 0 ? 0.8f : 0f)), 1.5f * minutes, 0.4f)) continue;
+                                    if (b == null || !StepToward(b, h == 0 ? FootPitSpot(s, c, grave) : GraveRingSpot(grave, 1.2f + h * 2.1f, 2.4f), 1.5f * minutes, 0.4f)) continue;
                                     if (h == 0) { DigAt(b, grave); diggers++; continue; }
                                     b.LookAt = grave;
                                     b.HasLookAt = true;
@@ -527,11 +568,8 @@ namespace VillageLife.Settlements
                                 break;
                             }
                             // The grave is open: lower the coffin into it, then fill it with the earth from the heap.
-                            if (c.DiggerId >= 0)
-                            {
-                                var dg = GetVillager(c.DiggerId);
-                                if (dg != null && StepToward(dg, GraveRingSpot(grave, 0.2f, 1.6f), 1.5f * minutes, 0.4f)) { dg.LookAt = grave; dg.HasLookAt = true; }
-                            }
+                            // Stage 25: the gravedigger keeps his own spot (TickGraveDigger); he was also sent to a second spot
+                            // here every tick, so he jerked back and forth between the two
                             c.PhaseMinutes += minutes;
                             float k = c.PhaseMinutes / BurialWorkMinutes;
                             const float lower = 0.4f;
@@ -539,7 +577,7 @@ namespace VillageLife.Settlements
                             {
                                 var b = h < 0 ? u : Bearer(c, h);
                                 if (b == null) continue;
-                                Vector3 spot = h < 0 ? GraveRingSpot(grave, 3.3f, 1.05f) : GraveRingSpot(grave, 1.2f + h * 2.1f, 1.25f);
+                                Vector3 spot = h < 0 ? LeaderPitSpot(s, c, grave) : h == 0 ? FootPitSpot(s, c, grave) : GraveRingSpot(grave, 1.2f + h * 2.1f, 2.4f);   // Stage 25
                                 if (!StepToward(b, spot, 1.5f * minutes, 0.4f)) continue;
                                 if (k >= lower && h <= 0) { DigAt(b, grave); continue; }   // filling the grave
                                 b.LookAt = grave;
@@ -603,11 +641,16 @@ namespace VillageLife.Settlements
             u.LookAt = grave;
             u.HasLookAt = true;
             u.Destination = u.Position;
+            u.PreviousPosition = u.Position;   // Stage 25: called only when standing at the spot: no snapping back
             var uv = GetView(u.Id);
-            if (uv != null && uv.CurrentGesture == Gesture.None)
+            if (uv == null) return;
+            // Stage 25: a running dig is only extended (VillagerView keeps the rhythm); it used to end every 3 s,
+            // fade out to the Build pose (hammer, kneeling / standing) and start again from the beginning
+            bool fresh = uv.CurrentGesture == Gesture.None;
+            if (fresh || uv.CurrentGesture == Gesture.Dig)
             {
                 uv.PlayGesture(Gesture.Dig, 3f);
-                if (_rng.NextDouble() < 0.5) AudioManager.PlayAt(AudioManager.Sfx.Dig, uv.transform.position, 0.7f);   // Stage 19
+                if (_rng.NextDouble() < (fresh ? 0.5 : 0.06)) AudioManager.PlayAt(AudioManager.Sfx.Dig, uv.transform.position, 0.7f);   // Stage 19
             }
         }
 

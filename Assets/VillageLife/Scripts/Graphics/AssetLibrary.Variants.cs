@@ -205,12 +205,17 @@ namespace VillageLife.Graphics
                         }
                     break;
                 }
-                case 2:   // slate roof and a round corner tower
+                case 2:   // slate roof and a round corner tower (Stage 25: outside the eaves, no chimney)
                 {
                     int stone = b.Col(Stone), roof = b.Col(StoneRoof), win = b.Col(WindowGlow, 0.2f, 1.6f);
-                    b.Cylinder(new Vector3(-1.8f, 0.1f, -1.4f), 0.66f, 0.6f, 3.7f, 10, stone);
-                    b.Cylinder(new Vector3(-1.8f, 3.75f, -1.4f), 0.85f, 0f, 1.4f, 10, roof);
-                    b.Box(new Vector3(-2.25f, 2.7f, -1.0f), new Vector3(0.1f, 0.4f, 0.25f), win);
+                    // Stage 25: the tower stood inside the house and its cone pierced the roof slope. It now stands
+                    // diagonally outside the back-left corner, clear of the eaves (x -2.6, z -2.35): centre (-3.0, -2.75),
+                    // body r 0.5, cone r 0.5 (0.57 from the eaves corner), joined to the quoins by a low wall under the eaves.
+                    int stoneDark = b.Col(StoneDark);
+                    b.Box(new Vector3(-2.62f, 1.1f, -2.3f), new Vector3(0.75f, 2.0f, 0.75f), stone, stoneDark);
+                    b.Cylinder(new Vector3(-3.0f, 0.05f, -2.75f), 0.52f, 0.46f, 3.6f, 10, stone, stoneDark);
+                    b.Cylinder(new Vector3(-3.0f, 3.62f, -2.75f), 0.5f, 0f, 1.2f, 10, roof);
+                    b.Box(new Vector3(-3.46f, 2.6f, -2.75f), new Vector3(0.1f, 0.4f, 0.22f), win);
                     break;
                 }
                 case 3:   // whitewashed walls, green roof, a bench and a barrel by the door

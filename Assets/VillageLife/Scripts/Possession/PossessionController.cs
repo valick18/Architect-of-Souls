@@ -155,6 +155,7 @@ namespace VillageLife.Possession
             _target = null;
             var view = _view;
             _view = null;
+            if (view != null) view.ArmedForFight = false;   // Stage 25
             v.Possessed = false;
             v.HasLookAt = false;
             if (v.Alive)

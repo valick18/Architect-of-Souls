@@ -67,6 +67,23 @@ namespace VillageLife.World
             return pd.IsWater(back) ? last : back;
         }
 
+        /// <summary>Stage 25: a drinking spot. On a SEA shore the spring is a fresh-water pool set back on land (never in the sea); lake / river shores keep the edge.</summary>
+        public static Vector3 SpringSpot(PlanetData pd, Vector3 dir, float setback)
+        {
+            dir.Normalize();
+            float R = pd.Radius;
+            if (pd.IsWater(dir)) dir = SnapToShore(pd, dir, 8f, setback);
+            if (pd.IsWater(dir)) return dir;
+            if (!NearestWater(pd, dir, setback + 3f, out var t, out float dist)) return dir;
+            Vector3 wp = SphericalMath.Rotate(dir, t, (dist + 0.5f) / R);
+            if (pd.WaterLevelAt(wp) > 0.001f) return dir;          // lake / river: a drinking spot at the edge
+            if (dist >= setback) return dir;                         // already set back (reloaded save)
+            Vector3 back = SphericalMath.Rotate(dir, -t, (setback - dist) / R);
+            if (pd.IsWater(back)) return dir;
+            if (NearestWater(pd, back, setback - 1.5f, out _, out _)) return dir;
+            return back;
+        }
+
         /// <summary>A point on the water surface (sea level) ahead of a position.</summary>
         public static Vector3 WaterPoint(Vector3 planetCenter, PlanetData pd, Vector3 dir, Vector3 tangent, float ahead)
         {
