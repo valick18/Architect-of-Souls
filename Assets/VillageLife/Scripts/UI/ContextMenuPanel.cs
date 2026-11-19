@@ -251,6 +251,13 @@ namespace VillageLife.UI
                 {
                     if (v.Alive && Possession.PossessionController.Instance != null) Possession.PossessionController.Instance.Enter(v);
                 }, "possess");
+            // Stage 24: where this person (with the family) lives
+            Add("Переселити куди… (клік на землі)", !sp.IsInfant(v.AgeYears), () => _interaction.BeginRelocate(v, false), "migrate");
+            Add("Заснувати нове поселення… (клік на землі чи мілкій воді)", stage >= LifeStage.Adult, () => _interaction.BeginRelocate(v, true), "home");
+            Add("Омолодити (−" + Mathf.RoundToInt(SettlementManager.RejuvenateYears) + " р.)", stage >= LifeStage.Adult, () =>
+            {
+                if (!_settlements.GodRejuvenate(v, out string msg) && msg != null) Notifications.Post(msg);
+            }, "heal");
 
             Header("Благословення бога");
             foreach (var vp in Blessings)

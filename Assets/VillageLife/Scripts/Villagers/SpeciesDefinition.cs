@@ -18,6 +18,8 @@ namespace VillageLife.Villagers
         public float MaxComfortTemp = 28f;
         public float TeenAge = 10f;
         public float AdultAge = 16f;
+        [Tooltip("Stage 23: a newborn spends this long (years; one year = GameDaysPerYear days) on the mother's shoulder.")]
+        public float InfantAge = 1f;
         public float ElderAge = 60f;
         public float FertileMaxAge = 45f;
         [Tooltip("Accelerated life: how many game days one year of a villager's life lasts.")]
@@ -29,6 +31,9 @@ namespace VillageLife.Villagers
         public int DefaultFounders = 2;
 
         public float MinutesPerYear => GameDaysPerYear * 1440f;
+
+        /// <summary>Stage 23: still a baby carried by the mother (at least one game day).</summary>
+        public bool IsInfant(float age) => age < Mathf.Max(InfantAge, 1f / Mathf.Max(0.01f, GameDaysPerYear));
 
         public LifeStage StageOf(float age) =>
             age < TeenAge ? LifeStage.Child : age < AdultAge ? LifeStage.Teen : age < ElderAge ? LifeStage.Adult : LifeStage.Elder;

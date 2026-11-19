@@ -136,6 +136,11 @@ namespace VillageLife.Settlements
         public List<Vector3> MoreCemeteries = new List<Vector3>();
         public bool HasPasture;
         public Vector3 Pasture;
+        /// <summary>Stage 24: a village on stilts over the water (decks, piers to the shore) and the shore its pier reaches.</summary>
+        public bool OnWater;
+        public Vector3 WaterShore;
+        /// <summary>Stage 24: the square round the fire (0 grass, 1 trodden earth, 2 stone, 3 paved square, 4 main square).</summary>
+        public int PlazaLevel;
         /// <summary>Stage 13: 0..3, the pasture fence moves outwards when the herd outgrows it.</summary>
         public int PastureLevel;
         /// <summary>Stage 14: day the settlement became empty (-1 = inhabited) and whether its ruins are gone for good.</summary>

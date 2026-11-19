@@ -171,7 +171,7 @@ namespace VillageLife.Villagers
             float k;
             switch (_stage)
             {
-                case LifeStage.Child: k = Mathf.Lerp(0.75f, 1.3f, Mathf.Clamp01(Data.AgeYears / Mathf.Max(1f, _species.TeenAge))); break;
+                case LifeStage.Child: k = _species.IsInfant(Data.AgeYears) ? 0.5f : Mathf.Lerp(0.75f, 1.3f, Mathf.Clamp01(Data.AgeYears / Mathf.Max(1f, _species.TeenAge))); break;   // Stage 23: a tiny baby
                 case LifeStage.Teen: k = Mathf.Lerp(0.92f, 1.2f, Mathf.InverseLerp(_species.TeenAge, _species.AdultAge, Data.AgeYears)); break;
                 default: k = 1f; break;
             }
@@ -292,6 +292,7 @@ namespace VillageLife.Villagers
                 AnimateCarried(dt);
                 return;
             }
+            if (UpdateInfant(dt)) return;   // Stage 23: a baby on the shoulder of its mother
 
             Vector3 dir = Vector3.Slerp(Data.PreviousPosition, Data.Position, _clock.State.TickAlpha).normalized;
             float camDist = CameraTransform != null ? (CameraTransform.position - transform.position).magnitude : 0f;
@@ -319,6 +320,7 @@ namespace VillageLife.Villagers
             else face = SphericalMath.ProjectTangent(transform.forward, dir, Vector3.forward);
             if (TryGestureFace(p, dir, out var gface)) face = gface;   // Stage 12: a gesture turns to its target
             else if (TryFishingFace(p, dir, out var fface)) face = fface;   // anglers face the water
+            if (InDeepWater(dir, p)) { SwimFrame(dir, face, moving, dt, camDist); return; }   // Stage 24: swims at the surface
             transform.SetPositionAndRotation(p, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face, dir), MathUtil.Damp(10f, dt)));
 
             bool performing = Data.Phase == ActionPhase.Performing;

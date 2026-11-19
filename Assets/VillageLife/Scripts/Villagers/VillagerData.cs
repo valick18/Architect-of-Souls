@@ -128,6 +128,15 @@ namespace VillageLife.Villagers
         /// <summary>Stage 15: id of the dead person whose funeral this villager attends (-1 = none).</summary>
         [NonSerialized] public int MourningFor = -1;
 
+        /// <summary>Stage 23: good deeds (healing, adoption, building, burying the dead, helping) and the latest ones.</summary>
+        public int GoodDeeds;
+        public string LastGoodDeed;
+        public string LastMisdeed;
+        /// <summary>Stage 23: who carries this baby on the shoulder (the mother, else the father or a nurse); -1 = nobody.</summary>
+        [NonSerialized] public int CarrierId = -1;
+        /// <summary>Stage 23: years the god took away (rejuvenation), for the life story and the card.</summary>
+        public float YearsGiven;
+
         public string FullName => FirstName + " " + FamilyName;
         public float Need(NeedType n) => Needs[(int)n];
         public void SetNeed(NeedType n, float value) => Needs[(int)n] = Mathf.Clamp(value, 0f, 100f);

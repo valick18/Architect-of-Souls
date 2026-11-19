@@ -96,8 +96,10 @@ namespace VillageLife.Buildings
             return level >= 3 ? 380f : level >= 2 ? 300f : 160f;
         }
 
-        public static int Beds(BuildingType t, int level) =>
-            t != BuildingType.Hut ? 0 : level >= 3 ? 8 : level >= 2 ? 6 : 4;
+        /// <summary>Stage 23: a home is for one family: husband, wife and their children, at most five people.</summary>
+        public const int HouseCapacity = 5;
+
+        public static int Beds(BuildingType t, int level) => t != BuildingType.Hut ? 0 : HouseCapacity;
 
         /// <summary>Highest level reachable without knowing the settlement (hut: wooden house). Kept for old callers.</summary>
         public static int MaxLevel(BuildingType t) => t == BuildingType.Hut ? 2 : 1;
@@ -208,8 +210,12 @@ namespace VillageLife.Buildings
         public bool OrderedByGod;
         public int NodeId = -1;         // resource created by a finished farm or well
         public List<int> Residents = new List<int>();
+        /// <summary>Stage 23: head of the family this home belongs to (built for it or given to it); -1 = nobody yet.</summary>
+        public int OwnerFamilyId = -1;
         public bool Burned;             // Stage 12: a charred frame left by a fire, cleared and rebuilt by the villagers
         [NonSerialized] public int Builders;
+        /// <summary>Stage 24: trees or bushes still standing on the site (the work waits until they are cleared).</summary>
+        [NonSerialized] public int Blockers;
         /// <summary>Stage 18: field crop (CropKind, -1 = not chosen yet), its stage (0 soil .. 6 harvested) and days grown.</summary>
         public int Crop = -1;
         public int CropStage;

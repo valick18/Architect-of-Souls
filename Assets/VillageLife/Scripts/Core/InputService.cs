@@ -18,7 +18,9 @@ namespace VillageLife.Core
         // Stage 9 (possession)
         Block, SocialMenu,
         // Stage 12 (possession)
-        Miracles
+        Miracles,
+        // Stage 23: the window of good and evil
+        Karma
     }
 
     /// <summary>
@@ -75,6 +77,7 @@ namespace VillageLife.Core
             Set(GameAction.Block, "B");
             Set(GameAction.SocialMenu, "Tab");
             Set(GameAction.Miracles, "H");
+            Set(GameAction.Karma, "U");   // Stage 23
             Set(GameAction.Pause, "Space");
             Set(GameAction.FocusSelected, "F");
             Set(GameAction.PlanetView, "Home");
@@ -128,6 +131,7 @@ namespace VillageLife.Core
             switch (a)
             {
                 case GameAction.Miracles: return "Чудеса (в тілі людини)";
+                case GameAction.Karma: return "Добро і зло (добрі та злі люди)";
                 case GameAction.Pause: return "Пауза";
                 case GameAction.Speed1: return "Швидкість 1x";
                 case GameAction.Speed2: return "Швидкість 2x";

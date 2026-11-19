@@ -188,7 +188,7 @@ namespace VillageLife.Settlements
             {
                 var t = parent.GetChild(i);
                 string n = t.name;
-                if (n == "Roads" || n == "Campfire" || n.StartsWith("Building_") || n == "Villager" || n == "Corpse" || n.StartsWith("Cemetery") || n == "Scorch" || n == "GravePit" || n == "Pasture") continue;
+                if (n == "Roads" || n == "Campfire" || n.StartsWith("Building_") || n == "Villager" || n == "Corpse" || n.StartsWith("Cemetery") || n == "Scorch" || n == "GravePit" || n == "Pasture" || n == "Plaza" || n == "Decks") continue;
                 if (t.GetComponent<VillagerView>() != null || t.GetComponent<BuildingView>() != null || t.GetComponent<StockpileView>() != null) continue;
                 if (n == "Nature" || (depth < 2 && t.childCount > 6 && t.GetComponent<Renderer>() == null && t.GetComponent<ResourceNodeView>() == null))
                 {

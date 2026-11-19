@@ -158,6 +158,7 @@ namespace VillageLife.Settlements
             {
                 SocialUtil.Change(v, victim, -(8f + (float)_rng.NextDouble() * 8f));
                 v.Misdeeds += t == PrankType.StealFood ? 2 : 1;
+                Karma.Bad(v, PrankInfo.Verb(t) + " (постраждав(ла) " + victim.FirstName + ")");   // Stage 23
                 bool brawl = victim.Traits != null && !IsChild(victim) && victim.Traits.Aggression > 0.55f && _rng.NextDouble() < 0.5;
                 if (brawl) { Brawl(rt, victim, v, "пакості"); return; }
                 if ((t == PrankType.StealFood || _rng.NextDouble() < 0.35) && CanPostSocial(s))
@@ -204,6 +205,8 @@ namespace VillageLife.Settlements
             SocialUtil.Change(a, b, -20f);
             a.Misdeeds++;
             b.Misdeeds++;
+            Karma.Bad(a, "бійка з " + b.FirstName);   // Stage 23
+            Karma.Bad(b, "бійка з " + a.FirstName);
             a.Happiness = Mathf.Max(0f, a.Happiness - 6f);
             b.Happiness = Mathf.Max(0f, b.Happiness - 6f);
             s.Brawls++;
@@ -270,6 +273,8 @@ namespace VillageLife.Settlements
             s.Betrayals++;
             a.Misdeeds++;
             b.Misdeeds++;
+            Karma.Bad(a, "зрада з " + b.FirstName, true);   // Stage 23
+            Karma.Bad(b, "зрада з " + a.FirstName, true);
             // sometimes a friend betrays the secret
             VillagerData teller = null;
             foreach (var r in a.Relationships)
@@ -341,6 +346,7 @@ namespace VillageLife.Settlements
             MoveVillagerTo(v, rt, enemy);
             v.Defector = true;
             v.Misdeeds += 3;
+            Karma.Bad(v, "зрадив(ла) своє поселення й втік(ла) до ворога", true);   // Stage 23
             s.Betrayals++;
             s.Morale = Mathf.Max(0f, s.Morale - 10f);
             enemy.Data.ResearchPoints += 15f;
@@ -356,6 +362,7 @@ namespace VillageLife.Settlements
             if (rt.Population < 3) return;
             TryAdopt(rt);
             TryCoup(rt);
+            TryMigrate(rt);   // Stage 24: families may move to another village of their own will
         }
 
         void TryAdopt(SettlementRuntime rt)
@@ -365,9 +372,9 @@ namespace VillageLife.Settlements
             foreach (var v in rt.Residents)
             {
                 if (!v.Alive || !IsChild(v)) continue;
-                var m = rt.GetVillager(v.MotherId);
-                var f = rt.GetVillager(v.FatherId);
-                if ((m == null || !m.Alive) && (f == null || !f.Alive)) { orphan = v; break; }
+                if (!HasNoCloseKin(v)) continue;   // Stage 23: parents, grandparents or a grown-up brother or sister take care of it
+                orphan = v;
+                break;
             }
             if (orphan == null) return;
             VillagerData mother = null;
@@ -377,6 +384,8 @@ namespace VillageLife.Settlements
                 if (!w.Alive || w.Gender != Gender.Female || !w.IsMarried || w.Traits == null || w.ChildrenIds.Count >= 4) continue;
                 var h = rt.GetVillager(w.SpouseId);
                 if (h == null || !h.Alive) continue;
+                var wh = rt.GetBuilding(w.HomeBuildingId);
+                if (wh == null || FreeBeds(wh) < 1) continue;   // Stage 23: only a family with room in its home adopts
                 float score = w.Traits.Friendliness + (w.ChildrenIds.Count == 0 ? 0.3f : 0f) + (float)_rng.NextDouble() * 0.2f;
                 if (score > best) { best = score; mother = w; }
             }
@@ -390,8 +399,31 @@ namespace VillageLife.Settlements
             SocialUtil.Change(orphan, father, 35f);
             if (mother.HomeBuildingId >= 0) MoveHome(rt, orphan, mother.HomeBuildingId);
             mother.Happiness = Mathf.Min(100f, mother.Happiness + 10f);
+            Karma.Good(mother, 5, "усиновила сироту " + orphan.FirstName, true);   // Stage 23
+            Karma.Good(father, 5, "усиновив сироту " + orphan.FirstName, true);
+            AddHistory(orphan, _clock.State.Day, "усиновлен" + (orphan.Gender == Gender.Female ? "а" : "ий") + " родиною " + father.FamilyName);
             s.Adoptions++;
             Notifications.Post("«" + s.Name + "»: " + mother.FirstName + " і " + father.FirstName + " прихистили сироту " + orphan.FirstName + ". Тепер у дитини нова родина.");
+        }
+
+        /// <summary>Stage 23: an orphan with nobody close left: no living parent, grandparent or grown-up brother or sister.</summary>
+        bool HasNoCloseKin(VillagerData v)
+        {
+            var m = GetVillager(v.MotherId);
+            var f = GetVillager(v.FatherId);
+            if (m != null && m.Alive || f != null && f.Alive) return false;
+            foreach (var p in new[] { m, f })
+            {
+                if (p == null) continue;
+                var g1 = GetVillager(p.MotherId);
+                var g2 = GetVillager(p.FatherId);
+                if (g1 != null && g1.Alive || g2 != null && g2.Alive) return false;
+            }
+            var rt = GetRuntime(v.SettlementId);
+            if (rt != null)
+                foreach (var o in rt.Residents)
+                    if (o != v && o.Alive && !IsMinor(o) && ((v.MotherId >= 0 && o.MotherId == v.MotherId) || (v.FatherId >= 0 && o.FatherId == v.FatherId))) return false;
+            return true;
         }
 
         void TryCoup(SettlementRuntime rt)
@@ -415,6 +447,7 @@ namespace VillageLife.Settlements
             if (supporters * 2 < rt.Population - 2)
             {
                 rival.Misdeeds += 2;
+                Karma.Bad(rival, "змова проти вождя " + chief.FirstName, true);   // Stage 23
                 SocialUtil.Change(rival, chief, -20f);
                 Notifications.Post("«" + s.Name + "»: " + rival.FullName + " спробував(ла) скинути вождя " + chief.FirstName + ", але громада не підтримала змовника.");
                 return;
@@ -498,6 +531,7 @@ namespace VillageLife.Settlements
             v.Happiness = Mathf.Min(100f, v.Happiness + 5f);
             SocialUtil.Change(v, o, -8f);
             v.Misdeeds++;
+            Karma.Bad(v, "пакость для " + o.FirstName);   // Stage 23
             // the young and the cheerful laugh, the grumpy get angry
             if (o.Traits != null && o.Traits.Aggression > 0.6f && !IsChild(o) && _rng.NextDouble() < 0.6)
             {

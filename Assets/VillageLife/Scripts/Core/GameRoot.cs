@@ -91,6 +91,7 @@ namespace VillageLife.Core
             gameObject.AddComponent<ContextMenuPanel>().Init(Interaction, SettlementSystem, Powers);
             gameObject.AddComponent<StorePanel>().Init(Interaction, SettlementSystem);   // Stage 18: the food storehouse window
             gameObject.AddComponent<GodJournalPanel>();                                    // Stage 18: the god's interventions
+            gameObject.AddComponent<KarmaPanel>().Init(Interaction, SettlementSystem);     // Stage 23: good and evil people
             gameObject.AddComponent<VillageLife.Graphics.BirdSystem>();                    // Stage 18: flocks of wild birds
             gameObject.AddComponent<ThoughtBubbles>().Init(SettlementSystem, CameraRig, Clock, Interaction);
             gameObject.AddComponent<GoalsPanel>().Init(Interaction, SettlementSystem, prayers, goals, CameraRig);

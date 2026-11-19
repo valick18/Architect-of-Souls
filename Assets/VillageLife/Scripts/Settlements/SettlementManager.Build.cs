@@ -20,8 +20,9 @@ namespace VillageLife.Settlements
         void PlanBuildings(SettlementRuntime rt)
         {
             AssignHomes(rt);
+            PlanFamilyHomes(rt);   // Stage 23: every family builds its own home (with the parents' help)
             var s = rt.Data;
-            foreach (var b in s.Buildings) if (b.UnderConstruction && !b.OrderedByGod) return; // one own project at a time
+            foreach (var b in s.Buildings) if (b.UnderConstruction && !b.OrderedByGod && b.OwnerFamilyId < 0) return; // one own project at a time
             int pop = rt.Population;
             bool hasStore = false;
             BuildingData upgradable = null;
@@ -31,12 +32,7 @@ namespace VillageLife.Settlements
                 if (b.Type == BuildingType.Hut && b.Usable && b.Level < BuildingCatalog.MaxLevel(b.Type, s) &&
                     (upgradable == null || b.Level < upgradable.Level)) upgradable = b;
             }
-            if (s.Beds < pop + 1 && pop >= 1)
-            {
-                var spot = FindBuildingSpot(rt, BuildingType.Hut);
-                if (spot.HasValue) PlaceBuilding(rt, BuildingType.Hut, spot.Value, false);
-            }
-            else if (TryPlanTechBuilding(rt, pop)) { }
+            if (TryPlanTechBuilding(rt, pop)) { }   // Stage 23: homes are planned per family (PlanFamilyHomes)
             else if (!hasStore && pop >= 5 && Technologies.TechTree.Has(s, Technologies.TechId.Storage))
             {
                 var spot = FindBuildingSpot(rt, BuildingType.Storehouse);
@@ -78,19 +74,22 @@ namespace VillageLife.Settlements
                 {
                     float a = offset + k * Mathf.PI * 2f / tries;
                     Vector3 d = SphericalMath.Rotate(rt.Camp, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), dist / data.Radius);
-                    if (IsGoodSpot(rt, d, foot)) return d;
+                    if (IsGoodSpot(rt, d, foot, type)) return d;
                 }
             }
             return null;
         }
 
-        bool IsGoodSpot(SettlementRuntime rt, Vector3 d, float foot)
+        bool IsGoodSpot(SettlementRuntime rt, Vector3 d, float foot, BuildingType type = BuildingType.Hut)
         {
             var data = _planet.Data;
-            if (data.IsWater(d) || rt.DangerAt(d) > 0f) return false;
+            if (rt.DangerAt(d) > 0f) return false;
+            // Stage 24: a village on the water also builds on stilts in the shallows
+            bool stilts = rt.Data.OnWater && data.IsWaterRaw(d) && AllowedOnWater(type) && data.WaterDepth(d) <= MaxStiltDepth;
+            if (data.IsWater(d) && !stilts) return false;
             float e0 = data.ElevationAt(d);
             SphericalMath.TangentBasis(d, out var t1, out var t2);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < (stilts ? 0 : 4); i++)
             {
                 float a = i * Mathf.PI * 0.5f;
                 Vector3 q = SphericalMath.Rotate(d, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), (foot + 1f) / data.Radius);
@@ -101,7 +100,11 @@ namespace VillageLife.Settlements
             foreach (var b in rt.Data.Buildings)
                 if (SphericalMath.ArcDistance(d, b.Position, data.Radius) < foot + BuildingCatalog.Footprint(b.Type) + 2f) return false;
             foreach (var n in rt.Nodes)
+            {
+                if (n.Type == ResourceType.Wood || n.Type == ResourceType.Berries) continue;   // Stage 24: trees and bushes are cleared by the builders
                 if (SphericalMath.ArcDistance(d, n.Position, data.Radius) < foot + (n.Type == ResourceType.Water || n.Type == ResourceType.Fish ? 3f : 0.8f)) return false;
+            }
+            if (rt.Data.PlazaLevel > 0 && SphericalMath.ArcDistance(d, rt.Camp, data.Radius) < PlazaRadius(rt, rt.Data.PlazaLevel) + foot + 0.5f) return false;   // Stage 24: keep the square
             // Stage 12: keep the cemetery and the pasture free
             if (rt.Data.HasCemetery && SphericalMath.ArcDistance(d, rt.Data.Cemetery, data.Radius) < foot + CemeteryView.FenceRadius + 1f) return false;
             if (rt.Data.MoreCemeteries != null)
@@ -128,6 +131,7 @@ namespace VillageLife.Settlements
                 DoorPosition = SphericalMath.MoveTowards(dir, rt.Camp, (foot + 0.9f) / _planet.Data.Radius)
             };
             rt.AddBuilding(b);
+            if (rt.Data.OnWater && _planet.Data.IsWaterRaw(dir)) BuildWalkways(rt.Data);   // Stage 24: its deck first, then the house on it
             var go = new GameObject("Building_" + b.Id);
             go.transform.SetParent(_roots[rt.Data.Id].transform, false);
             var view = go.AddComponent<BuildingView>();
@@ -150,7 +154,7 @@ namespace VillageLife.Settlements
                 reason = "«" + BuildingCatalog.Name(type, 1) + "» ще не відкрито: потрібна технологія " + BuildingCatalog.UnlockHint(type);
                 return null;
             }
-            if (!IsGoodSpot(rt, dir.normalized, BuildingCatalog.Footprint(type)))
+            if (!IsGoodSpot(rt, dir.normalized, BuildingCatalog.Footprint(type), type))
             {
                 reason = "Тут не можна будувати (вода, схил, дерева або інша будівля поруч)";
                 return null;
@@ -163,41 +167,9 @@ namespace VillageLife.Settlements
             var rt = GetRuntime(b.SettlementId);
             if (rt == null) return;
             Notifications.Post("«" + rt.Data.Name + "»: збудовано " + b.Name + "! Будівельник: " + builder.FirstName);
+            Karma.Good(builder, 1, "добудував(ла) " + b.Name.ToLower());   // Stage 23
             if (b.Type == BuildingType.Hut) AssignHomes(rt);
             OnTechBuildingCompleted(rt, b);
-        }
-
-        void AssignHomes(SettlementRuntime rt)
-        {
-            foreach (var home in rt.Data.Buildings)
-            {
-                if (home.Type != BuildingType.Hut || !home.Usable) continue;
-                int free = home.Beds - home.Residents.Count;
-                if (free <= 0) continue;
-                foreach (var v in rt.Residents)
-                {
-                    if (free <= 0) break;
-                    if (v.HomeBuildingId >= 0 && rt.GetBuilding(v.HomeBuildingId) != null) continue;
-                    // Move the whole family: the villager, the spouse and their homeless children.
-                    var family = new List<VillagerData> { v };
-                    var spouse = rt.GetVillager(v.SpouseId);
-                    if (spouse != null && spouse.HomeBuildingId < 0) family.Add(spouse);
-                    foreach (int cid in v.ChildrenIds)
-                    {
-                        var ch = rt.GetVillager(cid);
-                        if (ch != null && ch.HomeBuildingId < 0 && ch.AgeYears < 16f) family.Add(ch);
-                    }
-                    if (family.Count > free && rt.Data.Beds > rt.Population) continue; // wait for a bigger home
-                    foreach (var m in family)
-                    {
-                        if (free <= 0) break;
-                        MoveHome(rt, m, home.Id);
-                        free--;
-                    }
-                    if (family.Count > 0 && v.SpouseId >= 0)
-                        Notifications.Post("«" + rt.Data.Name + "»: сім'я " + v.FamilyName + " оселилася в новій домівці");
-                }
-            }
         }
 
         void MoveHome(SettlementRuntime rt, VillagerData v, int buildingId)

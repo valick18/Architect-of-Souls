@@ -188,6 +188,9 @@ namespace VillageLife.Settlements
             return best;
         }
 
+        /// <summary>Stage 23: (villager, site): the site is the home of the villager's family (set by SettlementManager).</summary>
+        public static System.Func<VillagerData, BuildingData, bool> FamilyHome;
+
         public BuildingData FindBuildSite(VillagerData v)
         {
             BuildingData best = null;
@@ -195,10 +198,11 @@ namespace VillageLife.Settlements
             foreach (var b in Data.Buildings)
             {
                 if (!b.UnderConstruction) continue;
-                if (b.Builders >= BuildingCatalog.MaxBuilders) continue;
+                bool family = FamilyHome != null && FamilyHome(v, b);   // Stage 23: the family and the parents build their home first
+                if (b.Builders >= BuildingCatalog.MaxBuilders + (family ? 3 : 0)) continue;
                 if (b.WoodNeeded > 0.01f && Stock.Wood < 1f) continue;
                 float d = SphericalMath.ArcDistance(v.Position, b.Position, _planet.Radius);
-                float score = b.Progress01 * 40f - d - b.Builders * 8f + (b.OrderedByGod ? 30f : 0f) + (b.Type == BuildingType.Hut && b.Level == 0 ? 10f : 0f);
+                float score = b.Progress01 * 40f - d - b.Builders * 8f + (b.OrderedByGod ? 30f : 0f) + (b.Type == BuildingType.Hut && b.Level == 0 ? 10f : 0f) + (family ? 80f : 0f);
                 if (score > bestScore) { bestScore = score; best = b; }
             }
             return best;

@@ -100,7 +100,7 @@ namespace VillageLife.Settlements
             for (int i = 0; i < 20 && planted < 5; i++)
             {
                 Vector3 d = SphericalMath.RandomNearby(dir, radius * 0.7f / _planet.Data.Radius, rng);
-                if (_planet.Data.IsWater(d) || rt.NearestNode(d, 2.5f) != null) continue;
+                if (_planet.Data.IsWater(d) || rt.NearestNode(d, 2.5f) != null || IsBuiltUp(rt, d)) continue;   // Stage 24: not on built ground
                 WorldDecorator.SpawnBerryBush(_natureRoots[rt.Data.Id], _planet, d, rng, CreateNode(rt, ResourceType.Berries, d, 8f, 5f));
                 planted++;
             }
@@ -121,7 +121,7 @@ namespace VillageLife.Settlements
                 if (s.IsWater || rt.NearestNode(d, 2.8f) != null || SphericalMath.ArcDistance(d, rt.Camp, _planet.Data.Radius) < 8f) continue;
                 bool blocked = false;
                 foreach (var b in rt.Data.Buildings) if (SphericalMath.ArcDistance(d, b.Position, _planet.Data.Radius) < 5f) blocked = true;
-                if (blocked) continue;
+                if (blocked || IsBuiltUp(rt, d)) continue;   // Stage 24
                 var biome = s.Biome == Biome.Desert || s.Biome == Biome.Beach ? Biome.Grassland : s.Biome;
                 WorldDecorator.SpawnTree(_natureRoots[rt.Data.Id], _planet, d, rng, CreateNode(rt, ResourceType.Wood, d, 20f, 1f), biome);
                 planted++;

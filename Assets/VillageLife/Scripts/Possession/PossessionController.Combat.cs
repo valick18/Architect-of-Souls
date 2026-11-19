@@ -74,13 +74,14 @@ namespace VillageLife.Possession
                     if (!airborne) Push(ref p, from, s.Center, 0.75f, R); // campfire
                     foreach (var b in s.Buildings)
                     {
-                        if (b == null || b.Type == BuildingType.Farm) continue;
-                        Push(ref p, from, b.Position, BuildingCatalog.Footprint(b.Type) * 0.45f, R);
+                        if (b == null || b.Type == BuildingType.Farm || b.Type == BuildingType.Pen) continue;   // fields and pens: below
+                        Push(ref p, from, b.Position, BuildingCatalog.Footprint(b.Type) * 0.6f, R);   // Stage 24: the real walls
                     }
                     var rt = _settlements.GetRuntime(s.Id);
                     if (rt == null) continue;
                     foreach (var n in rt.Nodes)
                         if (n != null && n.Type == ResourceType.Wood && n.Available) Push(ref p, from, n.Position, 0.45f, R);
+                    if (!airborne) p = _settlements.KeepOffFences(rt, from, p);   // Stage 24: fences of pens, the pasture, cemeteries; fields
                 }
                 var am = AnimalManager.Instance;
                 if (am != null)
@@ -117,7 +118,7 @@ namespace VillageLife.Possession
         void TickSwim(float dt)
         {
             var v = _target;
-            _inWater = _planet.Data.IsWater(v.Position);
+            _inWater = Deep(v.Position);
             if (!_inWater) return;
             v.SetNeed(NeedType.Rest, v.Need(NeedType.Rest) - dt * (_swimMoving ? 0.6f : 0.3f));
             if (v.Need(NeedType.Water) < 90f) v.SetNeed(NeedType.Water, v.Need(NeedType.Water) + dt * 2f);
@@ -152,9 +153,20 @@ namespace VillageLife.Possession
 
         /// <summary>Puts the body on the water surface: horizontal while swimming, upright while treading water.
         /// Returns the "feet" point the camera should use.</summary>
+        /// <summary>Stage 24: deep enough to swim: the water is over half a unit deep and the rendered ground lies under its
+        /// surface (no more swimming over the beach where the shore mesh is above the water).</summary>
+        bool Deep(Vector3 d)
+        {
+            var pd = _planet.Data;
+            if (!pd.IsWater(d) || pd.WaterDepth(d) < 0.6f) return false;
+            float surface = pd.Radius + Mathf.Max(0f, pd.WaterLevelAt(d));
+            return !_planet.TryGetGround(d, out var g, out _) || (g - _planet.Center).magnitude < surface + 0.05f;
+        }
+
         Vector3 SwimPose(Vector3 c, Vector3 up, float height)
         {
-            float R = _planet.Data.Radius;
+            // Stage 24: the surface of a lake in the hills is above sea level
+            float R = _planet.Data.Radius + Mathf.Max(0f, _planet.Data.WaterLevelAt(up));
             var tr = _view.transform;
             if (_swimMoving)
             {

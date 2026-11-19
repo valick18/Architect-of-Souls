@@ -205,6 +205,7 @@ namespace VillageLife.Settlements
                 if (v.Alive && SphericalMath.ArcDistance(v.Position, b.Position, _planet.Data.Radius) < BuildingCatalog.Footprint(b.Type) + 4f)
                 {
                     v.Happiness = Mathf.Min(100f, v.Happiness + 6f);
+                    Karma.Good(v, 1, "гасив(ла) пожежу: " + b.Name.ToLower());   // Stage 23
                     if (_rng.NextDouble() < 0.5) VillagerView.Play(v.Id, Gesture.Cheer, 0f, Random.value * 0.4f, -1);
                 }
             Notifications.Post("«" + rt.Data.Name + "»: " + (byGod ? "ви разом із людьми загасили " : "люди загасили ") + "пожежу, «" + b.Name + "» врятовано!", b.Position);

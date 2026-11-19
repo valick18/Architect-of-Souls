@@ -745,6 +745,12 @@ namespace VillageLife.Settlements
             to.AddResident(v);
             if (_views.TryGetValue(v.Id, out var view) && view != null && _roots.TryGetValue(to.Data.Id, out var root) && root != null)
                 view.transform.SetParent(root.transform, true);
+            // Stage 23: a mother (or whoever carries it) takes her baby along
+            foreach (var ch in from.Residents.ToArray())
+            {
+                if (ch == null || ch == v || !ch.Alive || !SpeciesRegistry.Get(ch.SpeciesId).IsInfant(ch.AgeYears)) continue;
+                if (ch.CarrierId == v.Id || ch.CarrierId < 0 && ch.MotherId == v.Id) { MoveVillagerTo(ch, from, to); ch.CarrierId = v.Id; ch.Position = ch.PreviousPosition = ch.Destination = v.Position; }
+            }
         }
     }
 }

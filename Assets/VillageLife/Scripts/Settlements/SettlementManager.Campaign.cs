@@ -75,6 +75,7 @@ namespace VillageLife.Settlements
                 if (!v.Alive || IsChild(v)) continue;
                 adults++;
                 if (!IsGrownUp(v) || v.Sick || v.Health < 50f || v.Possessed || v.Carried || v.Brawling || v.CampaignId != 0 || v.Traits == null) continue;
+                if (CarriesBaby(v)) continue;   // Stage 24: a mother with a baby stays at home
                 if (SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Elder) continue;
                 fighters.Add(v);
             }
@@ -206,7 +207,7 @@ namespace VillageLife.Settlements
             int want = wb.Members.Count + 2;
             var pool = new List<VillagerData>();
             foreach (var v in def.Residents)
-                if (v.Alive && IsGrownUp(v) && !v.Possessed && !v.Carried && !v.Brawling && v.CampaignId == 0 && v.Traits != null && v.Health > 25f) pool.Add(v);
+                if (v.Alive && IsGrownUp(v) && !v.Possessed && !v.Carried && !v.Brawling && v.CampaignId == 0 && v.Traits != null && v.Health > 25f && !CarriesBaby(v)) pool.Add(v);
             pool.Sort((a, b) => b.Traits.Bravery.CompareTo(a.Traits.Bravery));
             for (int i = 0; i < pool.Count && wb.Defenders.Count < want; i++)
             {

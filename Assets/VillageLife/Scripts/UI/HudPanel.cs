@@ -308,7 +308,7 @@ namespace VillageLife.UI
         {
             if (!_windowsOpen) { _windowsRect = Rect.zero; return; }
             var items = UiPanels.Managed;
-            int extra = 6;
+            int extra = 7;
             _windowsRect = new Rect(10f, 48f, 300f, 40f + (items.Length + extra) * 26f + 14f);
             GUI.Box(_windowsRect, GUIContent.none, UiStyles.Panel);
             float x = _windowsRect.x + 12f, y = _windowsRect.y + 8f, w = _windowsRect.width - 24f;
@@ -327,6 +327,8 @@ namespace VillageLife.UI
             if (GUI.Button(new Rect(x, y, w, 24f), "Молитви (P)", UiStyles.Button) && PrayersPanel.Instance != null) PrayersPanel.Instance.Toggle();
             y += 26f;
             if (GUI.Button(new Rect(x, y, w, 24f), "Дипломатія (L)", UiStyles.Button) && DiplomacyPanel.Instance != null) DiplomacyPanel.Instance.Toggle();
+            y += 26f;
+            if (GUI.Button(new Rect(x, y, w, 24f), "Добро і зло (" + InputService.KeyName(GameAction.Karma) + ")", UiStyles.Button)) KarmaPanel.Open = !KarmaPanel.Open;   // Stage 23
             y += 26f;
             if (GUI.Button(new Rect(x, y, w, 24f), "Час і перемотка", UiStyles.Button) && TimeControlPanel.Instance != null) TimeControlPanel.Instance.Toggle();
             y += 26f;

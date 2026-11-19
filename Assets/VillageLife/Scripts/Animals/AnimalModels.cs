@@ -98,16 +98,19 @@ namespace VillageLife.Animals
             else if (kind == AnimalKind.Cow && variant != 2)
             {
                 int cSpot = b.Col(variant == 1 ? new Color(0.22f, 0.18f, 0.16f) : new Color(0.93f, 0.91f, 0.87f));
-                b.Ellipsoid(bc, radii, 6, 10, cCoat, null, d =>
+                b.Ellipsoid(bc, radii, 10, 16, cCoat, null, d =>
                     Mathf.Sin(d.x * 7.1f + 1.3f) + Mathf.Sin(d.z * 8.3f + d.y * 4.1f) > 0.9f ? cSpot : d.y < -0.55f ? cBelly : cCoat);
             }
             else
-                b.Ellipsoid(bc, radii, 6, 10, cCoat, null, d => d.y < -0.5f ? cBelly : cCoat);
+                b.Ellipsoid(bc, radii, 10, 16, cCoat, null, d => d.y < -0.5f ? cBelly : cCoat);
             // shoulders / haunches make the silhouette less egg-like
-            b.Ellipsoid(bc + new Vector3(0f, q.Ry * S * 0.15f, q.Rz * S * 0.45f), radii * 0.62f, 4, 8, q.Wool ? b.Col(wool) : cCoat);
+            b.Ellipsoid(bc + new Vector3(0f, q.Ry * S * 0.15f, q.Rz * S * 0.45f), radii * 0.62f, 8, 12, q.Wool ? b.Col(wool) : cCoat);
+            // Stage 22: rump and chest for a natural silhouette (not an egg on sticks)
+            b.Ellipsoid(bc + new Vector3(0f, q.Ry * S * 0.1f, -q.Rz * S * 0.5f), new Vector3(radii.x * 0.92f, radii.y * 0.78f, radii.z * 0.5f), 8, 12, q.Wool ? b.Col(wool) : cCoat);
+            if (!q.Wool) b.Ellipsoid(bc + new Vector3(0f, -q.Ry * S * 0.15f, q.Rz * S * 0.62f), new Vector3(radii.x * 0.7f, radii.y * 0.7f, radii.z * 0.35f), 7, 10, cBelly);
             Vector3 neckBase = bc + new Vector3(0f, q.Ry * S * 0.35f, q.Rz * S * 0.72f);
             Vector3 neckTip = neckBase + new Vector3(0f, q.Neck * S * 0.85f, q.Neck * S * 0.45f + q.Head * S * 0.2f);
-            b.Capsule(neckBase, neckTip, q.Ry * S * 0.55f, q.Head * S * 0.75f, 7, 2, q.Wool ? b.Col(wool) : cCoat);
+            b.Capsule(neckBase, neckTip, q.Ry * S * 0.55f, q.Head * S * 0.75f, 10, 3, q.Wool ? b.Col(wool) : cCoat);
             if (q.Mane)
             {
                 Color maneC = kind == AnimalKind.Horse ? (variant == 2 ? new Color(0.9f, 0.88f, 0.8f) : Dark(coat, 0.6f)) : Dark(coat, 0.35f);
@@ -117,7 +120,7 @@ namespace VillageLife.Animals
             }
             if (kind == AnimalKind.Cow && !male)
                 b.Ellipsoid(bc + new Vector3(0f, -q.Ry * S * 0.85f, -q.Rz * S * 0.35f), new Vector3(0.07f, 0.05f, 0.08f) * S, 3, 6, b.Col(new Color(0.92f, 0.70f, 0.68f)));
-            parts.Body = b.Build("AnimalBody_" + name);
+            parts.Body = b.BuildSmooth("AnimalBody_" + name, 0.0005f, 55f);   // Stage 22: soft, rounded shading
             parts.HeadPivot = neckTip;
 
             // ---- head ----
@@ -127,12 +130,23 @@ namespace VillageLife.Animals
                                 kind == AnimalKind.Cow ? new Color(0.85f, 0.65f, 0.62f) : kind == AnimalKind.Boar ? new Color(0.55f, 0.40f, 0.38f) : Dark(face, 0.1f));
             float hr = q.Head * S;
             Vector3 hc = new Vector3(0f, hr * 0.25f, hr * 0.35f);
-            h.Ellipsoid(hc, new Vector3(hr * 0.9f, hr * 0.95f, hr * 1.05f), 5, 8, hCoat);
+            h.Ellipsoid(hc, new Vector3(hr * 0.9f, hr * 0.95f, hr * 1.05f), 8, 12, hCoat);
             Vector3 snoutEnd = hc + new Vector3(0f, -hr * 0.3f, hr * 0.7f + q.Snout * S);
             h.Capsule(hc + new Vector3(0f, -hr * 0.15f, hr * 0.4f), snoutEnd, hr * 0.62f, hr * 0.42f, 7, 2, kind == AnimalKind.Wolf || kind == AnimalKind.Dog || kind == AnimalKind.Horse ? hCoat : hMuzzle);
             h.Ellipsoid(snoutEnd + new Vector3(0f, hr * 0.08f, hr * 0.25f), Vector3.one * hr * 0.2f, 2, 6, kind == AnimalKind.Boar ? hMuzzle : hDark);
+            // Stage 22: eyes with a white, a dark iris and a catch-light; nostrils; a brow ridge
+            int hWhite = h.Col(kind == AnimalKind.Wolf || kind == AnimalKind.Fox ? new Color(0.85f, 0.7f, 0.3f) : new Color(0.9f, 0.86f, 0.8f), 0.6f);
+            int hGlint = h.Col(Color.white, 0.9f, 0.4f);
             for (int s = -1; s <= 1; s += 2)
-                h.Ellipsoid(hc + new Vector3(s * hr * 0.6f, hr * 0.25f, hr * 0.55f), Vector3.one * hr * 0.14f, 2, 5, hEye);
+            {
+                Vector3 ec = hc + new Vector3(s * hr * 0.6f, hr * 0.25f, hr * 0.55f);
+                Vector3 n = new Vector3(s * 0.8f, 0.15f, 0.6f).normalized;
+                h.Ellipsoid(ec, Vector3.one * hr * 0.16f, 4, 7, hWhite);
+                h.Ellipsoid(ec + n * hr * 0.07f, Vector3.one * hr * 0.11f, 4, 7, hEye);
+                h.Octa(ec + n * hr * 0.16f + new Vector3(0f, hr * 0.05f, 0f), hr * 0.03f, hGlint);
+                h.Capsule(ec + new Vector3(-s * hr * 0.1f, hr * 0.16f, hr * 0.02f), ec + new Vector3(s * hr * 0.12f, hr * 0.14f, -hr * 0.05f), hr * 0.07f, hr * 0.05f, 4, 1, hCoat);
+                h.Ellipsoid(snoutEnd + new Vector3(s * hr * 0.14f, hr * 0.12f, hr * 0.4f), new Vector3(hr * 0.06f, hr * 0.05f, hr * 0.04f), 2, 5, hEye);
+            }
             // ears
             for (int s = -1; s <= 1; s += 2)
             {
@@ -200,16 +214,22 @@ namespace VillageLife.Animals
             }
             if (kind == AnimalKind.Goat)
                 h.Capsule(snoutEnd + new Vector3(0f, -hr * 0.3f, -hr * 0.45f), snoutEnd + new Vector3(0f, -hr * 1.0f, -hr * 0.6f), hr * 0.15f, hr * 0.03f, 4, 1, h.Col(Dark(face, 0.25f)));
-            parts.Head = h.Build("AnimalHead_" + name);
+            parts.Head = h.BuildSmooth("AnimalHead_" + name, 0.0005f, 60f);
 
             // ---- leg (shared by all four) ----
             var l = new MeshBuilder();
             int lCoat = l.Col(kind == AnimalKind.Sheep ? face : kind == AnimalKind.Fox ? Dark(coat, 0.6f) : coat), lHoof = l.Col(hoof);
             float lr = q.LegR * S;
-            l.Capsule(new Vector3(0f, lr * 0.5f, 0f), new Vector3(0f, -legLen * 0.55f, lr * 0.3f), lr * 1.35f, lr, 6, 1, lCoat);
-            l.Capsule(new Vector3(0f, -legLen * 0.55f, lr * 0.3f), new Vector3(0f, -legLen + lr * 0.9f, 0f), lr, lr * 0.8f, 6, 1, lCoat);
-            l.Box(new Vector3(0f, -legLen + lr * 0.45f, lr * 0.25f), new Vector3(lr * 1.8f, lr * 0.9f, lr * 2.1f), lHoof);
-            parts.Leg = l.Build("AnimalLeg_" + name);
+            // Stage 22: a muscled upper leg, a knee, a slim shank; hooves for grazers, round paws for predators and rabbits
+            bool paws = kind == AnimalKind.Wolf || kind == AnimalKind.Fox || kind == AnimalKind.Bear || kind == AnimalKind.Dog || kind == AnimalKind.Rabbit;
+            l.Capsule(new Vector3(0f, lr * 0.5f, 0f), new Vector3(0f, -legLen * 0.55f, lr * 0.3f), lr * 1.55f, lr, 8, 2, lCoat);
+            l.Ellipsoid(new Vector3(0f, -legLen * 0.55f, lr * 0.35f), Vector3.one * lr * 1.1f, 4, 7, lCoat);
+            l.Capsule(new Vector3(0f, -legLen * 0.55f, lr * 0.3f), new Vector3(0f, -legLen + lr * 0.9f, 0f), lr * 0.95f, lr * 0.7f, 8, 2, lCoat);
+            if (paws)
+                l.Ellipsoid(new Vector3(0f, -legLen + lr * 0.55f, lr * 0.45f), new Vector3(lr * 1.3f, lr * 0.75f, lr * 1.6f), 4, 7, kind == AnimalKind.Fox ? l.Col(Dark(coat, 0.7f)) : lCoat);
+            else
+                l.Cylinder(new Vector3(0f, -legLen, lr * 0.15f), lr * 1.05f, lr * 0.8f, lr * 0.95f, 8, lHoof);
+            parts.Leg = l.BuildSmooth("AnimalLeg_" + name, 0.0005f, 50f);
             float lx = q.Rx * S * 0.62f, lz = q.Rz * S * 0.62f;
             parts.LegPivots = new[]
             {
@@ -244,7 +264,7 @@ namespace VillageLife.Animals
                     t.Capsule(Vector3.zero, new Vector3(0f, -S * 0.06f, -S * 0.08f), S * 0.03f, S * 0.015f, 4, 1, tCoat);
                     break;
             }
-            parts.Tail = t.Build("AnimalTail_" + name);
+            parts.Tail = t.BuildSmooth("AnimalTail_" + name, 0.0005f, 60f);
             parts.TailPivot = bc + new Vector3(0f, q.Ry * S * 0.45f, -q.Rz * S * 0.95f);
             return parts;
         }
@@ -275,7 +295,7 @@ namespace VillageLife.Animals
                 int cTail = b.Col(male ? new Color(0.12f, 0.20f, 0.18f) : Dark(coat, 0.15f), 0.3f);
                 b.Ellipsoid(bc + new Vector3(0f, radii.y * 0.9f, -radii.z * 0.85f), new Vector3(0.05f, male ? 0.24f : 0.16f, 0.12f) * S, 3, 6, cTail);
             }
-            parts.Body = b.Build("BirdBody_" + name);
+            parts.Body = b.BuildSmooth("BirdBody_" + name, 0.0005f, 60f);
             parts.HeadPivot = neckTip;
 
             var h = new MeshBuilder();
@@ -294,7 +314,7 @@ namespace VillageLife.Animals
                 h.Ellipsoid(hc + new Vector3(0f, hr * (0.9f + combH * 0.4f), hr * 0.1f), new Vector3(hr * 0.12f, hr * combH, hr * 0.5f), 3, 6, hComb);
                 h.Ellipsoid(hc + new Vector3(0f, -hr * 0.65f, hr * 0.75f), new Vector3(hr * 0.12f, hr * 0.28f, hr * 0.15f), 2, 5, hComb);
             }
-            parts.Head = h.Build("BirdHead_" + name);
+            parts.Head = h.BuildSmooth("BirdHead_" + name, 0.0005f, 60f);
 
             var l = new MeshBuilder();
             int lc = l.Col(legC);

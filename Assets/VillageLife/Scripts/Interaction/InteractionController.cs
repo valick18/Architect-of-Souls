@@ -13,7 +13,7 @@ using VillageLife.World;
 
 namespace VillageLife.Interaction
 {
-    public enum InteractionMode { Normal, CreateLife, GodPower }
+    public enum InteractionMode { Normal, CreateLife, GodPower, Relocate }
 
     /// <summary>What a right click opened a context menu on.</summary>
     public enum ContextTargetKind { Villager, Building, Ground }
@@ -59,6 +59,9 @@ namespace VillageLife.Interaction
         public Vector3 SiteDirection { get; private set; }
         public SiteReport Site { get; private set; }
         public SpeciesDefinition SelectedSpecies { get; set; }
+        /// <summary>Stage 23: the person the god is moving (Relocate mode) and whether a new settlement is founded.</summary>
+        public VillagerData RelocateTarget { get; private set; }
+        public bool RelocateFound { get; private set; }
         public GodPowers God => _god;
         public PlanetCamera CameraRig => _camera;
         public event Action<VillagerView> SelectionChanged;
@@ -268,6 +271,22 @@ namespace VillageLife.Interaction
                 if (GroundUnder(screenPos, out var ground)) SetSite(_planet.DirectionOf(ground));
                 return;
             }
+            if (Mode == InteractionMode.Relocate)
+            {
+                // Stage 23: the god points where the person (and the family) should live
+                if (!GroundUnder(screenPos, out var spot)) return;
+                var who = RelocateTarget;
+                if (who == null || !who.Alive) { CancelMode(); return; }
+                bool ok = _settlements.GodRelocate(who, _planet.DirectionOf(spot), RelocateFound, out string msg);
+                if (msg != null) Notifications.Post(msg);
+                if (ok)
+                {
+                    CancelMode();
+                    var view = _settlements.GetView(who.Id);
+                    if (view != null) Follow(view);
+                }
+                return;
+            }
             if (Mode == InteractionMode.GodPower)
             {
                 if (!GroundUnder(screenPos, out var ground)) return;
@@ -289,7 +308,7 @@ namespace VillageLife.Interaction
 
         void RightClick(Vector2 screenPos)
         {
-            if (Mode == InteractionMode.GodPower) { CancelMode(); return; }
+            if (Mode == InteractionMode.GodPower || Mode == InteractionMode.Relocate) { CancelMode(); return; }
             if (Mode != InteractionMode.Normal) return;
             if (ContextMenuRequested != null && TryContextMenu(screenPos)) return;
             if (Selected == null) return;
@@ -369,8 +388,22 @@ namespace VillageLife.Interaction
             ActivePower = p;
         }
 
+        /// <summary>Stage 23: the next left click on the ground chooses where the person moves (or founds a village).</summary>
+        public void BeginRelocate(VillagerData v, bool foundNew)
+        {
+            if (v == null || !v.Alive) return;
+            Mode = InteractionMode.Relocate;
+            ActivePower = GodPower.None;
+            HasSite = false;
+            RelocateTarget = v;
+            RelocateFound = foundNew;
+            Notifications.Post(foundNew ? "Клацніть на землі, де " + v.FirstName + " заснує нове поселення (ПКМ або Esc — скасувати)"
+                                        : "Клацніть у поселенні, куди переселити " + v.FirstName + " (ПКМ або Esc — скасувати)");
+        }
+
         public void CancelMode()
         {
+            RelocateTarget = null;
             Mode = InteractionMode.Normal;
             ActivePower = GodPower.None;
             HasSite = false;

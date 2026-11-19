@@ -113,7 +113,7 @@ namespace VillageLife.Settlements
         public bool CanFoundAt(Vector3 dir, out string reason)
         {
             dir.Normalize();
-            if (_planet.Data.IsWater(dir)) { reason = "Точка знаходиться у воді"; return false; }
+            if (!WaterSiteOk(dir, out reason)) return false;   // Stage 24: shallow water near a shore is fine (stilts)
             foreach (var s in _settlements)
             {
                 float d = SphericalMath.ArcDistance(dir, s.Center, _planet.Data.Radius);
@@ -179,6 +179,12 @@ namespace VillageLife.Settlements
             WorldDecorator.Decorate(root.transform, _planet, s.Center, s.Radius, rng,
                 (type, at, amount, regen) => CreateNode(rt, type, at, amount, regen));
             _natureRoots[s.Id] = root.transform.Find("Nature");
+            if (_planet.Data.IsWaterRaw(dir))   // Stage 24: a village on stilts over the water
+            {
+                s.OnWater = true;
+                BuildWalkways(s);
+                Notifications.Post("«" + s.Name + "» стоїть на воді: поміст на палях, місток до берега, хати ставитимуть на палях", dir);
+            }
             var camp = WorldDecorator.CreateCampfire(root.transform, _planet, s.Center);
             camp.gameObject.AddComponent<StockpileView>().Init(s);
 

@@ -14,11 +14,25 @@ namespace VillageLife.Villagers.AI
     /// </summary>
     public static class Pathfinder
     {
-        public struct Obstacle { public Vector3 Dir; public float Radius; }
+        /// <summary>
+        /// A circle that blocks the way. Stage 23: Ring &gt; 0 makes it a fence ring of that radius (Radius is then the
+        /// half thickness of the fence); HasGate opens a gate in a fence or the door of a house (Gate: a point in its
+        /// direction from the centre, GateCos: cosine of the half angle of the opening).
+        /// </summary>
+        public struct Obstacle
+        {
+            public Vector3 Dir; public float Radius;
+            public float Ring;
+            public bool HasGate; public Vector3 Gate; public float GateCos;
+            /// <summary>Stage 24: Half &gt; 0 makes it a square (a field) of that half size, one side facing Axis.</summary>
+            public float Half; public Vector3 Axis;
+        }
 
         /// <summary>(villager, list to fill): circles that block the way for this walker (its own goal excluded).</summary>
         public static System.Action<VillagerData, List<Obstacle>> ObstacleProvider;
         public static System.Func<Vector3, bool> IsWater;
+        /// <summary>Stage 23: (villager, from, to): true when a fence stands between the two points (go round via the gate).</summary>
+        public static System.Func<VillagerData, Vector3, Vector3, bool> BarrierBetween;
 
         sealed class Route
         {
@@ -31,7 +45,7 @@ namespace VillageLife.Villagers.AI
         }
 
         const float Cell = 1.1f;
-        const int MaxCells = 56;
+        const int MaxCells = 72;
         const float LegLength = 55f;
         const int PlansPerFrame = 3;
 
@@ -57,7 +71,7 @@ namespace VillageLife.Villagers.AI
             if (ObstacleProvider == null) return v.Destination;
             Vector3 goal = v.Destination;
             float dist = SphericalMath.ArcDistance(v.Position, goal, planetRadius);
-            if (dist < 2.5f) { Routes.Remove(v.Id); return goal; }
+            if (dist < 2.5f && (BarrierBetween == null || !BarrierBetween(v, v.Position, goal))) { Routes.Remove(v.Id); return goal; }
             float now = UnityEngine.Time.time;
             Routes.TryGetValue(v.Id, out var route);
             if (route != null && now < route.StraightUntil) return goal;
@@ -109,7 +123,17 @@ namespace VillageLife.Villagers.AI
             Vector3 ToDir(Vector2 p) { float len = p.magnitude; if (len < 1e-5f) return mid; return SphericalMath.Rotate(mid, (t1 * p.x + t2 * p.y) / len, len / R); }
 
             Vector2 a = ToLocal(start), b = ToLocal(legGoal);
-            Vector2 min = Vector2.Min(a, b) - new Vector2(12f, 12f), max = Vector2.Max(a, b) + new Vector2(12f, 12f);
+            Vector2 extraMin = Vector2.Min(a, b), extraMax = Vector2.Max(a, b);
+            // Stage 23: the grid must hold the whole fence the walker is inside (or the goal is inside) so the gate is on it
+            foreach (var o in Obstacles)
+                if (o.Ring > 0f && (SphericalMath.ArcDistance(start, o.Dir, R) < o.Ring + 1f || SphericalMath.ArcDistance(legGoal, o.Dir, R) < o.Ring + 1f))
+                {
+                    Vector2 oc = ToLocal(o.Dir);
+                    float rr = o.Ring + 3f;
+                    extraMin = Vector2.Min(extraMin, oc - new Vector2(rr, rr));
+                    extraMax = Vector2.Max(extraMax, oc + new Vector2(rr, rr));
+                }
+            Vector2 min = Vector2.Min(extraMin, Vector2.Min(a, b) - new Vector2(16f, 16f)), max = Vector2.Max(extraMax, Vector2.Max(a, b) + new Vector2(16f, 16f));
             int w = Mathf.Clamp(Mathf.CeilToInt((max.x - min.x) / Cell), 4, MaxCells), h = Mathf.Clamp(Mathf.CeilToInt((max.y - min.y) / Cell), 4, MaxCells);
             Vector2 centre = (min + max) * 0.5f;
             min = centre - new Vector2(w, h) * (Cell * 0.5f);
@@ -120,15 +144,55 @@ namespace VillageLife.Villagers.AI
             bool any = false;
             foreach (var o in Obstacles)
             {
+                // Stage 23: solid circles (houses, trees, the fire), fence rings with a gate, houses with an open door
                 Vector2 c = ToLocal(o.Dir);
-                float r = o.Radius + 0.35f;
+                if (o.Half > 0f)
+                {
+                    // Stage 24: a square field with its fence
+                    Vector2 ax = ToLocal(o.Axis) - c;
+                    ax = ax.sqrMagnitude > 1e-6f ? ax.normalized : Vector2.up;
+                    Vector2 px = new Vector2(ax.y, -ax.x);
+                    float hh = o.Half + 0.35f, reach = hh * 1.42f;
+                    int sx0 = Mathf.FloorToInt((c.x - reach - min.x) / Cell), sx1 = Mathf.FloorToInt((c.x + reach - min.x) / Cell);
+                    int sy0 = Mathf.FloorToInt((c.y - reach - min.y) / Cell), sy1 = Mathf.FloorToInt((c.y + reach - min.y) / Cell);
+                    for (int y = Mathf.Max(0, sy0); y <= Mathf.Min(h - 1, sy1); y++)
+                        for (int x = Mathf.Max(0, sx0); x <= Mathf.Min(w - 1, sx1); x++)
+                        {
+                            Vector2 dv = min + new Vector2((x + 0.5f) * Cell, (y + 0.5f) * Cell) - c;
+                            if (Mathf.Abs(Vector2.Dot(dv, ax)) > hh || Mathf.Abs(Vector2.Dot(dv, px)) > hh) continue;
+                            _blocked[y * w + x] = true;
+                            any = true;
+                        }
+                    continue;
+                }
+                bool ring = o.Ring > 0f;
+                float r = (ring ? o.Ring + o.Radius : o.Radius) + 0.35f;
+                float inner = ring ? Mathf.Max(0f, o.Ring - o.Radius - 0.35f) : 0f;
+                bool hasGate = o.HasGate;
+                Vector2 gate = Vector2.zero;
+                if (hasGate)
+                {
+                    gate = ToLocal(o.Gate) - c;
+                    if (gate.sqrMagnitude < 1e-6f) hasGate = false; else gate.Normalize();
+                }
                 int x0 = Mathf.FloorToInt((c.x - r - min.x) / Cell), x1 = Mathf.FloorToInt((c.x + r - min.x) / Cell);
                 int y0 = Mathf.FloorToInt((c.y - r - min.y) / Cell), y1 = Mathf.FloorToInt((c.y + r - min.y) / Cell);
                 for (int y = Mathf.Max(0, y0); y <= Mathf.Min(h - 1, y1); y++)
                     for (int x = Mathf.Max(0, x0); x <= Mathf.Min(w - 1, x1); x++)
                     {
                         Vector2 cc = min + new Vector2((x + 0.5f) * Cell, (y + 0.5f) * Cell);
-                        if ((cc - c).sqrMagnitude <= r * r) { _blocked[y * w + x] = true; any = true; }
+                        Vector2 dv = cc - c;
+                        float d2 = dv.sqrMagnitude;
+                        if (d2 > r * r) continue;
+                        if (ring && d2 < inner * inner) continue;   // inside the fence: free ground
+                        if (hasGate)
+                        {
+                            float dl = Mathf.Sqrt(d2);
+                            if (!ring && dl < 0.6f) continue;   // the middle of the house the walker goes into
+                            if (dl > 1e-4f && Vector2.Dot(dv / dl, gate) >= o.GateCos) continue;   // the gate / the open door
+                        }
+                        _blocked[y * w + x] = true;
+                        any = true;
                     }
             }
             if (IsWater != null)
@@ -161,7 +225,7 @@ namespace VillageLife.Villagers.AI
             _g[s0] = 0f;
             open.Add(s0);
             int found = -1, guard = 0;
-            while (open.Count > 0 && guard++ < 4000)
+            while (open.Count > 0 && guard++ < 7000)
             {
                 int bi = 0;
                 float bf = float.MaxValue;
@@ -194,7 +258,24 @@ namespace VillageLife.Villagers.AI
                         open.Add(ni);
                     }
             }
-            if (found < 0) return route;   // no way found: walk straight, the crowd resolver slides along
+            if (found < 0)
+            {
+                // Stage 23: no way on the grid: at least go through the gate of a fence that stands between them
+                foreach (var o in Obstacles)
+                {
+                    if (o.Ring <= 0f || !o.HasGate) continue;
+                    bool inA = SphericalMath.ArcDistance(start, o.Dir, R) < o.Ring, inB = SphericalMath.ArcDistance(legGoal, o.Dir, R) < o.Ring;
+                    if (inA == inB) continue;
+                    Vector3 up = o.Dir.normalized;
+                    Vector3 t = SphericalMath.ProjectTangent(o.Gate - up, up, t1);
+                    Vector3 outside = SphericalMath.Rotate(up, t, (o.Ring + 1.4f) / R);
+                    Vector3 inside = SphericalMath.Rotate(up, t, Mathf.Max(0.5f, o.Ring - 1.4f) / R);
+                    route.Points.Add(inA ? inside : outside);
+                    route.Points.Add(inA ? outside : inside);
+                    break;
+                }
+                return route;   // otherwise walk straight: the crowd resolver keeps the walker off walls and fences
+            }
 
             // back-track and smooth by line of sight
             var cells = new List<int>();

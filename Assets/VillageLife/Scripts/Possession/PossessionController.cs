@@ -303,7 +303,7 @@ namespace VillageLife.Possession
             var sp = SpeciesRegistry.Get(v.SpeciesId);
 
             // jump (Space = the Pause key; the pause hotkey is blocked while possessed)
-            if (InputService.Pressed(GameAction.Pause) && _jumpHeight <= 0f && !_planet.Data.IsWater(up)) _jumpVel = JumpVelocity;
+            if (InputService.Pressed(GameAction.Pause) && _jumpHeight <= 0f && !Deep(up)) _jumpVel = JumpVelocity;
             if (_jumpHeight > 0f || _jumpVel > 0f)
             {
                 _jumpVel -= Gravity * dt;
@@ -328,7 +328,7 @@ namespace VillageLife.Possession
             Vector3 fwd = _camFwd;
             Vector3 right = Vector3.Cross(up, fwd);
             var pd = _planet.Data;
-            bool swimming = pd.IsWater(up);
+            bool swimming = Deep(up);   // Stage 24: shallow shore water is waded, not swum
             float speed = Mathf.Max(0.3f, sp.WalkSpeed) * 3.2f * VillagerBrain.SpeedFactor(v, sp) *
                           (run ? (swimming ? 1.3f : 1.9f) : 1f) * (v.Need(NeedType.Rest) < 15f ? 0.7f : 1f) *
                           (swimming ? 0.5f : 1f) * (_blocking ? 0.5f : 1f);
@@ -337,8 +337,8 @@ namespace VillageLife.Possession
             Vector3 next = SphericalMath.Rotate(up, move.normalized, angle);
             // Stage 9: water is no longer a wall (you swim), and people, buildings, trees and animals block the way
             next = ResolveCollisions(up, next);
-            if (!swimming && pd.IsWater(next) && !_inWater) Flash("Ви заходите у воду й пливете (сили витрачаються, Shift: швидше)");
-            _swimMoving = pd.IsWater(next);
+            if (!swimming && Deep(next) && !_inWater) Flash("Ви заходите у воду й пливете (сили витрачаються, Shift: швидше)");
+            _swimMoving = Deep(next);
             next.Normalize();
             v.Position = v.PreviousPosition = v.Destination = next;
             v.Phase = ActionPhase.Moving;
@@ -366,7 +366,7 @@ namespace VillageLife.Possession
             var sp = SpeciesRegistry.Get(_target.SpeciesId);
             var stage = sp.StageOf(_target.AgeYears);
             float h = 1.55f * sp.BodyScale * (stage == LifeStage.Child ? 0.6f : stage == LifeStage.Teen ? 0.85f : 1f);
-            if (_planet.Data.IsWater(_target.Position))
+            if (Deep(_target.Position))
             {
                 feet = SwimPose(c, up, h);
                 _jumpHeight = 0f;

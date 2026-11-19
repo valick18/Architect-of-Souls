@@ -783,6 +783,7 @@ namespace VillageLife.Settlements
                 if (best == null) continue;
                 _brain.StopCurrent(best, rt);
                 best.Undertaker = true;
+                Karma.Good(best, 1, "ніс(ла) домовину на похороні");   // Stage 23
                 best.Task.Active = false;
                 c.CarrierId = best.Id;
                 c.Phase = 0;
@@ -795,6 +796,7 @@ namespace VillageLife.Settlements
                     if (more == null) break;
                     _brain.StopCurrent(more, rt);
                     more.Undertaker = true;
+                    Karma.Good(more, 1, "ніс(ла) домовину на похороні");
                     more.Task.Active = false;
                     c.Helpers.Add(more.Id);
                 }
@@ -807,6 +809,7 @@ namespace VillageLife.Settlements
                     {
                         _brain.StopCurrent(digger, rt);
                         digger.Undertaker = true;
+                        Karma.Good(digger, 1, "викопав(ла) могилу для померлого");
                         digger.Task.Active = false;
                         c.DiggerId = digger.Id;
                     }

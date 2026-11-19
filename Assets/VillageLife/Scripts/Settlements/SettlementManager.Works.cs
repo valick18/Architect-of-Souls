@@ -43,6 +43,7 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             if (!_terrainHooked && _planet != null) { _planet.TerrainChanged += (c, r) => _roadsDirty = true; _terrainHooked = true; }
+            ClearBuiltGround(rt);   // Stage 24: no trees in houses, fields, on the square; building sites are cleared
             // ruins cleared
             foreach (var b in s.Buildings)
                 if (b != null && b.Burned && b.Progress01 >= 0.3f)
@@ -198,7 +199,7 @@ namespace VillageLife.Settlements
         int RoadSignature(SettlementRuntime rt)
         {
             var s = rt.Data;
-            int h = 17 + (TechTree.Has(s, TechId.Masonry) ? 7 : 0) + (rt.Population >= 3 ? 1000 : 0);
+            int h = 17 + (TechTree.Has(s, TechId.Masonry) ? 7 : 0) + (rt.Population >= 3 ? 1000 : 0) + PlazaLevelFor(rt) * 101;   // Stage 24: the square
             foreach (var b in s.Buildings) if (b != null && b.Usable) h = h * 31 + b.Id;
             h = h * 31 + YardCount(s) * 3 + (s.HasPasture ? 5 + s.PastureLevel * 11 : 0);
             if (s.Allies != null) foreach (int a in s.Allies) h = h * 31 + a;
@@ -251,10 +252,11 @@ namespace VillageLife.Settlements
             if (_roadViews.TryGetValue(s.Id, out var oldGo) && oldGo != null) Destroy(oldGo);
             _roadViews.Remove(s.Id);
             if (!_roots.TryGetValue(s.Id, out var root) || root == null) return;
+            BuildPlaza(rt);   // Stage 24: the square round the fire, by the development of the village
             var legs = new List<RoadLeg>();
             CollectRoadLegs(rt, legs);
             if (legs.Count == 0) return;
-            bool stone = TechTree.Has(s, TechId.Masonry);
+            bool stone = TechTree.Has(s, TechId.Masonry) || s.PlazaLevel >= 2;   // Stage 24: stone paths with a stone square
             var verts = new List<Vector3>();
             var normals = new List<Vector3>();
             var tris = new List<int>();
@@ -288,11 +290,12 @@ namespace VillageLife.Settlements
             float half = (leg.Long ? RoadWidth * 0.85f : RoadWidth) * 0.5f;
             int prev = -1;
             var s = rt.Data;
+            float square = _plazaRadius.TryGetValue(s.Id, out var pr) ? Mathf.Max(2.2f, pr - 0.3f) : 2.2f;   // Stage 24
             for (int i = 0; i <= n; i++)
             {
                 float f = i / (float)n;
                 Vector3 d = Vector3.Slerp(leg.A.normalized, leg.B.normalized, f).normalized;
-                bool skip = _planet.Data.IsWater(d) || (!leg.Long && SphericalMath.ArcDistance(d, s.Center, R) < 2.2f);
+                bool skip = _planet.Data.IsWater(d) || (!leg.Long && SphericalMath.ArcDistance(d, s.Center, R) < square);
                 if (!skip && !leg.Long)
                     foreach (var b in s.Buildings)
                         if (b != null && b.Type != BuildingType.Farm && SphericalMath.ArcDistance(d, b.Position, R) < BuildingCatalog.Footprint(b.Type) * 0.7f) { skip = true; break; }

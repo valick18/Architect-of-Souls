@@ -300,6 +300,7 @@ namespace VillageLife.Settlements
             }
             SocialUtil.Change(attacker, victim, killed ? -100f : -35f);
             attacker.Misdeeds++;
+            Karma.Bad(attacker, (killed ? "вбив(ла) " : "напав(ла) на ") + victim.FirstName, killed);   // Stage 23
             var sa = GetSettlement(attacker.SettlementId);
             var sv = GetSettlement(victim.SettlementId);
             if (sa == null || sv == null) return;

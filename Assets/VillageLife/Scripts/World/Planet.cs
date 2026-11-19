@@ -105,6 +105,8 @@ namespace VillageLife.World
                 point = hit.point;
                 normal = hit.normal;
                 if ((point - Center).sqrMagnitude < Data.Radius * Data.Radius) { point = Center + dir * Data.Radius; normal = dir; }
+                // Stage 24: people and houses stand on the planks of a deck or a pier over the water
+                if (Walkways.TryHeight(dir, Data.Radius, out float deck) && (point - Center).magnitude < Data.Radius + deck) { point = Center + dir * (Data.Radius + deck); normal = dir; }
                 return true;
             }
             point = ApproxSurfacePoint(dir);

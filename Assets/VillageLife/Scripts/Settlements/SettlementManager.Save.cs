@@ -74,6 +74,8 @@ namespace VillageLife.Settlements
                 Destroy(go);
             }
             _roots.Clear();
+            Walkways.Clear();   // Stage 24
+            _deckViews.Clear();
             _settlements.Clear();
             _runtimes.Clear();
             _runtimeById.Clear();
@@ -240,6 +242,7 @@ namespace VillageLife.Settlements
                 nature.SetParent(root.transform, false);
             }
             _natureRoots[s.Id] = nature;
+            BuildWalkways(s);   // Stage 24: decks and piers of a village on the water
             var camp = WorldDecorator.CreateCampfire(root.transform, _planet, s.Center);
             camp.gameObject.AddComponent<StockpileView>().Init(s);
 

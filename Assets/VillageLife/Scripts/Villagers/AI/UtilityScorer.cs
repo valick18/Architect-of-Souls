@@ -529,6 +529,7 @@ namespace VillageLife.Villagers.AI
                 mult = PriorityInfo.Multiplier(c.PriorityFor(WorkCategory.Build)) *
                        (v.Profession == Profession.Builder ? 1.8f : v.Profession == Profession.None ? 1f : 0.55f);
                 if (site.OrderedByGod) mult *= 3f;   // Stage 15: what the god ordered is built first
+                if (Settlements.SettlementRuntime.FamilyHome != null && Settlements.SettlementRuntime.FamilyHome(v, site)) mult *= 2.5f;   // Stage 23: parents help their children
             }
             bool needWood = site.WoodNeeded > 0.01f;
             if (needWood && c.Stock.Wood < 1f) return none;

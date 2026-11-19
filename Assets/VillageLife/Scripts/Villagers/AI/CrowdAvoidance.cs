@@ -16,6 +16,28 @@ namespace VillageLife.Villagers.AI
         /// Keeps p at least min (world units) from center. Heading straight into the obstacle turns the push
         /// sideways (toward the destination's side), so the walker goes around. Chord distances (small scales).
         /// </summary>
+        /// <summary>
+        /// Stage 24: keeps p out of a square (a field with its fence) of half size 'half' whose one side faces axisPoint:
+        /// the step is pushed back across the nearest side the walker came from, so it slides along the fence.
+        /// </summary>
+        public static Vector3 OutOfSquare(Vector3 p, Vector3 from, Vector3 center, Vector3 axisPoint, float half, float R)
+        {
+            Vector3 up = center.normalized;
+            Vector3 fwd = World.SphericalMath.ProjectTangent(axisPoint - up, up, Vector3.forward);
+            Vector3 right = Vector3.Cross(up, fwd);
+            Vector3 rel = Vector3.ProjectOnPlane(p.normalized - up, up) * R;
+            float x = Vector3.Dot(rel, right), z = Vector3.Dot(rel, fwd);
+            if (Mathf.Abs(x) >= half || Mathf.Abs(z) >= half) return p;
+            Vector3 relF = Vector3.ProjectOnPlane(from.normalized - up, up) * R;
+            float fx = Vector3.Dot(relF, right), fz = Vector3.Dot(relF, fwd);
+            if (Mathf.Abs(fx) < half && Mathf.Abs(fz) < half) return p;   // already inside (placed there): let it out
+            if (Mathf.Abs(fx) - half > Mathf.Abs(fz) - half) x = Mathf.Sign(fx) * half;
+            else z = Mathf.Sign(fz) * half;
+            Vector3 t = right * x + fwd * z;
+            float len = t.magnitude;
+            return len < 1e-5f ? p : World.SphericalMath.Rotate(up, t / len, len / R);
+        }
+
         public static bool Push(ref Vector3 p, Vector3 from, Vector3 center, Vector3 dest, float min, float R, float sideHint)
         {
             float minSq = min * min / (R * R);

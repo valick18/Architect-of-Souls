@@ -1,4 +1,5 @@
 using UnityEngine;
+using VillageLife.Buildings;
 using VillageLife.Core;
 using VillageLife.Villagers;
 using VillageLife.World;
@@ -12,6 +13,7 @@ namespace VillageLife.Settlements
 
         void HourlyLife(SettlementRuntime rt)
         {
+            HourlyInfants(rt);   // Stage 23: babies on the shoulders of their mothers
             var residents = rt.Residents;
             for (int i = 0; i < residents.Count; i++)
             {
@@ -77,9 +79,8 @@ namespace VillageLife.Settlements
                     newClan = true;
                 }
             }
-            // A couple shares a home.
-            if (man.HomeBuildingId < 0 && woman.HomeBuildingId >= 0) MoveHome(rt, man, woman.HomeBuildingId);
-            else if (man.HomeBuildingId >= 0) MoveHome(rt, woman, man.HomeBuildingId);
+            // Stage 23: a couple lives in a home of its own (or builds one with the parents' help)
+            SettleNewCouple(rt, man, woman, announce);
             if (announce) Notifications.Post("«" + rt.Data.Name + "»: " + man.FirstName + " і " + woman.FirstName + " створили сім'ю " + man.FamilyName + "!" +
                                              (newClan ? " Вони заснували новий рід." : ""));
         }
@@ -89,6 +90,9 @@ namespace VillageLife.Settlements
         {
             if (wife.Pregnant || wife.BirthCooldownYears > 0f) return false;
             if (wife.AgeYears < sp.AdultAge || wife.AgeYears > sp.FertileMaxAge) return false;
+            var wifeHome = rt.GetBuilding(wife.HomeBuildingId);
+            if (wifeHome != null && wifeHome.Residents.Count >= BuildingCatalog.HouseCapacity) return false;   // Stage 23: no room for a baby
+            foreach (var o in rt.Residents) if (o.Alive && IsParentOf(wife, o) && SpeciesRegistry.Get(o.SpeciesId).IsInfant(o.AgeYears)) return false;   // still nursing
             var husband = rt.GetVillager(wife.SpouseId);
             if (husband == null || !husband.Alive || husband.AgeYears < sp.AdultAge) return false;
             float food = rt.Stock.Food / Mathf.Max(1, rt.Population);
@@ -122,7 +126,9 @@ namespace VillageLife.Settlements
                 SocialUtil.Change(child, m, 60f);
                 if (father != m) SocialUtil.Change(child, father, 50f);
                 var home = rt.GetBuilding(m.HomeBuildingId);
-                if (home != null) home.Residents.Add(child.Id);
+                if (home != null && home.Residents.Count < BuildingCatalog.HouseCapacity) home.Residents.Add(child.Id);   // Stage 23: five at most
+                else child.HomeBuildingId = -1;
+                child.CarrierId = m.Id;   // Stage 23: the first day on the mother's shoulder
                 rt.Data.Births++;
                 _scratch.Add(child);
                 Notifications.Post("«" + rt.Data.Name + "»: народ" + (child.Gender == Gender.Female ? "илася донька " : "ився син ") + child.FirstName +

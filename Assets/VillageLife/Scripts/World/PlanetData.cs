@@ -129,7 +129,18 @@ namespace VillageLife.World
             return Mathf.Max(0f, PlanetEdits.LakeLevel(Edits, dir.normalized, _s.Radius));
         }
 
-        public bool IsWater(Vector3 dir)
+        /// <summary>Stage 24: water that people can walk on only over a deck or a pier (see Walkways).</summary>
+        public bool IsWater(Vector3 dir) => IsWaterRaw(dir) && !Walkways.Covers(dir, _s.Radius);
+
+        /// <summary>Stage 24: depth of the water at dir (0 on land).</summary>
+        public float WaterDepth(Vector3 dir)
+        {
+            float e = ElevationAt(dir);
+            return Mathf.Max(0f, Mathf.Max(0f, WaterLevelAt(dir)) - e);
+        }
+
+        /// <summary>The water itself, ignoring decks and piers.</summary>
+        public bool IsWaterRaw(Vector3 dir)
         {
             float e = ElevationAt(dir);
             if (e < 0f) return true;

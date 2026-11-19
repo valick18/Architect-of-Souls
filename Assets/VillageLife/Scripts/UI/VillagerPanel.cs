@@ -103,7 +103,13 @@ namespace VillageLife.UI
                 GUILayout.Label("Діти: " + (kids.Length > 0 ? kids : "-"), UiStyles.Small);
             }
             if (v.Pregnant) GUILayout.Label("Чекає на дитину: " + Mathf.RoundToInt(v.PregnancyYears / sp.PregnancyYears * 100f) + "%", UiStyles.Header);
-            GUILayout.Label("Домівка: " + (v.HomeBuildingId >= 0 ? "своя хата" : "спить біля вогнища"), UiStyles.Small);
+            GUILayout.Label("Домівка: " + _settlements.HomeLabel(v), UiStyles.Small);   // Stage 23
+            if (sp.IsInfant(v.AgeYears))
+            {
+                var carrier = _settlements.GetVillager(v.CarrierId);
+                GUILayout.Label("Немовля: " + (carrier != null ? "на плечі в " + carrier.FirstName : "лежить у пелюстках") + " · піде сам" + (v.Gender == Gender.Female ? "а" : "") + " за " + Mathf.Max(1, Mathf.CeilToInt((sp.InfantAge - v.AgeYears) * sp.GameDaysPerYear * 24f)) + " год.", UiStyles.Small);
+            }
+            if (v.YearsGiven > 0.5f) GUILayout.Label("Бог повернув років життя: " + Mathf.RoundToInt(v.YearsGiven), UiStyles.Small);
             // Stage 8: secrets only the god sees, reputation, rank
             var lover = _settlements.GetVillager(v.LoverId);
             if (lover != null) GUILayout.Label("Таємний роман: " + lover.FirstName + (v.IsMarried || lover.IsMarried ? " (зрада!)" : ""), UiStyles.Warning);
@@ -274,7 +280,7 @@ namespace VillageLife.UI
             GUI.enabled = !leader;
             if (IconButton("leader", "Зробити вождем", _compact, 26f)) _settlements.GodMakeLeader(v, out msg);
             GUI.enabled = true;
-            if (IconButton("migrate", "Переселити", _compact, 26f)) _settlements.GodMoveToNeighbour(v, out msg);
+            if (IconButton("migrate", "До сусідів", _compact, 26f)) _settlements.GodMoveToNeighbour(v, out msg);
             if (IconButton("teach", "Навчити", _compact, 26f)) _settlements.GodTeach(v, out msg);
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
@@ -283,7 +289,22 @@ namespace VillageLife.UI
             if (IconButton("reconcile", "Помирити", _compact, 26f)) { if (!_settlements.GodReconcile(v, out msg) && msg != null) Notifications.Post(msg); }
             if (IconButton("sicken", "Хвороба", _compact, 26f)) _settlements.GodSicken(v, out msg);
             GUILayout.EndHorizontal();
-            if (IconButton("history", "Журнал божих втручань", UiStyles.Button, 24f)) GodJournalPanel.Open = !GodJournalPanel.Open;
+            // Stage 23: where to live, youth, blessing and punishment
+            GUILayout.BeginHorizontal();
+            if (IconButton("migrate", "Переселити куди…", _compact, 26f)) _interaction.BeginRelocate(v, false);
+            if (IconButton("home", "Заснувати поселення…", _compact, 26f)) _interaction.BeginRelocate(v, true);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (IconButton("heal", "Омолодити (−" + Mathf.RoundToInt(SettlementManager.RejuvenateYears) + " р.)", _compact, 26f)) { if (!_settlements.GodRejuvenate(v, out msg) && msg != null) { Notifications.Post(msg); msg = null; } }
+            if (IconButton("goodname", "Благословити", _compact, 26f)) _settlements.GodBless(v, out msg);
+            if (IconButton("curse", "Покарати", _compact, 26f)) _settlements.GodPunish(v, out msg);
+            GUILayout.EndHorizontal();
+            GUILayout.Label("Добрих справ: " + v.GoodDeeds + " · провин: " + v.Misdeeds + (string.IsNullOrEmpty(v.LastGoodDeed) ? "" : "\nОстання добра справа: " + v.LastGoodDeed) +
+                            (string.IsNullOrEmpty(v.LastMisdeed) ? "" : "\nОстання провина: " + v.LastMisdeed), UiStyles.Small);
+            GUILayout.BeginHorizontal();
+            if (IconButton("history", "Журнал втручань", UiStyles.Button, 24f)) GodJournalPanel.Open = !GodJournalPanel.Open;
+            if (IconButton("goodname", "Добро і зло (" + InputService.KeyName(GameAction.Karma) + ")", UiStyles.Button, 24f)) KarmaPanel.Open = !KarmaPanel.Open;
+            GUILayout.EndHorizontal();
             GUILayout.Label("Історія життя", UiStyles.Header);
             if (v.History == null || v.History.Count == 0) GUILayout.Label("Поки нічого визначного.", UiStyles.Small);
             else for (int i = v.History.Count - 1; i >= 0 && i >= v.History.Count - 12; i--) GUILayout.Label(v.History[i], UiStyles.Small);

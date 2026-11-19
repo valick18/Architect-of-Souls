@@ -71,7 +71,20 @@ namespace VillageLife.Villagers.AI
             if (v.CampaignId != 0) return; // on a war campaign: SettlementManager.Campaign moves it
             if (v.Undertaker) return; // Stage 12: a funeral: SettlementManager.Funeral moves it
             if (v.Carried) return; // held by the god's hand
+            if (sp.IsInfant(v.AgeYears)) { TickInfant(v, c); return; }   // Stage 23: a baby rides on the mother's shoulder
             if (v.HoldUntil > c.NowMinutes) return; // Stage 14: kneeling, mourning or listening: stands still
+            // Stage 24: whoever finds himself in the water (a new river, a flood, dropped there) swims to the shore
+            if (_planet.IsWater(v.Position) && (v.Phase != ActionPhase.Moving || _planet.IsWater(v.Destination)))
+            {
+                Vector3 shore = NearestShore(v.Position);
+                if (shore != v.Position)
+                {
+                    var swim = ActionChoice.None(ActionType.MoveOrder, shore);
+                    swim.Score = 1f;
+                    v.OrderUntil = 0;
+                    Start(v, c, swim);
+                }
+            }
             bool finished = Execute(v, c, sp, minutes);
             if (finished) Finish(v, c);
             v.DecisionCounter++;
@@ -80,6 +93,44 @@ namespace VillageLife.Villagers.AI
                 v.DecisionCounter = 0;
                 Decide(v, c, sp, finished);
             }
+        }
+
+        // ---------- Stage 23: babies ----------
+
+        static bool CanCarry(VillagerData carrier, VillagerData baby)
+        {
+            if (carrier == null || carrier == baby || !carrier.Alive || carrier.SettlementId != baby.SettlementId) return false;
+            var sp = SpeciesRegistry.Get(carrier.SpeciesId);
+            return sp.StageOf(carrier.AgeYears) >= LifeStage.Teen && !sp.IsInfant(carrier.AgeYears);
+        }
+
+        /// <summary>
+        /// Stage 23: for its first day a newborn does not walk: it is tied to the shoulder of its mother (the father
+        /// or a nurse when she is gone, see SettlementManager.HourlyInfants), goes wherever she goes and is fed by her.
+        /// </summary>
+        void TickInfant(VillagerData v, IVillageContext c)
+        {
+            var carrier = c.GetVillager(v.CarrierId);
+            if (!CanCarry(carrier, v)) carrier = c.GetVillager(v.MotherId);
+            if (!CanCarry(carrier, v)) carrier = c.GetVillager(v.FatherId);
+            if (!CanCarry(carrier, v)) carrier = null;
+            v.CarrierId = carrier != null ? carrier.Id : -1;
+            if (carrier != null) v.Position = carrier.Position;
+            v.Destination = v.Position;
+            v.Action = ActionType.Rest;
+            v.Phase = ActionPhase.Performing;
+            v.HasLookAt = false;
+            v.Task.Active = false;
+            v.OrderUntil = 0;
+            v.TargetNodeId = -1;
+            v.PartnerId = -1;
+            // the mother (or the village) feeds and soothes it
+            v.SetNeed(NeedType.Food, Mathf.Max(v.Need(NeedType.Food), 80f));
+            v.SetNeed(NeedType.Water, Mathf.Max(v.Need(NeedType.Water), 80f));
+            v.SetNeed(NeedType.Sleep, Mathf.Max(v.Need(NeedType.Sleep), 70f));
+            v.SetNeed(NeedType.Safety, carrier != null ? 100f : Mathf.Max(v.Need(NeedType.Safety), 60f));
+            v.SetNeed(NeedType.Social, Mathf.Max(v.Need(NeedType.Social), carrier != null ? 90f : 60f));
+            v.SetNeed(NeedType.Rest, 100f);
         }
 
         // ---------- player / god commands ----------
@@ -456,9 +507,35 @@ namespace VillageLife.Villagers.AI
             return Perform(v, c, sp, minutes);
         }
 
+        /// <summary>Stage 24: the nearest dry ground (or a deck) within 80 units, else the point itself.</summary>
+        Vector3 NearestShore(Vector3 from)
+        {
+            if (!_planet.IsWater(from)) return from;
+            SphericalMath.TangentBasis(from, out var t1, out var t2);
+            for (float r = 1.5f; r <= 80f; r += 1.5f)
+                for (int k = 0; k < 24; k++)
+                {
+                    float a = k * Mathf.PI * 2f / 24f;
+                    Vector3 d = SphericalMath.Rotate(from, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / _planet.Radius);
+                    if (!_planet.IsWater(d)) return d;
+                }
+            return from;
+        }
+
         MoveResult Move(VillagerData v, float distance)
         {
-            if (_planet.IsWater(v.Destination) && v.Action != ActionType.Drink) return MoveResult.Blocked;
+            // Stage 24: people never walk into the water by themselves, but whoever is in it swims (slower, tiring)
+            bool swimming = _planet.IsWater(v.Position);
+            if (_planet.IsWater(v.Destination))
+            {
+                if (!swimming && v.Action != ActionType.Drink) return MoveResult.Blocked;
+                if (swimming) v.Destination = NearestShore(v.Position);
+            }
+            if (swimming)
+            {
+                distance *= 0.55f;
+                v.SetNeed(NeedType.Rest, v.Need(NeedType.Rest) - distance * 0.4f);
+            }
             float maxAngle = distance / _planet.Radius;
             if (SphericalMath.AngleRad(v.Position, v.Destination) <= maxAngle)
             {
@@ -474,9 +551,9 @@ namespace VillageLife.Villagers.AI
             if (CrowdAvoidance.Resolver != null)
             {
                 Vector3 steered = CrowdAvoidance.Resolver(v, v.Position, next);   // Stage 12: people and walls block the way
-                if (!_planet.IsWater(steered)) next = steered;
+                if (!_planet.IsWater(steered) || swimming) next = steered;
             }
-            if (_planet.IsWater(next))
+            if (_planet.IsWater(next) && !swimming)
             {
                 if (v.Action == ActionType.Drink) return MoveResult.Arrived;
                 return MoveResult.Blocked;
@@ -791,6 +868,7 @@ namespace VillageLife.Villagers.AI
             p.Health = Mathf.Min(100f, p.Health + 15f);
             if (_rng.NextDouble() < (v.Profession == Profession.Healer ? 0.75 : 0.35)) p.Sick = false;
             SocialUtil.Change(v, p, 8f);
+            Karma.Good(v, p.Sick ? 1 : 2, (p.Sick ? "доглядав(ла) хворого " : "вилікував(ла) ") + p.FirstName);   // Stage 23
             return true;
         }
 
@@ -849,7 +927,7 @@ namespace VillageLife.Villagers.AI
             if (site.WoodNeeded > 0.01f) return true;
             v.LookAt = site.Position;
             v.HasLookAt = true;
-            site.WorkDone += minutes * Ability(v, c, sp, SkillType.Building);
+            if (site.Blockers <= 0) site.WorkDone += minutes * Ability(v, c, sp, SkillType.Building);   // Stage 24: first the site is cleared
             v.AddXp(SkillType.Building, minutes / 30f);
             if (site.WorkDone >= site.WorkRequired)
             {
