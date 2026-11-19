@@ -700,7 +700,7 @@ namespace VillageLife.UI
         {
             var b = UiToolkitRoot.Button(text, icon, click);
             b.style.height = height;
-            b.style.fontSize = 13;
+            UiToolkitRoot.SetButtonFontSize(b, 13);   // Fix pack 4: icon buttons keep their caption in a child label
             b.style.marginTop = 2;
             b.style.marginBottom = 2;
             return b;

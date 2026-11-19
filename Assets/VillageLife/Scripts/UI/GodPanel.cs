@@ -13,12 +13,16 @@ namespace VillageLife.UI
     /// name and faith cost per power, active power highlighted, description of the hovered/active power and an aiming hint.
     /// UI Toolkit since the move from IMGUI (stage 26): a TabBar over a row of power buttons (icon, name, cost; locked
     /// powers greyed with a padlock), the description toast above and a tooltip next to the mouse. The toolkit root
-    /// blocks world clicks under it, so this is no longer an IUiPanel.</summary>
+    /// blocks world clicks under it, so this is no longer an IUiPanel.
+    /// Fix pack 4: a power button is as wide as its name (at least 90 px, with 7 px padding): the names were centred in a
+    /// fixed 90 px button and clipped on both sides («пискавка в людин») or touched its borders («Наслати ведмедя»); the bar
+    /// measures to its buttons (at least as wide as the tabs), so every button stays inside it with its padding.</summary>
     public sealed class GodPanel : MonoBehaviour
     {
         const float Bw = 90f, Bh = 66f, Gap = 4f;      // Stage 17: icon + name + cost
         const float Tw = 118f, Th = 26f, TGap = 4f;
         const float TipWidth = 330f;
+        const float NamePad = 7f, NameMaxWidth = 150f;   // Fix pack 4: padding of a power button, longest name before …
 
         static readonly Color PowerBg = new Color(0.16f, 0.20f, 0.28f, 0.95f);
         static readonly Color PowerHover = new Color(0.26f, 0.32f, 0.45f, 1f);
@@ -198,8 +202,10 @@ namespace VillageLife.UI
             var names = GodPowerInfo.TabNames;
             float total = powers.Length * (Bw + Gap) - Gap + 24f;
             float tabsTotal = names.Length * (Tw + TGap) - TGap + 16f;
-            _barWidth = Mathf.Max(total, tabsTotal);
-            _bar.style.width = _barWidth + 2f;   // + the border: room for every button and the old 12 px margins
+            _barWidth = Mathf.Max(total, tabsTotal);   // an estimate until the bar has a layout (BarWidth)
+            // Fix pack 4: no fixed width any more: the bar measures to its buttons (each as wide as its name) plus its 10 px
+            // padding, and is never narrower than the tabs (+ the border); the buttons stay centred when they are fewer
+            _bar.style.minWidth = tabsTotal + 2f;
             for (int i = 0; i < powers.Length; i++) _cells.Add(Cell(powers[i]));
         }
 
@@ -208,12 +214,13 @@ namespace VillageLife.UI
             var c = new PowerCell { Power = p };
             var b = new Button(() => OnPower(p));
             b.text = "";
-            b.style.width = Bw;
+            b.style.minWidth = Bw;                  // Fix pack 4: was a fixed width = Bw, too narrow for the longer names
             b.style.height = Bh;
             b.style.flexShrink = 0;
             b.style.marginLeft = b.style.marginRight = Gap * 0.5f;
             b.style.marginTop = b.style.marginBottom = 0;
-            b.style.paddingLeft = b.style.paddingRight = b.style.paddingTop = b.style.paddingBottom = 0;
+            b.style.paddingTop = b.style.paddingBottom = 0;
+            b.style.paddingLeft = b.style.paddingRight = NamePad;   // Fix pack 4: the name never touches the button's edges
             b.style.flexDirection = FlexDirection.Column;
             b.style.alignItems = Align.Center;
             b.style.justifyContent = Justify.FlexStart;
@@ -227,10 +234,10 @@ namespace VillageLife.UI
             c.Icon.style.marginTop = 4;
             c.Icon.style.flexShrink = 0;
             b.Add(c.Icon);
-            c.Name = Caption(GodPowerInfo.Name(p), 18f);
+            c.Name = Caption(GodPowerInfo.Name(p), 18f, 0f);   // Fix pack 4: as wide as the name
             c.Name.style.marginTop = 1;
             b.Add(c.Name);
-            c.Cost = Caption("", 16f);
+            c.Cost = Caption("", 16f, Bw - 4f);
             b.Add(c.Cost);
             c.Lock = UiToolkitRoot.Icon("lock", 20);
             c.Lock.style.position = Position.Absolute;
@@ -243,18 +250,22 @@ namespace VillageLife.UI
             return c;
         }
 
-        static Label Caption(string text, float height)
+        /// <summary>A one-line caption of a power button. width > 0: a fixed width (the cost line); otherwise (Fix pack 4) the
+        /// label measures to its text, up to NameMaxWidth, and ends in … beyond it instead of being clipped on both sides.</summary>
+        static Label Caption(string text, float height, float width)
         {
             var l = UiToolkitRoot.Label(text, 11, PowerText);
             l.pickingMode = PickingMode.Ignore;
-            l.style.width = Bw - 4f;
+            if (width > 0f) l.style.width = width;
+            else l.style.maxWidth = NameMaxWidth;
             l.style.height = height;
             l.style.flexShrink = 0;
             l.style.marginLeft = l.style.marginRight = 0;
+            l.style.paddingLeft = l.style.paddingRight = 0;
             l.style.unityTextAlign = TextAnchor.UpperCenter;
             l.style.whiteSpace = WhiteSpace.NoWrap;
             l.style.overflow = Overflow.Hidden;
-            l.style.textOverflow = TextOverflow.Clip;
+            l.style.textOverflow = width > 0f ? TextOverflow.Clip : TextOverflow.Ellipsis;
             return l;
         }
 
@@ -359,8 +370,15 @@ namespace VillageLife.UI
             if (powerMode && show == _interaction.ActivePower)
                 text += "   Клацніть на землі, щоб застосувати. ПКМ або Esc: скасувати.";
             if (_info.text != text) _info.text = text;
-            _info.style.width = Mathf.Max(_barWidth, 620f);
+            _info.style.width = Mathf.Max(BarWidth(), 620f);   // Fix pack 4: the measured bar
             if (_info.style.display != DisplayStyle.Flex) _info.style.display = DisplayStyle.Flex;
+        }
+
+        /// <summary>Fix pack 4: the laid-out width of the power bar (the estimate before the first layout).</summary>
+        float BarWidth()
+        {
+            float w = _bar != null ? _bar.layout.width : float.NaN;
+            return float.IsNaN(w) || w < 1f ? _barWidth : Mathf.Round(w);
         }
 
         void ShowTooltip(string text)

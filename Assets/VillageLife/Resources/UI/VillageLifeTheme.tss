@@ -1,1 +1,9 @@
 @import url("unity-theme://default");
+
+/* Fix pack 4: text fields readable on the game's dark windows. The default runtime theme draws a dark caret (invisible
+   on the dark fields) and a strong blue selection; these are custom properties, so they can only be set here. */
+.unity-base-text-field,
+.unity-base-text-field * {
+    --unity-cursor-color: rgb(250, 214, 140);
+    --unity-selection-color: rgba(242, 166, 64, 0.45);
+}

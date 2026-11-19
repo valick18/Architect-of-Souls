@@ -16,6 +16,7 @@ namespace VillageLife.UI
     /// Fix pack (UI): the window and its two columns follow the screen (they were a fixed 980 px with 470 px columns that
     /// ran under the villager card and the settlement list on narrower screens), the lists fit the screen height, each
     /// card is marked green or red, and the relocation hint is as wide as its text.
+    /// Fix pack 4: the buttons of a card are a grid of equal buttons that wraps (they overlapped into one string).
     /// </summary>
     public sealed class KarmaPanel : MonoBehaviour
     {
@@ -179,31 +180,68 @@ namespace VillageLife.UI
             if (!string.IsNullOrEmpty(last)) text.Add(UiToolkitRoot.Label((good ? "Останнє: " : "Остання провина: ") + last, 12, good ? new Color(0.7f, 0.9f, 0.7f) : new Color(1f, 0.7f, 0.6f)));
             head.Add(text);
             box.Add(head);
-            var buttons = UiToolkitRoot.Row();
-            buttons.style.flexWrap = Wrap.Wrap;
-            buttons.style.marginTop = 6;
-            buttons.Add(Small("Показати", null, () =>
+            // Fix pack 4: the god's tools sit in a grid of equal buttons (2 or 3 per line, wrapping to a second line), each
+            // with its icon and a readable caption; they used to overlap into one unreadable string (see UiToolkitRoot.Button)
+            var actions = new List<Button>();
+            actions.Add(Small("Показати", "follow", () =>
             {
                 var view = _settlements.GetView(v.Id);
                 if (view != null && _interaction != null) _interaction.Follow(view);
             }));
-            buttons.Add(Small("Благословити", "goodname", () => { bool ok = _settlements.GodBless(v, out var m); Do(ok, m); }));
-            buttons.Add(Small("Покарати", "curse", () => { bool ok = _settlements.GodPunish(v, out var m); Do(ok, m); }));
-            if (!good) buttons.Add(Small("Блискавка", null, () => { bool ok = _settlements.GodSmitePerson(v, out var m); Do(ok, m); }));
-            if (good) buttons.Add(Small("Омолодити", "heal", () => { bool ok = _settlements.GodRejuvenate(v, out var m); Do(ok, m); }));
-            if (!good) buttons.Add(Small("Помилувати", "pardon", () => { bool ok = _settlements.GodPardon(v, out var m); Do(ok, m); }));
-            box.Add(buttons);
+            actions.Add(Small("Благословити", "goodname", () => { bool ok = _settlements.GodBless(v, out var m); Do(ok, m); }));
+            actions.Add(Small("Покарати", "curse", () => { bool ok = _settlements.GodPunish(v, out var m); Do(ok, m); }));
+            if (!good) actions.Add(Small("Блискавка", "strike", () => { bool ok = _settlements.GodSmitePerson(v, out var m); Do(ok, m); }));
+            if (good) actions.Add(Small("Омолодити", "heal", () => { bool ok = _settlements.GodRejuvenate(v, out var m); Do(ok, m); }));
+            if (!good) actions.Add(Small("Помилувати", "pardon", () => { bool ok = _settlements.GodPardon(v, out var m); Do(ok, m); }));
+            box.Add(ActionGrid(actions, _colWidth - 18f - 15f));   // the card's content: minus padding 6 + 6 and the 3 px marker
             return box;
+        }
+
+        const float ActionMinWidth = 124f, ActionGap = 4f;   // Fix pack 4: «Благословити» with its icon fits in 124 px
+
+        /// <summary>Fix pack 4: lays the buttons out in rows of equal width: as many per row as fit at ActionMinWidth,
+        /// spread evenly over the rows (4 buttons: 2 + 2, 5 buttons: 3 + 2); every button gets the same width.</summary>
+        static VisualElement ActionGrid(List<Button> buttons, float width)
+        {
+            var grid = new VisualElement();
+            grid.style.flexDirection = FlexDirection.Row;
+            grid.style.flexWrap = Wrap.Wrap;
+            grid.style.flexShrink = 0;
+            grid.style.width = width;
+            grid.style.marginTop = 4;
+            int n = buttons.Count;
+            if (n == 0) return grid;
+            int maxCols = Mathf.Clamp(Mathf.FloorToInt((width + ActionGap) / (ActionMinWidth + ActionGap)), 1, n);
+            int rows = (n + maxCols - 1) / maxCols;
+            int cols = Mathf.Max(1, (n + rows - 1) / rows);
+            float bw = Mathf.Max(40f, Mathf.Floor((width - ActionGap * (cols - 1)) / cols));
+            for (int i = 0; i < n; i++)
+            {
+                var b = buttons[i];
+                b.style.width = bw;
+                b.style.marginLeft = 0;
+                b.style.marginRight = i % cols == cols - 1 ? 0f : ActionGap;
+                b.style.marginTop = b.style.marginBottom = ActionGap * 0.5f;
+                grid.Add(b);
+            }
+            return grid;
         }
 
         static Button Small(string text, string icon, System.Action click)
         {
             var b = UiToolkitRoot.Button(text, icon, click);
             b.style.height = 26;
-            b.style.fontSize = 12;
-            b.style.marginTop = 2;
-            b.style.marginBottom = 2;
-            b.style.paddingLeft = b.style.paddingRight = 7;
+            UiToolkitRoot.SetButtonFontSize(b, 12);   // Fix pack 4: the caption label of an icon button too
+            b.style.paddingLeft = b.style.paddingRight = 6;
+            // Fix pack 4: a caption wider than the button ends in an ellipsis inside it instead of running over the next one
+            b.style.overflow = Overflow.Hidden;
+            b.style.textOverflow = TextOverflow.Ellipsis;
+            var img = b.Q<Image>();
+            if (img != null)
+            {
+                img.style.width = img.style.height = 16;
+                img.style.marginRight = 5;
+            }
             return b;
         }
 

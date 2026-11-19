@@ -18,6 +18,7 @@ namespace VillageLife.UI.Toolkit
     /// Fix pack (UI): the panel scale follows UiScale exactly (one toolkit unit = one IMGUI unit at every resolution),
     /// labels and rows are never squeezed below their text height in a column, scroll content is as wide as its
     /// viewport, a clicked window comes to the front, and FitHeight / FitWidth keep big windows on the screen.
+    /// Fix pack 4: an icon button keeps its caption in a child label, so it measures to icon + text (see Button).
     /// </summary>
     public sealed class UiToolkitRoot : MonoBehaviour, IUiPanel
     {
@@ -201,13 +202,58 @@ namespace VillageLife.UI.Toolkit
             b.style.paddingTop = b.style.paddingBottom = 0;
             if (icon != null)
             {
+                // Fix pack 4: a button with an icon draws its caption in a child label. A Button measures its own text only
+                // while it has no children: with the icon inserted it measured to the icon alone (about 40 px) and, never
+                // shrinking and never wrapping, drew its centred caption far outside itself, over its neighbours
+                // («ПоказатБлагослови…» in «Добро і зло», the icon buttons of «Дипломатія»). Now the button is as wide as
+                // icon + caption; a caller that makes it narrower gets an ellipsis instead of an overlap.
+                b.text = "";
                 var img = Icon(icon, 20);
                 img.style.marginRight = 6;
-                b.Insert(0, img);
+                img.style.flexShrink = 0;
+                b.Add(img);
+                var caption = new Label(text);
+                caption.AddToClassList(ButtonTextClass);
+                caption.pickingMode = PickingMode.Ignore;
+                caption.style.fontSize = 14;
+                caption.style.color = Text;
+                caption.style.whiteSpace = WhiteSpace.NoWrap;
+                caption.style.unityTextAlign = TextAnchor.MiddleLeft;
+                caption.style.overflow = Overflow.Hidden;
+                caption.style.textOverflow = TextOverflow.Ellipsis;
+                caption.style.flexShrink = 1;
+                caption.style.minWidth = 0;
+                caption.style.marginLeft = caption.style.marginRight = caption.style.marginTop = caption.style.marginBottom = 0;
+                caption.style.paddingLeft = caption.style.paddingRight = caption.style.paddingTop = caption.style.paddingBottom = 0;
+                b.Add(caption);
             }
             b.RegisterCallback<MouseEnterEvent>(_ => b.style.backgroundColor = Color.Lerp(ButtonBg, Accent, 0.25f));
             b.RegisterCallback<MouseLeaveEvent>(_ => b.style.backgroundColor = b.userData is bool on && on ? ButtonOn : ButtonBg);
             return b;
+        }
+
+        /// <summary>Fix pack 4: USS class of the caption label of an icon button (see Button).</summary>
+        public const string ButtonTextClass = "vl-button-text";
+
+        /// <summary>Fix pack 4: the caption label of an icon button, or null for a text-only button.</summary>
+        public static Label ButtonCaption(Button b) => b != null ? b.Q<Label>(className: ButtonTextClass) : null;
+
+        /// <summary>Fix pack 4: font size of a button made by Button, its caption label included.</summary>
+        public static void SetButtonFontSize(Button b, int size)
+        {
+            if (b == null) return;
+            b.style.fontSize = size;
+            var l = ButtonCaption(b);
+            if (l != null) l.style.fontSize = size;
+        }
+
+        /// <summary>Fix pack 4: changes the caption of a button made by Button (an icon button keeps it in a child label).</summary>
+        public static void SetButtonText(Button b, string text)
+        {
+            if (b == null) return;
+            var l = ButtonCaption(b);
+            if (l != null) l.text = text;
+            else b.text = text;
         }
 
         public static void SetOn(Button b, bool on)

@@ -21,7 +21,8 @@ namespace VillageLife.UI
     /// the game's hotkeys are suspended (Esc leaves the field, Enter renames).
     /// Fix pack (UI): the god's deeds of «Доля» sit in two equal columns (they wrapped into ragged rows of different
     /// widths), orders and the bottom buttons fill their lines, the lock icon no longer covers a profession's name, and
-    /// the list keeps a minimum height (the drag hint is dropped on short screens instead).</summary>
+    /// the list keeps a minimum height (the drag hint is dropped on short screens instead).
+    /// Fix pack 4: two readable name fields (first name and family name) instead of one squeezed field.</summary>
     public sealed class VillagerPanel : MonoBehaviour
     {
         const float WinWidth = 370f;
@@ -70,6 +71,8 @@ namespace VillageLife.UI
         Image _portrait;
         Label _name, _sub, _place;
         TextField _nameField;
+        TextField _familyField;            // Fix pack 4: the family name can be changed too
+        string _shownFirst = "", _shownFamily = "";   // Fix pack 4: the names last put into the two fields
         Button _renameBtn;
         TabBar _tabs;
         ScrollView _scroll;
@@ -154,7 +157,7 @@ namespace VillageLife.UI
             if (!_visible)
             {
                 HideTip();
-                if (IsTyping()) _nameField.Blur();
+                if (IsTyping()) BlurNames();
                 Suspend(false);
                 _dirty = true;
                 return;
@@ -163,7 +166,7 @@ namespace VillageLife.UI
             if (v.Id != _nameFor)
             {
                 _nameFor = v.Id;
-                _nameField.SetValueWithoutNotify(v.FirstName ?? "");
+                ShowNames(v);   // Fix pack 4: first name and family name
                 _scroll.scrollOffset = Vector2.zero;
                 HideTip();
                 _dirty = true;
@@ -172,11 +175,12 @@ namespace VillageLife.UI
             bool typing = IsTyping();
             if (typing && (InputService.LeftPressed || InputService.RightPressed) && !PointerOverWindow())
             {
-                _nameField.Blur();
+                BlurNames();
                 GUIUtility.keyboardControl = 0;
                 typing = false;
             }
             Suspend(typing);
+            if (!typing) SyncNames(v);   // Fix pack 4: a name changed elsewhere (a wedding) shows up in untouched fields
             _refresh -= Time.unscaledDeltaTime;
             if (!_dirty && _refresh > 0f) return;
             _refresh = RefreshEvery;
@@ -199,14 +203,23 @@ namespace VillageLife.UI
 
         // ------------------------------------------------------------------ keyboard
 
-        /// <summary>True while the rename field (or its inner text input) has the keyboard focus.</summary>
-        bool IsTyping()
+        /// <summary>True while one of the name fields (or its inner text input) has the keyboard focus.</summary>
+        bool IsTyping() => FieldFocused(_nameField) || FieldFocused(_familyField);   // Fix pack 4: the family name field too
+
+        static bool FieldFocused(TextField field)
         {
-            if (_nameField == null) return false;
-            if (UiToolkitRoot.Instance?.Root?.panel?.focusController?.focusedElement is TextField tf && tf == _nameField) return true;
+            if (field == null) return false;
+            if (UiToolkitRoot.Instance?.Root?.panel?.focusController?.focusedElement is TextField tf && tf == field) return true;
             var fe = FocusedElement();
             if (fe == null) return false;
-            return fe == _nameField || _nameField.Contains(fe);
+            return fe == field || field.Contains(fe);
+        }
+
+        /// <summary>Fix pack 4: both name fields leave the keyboard.</summary>
+        void BlurNames()
+        {
+            if (_nameField != null) _nameField.Blur();
+            if (_familyField != null) _familyField.Blur();
         }
 
         static VisualElement FocusedElement()
@@ -246,7 +259,7 @@ namespace VillageLife.UI
             }
             else if (e.keyCode == KeyCode.Escape)
             {
-                _nameField.Blur();
+                BlurNames();
                 GUIUtility.keyboardControl = 0;
                 e.StopPropagation();
             }
@@ -340,44 +353,121 @@ namespace VillageLife.UI
             ShowTab(false);
         }
 
-        /// <summary>First name editing: text field + "Перейменувати".</summary>
+        /// <summary>Name editing: the first name and the family name, each in its own field, and «Змінити» (Enter in either
+        /// field does the same). Fix pack 4: was the first name only, in a 24 px field the default theme squeezed and clipped.</summary>
         void BuildRename(VisualElement parent)
         {
             var row = UiToolkitRoot.Row();
             row.style.width = InnerWidth;
             row.style.flexShrink = 0;
             row.style.marginTop = 4;
-            _nameField = new TextField { maxLength = 20 };
-            _nameField.style.width = InnerWidth - 140f;
-            _nameField.style.height = 24;
-            _nameField.style.flexShrink = 0;
-            _nameField.style.marginLeft = 0;
-            _nameField.style.marginRight = 4;
-            _nameField.style.marginTop = _nameField.style.marginBottom = 0;
-            _nameField.style.fontSize = 14;
-            var input = _nameField.Q(className: "unity-base-text-field__input") ?? _nameField.Q(className: "unity-text-field__input");
-            if (input != null)
-            {
-                input.style.flexGrow = 1;
-                input.style.backgroundColor = new Color(0.05f, 0.06f, 0.08f, 1f);
-                input.style.color = UiToolkitRoot.Text;
-                input.style.borderTopColor = input.style.borderBottomColor = input.style.borderLeftColor = input.style.borderRightColor = UiToolkitRoot.PanelBorder;
-                input.style.borderTopWidth = input.style.borderBottomWidth = input.style.borderLeftWidth = input.style.borderRightWidth = 1;
-                input.style.borderTopLeftRadius = input.style.borderTopRightRadius = input.style.borderBottomLeftRadius = input.style.borderBottomRightRadius = 4;
-                input.style.paddingLeft = input.style.paddingRight = 6;
-                input.style.unityTextAlign = TextAnchor.MiddleLeft;
-            }
-            _nameField.RegisterValueChangedCallback(_ => UpdateRenameButton());
-            _nameField.RegisterCallback<KeyDownEvent>(OnNameKey, TrickleDown.TrickleDown);
-            _nameField.RegisterCallback<FocusInEvent>(_ => Suspend(true));
-            _nameField.RegisterCallback<FocusOutEvent>(_ => Suspend(false));
-            row.Add(_nameField);
-            _renameBtn = UiToolkitRoot.Button("Перейменувати", null, DoRename);
-            _renameBtn.style.width = 130;
-            _renameBtn.style.height = 24;
+            row.style.alignItems = Align.FlexEnd;
+            _nameField = NameField(row, "Ім'я", 20);
+            _familyField = NameField(row, "Прізвище", 24);
+            _renameBtn = UiToolkitRoot.Button("Змінити", null, DoRename);
+            _renameBtn.style.width = 82;
+            _renameBtn.style.height = NameFieldHeight;
             _renameBtn.style.fontSize = 13;
+            _renameBtn.style.marginLeft = 0;
+            _renameBtn.style.marginRight = 0;
             row.Add(_renameBtn);
             parent.Add(row);
+        }
+
+        const float NameFieldHeight = 30f;   // Fix pack 4: was 24, less than the default theme needs for 14 px text
+
+        /// <summary>Fix pack 4: a small caption over a name field; the pair shares the row with the button.</summary>
+        TextField NameField(VisualElement row, string caption, int maxLength)
+        {
+            var col = new VisualElement();
+            col.style.flexDirection = FlexDirection.Column;
+            col.style.flexGrow = 1;
+            col.style.flexShrink = 1;
+            col.style.flexBasis = 0;
+            col.style.minWidth = 0;
+            col.style.marginRight = 4;
+            var cap = UiToolkitRoot.Label(caption, 11, SmallColor);
+            cap.style.marginLeft = 1;
+            cap.style.marginBottom = 1;
+            col.Add(cap);
+            var f = new TextField { maxLength = maxLength };
+            StyleNameField(f);
+            f.RegisterValueChangedCallback(_ => UpdateRenameButton());
+            f.RegisterCallback<KeyDownEvent>(OnNameKey, TrickleDown.TrickleDown);
+            f.RegisterCallback<FocusInEvent>(_ => Suspend(true));
+            f.RegisterCallback<FocusOutEvent>(_ => Suspend(false));
+            col.Add(f);
+            row.Add(col);
+            return f;
+        }
+
+        /// <summary>Fix pack 4: a text field readable on the dark card. Every box of the field is styled inline: the field
+        /// (no label, no theme margins), its input (dark background, amber border, no vertical padding so 15 px text fits
+        /// the 30 px height) and, where the Unity version has one, the inner text element that draws the text. The caret and
+        /// the selection colours come from Resources/UI/VillageLifeTheme.tss (custom properties can only be set in USS).</summary>
+        static void StyleNameField(TextField f)
+        {
+            f.AddToClassList("vl-text-field");
+            f.style.flexDirection = FlexDirection.Row;
+            f.style.height = NameFieldHeight;
+            f.style.minHeight = NameFieldHeight;
+            f.style.flexShrink = 0;
+            f.style.minWidth = 0;
+            f.style.marginLeft = f.style.marginRight = f.style.marginTop = f.style.marginBottom = 0;
+            f.style.paddingLeft = f.style.paddingRight = f.style.paddingTop = f.style.paddingBottom = 0;
+            f.style.fontSize = 15;
+            f.style.color = UiToolkitRoot.Text;
+            if (f.labelElement != null) f.labelElement.style.display = DisplayStyle.None;
+            var input = f.Q(className: "unity-base-text-field__input") ?? f.Q(className: "unity-text-field__input") ?? f.Q("unity-text-input");
+            if (input == null) return;
+            input.style.flexGrow = 1;
+            input.style.flexShrink = 1;
+            input.style.minWidth = 0;
+            input.style.alignSelf = Align.Stretch;
+            input.style.marginLeft = input.style.marginRight = input.style.marginTop = input.style.marginBottom = 0;
+            input.style.paddingLeft = input.style.paddingRight = 7;
+            input.style.paddingTop = input.style.paddingBottom = 0;
+            input.style.fontSize = 15;
+            input.style.color = UiToolkitRoot.Text;
+            input.style.unityFontStyleAndWeight = FontStyle.Normal;
+            input.style.backgroundColor = new Color(0.05f, 0.06f, 0.08f, 1f);
+            input.style.borderTopColor = input.style.borderBottomColor = input.style.borderLeftColor = input.style.borderRightColor = UiToolkitRoot.PanelBorder;
+            input.style.borderTopWidth = input.style.borderBottomWidth = input.style.borderLeftWidth = input.style.borderRightWidth = 1;
+            input.style.borderTopLeftRadius = input.style.borderTopRightRadius = input.style.borderBottomLeftRadius = input.style.borderBottomRightRadius = 4;
+            input.style.unityTextAlign = TextAnchor.MiddleLeft;
+            input.style.whiteSpace = WhiteSpace.NoWrap;
+            input.style.overflow = Overflow.Hidden;
+            foreach (var te in input.Query<TextElement>().ToList())
+            {
+                if (te == input) continue;
+                te.style.marginLeft = te.style.marginRight = te.style.marginTop = te.style.marginBottom = 0;
+                te.style.paddingLeft = te.style.paddingRight = te.style.paddingTop = te.style.paddingBottom = 0;
+                te.style.fontSize = 15;
+                te.style.color = UiToolkitRoot.Text;
+                te.style.unityFontStyleAndWeight = FontStyle.Normal;
+                te.style.unityTextAlign = TextAnchor.MiddleLeft;
+                te.style.whiteSpace = WhiteSpace.NoWrap;
+            }
+        }
+
+        /// <summary>Fix pack 4: puts the person's first name and family name into the two fields.</summary>
+        void ShowNames(VillagerData v)
+        {
+            _shownFirst = v != null ? v.FirstName ?? "" : "";
+            _shownFamily = v != null ? v.FamilyName ?? "" : "";
+            if (_nameField != null) _nameField.SetValueWithoutNotify(_shownFirst);
+            if (_familyField != null) _familyField.SetValueWithoutNotify(_shownFamily);
+            UpdateRenameButton();
+        }
+
+        /// <summary>Fix pack 4: when the names changed elsewhere (a wedding gives the wife the husband's family name) and
+        /// the player has not touched the fields, they follow; a half-typed name is never overwritten.</summary>
+        void SyncNames(VillagerData v)
+        {
+            if (v == null || _nameField == null || _familyField == null) return;
+            if ((v.FirstName ?? "") == _shownFirst && (v.FamilyName ?? "") == _shownFamily) return;
+            if ((_nameField.value ?? "") != _shownFirst || (_familyField.value ?? "") != _shownFamily) return;
+            ShowNames(v);
         }
 
         void BuildState(VisualElement p)
@@ -752,19 +842,29 @@ namespace VillageLife.UI
         {
             if (_renameBtn == null || _nameField == null) return;
             var v = Current();
-            string buf = _nameField.value ?? "";
-            SetEnabledLook(_renameBtn, v != null && !string.IsNullOrWhiteSpace(buf) && buf.Trim() != v.FirstName);
+            // Fix pack 4: active when the first name or the family name differs; a changed part may not be empty
+            string first = (_nameField.value ?? "").Trim();
+            string family = _familyField != null ? (_familyField.value ?? "").Trim() : v != null ? v.FamilyName ?? "" : "";
+            bool on = false;
+            if (v != null)
+            {
+                bool firstChanged = first != (v.FirstName ?? ""), familyChanged = family != (v.FamilyName ?? "");
+                on = (firstChanged || familyChanged) && (!firstChanged || first.Length > 0) && (!familyChanged || family.Length > 0);
+            }
+            SetEnabledLook(_renameBtn, on);
         }
 
         void DoRename()
         {
             var v = Current();
             if (v == null || _nameField == null || _settlements == null) return;
-            string buf = _nameField.value ?? "";
-            if (string.IsNullOrWhiteSpace(buf) || buf.Trim() == v.FirstName) return;
-            if (_settlements.RenameVillager(v, buf, out string msg)) _nameField.SetValueWithoutNotify(v.FirstName ?? "");
+            // Fix pack 4: the first name and the family name together (SettlementManager.RenameVillagerFull checks both)
+            string first = _nameField.value ?? "";
+            string family = _familyField != null ? _familyField.value ?? "" : v.FamilyName ?? "";
+            if (first.Trim() == (v.FirstName ?? "") && family.Trim() == (v.FamilyName ?? "")) return;
+            if (_settlements.RenameVillagerFull(v, first, family, out string msg)) ShowNames(v);
             if (msg != null) Notifications.Post(msg);
-            _nameField.Blur();
+            BlurNames();
             GUIUtility.keyboardControl = 0;
             UpdateRenameButton();
             _dirty = true;

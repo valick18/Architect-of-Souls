@@ -126,6 +126,42 @@ namespace VillageLife.Settlements
             return true;
         }
 
+        /// <summary>Fix pack 4: changes the first name and/or the family name (the villager card has a field for each). A
+        /// changed part is checked like RenameVillager does: 1-20 letters for the first name, 1-24 for the family name
+        /// (letters, apostrophe, hyphen, spaces; the first letter is made capital); an unchanged part is kept as it is.
+        /// Only this person is renamed: the spouse, children and the rest of the family keep their family name; children
+        /// born later take the father's family name as it is at their birth, a wedding still gives the wife the husband's.</summary>
+        public bool RenameVillagerFull(VillagerData v, string newFirstName, string newFamilyName, out string message)
+        {
+            message = null;
+            if (v == null || !v.Alive) { message = "Цієї людини вже немає"; return false; }
+            string oldFirst = v.FirstName ?? "", oldFamily = v.FamilyName ?? "";
+            string first = newFirstName != null ? newFirstName.Trim() : "";
+            string family = newFamilyName != null ? newFamilyName.Trim() : "";
+            if (first != oldFirst && !CheckPersonName(ref first, 20, "Ім'я", "Ім'я задовге (до 20 літер)", out message)) return false;
+            if (family != oldFamily && !CheckPersonName(ref family, 24, "Прізвище", "Прізвище задовге (до 24 літер)", out message)) return false;
+            if (first == oldFirst && family == oldFamily) return false;
+            string oldFull = v.FullName;
+            v.FirstName = first;
+            v.FamilyName = family;
+            _names.Reserve(v.FullName);
+            message = family == oldFamily ? "За волею бога " + oldFirst + " тепер зветься " + first
+                                          : "За волею бога " + oldFull + " тепер зветься " + v.FullName;
+            return true;
+        }
+
+        /// <summary>Fix pack 4: the checks of a first or family name (what = «Ім'я» / «Прізвище»); capitalises the first letter.</summary>
+        static bool CheckPersonName(ref string name, int maxLength, string what, string tooLong, out string message)
+        {
+            message = null;
+            if (name.Length == 0) { message = what + " не може бути порожнім"; return false; }
+            if (name.Length > maxLength) { message = tooLong; return false; }
+            foreach (char ch in name)
+                if (!char.IsLetter(ch) && ch != '\'' && ch != '’' && ch != '-' && ch != ' ') { message = what + " може містити лише літери"; return false; }
+            name = char.ToUpperInvariant(name[0]) + name.Substring(1);
+            return true;
+        }
+
         string OrderPhrase(VillagerData v, SettlementRuntime rt, ActionType a)
         {
             switch (a)

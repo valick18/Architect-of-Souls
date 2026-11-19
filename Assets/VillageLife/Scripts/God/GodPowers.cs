@@ -166,7 +166,7 @@ namespace VillageLife.God
                 case GodPower.River: return "Прокласти річку";
                 case GodPower.BuildWatermill: return "Водяний млин";
                 case GodPower.BuildWinery: return "Виноробня";
-                case GodPower.StrikePerson: return "Блискавка в людину";
+                case GodPower.StrikePerson: return "Блискавка";   // Fix pack 4: was «Блискавка в людину» (the description still says it strikes a person)
                 case GodPower.MeteorStrike: return "Метеоритний удар";
                 case GodPower.Fire: return "Пожежа";
                 case GodPower.Plague: return "Мор";
