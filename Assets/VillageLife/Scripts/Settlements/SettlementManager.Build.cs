@@ -147,7 +147,7 @@ namespace VillageLife.Settlements
             rt.AddBuilding(b);
             if (rt.Data.OnWater && _planet.Data.IsWaterRaw(dir)) BuildWalkways(rt.Data);   // Stage 24: its deck first, then the house on it
             var go = new GameObject("Building_" + b.Id);
-            go.transform.SetParent(_roots[rt.Data.Id].transform, false);
+            go.transform.SetParent(RootOf30(rt.Data.Id), false);   // Stage 30: never throws
             var view = go.AddComponent<BuildingView>();
             view.Init(b, _planet, rt.Camp);
             _buildingViews[b.Id] = view;

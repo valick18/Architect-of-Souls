@@ -655,6 +655,7 @@ namespace VillageLife.Settlements
                 var rt = _runtimes[i];
                 EnsureStage27(rt.Data);
                 if (rt.Data.Corpses != null && rt.Data.Corpses.Count > 0) DecayBodies27(rt, now);
+                RepairGardens30(rt);   // Stage 30: a garden that lost its plots gets them back
                 HourlyGardens27(rt, now);
             }
             foreach (var s in _settlements)

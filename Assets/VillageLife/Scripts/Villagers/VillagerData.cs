@@ -47,6 +47,9 @@ namespace VillageLife.Villagers
         public int MotherId = -1;
         public int FatherId = -1;
         public List<int> ChildrenIds = new List<int>();
+        /// <summary>Stage 30 (task part 8): technologies this person knows from the villages they lived in (carried when they
+        /// move). Null or empty in older saves.</summary>
+        public List<int> KnownTechs = new List<int>();
         public bool Pregnant;
         public float PregnancyYears;
         public int PregnancyFatherId = -1;

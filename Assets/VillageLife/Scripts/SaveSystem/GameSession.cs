@@ -33,6 +33,8 @@ namespace VillageLife.Saving
             if (!IsReady) return null;
             var root = GameRoot.Instance;
             var save = root.SettlementSystem.Capture(root.Clock.State, root.Powers.Faith);
+            if (save != null) save.FaithCap = root.Powers.FaithCapacity;   // Stage 30
+            if (save != null && VillageLife.World.WildNature.Instance != null) save.WildClearings = VillageLife.World.WildNature.Instance.CaptureClearings();
             if (save != null && AnimalManager.Instance != null)
             {
                 try { save.Animals = AnimalManager.Instance.Capture(); }
@@ -99,7 +101,9 @@ namespace VillageLife.Saving
                 return false;
             }
             RestoreAnimals(save);
+            VillageLife.World.WildNature.Instance?.RestoreClearings(save.WildClearings);   // Stage 30
             time.SetSpeedIndex(save.SpeedIndex);
+            root.Powers.SetFaithCap(save.FaithCap);   // Stage 30: before the faith (after the world: it is recomputed from it)
             root.Powers.SetFaith(save.Faith);
             FocusCamera(root);
             Notifications.Post("Гру завантажено: день " + time.Day + ", рік " + time.Year + ", " +
@@ -124,6 +128,8 @@ namespace VillageLife.Saving
             try { AnimalManager.Instance?.SpawnAroundAll(); }
             catch (Exception e) { Debug.LogError("[VillageLife] Spawning animals failed: " + e); }
             ResetTerrain(root);
+            root.Powers.ResetFaithCap();   // Stage 30
+            VillageLife.World.WildNature.Instance?.RestoreClearings(null);
             root.Powers.SetFaith(NewGameFaith);
             if (root.CameraRig != null) root.CameraRig.SetLevel(ZoomLevel.Planet);
             Notifications.Post("Нова гра. Планета чекає на життя. Створіть чоловіка й жінку (панель внизу, клавіші M і N).");

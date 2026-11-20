@@ -29,6 +29,10 @@ namespace VillageLife.Saving
 
         // God
         public float Faith = 80f;
+        /// <summary>Stage 30: faith capacity reached (0 in older saves: recomputed from the world).</summary>
+        public float FaithCap;
+        /// <summary>Stage 30: places where meteors burnt the wild nature (null in older saves).</summary>
+        public List<VillageLife.World.WildClearing30> WildClearings;
 
         // Id counters
         public int NextSettlementId = 1;

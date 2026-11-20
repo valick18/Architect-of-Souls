@@ -187,13 +187,12 @@ namespace VillageLife.Settlements
             _roadViews.Remove(s.Id);
             _roadSignature.Remove(s.Id);
             s.Stock.Berries = s.Stock.Fish = s.Stock.Wood = s.Stock.Stone = s.Stock.Meat = s.Stock.Milk = s.Stock.Eggs = s.Stock.Wool = 0f;
-            if (_roots.TryGetValue(s.Id, out var root) && root != null) Destroy(root);
-            _roots.Remove(s.Id);
+            ClearErasedRoot30(rt, meteor);   // Stage 30: the root stays (empty, with its nature); see SettlementManager.Stage30
             // Stage 29: the decks and piers of a village on the water go with it (they were left as invisible walkable planks)
             Walkways.RemoveOwner(s.Id);
             _deckViews.Remove(s.Id);
             VillageLife.Villagers.AI.Pathfinder.ForgetAll();
-            _natureRoots.Remove(s.Id);
+            // Stage 30: the nature of the place stays registered (seasons, reload give the same trees)
             if (meteor) AnimalsKilled(s.Center, s.Radius + 10f);
             s.Erased = true;
             s.EraseQueued = false;

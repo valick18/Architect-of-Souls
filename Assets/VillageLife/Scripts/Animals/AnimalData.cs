@@ -43,6 +43,15 @@ namespace VillageLife.Animals
         public float TameProgress;
         public double DiedAt;
         public string DeathCause;
+        /// <summary>Stage 30: driven away by the god (card «Прогнати»): until this game minute it keeps far from the village
+        /// centred at ShooedFrom and attacks nobody there. 0 in older saves.</summary>
+        public double ShooedUntil;
+        public Vector3 ShooedFrom;
+        /// <summary>Stage 30 (task part 3): villagers this animal went for in the current attack (limit 1-2), people it killed,
+        /// size of the raiding pack it came with. 0 in older saves.</summary>
+        public int TargetsTried;
+        public int Victims;
+        public int PackSize;
 
         // ---- runtime only ----
         [NonSerialized] public Vector3 PreviousPosition;

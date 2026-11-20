@@ -423,7 +423,46 @@ namespace VillageLife.God
         /// <summary>Faith gained from fear (wrath powers, harm x 0.5) this session.</summary>
         public float FearFaith { get; private set; }
         float _hourMinutes;
-        public float MaxFaith => Mathf.Min(400f, 100f + _settlements.TotalPopulation * 6f);
+        /// <summary>
+        /// Stage 30 (task part 7): the faith capacity grows with the civilization and never shrinks (it was min(400, 100 +
+        /// 6 x population): fixed at 400 and falling with every death). See FaithCapFor30; kept in the save.
+        /// </summary>
+        public float MaxFaith { get { if (_faithCap < 100f) RefreshFaithCap30(false); return _faithCap; } }
+        public float FaithCapacity => MaxFaith;
+        public const float FaithCapCeiling = 2000f;
+        float _faithCap;
+
+        /// <summary>Stage 30: 100 + people (6 each up to 50, then 3 up to 150, then 1 up to 350) + 12 per technology known
+        /// anywhere + 25 per working shrine (up to 10); at most FaithCapCeiling.</summary>
+        public float FaithCapFor30()
+        {
+            float cap = 100f;
+            int pop = _settlements != null ? _settlements.TotalPopulation : 0;
+            cap += Mathf.Min(pop, 50) * 6f + Mathf.Clamp(pop - 50, 0, 100) * 3f + Mathf.Clamp(pop - 150, 0, 200);
+            int shrines = 0;
+            var techs = new HashSet<int>();
+            if (_settlements != null)
+                foreach (var s in _settlements.Settlements)
+                {
+                    if (s == null || s.Erased) continue;
+                    if (s.Techs != null) foreach (int t in s.Techs) techs.Add(t);
+                    foreach (var b in s.Buildings) if (b != null && b.Type == BuildingType.Shrine && b.Usable && !b.Burned) shrines++;
+                }
+            cap += techs.Count * 12f + Mathf.Min(shrines, 10) * 25f;
+            return Mathf.Min(FaithCapCeiling, cap);
+        }
+
+        void RefreshFaithCap30(bool announce)
+        {
+            float old = _faithCap;
+            _faithCap = Mathf.Max(100f, Mathf.Max(old, FaithCapFor30()));
+            if (announce && old >= 100f && Mathf.FloorToInt(_faithCap / 100f) > Mathf.FloorToInt(old / 100f))
+                Notifications.Post("Цивілізація зростає: віра тепер може накопичуватися до " + _faithCap.ToString("0"));
+        }
+
+        /// <summary>Stage 30: used by the save system (0 = an older save: recomputed).</summary>
+        public void SetFaithCap(float cap) { _faithCap = Mathf.Clamp(cap, 0f, FaithCapCeiling); RefreshFaithCap30(false); }
+        public void ResetFaithCap() { _faithCap = 0f; RefreshFaithCap30(false); }
 
         /// <summary>Raised after every Apply attempt: power, surface direction, took effect (faith spent).
         /// Prayers listen to it (answering a prayer = using the matching power in that settlement).</summary>
@@ -437,7 +476,7 @@ namespace VillageLife.God
             _planet = planet;
             _clock = clock;
             _clock.Tick += OnTick;
-            _settlements.FaithGained += f => Faith = Mathf.Min(MaxFaith, Faith + f);
+            _settlements.FaithGained += f => Faith = Mathf.Min(Mathf.Max(MaxFaith, Faith), Faith + f);   // Stage 30: never cuts faith
             if (planet.GetComponent<LakeWater>() == null) planet.gameObject.AddComponent<LakeWater>().Init(planet);   // Stage 21: lakes in the hills, rivers
         }
 
@@ -449,17 +488,18 @@ namespace VillageLife.God
         void OnTick(float minutes)
         {
             float perHour = 3f + _settlements.TotalPopulation * 0.6f;
-            Faith = Mathf.Min(MaxFaith, Faith + perHour * minutes / 60f);
+            Faith = Mathf.Min(Mathf.Max(MaxFaith, Faith), Faith + perHour * minutes / 60f);   // Stage 30: never cuts faith
             _hourMinutes += minutes;
             if (_hourMinutes >= 60f)
             {
                 _hourMinutes -= 60f;
+                RefreshFaithCap30(true);   // Stage 30
                 _settlements.WrathHourly();
             }
         }
 
         /// <summary>Used by the save system.</summary>
-        public void SetFaith(float value) => Faith = Mathf.Clamp(value, 0f, 400f);
+        public void SetFaith(float value) => Faith = Mathf.Clamp(value, 0f, FaithCapCeiling);   // Stage 30: was 400
 
         /// <summary>Reward faith (prayers answered, goals reached); never above MaxFaith.</summary>
         public void AddFaith(float amount)

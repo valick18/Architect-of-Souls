@@ -244,7 +244,7 @@ namespace VillageLife.Settlements
             _villagerList.Add(v);
             rt.AddResident(v);
             var go = new GameObject("Villager");
-            go.transform.SetParent(_roots[rt.Data.Id].transform, false);
+            go.transform.SetParent(RootOf30(rt.Data.Id), false);   // Stage 30: never throws
             var view = go.AddComponent<VillagerView>();
             view.Init(v, _planet, _clock, SpeciesRegistry.Get(v.SpeciesId));
             _views[v.Id] = view;
@@ -403,7 +403,8 @@ namespace VillageLife.Settlements
                 DailyNeighbourWeddings(time.Day);   // Fix pack 5: lonely singles marry into friendly neighbour villages
                 DailyAbandoned(time.Day);  // Stage 14: plundered, resettled or vanishing empty villages
                 DailyStage27(time.Day);    // Stage 27: garden trees grow, statues for valour
-                DailyGenealogy28(time.Day);   // Stage 28: unions in the family tree
+                DailyGenealogy28(time.Day);
+                DailyKnowledge30(time.Day);   // Stage 30: newcomers teach a grown village what they know
             }
         }
 
@@ -494,10 +495,13 @@ namespace VillageLife.Settlements
             for (int i = 0; i < _settlements.Count; i++)
             {
                 var s = _settlements[i];
+                if (s == null) continue;
                 float d = (camPos - s.SurfacePoint).magnitude;
                 s.Detail = d < FullDetailDistance ? SimulationDetail.Full :
                            d < _planet.Data.Radius * 1.5f ? SimulationDetail.Simplified : SimulationDetail.Aggregated;
-                var root = _roots[s.Id];
+                // Stage 30: an erased settlement used to have no root here: _roots[s.Id] threw every frame, so every settlement
+                // after it in the list stopped switching its detail and stayed hidden (its people, houses and card gone)
+                if (!_roots.TryGetValue(s.Id, out var root) || root == null) continue;
                 bool active = s.Detail == SimulationDetail.Full;
                 if (root.activeSelf != active) root.SetActive(active);
             }

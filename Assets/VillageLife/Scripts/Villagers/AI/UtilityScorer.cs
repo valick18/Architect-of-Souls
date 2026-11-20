@@ -406,9 +406,13 @@ namespace VillageLife.Villagers.AI
             var ch = ActionChoice.None(ActionType.Flee, v.Position);
             float danger = c.DangerAt(v.Position);
             float safety = v.Need(NeedType.Safety);
-            if (danger <= 0f && safety > 45f) return ch;
+            // Stage 30 (task part 3): children, the old, the sick and the wounded hide at home while a beast is in the village
+            var stage = SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears);
+            bool weak = stage == LifeStage.Child || stage == LifeStage.Elder || v.Sick || v.Health < 35f;
+            bool beastNear = weak && c.UnderAttack && c.NearestThreat(v.Position, c.Radius * 1.5f + 10f) != null;
+            if (danger <= 0f && safety > 45f && !beastNear) return ch;
             ch.Target = c.SleepSpot(v);
-            ch.Score = (100f - safety) / 100f * 1.6f * (1.3f - 0.6f * v.Traits.Bravery) + (danger > 0f ? 0.6f : 0f);
+            ch.Score = (100f - safety) / 100f * 1.6f * (1.3f - 0.6f * v.Traits.Bravery) + (danger > 0f ? 0.6f : 0f) + (beastNear ? 1.2f : 0f);
             return ch;
         }
 
@@ -738,13 +742,29 @@ namespace VillageLife.Villagers.AI
             var stage = sp.StageOf(v.AgeYears);
             if (stage == LifeStage.Child || stage == LifeStage.Elder || v.Sick || v.Health < 35f) return ch;
             bool hunter = v.Profession == Profession.Hunter;
-            if (!hunter && (v.Traits.Bravery < 0.55f || stage == LifeStage.Teen && v.Traits.Bravery < 0.8f)) return ch;
             var threat = c.NearestThreat(v.Position, c.Radius * 2.5f);
             if (threat == null) return ch;
+            // Stage 30 (task part 3): a parent stands up for a child the beast is after or close to, even without much courage
+            bool parent = stage == LifeStage.Adult && ChildInDanger30(v, c, threat);
+            if (!hunter && !parent && (v.Traits.Bravery < 0.55f || stage == LifeStage.Teen && v.Traits.Bravery < 0.8f)) return ch;
             ch.AnimalId = threat.Id;
             ch.Target = Approach(threat.Position, v.Position, FightGap);
-            ch.Score = hunter ? 2.7f : 1.6f + 0.9f * v.Traits.Bravery;
+            ch.Score = hunter ? 2.7f : parent ? 2.4f : 1.6f + 0.9f * v.Traits.Bravery;
             return ch;
+        }
+
+        /// <summary>Stage 30: a child (of this villager) is the beast's target or within 15 units of it.</summary>
+        bool ChildInDanger30(VillagerData v, IVillageContext c, AnimalData threat)
+        {
+            if (v.ChildrenIds == null || threat == null) return false;
+            for (int i = 0; i < v.ChildrenIds.Count; i++)
+            {
+                var kid = c.GetVillager(v.ChildrenIds[i]);
+                if (kid == null || !kid.Alive) continue;
+                if (SpeciesRegistry.Get(kid.SpeciesId).StageOf(kid.AgeYears) != LifeStage.Child) continue;
+                if (threat.TargetVillagerId == kid.Id || SphericalMath.ArcDistance(kid.Position, threat.Position, _planet.Radius) < 15f) return true;
+            }
+            return false;
         }
 
         ActionChoice Pray(VillagerData v, IVillageContext c, SpeciesDefinition sp)

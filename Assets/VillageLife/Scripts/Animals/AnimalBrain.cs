@@ -147,9 +147,9 @@ namespace VillageLife.Animals
             {
                 var p = area.Runtime?.GetVillager(a.ProvokerId);
                 if (p == null || !p.Alive || Dist(p.Position, a.Position) > 30f) a.ProvokerId = -1;
-                else if (info.Dangerous && a.Health > info.MaxHealth * 0.25f && a.Kind != AnimalKind.Dog)
+                else if (info.Dangerous && a.Health > info.MaxHealth * 0.25f && a.Kind != AnimalKind.Dog && !Shooed(a, area))
                 {
-                    StartChaseVillager(a, p);
+                    TryChaseVillager30(a, p, area);   // Stage 30
                     return;
                 }
                 else if (!a.Tame) { FleeFrom(a, p.Position, info, area); return; }
@@ -163,7 +163,7 @@ namespace VillageLife.Animals
                 var threat = NearestPredator(a, area, a.Tame ? 11f : 10f);
                 if (threat != null)
                 {
-                    if (a.Tame) SetState(a, AnimalState.Flee, Ring(area.Camp, 2f, 5f), 30f);
+                    if (a.Tame) SetState(a, AnimalState.Flee, area.HasPen || area.HasPasture ? PenSpot(a, area) : Ring(area.Camp, 2f, 5f), 30f);   // Stage 30: into the pen
                     else FleeFrom(a, threat.Position, info, area);
                     return;
                 }
@@ -182,7 +182,7 @@ namespace VillageLife.Animals
             bool sleepTime = info.Nocturnal ? !night && a.Hunger > 40f : night;
             if (sleepTime)
             {
-                if (a.State != AnimalState.Sleep) SetState(a, AnimalState.Sleep, a.Position, Rand(60f, 180f));
+                if (a.State != AnimalState.Sleep) { a.TargetsTried = 0; SetState(a, AnimalState.Sleep, a.Position, Rand(60f, 180f)); }   // Stage 30: a new day, a new hunt
                 return;
             }
             if (a.State == AnimalState.Sleep && !done) { SetState(a, AnimalState.Idle, a.Position, 1f); }
@@ -193,10 +193,45 @@ namespace VillageLife.Animals
         /// <summary>Stage 17: how far wild animals keep from an inhabited village (houses, fields, pens and all).</summary>
         float WildKeep(AnimalArea area) => area.Runtime != null && area.Runtime.Population > 0 ? area.Radius * 1.6f + 4f : 0f;
 
+        /// <summary>Stage 30: an animal the god drove away keeps much farther from that village for a few days.</summary>
+        float WildKeep(AnimalArea area, AnimalData a) => Shooed(a, area) ? Mathf.Max(WildKeep(area), area.Radius * 4f + 20f) : WildKeep(area);
+
+        /// <summary>Stage 30: true while the animal is banished from the village of this area.</summary>
+        bool Shooed(AnimalData a, AnimalArea area) =>
+            a.ShooedUntil > 0.0 && area != null && area.Runtime != null && area.Now < a.ShooedUntil && Dist(area.Camp, a.ShooedFrom) < 2f;
+
+        /// <summary>
+        /// Stage 30 (task part 5): «Прогнати» on the animal card. The chase, the raid and the grudge end; a wild animal runs
+        /// off well beyond the village and stays away (no hunting of its people, no fighting back there) for three days.
+        /// A tame animal just calms down.
+        /// </summary>
+        public void DriveAway(AnimalData a, AnimalArea area, double now)
+        {
+            if (a == null || !a.Alive) return;
+            a.Raider = false;
+            a.ProvokerId = -1;
+            a.TargetAnimalId = -1;
+            a.TargetVillagerId = -1;
+            if (a.Tame) { SetState(a, AnimalState.Idle, a.Position, Rand(2f, 6f)); return; }
+            Vector3 camp = area != null ? area.Camp : a.Position;
+            float far = area != null ? area.Radius * 4.5f + 25f : 40f;
+            Vector3 dest = a.Position;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 away = Dist(a.Position, camp) < 0.5f ? Ring(camp, far, far + 10f) : SphericalMath.MoveTowards(camp, a.Position, far / R);
+                if (i > 0) away = SphericalMath.RandomNearby(away, (8f + i * 4f) / R, _rng);
+                if (!_planet.IsWater(away)) { dest = away; break; }
+            }
+            a.Home = dest;
+            a.ShooedFrom = camp;
+            a.ShooedUntil = now + 3.0 * 24.0 * 60.0;
+            SetState(a, AnimalState.Flee, dest, 120f);
+        }
+
         void ChooseLeisure(AnimalData a, AnimalKindInfo info, AnimalArea area)
         {
             // Stage 17: a wild animal that strayed into the village leaves it instead of grazing between the houses
-            float keep = a.Tame ? 0f : WildKeep(area);
+            float keep = a.Tame ? 0f : WildKeep(area, a);   // Stage 30
             if (keep > 0f && Dist(a.Position, area.Camp) < keep)
             {
                 float inside = Dist(a.Position, area.Camp);
@@ -233,11 +268,11 @@ namespace VillageLife.Animals
             {
                 t = SphericalMath.RandomNearby(a.Home, 13f / R, _rng);
                 a.Home = Vector3.Slerp(a.Home, t, 0.12f).normalized;
-                if (area.Runtime != null && Dist(a.Home, area.Camp) > area.Radius * 5.5f)
+                if (area.Runtime != null && Dist(a.Home, area.Camp) > Mathf.Max(area.Radius * 5.5f, WildKeep(area, a) + 25f))
                     a.Home = Vector3.Slerp(a.Home, area.Camp, 0.1f).normalized;
             }
             // Stage 17: wild animals live around the village, not in it: targets and homes stay outside its edge
-            float keep = WildKeep(area);
+            float keep = WildKeep(area, a);   // Stage 30: farther while banished
             if (keep > 0f)
             {
                 float d = Dist(t, area.Camp);
@@ -262,7 +297,7 @@ namespace VillageLife.Animals
         void ThinkTame(AnimalData a, AnimalKindInfo info, AnimalArea area, bool night)
         {
             var herder = area.Herder;
-            if (herder != null && herder.Alive && !night && Dist(herder.Position, a.Position) < 70f)
+            if (herder != null && herder.Alive && !night && !area.HasPen && !area.HasPasture && Dist(herder.Position, a.Position) < 70f)   // Stage 30: a fenced herd is never led out
             {
                 if (a.Hunger < 60f && _rng.NextDouble() < 0.5) { SetState(a, AnimalState.Graze, a.Position, Rand(6f, 14f)); a.Hunger = Mathf.Min(100f, a.Hunger + 2f); return; }
                 SetState(a, AnimalState.Follow, Ring(herder.Position, 2f, 6f), 20f);
@@ -274,6 +309,12 @@ namespace VillageLife.Animals
             {
                 if (penDist > penR + 6f) { SetState(a, AnimalState.Follow, PenSpot(a, area), 60f); return; }
                 if (a.State != AnimalState.Sleep) SetState(a, AnimalState.Sleep, a.Position, Rand(60f, 160f));
+                return;
+            }
+            // Stage 30: a herd with a pen but no pasture stays inside the pen by day too
+            if (!area.HasPasture && area.HasPen && penDist > penR + 0.5f && a.State != AnimalState.Wander)
+            {
+                SetState(a, AnimalState.Wander, PenSpot(a, area), 30f);
                 return;
             }
             if (a.State == AnimalState.Follow || a.State == AnimalState.Wander) return;
@@ -335,7 +376,7 @@ namespace VillageLife.Animals
         {
             bool hungry = a.Hunger < 45f || (info.Nocturnal && night && a.Hunger < 75f);
             // villagers: wolves and bears attack lonely people at night when hungry, a bear also when surprised
-            if (info.AttacksVillagers && area.Runtime != null)
+            if (info.AttacksVillagers && area.Runtime != null && !Shooed(a, area))   // Stage 30: not in a village it was driven from
             {
                 var v = NearestVillager(a, area, a.Kind == AnimalKind.Bear ? 5f : 12f);
                 if (v != null)
@@ -343,7 +384,7 @@ namespace VillageLife.Animals
                     bool outside = Dist(v.Position, area.Camp) > area.Radius * 0.45f;
                     bool attack = a.Kind == AnimalKind.Bear ? _rng.NextDouble() < 0.12 || (night && a.Hunger < 30f)
                                                             : night && hungry && outside && a.Hunger < 35f;
-                    if (attack) { StartChaseVillager(a, v); return true; }
+                    if (attack) { TryChaseVillager30(a, v, area); return true; }   // Stage 30: limited targets
                 }
             }
             if (!hungry) return false;
@@ -381,7 +422,7 @@ namespace VillageLife.Animals
 
         void ThinkRaid(AnimalData a, AnimalKindInfo info, AnimalArea area)
         {
-            if (a.Health < info.MaxHealth * 0.35f) { EndRaid(a, area); return; }
+            if (a.Health < info.MaxHealth * 0.35f || PackBroken30(a, area)) { Retreat30(a, area); return; }   // Stage 30: wounded, or the pack broke
             if ((a.State == AnimalState.Chase || a.State == AnimalState.Attack) && a.TargetVillagerId >= 0)
             {
                 var cur = area.Runtime?.GetVillager(a.TargetVillagerId);
@@ -390,7 +431,7 @@ namespace VillageLife.Animals
             VillagerData target = null;
             if (a.ProvokerId >= 0) target = area.Runtime?.GetVillager(a.ProvokerId);
             if (target == null || !target.Alive) target = NearestVillager(a, area, 22f);
-            if (target != null) { StartChaseVillager(a, target); return; }
+            if (target != null) { TryChaseVillager30(a, target, area); return; }   // Stage 30: limited targets
             // charge into the village; take the herd if no people are around
             var herdPrey = NearestTameAnimal(a, area, 15f);
             if (herdPrey != null)
@@ -412,6 +453,67 @@ namespace VillageLife.Animals
             if (_planet.IsWater(away)) away = a.Position;
             a.Home = away;
             SetState(a, AnimalState.Flee, away, 90f);
+        }
+
+        /// <summary>Stage 30: raised when villagers fighting together drove an attacking animal off (AnimalManager posts it).</summary>
+        public event Action<AnimalData, AnimalArea> DrivenOff;
+
+        /// <summary>Stage 30: how many villagers one animal goes for in one attack.</summary>
+        static int MaxTargets30(AnimalData a) => a.Kind == AnimalKind.Bear || a.Kind == AnimalKind.Wolf ? 2 : 1;
+
+        /// <summary>Stage 30: chases v unless the animal already went for its limit of people: then it gives up and leaves.</summary>
+        bool TryChaseVillager30(AnimalData a, VillagerData v, AnimalArea area)
+        {
+            if (v == null) return false;
+            if (a.TargetVillagerId == v.Id && (a.State == AnimalState.Chase || a.State == AnimalState.Attack)) return true;
+            if (a.TargetsTried >= MaxTargets30(a)) { Retreat30(a, area); return false; }
+            a.TargetsTried++;
+            StartChaseVillager(a, v);
+            return true;
+        }
+
+        /// <summary>Stage 30: the attack is over: the animal runs well beyond the village and keeps away from it for a day.</summary>
+        void Retreat30(AnimalData a, AnimalArea area)
+        {
+            a.TargetsTried = 0;
+            a.ProvokerId = -1;
+            if (area == null || area.Runtime == null) { a.Raider = false; ClearTarget(a); return; }
+            EndRaid(a, area);
+            a.ShooedFrom = area.Camp;
+            a.ShooedUntil = Math.Max(a.ShooedUntil, area.Now + 24.0 * 60.0);
+        }
+
+        /// <summary>Stage 30: enough villagers fight the animal right where it is (a wounded one gives way sooner).</summary>
+        bool GroupStands30(AnimalData a, AnimalKindInfo info, AnimalArea area)
+        {
+            int need = a.Kind == AnimalKind.Bear ? 4 : a.Kind == AnimalKind.Wolf ? 3 : 2;
+            if (a.Health < info.MaxHealth * 0.6f) need--;
+            need = Mathf.Max(1, need);
+            var res = area.Runtime.Residents;
+            int n = 0;
+            for (int i = 0; i < res.Count; i++)
+            {
+                var v = res[i];
+                if (v == null || !v.Alive || v.Action != ActionType.Fight) continue;
+                if (Dist(v.Position, a.Position) > 8f) continue;
+                if (++n >= need) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Stage 30: a raiding pack goes home when half of it is gone or it has taken a third of its size in victims.</summary>
+        bool PackBroken30(AnimalData a, AnimalArea area)
+        {
+            int alive = 0, victims = 0;
+            for (int i = 0; i < area.Animals.Count; i++)
+            {
+                var o = area.Animals[i];
+                if (o == null || o.HerdId != a.HerdId || o.Kind != a.Kind) continue;
+                victims += o.Victims;
+                if (o.Alive && o.Raider) alive++;
+            }
+            int size = Mathf.Max(a.PackSize, alive);
+            return alive * 2 < size || victims >= Mathf.Max(1, (size + 2) / 3);
         }
 
         void StartChaseVillager(AnimalData a, VillagerData v)
@@ -579,7 +681,18 @@ namespace VillageLife.Animals
             if (!valid) { ClearTarget(a); return; }
             Vector3 tp = v != null ? v.Position : t.Position;
             float d = Dist(a.Position, tp);
-            if (d > 50f || (!a.Raider && a.State == AnimalState.Chase && a.StateMinutes > a.StateDuration)) { ClearTarget(a); return; }
+            if (d > 50f || (a.State == AnimalState.Chase && a.StateMinutes > a.StateDuration)) { ClearTarget(a); return; }   // Stage 30: raiders give up a long chase too
+            if (v != null && area.Runtime != null)
+            {
+                // Stage 30 (task part 3): no chase far beyond the village, and a group of defenders drives the animal off
+                bool crowd = GroupStands30(a, info, area);
+                if (crowd || Dist(a.Position, area.Camp) > area.Radius * 3f + 30f)
+                {
+                    Retreat30(a, area);
+                    if (crowd) DrivenOff?.Invoke(a, area);
+                    return;
+                }
+            }
             float reach = Reach(info) + (t != null ? t.Info.Size * 0.3f : 0.3f);
             if (a.State == AnimalState.Chase)
             {
@@ -615,9 +728,10 @@ namespace VillageLife.Animals
             v.Health = 0f;
             VillagerKilled?.Invoke(a, v, area.Runtime);
             a.TargetVillagerId = -1;
-            if (a.Raider) { a.State = AnimalState.Raid; a.StateMinutes = 0f; a.StateDuration = 3f; a.ThinkCounter = 4; return; }
+            // Stage 30 (task part 3): one victim and the animal leaves for a day (a raider used to go on from house to house)
+            a.Victims++;
             a.Hunger = Mathf.Min(100f, a.Hunger + 40f);
-            SetState(a, AnimalState.Flee, a.Home, 60f);
+            Retreat30(a, area);
         }
 
         void BiteAnimal(AnimalData a, AnimalData t, AnimalArea area, float dmg)
@@ -676,7 +790,12 @@ namespace VillageLife.Animals
             if (by == null || area == null) return false;
             a.ProvokerId = by.Id;
             var info = a.Info;
-            if (info.Dangerous && !a.Tame && a.Health > info.MaxHealth * 0.25f) StartChaseVillager(a, by);
+            // Stage 30 (task part 3): a badly wounded beast runs away; a fighting one keeps its victim instead of turning on
+            // every villager that hits it (it used to jump from one to the next through the whole crowd)
+            bool busy = a.TargetVillagerId >= 0 && a.TargetVillagerId != by.Id && (a.State == AnimalState.Chase || a.State == AnimalState.Attack);
+            if (!a.Tame && info.Dangerous && a.Health < info.MaxHealth * 0.35f) Retreat30(a, area);
+            else if (busy && info.Dangerous) { }
+            else if (info.Dangerous && !a.Tame && a.Health > info.MaxHealth * 0.25f && !Shooed(a, area)) TryChaseVillager30(a, by, area);
             else if (!a.Tame) FleeFrom(a, by.Position, info, area);
             return false;
         }

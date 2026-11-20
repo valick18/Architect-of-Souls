@@ -63,6 +63,7 @@ namespace VillageLife.Animals
             _brain = new AnimalBrain(planet.Data, _rng.Next());
             _brain.VillagerKilled += OnVillagerKilled;
             _brain.AnimalKilled += OnAnimalKilled;
+            _brain.DrivenOff += OnDrivenOff30;   // Stage 30
             _root = new GameObject("Animals").transform;
             _clock.Tick += OnTick;
             if (_settlements != null) _settlements.SettlementFounded += OnFounded;
@@ -218,6 +219,31 @@ namespace VillageLife.Animals
             AnimalBrain.Die(a, Now, string.IsNullOrEmpty(cause) ? "невідомо" : cause);
         }
 
+        /// <summary>Stage 30: game minutes now (the animal card shows how long a banished animal stays away).</summary>
+        public double NowMinutes => Now;
+
+        /// <summary>Stage 30: «Вбити» on the animal card: the usual death (carcass, threats rebuilt, the view goes with it).</summary>
+        public bool GodKill(AnimalData a, out string message)
+        {
+            if (a == null || !a.Alive) { message = "Цієї тварини вже немає"; return false; }
+            bool tame = a.Tame;
+            Kill(a, "волі бога");
+            message = "Тварина «" + KindName(a.Kind) + "»" + (tame ? " (свійська)" : "") + " загинула з волі бога";
+            return true;
+        }
+
+        /// <summary>Stage 30: «Прогнати» on the animal card (see AnimalBrain.DriveAway).</summary>
+        public bool DriveAway(AnimalData a, out string message)
+        {
+            if (a == null || !a.Alive) { message = "Цієї тварини вже немає"; return false; }
+            _areas.TryGetValue(a.AreaId, out var area);
+            _brain.DriveAway(a, area, Now);
+            var s = area != null && _settlements != null ? _settlements.GetSettlement(area.SettlementId) : null;
+            message = a.Tame ? "Тварина «" + KindName(a.Kind) + "» заспокоїлася й повернулася до череди"
+                             : "Тварину «" + KindName(a.Kind) + "» прогнано" + (s != null ? " від «" + s.Name + "»" : "") + ": кілька днів вона триматиметься далеко";
+            return true;
+        }
+
         public int KillInRadius(Vector3 dir, float radius)
         {
             dir.Normalize();
@@ -279,6 +305,7 @@ namespace VillageLife.Animals
                 var a = Create(kind, RandomLand(origin, 0f, 4f), s.Id, herd);
                 if (a == null) continue;
                 a.Raider = true;
+                a.PackSize = count;   // Stage 30: the pack goes home when it is broken (AnimalBrain.PackBroken30)
                 a.RaidUntil = until;
                 a.Hunger = 20f;
                 a.Home = origin;
@@ -553,8 +580,9 @@ namespace VillageLife.Animals
                     area.RespawnMinutes = 0f;
                     Cleanup(area, true);
                     Respawn(area);
+                    ManageHerd30(area, true);   // Stage 30: surplus sold or slaughtered
                 }
-                else if ((_tick + area.SettlementId) % 40 == 0) Cleanup(area, false);
+                else if ((_tick + area.SettlementId) % 40 == 0) { Cleanup(area, false); ManageHerd30(area, false); }   // Stage 30: hunger
             }
         }
 
@@ -664,6 +692,122 @@ namespace VillageLife.Animals
         {
             if (v == null || !v.Alive || _settlements == null) return;
             _settlements.Brain.Kill(v, _settlements.GetRuntime(v.SettlementId) ?? rt, AnimalInfo.DeathCause(a.Kind));
+        }
+
+        readonly Dictionary<int, double> _driveNotice30 = new Dictionary<int, double>();
+        readonly Dictionary<int, double> _lastCull30 = new Dictionary<int, double>();
+
+        /// <summary>Stage 30: how many animals the pens and the pasture of the village hold.</summary>
+        static int HerdCapacity30(AnimalArea area)
+        {
+            var s = area.Runtime.Data;
+            int cap = s.HasPasture ? SettlementManager.PastureCapacity(s) : 0;
+            if (area.HasPen) cap = Mathf.Max(cap, area.Pens.Count * 6);
+            return cap > 0 ? cap : 6;
+        }
+
+        /// <summary>
+        /// Stage 30 (owner's request): the herd of a village.
+        /// Hunger: when the stores are almost empty (less than 2 per person) and people are hungry, an animal is slaughtered
+        /// every game hour (a breeding pair of each kind is kept unless people starve).
+        /// Daily: animals beyond what the pens and the pasture hold (+2) are sold with a caravan to a trading partner; what
+        /// cannot be sold is slaughtered for meat (up to 3 a day).
+        /// </summary>
+        void ManageHerd30(AnimalArea area, bool daily)
+        {
+            var rt = area.Runtime;
+            if (rt == null || rt.Population == 0 || rt.Data.Erased || _settlements == null) return;
+            var herd = new List<AnimalData>();
+            foreach (var a in area.Animals)
+                if (a.Alive && a.Tame && a.Kind != AnimalKind.Dog && a.OwnerSettlementId == area.SettlementId && a.TamerId < 0) herd.Add(a);
+            if (herd.Count == 0) return;
+            int id = area.SettlementId;
+            float need = rt.AverageNeed(NeedType.Food);
+            if (rt.Stock.Food < rt.Population * 2f && need < 55f)
+            {
+                if (_lastCull30.TryGetValue(id, out var last) && Now - last < 60.0) return;
+                var a = PickForCull30(herd, need >= 25f);
+                if (a == null) return;
+                _lastCull30[id] = Now;
+                float meat = Slaughter30(a, rt);
+                Notifications.Post("«" + rt.Data.Name + "»: люди голодують — забили " + KindName(a.Kind).ToLowerInvariant() + " (+" + meat.ToString("0") + " м'яса)", a.Position);
+                return;
+            }
+            if (!daily) return;
+            int surplus = herd.Count - (HerdCapacity30(area) + 2);
+            if (surplus <= 0) return;
+            var sale = new List<AnimalData>();
+            for (int i = 0; i < surplus && i < 6; i++)
+            {
+                var a = PickForCull30(herd, true);
+                if (a == null) break;
+                herd.Remove(a);
+                sale.Add(a);
+            }
+            if (sale.Count == 0) return;
+            int sold = _settlements.SellLivestock30(rt, sale);
+            int killed = 0;
+            float total = 0f;
+            for (int i = sold; i < sale.Count && killed < 3; i++) { total += Slaughter30(sale[i], rt); killed++; }
+            if (killed > 0)
+                Notifications.Post("«" + rt.Data.Name + "»: у загонах затісно, продати немає кому — забили на м'ясо " + killed + " гол. (+" + total.ToString("0") + " м'яса)", rt.Camp);
+        }
+
+        /// <summary>Stage 30: the animal to sell or slaughter: an extra male first, then the oldest, then one that gives no produce.
+        /// keepBreeders keeps two of every kind (a male and a female).</summary>
+        static AnimalData PickForCull30(List<AnimalData> herd, bool keepBreeders)
+        {
+            AnimalData best = null;
+            float bestScore = float.MinValue;
+            foreach (var a in herd)
+            {
+                if (!a.Alive) continue;
+                int same = 0, males = 0;
+                foreach (var o in herd) if (o.Alive && o.Kind == a.Kind) { same++; if (o.Male) males++; }
+                if (keepBreeders && (same <= 2 || (a.Male && males <= 1) || (!a.Male && same - males <= 1))) continue;
+                float score = a.AgeDays * 0.01f + (a.Male && males > 1 ? 2f : 0f) + (a.Info.Product == AnimalProduct.None ? 1f : 0f);
+                if (score > bestScore) { bestScore = score; best = a; }
+            }
+            return best;
+        }
+
+        /// <summary>Stage 30: slaughter: the meat goes straight to the stock (no carcass is left); returns the meat.</summary>
+        public float Slaughter30(AnimalData a, SettlementRuntime rt)
+        {
+            if (a == null || !a.Alive || rt == null) return 0f;
+            float meat = Mathf.Max(2f, a.Info.Meat);
+            rt.Stock.Meat += meat;
+            AnimalBrain.Die(a, Now, "забій");
+            a.DiedAt = Now - CarcassMinutes - 1.0;   // removed at the next cleanup
+            return meat;
+        }
+
+        /// <summary>Stage 30: a sold animal belongs to the buyer at once and walks to the buyer's pen.</summary>
+        public void TransferTame30(AnimalData a, int toSettlementId)
+        {
+            if (a == null || !a.Alive) return;
+            a.OwnerSettlementId = toSettlementId;
+            a.TargetAnimalId = -1;
+            a.TargetVillagerId = -1;
+            a.TamerId = -1;
+            MoveToArea(a, toSettlementId);
+            var to = _settlements != null ? _settlements.GetSettlement(toSettlementId) : null;
+            if (to == null) return;
+            a.Home = to.Center;
+            a.Destination = to.Center;
+            a.State = AnimalState.Follow;
+            a.StateMinutes = 0f;
+            a.StateDuration = 600f;
+        }
+
+        /// <summary>Stage 30: the village fought the beast off together (one message per village per game hour).</summary>
+        void OnDrivenOff30(AnimalData a, AnimalArea area)
+        {
+            if (a == null || area == null || area.Runtime == null) return;
+            int id = area.SettlementId;
+            if (_driveNotice30.TryGetValue(id, out var t) && Now - t < 60.0) return;
+            _driveNotice30[id] = Now;
+            Notifications.Post("«" + area.Runtime.Data.Name + "»: люди гуртом відбили напад — " + KindName(a.Kind).ToLowerInvariant() + " тікає з села", a.Position);
         }
 
         void OnAnimalKilled(AnimalData killer, AnimalData victim)

@@ -70,6 +70,7 @@ namespace VillageLife.Core
             Interaction.Init(CameraRig, SettlementSystem, World, Clock, human, Powers);
             gameObject.AddComponent<EnvironmentFx>().Init(World, CameraRig, DayNight, SettlementSystem);
             gameObject.AddComponent<SeasonSystem>().Init(Clock, World, SettlementSystem);   // Stage 12: visible seasons
+            gameObject.AddComponent<WildNature>().Init(World, CameraRig, SettlementSystem);   // Stage 30: nature over the whole planet
             gameObject.AddComponent<AudioManager>().Init(CameraRig, DayNight, SettlementSystem);
 
             gameObject.AddComponent<HudPanel>().Init(Clock, SettlementSystem, CameraRig, Interaction);

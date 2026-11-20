@@ -75,12 +75,15 @@ namespace VillageLife.Settlements
         }
 
         Vector3 PlotDirection(SettlementData s, CorpseRecord c) =>
-            CemeteryView.GraveDirection(YardCenter(s, c.Yard), YardToward(s, c.Yard), c.Slot, _planet.Data.Radius);
+            CemeteryView.GraveDirection(YardCenter(s, c.Yard), YardToward(s, c.Yard), PlaceOf30(s, c.Yard, c.Slot), _planet.Data.Radius);   // Stage 30
+
+        /// <summary>Stage 30: the place inside the fence where logical slot 'slot' of yard k is dug and drawn.</summary>
+        static int PlaceOf30(SettlementData s, int k, int slot) => CemeteryView.VisualSlot(slot, CemeteryView.CapacityFor(YardRadius(s, k)));
 
         /// <summary>Where grave g lies (the yard's centre for a grave without a place).</summary>
         Vector3 GravePlace(SettlementData s, GraveData g) =>
             g != null && g.HasSlot && g.Slot >= 0
-                ? CemeteryView.GraveDirection(YardCenter(s, g.Yard), YardToward(s, g.Yard), g.Slot, _planet.Data.Radius)
+                ? CemeteryView.GraveDirection(YardCenter(s, g.Yard), YardToward(s, g.Yard), PlaceOf30(s, g.Yard, g.Slot), _planet.Data.Radius)
                 : YardCenter(s, g != null ? g.Yard : 0);
 
         // ---------------------------------------------------------------- slots
@@ -136,7 +139,7 @@ namespace VillageLife.Settlements
             for (int k = 1; k < Mathf.Max(oldYards, 2); k++)
                 if (k > s.InheritedYards.Count) DropYardView(s, k);
             s.MoreCemeteries.Clear();
-            if (s.HasCemetery) s.CemeteryRadius = Mathf.Max(YardRadius(s, 0), CemeteryView.RadiusFor(FreeSlot(s, 0, null) + 1));
+            if (s.HasCemetery) s.CemeteryRadius = Mathf.Min(Mathf.Max(YardRadius(s, 0), CemeteryView.RadiusFor(FreeSlot(s, 0, null) + 1)), MaxYardRadius30(rt));   // Stage 30: capped
             _roadsDirty = true;
             if (moved > 0) Notifications.Post("«" + s.Name + "»: могили з інших кладовищ перенесли на одне спільне кладовище (" + moved + ")", s.Cemetery);
         }
@@ -153,8 +156,18 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             if (!s.HasCemetery) return false;
-            float need = CemeteryView.RadiusFor(FreeSlot(s, 0, null) + 1);
+            // Stage 30: the fence grows only up to MaxYardRadius30 (a fixed size, never onto houses, fields or the pasture);
+            // an oversized cemetery of an older save is brought back to it. When full, new graves take the oldest places
+            float max = MaxYardRadius30(rt);
             float have = YardRadius(s, 0);
+            if (have > max + 1e-3f)
+            {
+                s.CemeteryRadius = max;
+                DropYardView(s, 0);
+                _roadsDirty = true;
+                return true;
+            }
+            float need = Mathf.Min(CemeteryView.RadiusFor(FreeSlot(s, 0, null) + 1), max);
             if (need <= have + 1e-3f) return false;
             s.CemeteryRadius = need;
             DropYardView(s, 0);

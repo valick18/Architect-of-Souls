@@ -1,0 +1,534 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using VillageLife.CameraSystem;
+using VillageLife.Graphics;
+using VillageLife.Saving;
+using VillageLife.Settlements;
+
+namespace VillageLife.World
+{
+    /// <summary>Stage 30: a place where a meteor burnt the wild nature away (saved, so a reload gives the same planet).</summary>
+    [Serializable]
+    public sealed class WildClearing30
+    {
+        public Vector3 Center;
+        public float Radius;
+    }
+
+    /// <summary>
+    /// Stage 30 (task part 10): natural detail over the WHOLE planet, not only around settlements.
+    /// Cause: the only nature was WorldDecorator.Decorate, run per settlement on founding (radius x 3); every other place
+    /// of the planet was bare ground coloured by its biome.
+    /// Now the sphere is split into 6 x 24 x 24 cells (cube sphere, ~40 x 40 units). A cell is generated on demand, from
+    /// the planet seed and its index only (the same trees in the same places after every reload, never duplicates):
+    /// trees, pines, bushes, rocks and cacti by biome, with tree density blended by moisture so forests thin out into
+    /// meadows; grass, flowers and pebbles close to the camera. Never on water, a deck, a cliff (trees) or inside the
+    /// nature area of a settlement (it has its own, with resource nodes), never floating: every object stands on the
+    /// lowest point of the real ground mesh under it.
+    /// Performance: no GameObjects and no colliders; GPU instancing (DrawMeshInstanced) per mesh and season tint; LOD by
+    /// distance (near: everything with shadows; middle: trees and rocks; far: every second tree; beyond 450 units and
+    /// from orbit: nothing, the biome colours of the terrain carry the planet); horizon and frustum culling; a time budget
+    /// for generation (2.5 ms per frame); far cells are dropped from memory. Terrain edits, meteors, founding or growing
+    /// settlements regenerate only the cells they touch (the old objects stay drawn until the new ones are ready).
+    /// Wild objects are scenery: villagers use the resource nodes of their own surroundings, as before.
+    /// </summary>
+    public sealed class WildNature : MonoBehaviour
+    {
+        public static WildNature Instance { get; private set; }
+
+        const int N = 24;
+        const float NearDist = 160f, MidDist = 300f, FarDist = 450f, EvictDist = 800f;
+        const int BigCandidates = 56, SmallCandidates = 46, MaxCached = 1200;
+        const double GenBudgetMs = 2.5;
+
+        sealed class Proto { public AssetMesh[] Parts; public bool Small, Tree, Foliage; }
+        struct Inst { public int Proto; public Matrix4x4 M; public float Rank; }
+        sealed class Cell { public Inst[] Items; public Bounds Bounds; public bool HasBounds, Dirty; public int Band, LastSeen; }
+        struct Zone { public Vector3 Dir; public float Radius; }
+
+        Planet _planet;
+        PlanetCamera _camera;
+        SettlementManager _settlements;
+        int _seed, _frame, _seasonStep = -2;
+        float _watchTimer;
+        Vector3[] _cellDir;
+        float[] _cellAng;
+        readonly Dictionary<int, Cell> _cells = new Dictionary<int, Cell>();
+        readonly List<Proto> _protos = new List<Proto>();
+        readonly List<WildClearing30> _clearings = new List<WildClearing30>();
+        readonly List<Zone> _zones = new List<Zone>();
+        readonly Dictionary<int, float> _knownRadius = new Dictionary<int, float>();
+        readonly List<KeyValuePair<float, int>> _queue = new List<KeyValuePair<float, int>>();
+        readonly List<int> _scratch = new List<int>();
+        readonly Plane[] _planes = new Plane[6];
+        readonly Matrix4x4[] _buffer = new Matrix4x4[1023];
+        readonly Dictionary<long, List<Matrix4x4>> _batches = new Dictionary<long, List<Matrix4x4>>();
+        readonly Dictionary<long, Material[]> _seasonMats = new Dictionary<long, Material[]>();
+        readonly System.Diagnostics.Stopwatch _watch = new System.Diagnostics.Stopwatch();
+        readonly int[] _broadleaf = new int[4], _pine = new int[4], _pineSnow = new int[4], _bush = new int[4], _rock = new int[4], _sandRock = new int[4], _cactus = new int[4];
+        readonly int[] _grass = new int[3], _dryGrass = new int[3], _flower = new int[3], _pebbles = new int[2];
+
+        /// <summary>For the performance overlay / profiling: cells in memory and objects drawn last frame.</summary>
+        public int CachedCells => _cells.Count;
+        public int DrawnInstances { get; private set; }
+
+        public void Init(Planet planet, PlanetCamera camera, SettlementManager settlements)
+        {
+            Instance = this;
+            _planet = planet;
+            _camera = camera;
+            _settlements = settlements;
+            _seed = planet != null && planet.Settings != null ? planet.Settings.Seed : 1;
+            BuildCells();
+            BuildProtos();
+            if (_planet != null) _planet.TerrainChanged += OnTerrainChanged;
+            if (_settlements != null) _settlements.SettlementFounded += OnFounded;
+            GameSession.SessionChanged += InvalidateAll;
+        }
+
+        void OnDestroy()
+        {
+            if (_planet != null) _planet.TerrainChanged -= OnTerrainChanged;
+            if (_settlements != null) _settlements.SettlementFounded -= OnFounded;
+            GameSession.SessionChanged -= InvalidateAll;
+            if (Instance == this) Instance = null;
+        }
+
+        // ------------------------------------------------------------------ cells
+
+        static Vector3 FaceDir(int face, float u, float v)
+        {
+            u = Mathf.Tan(u * Mathf.PI * 0.25f);   // near-equal cells
+            v = Mathf.Tan(v * Mathf.PI * 0.25f);
+            Vector3 p;
+            switch (face)
+            {
+                case 0: p = new Vector3(1f, v, -u); break;
+                case 1: p = new Vector3(-1f, v, u); break;
+                case 2: p = new Vector3(u, 1f, -v); break;
+                case 3: p = new Vector3(u, -1f, v); break;
+                case 4: p = new Vector3(u, v, 1f); break;
+                default: p = new Vector3(-u, v, -1f); break;
+            }
+            return p.normalized;
+        }
+
+        void BuildCells()
+        {
+            int n = 6 * N * N;
+            _cellDir = new Vector3[n];
+            _cellAng = new float[n];
+            for (int f = 0; f < 6; f++)
+                for (int i = 0; i < N; i++)
+                    for (int j = 0; j < N; j++)
+                    {
+                        int id = (f * N + i) * N + j;
+                        float u0 = -1f + 2f * i / N, u1 = -1f + 2f * (i + 1) / N, v0 = -1f + 2f * j / N, v1 = -1f + 2f * (j + 1) / N;
+                        Vector3 c = FaceDir(f, (u0 + u1) * 0.5f, (v0 + v1) * 0.5f);
+                        float a = Mathf.Max(Mathf.Max(Vector3.Angle(c, FaceDir(f, u0, v0)), Vector3.Angle(c, FaceDir(f, u1, v0))),
+                                            Mathf.Max(Vector3.Angle(c, FaceDir(f, u0, v1)), Vector3.Angle(c, FaceDir(f, u1, v1))));
+                        _cellDir[id] = c;
+                        _cellAng[id] = a * Mathf.Deg2Rad;
+                    }
+        }
+
+        int AddProto(bool small, bool tree, bool foliage, params AssetMesh[] parts)
+        {
+            _protos.Add(new Proto { Parts = parts, Small = small, Tree = tree, Foliage = foliage });
+            return _protos.Count - 1;
+        }
+
+        static AssetMesh Cluster(string name, int seed, Action<MeshBuilder, System.Random> add, int count)
+        {
+            var b = new MeshBuilder();
+            var rng = new System.Random(9000 + seed * 17 + name.Length * 131);
+            for (int k = 0; k < count; k++)
+            {
+                float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = k == 0 ? 0f : 0.25f + (float)rng.NextDouble() * 0.45f;
+                b.SetTRS(new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f),
+                         Vector3.one * (0.8f + (float)rng.NextDouble() * 0.4f));
+                add(b, rng);
+            }
+            b.ResetTransform();
+            return b.Build(name);
+        }
+
+        void BuildProtos()
+        {
+            for (int v = 0; v < 4; v++)
+            {
+                _broadleaf[v] = AddProto(false, true, true, AssetLibrary.TreeTrunk(v), AssetLibrary.TreeCrown(v));
+                _pine[v] = AddProto(false, true, true, AssetLibrary.PineTrunk(v), AssetLibrary.PineLeaves(v, false));
+                _pineSnow[v] = AddProto(false, true, true, AssetLibrary.PineTrunk(v), AssetLibrary.PineLeaves(v, true));
+                _bush[v] = AddProto(false, false, true, AssetLibrary.Bush(v));
+                _rock[v] = AddProto(false, false, false, AssetLibrary.Rock(v, false));
+                _sandRock[v] = AddProto(false, false, false, AssetLibrary.Rock(v, true));
+                _cactus[v] = AddProto(false, false, false, AssetLibrary.Cactus(v));
+            }
+            for (int v = 0; v < 3; v++)
+            {
+                _grass[v] = AddProto(true, false, true, Cluster("WildGrass" + v, v, (b, r) => AssetLibrary.AddGrassTuft(b, r, false), 4));
+                _dryGrass[v] = AddProto(true, false, true, Cluster("WildDryGrass" + v, v, (b, r) => AssetLibrary.AddGrassTuft(b, r, true), 3));
+                _flower[v] = AddProto(true, false, true, Cluster("WildFlowers" + v, v, (b, r) => AssetLibrary.AddFlower(b, r), 3));
+            }
+            _pebbles[0] = AddProto(true, false, false, Cluster("WildPebbles", 0, (b, r) => AssetLibrary.AddPebbles(b, r, false), 2));
+            _pebbles[1] = AddProto(true, false, false, Cluster("WildSandPebbles", 1, (b, r) => AssetLibrary.AddPebbles(b, r, true), 2));
+        }
+
+        static int Hash(int a, int b)
+        {
+            unchecked
+            {
+                int h = a * 73856093 ^ b * 19349663;
+                h ^= h >> 13;
+                h *= 0x5bd1e995;
+                h ^= h >> 15;
+                return h & 0x7fffffff;
+            }
+        }
+
+        // ------------------------------------------------------------------ generation
+
+        void RefreshZones()
+        {
+            _zones.Clear();
+            if (_settlements == null) return;
+            foreach (var s in _settlements.Settlements)
+                if (s != null) _zones.Add(new Zone { Dir = s.Center.normalized, Radius = s.Radius * 3f + 6f });   // WorldDecorator's area (erased ones keep their nature)
+        }
+
+        bool Excluded(Vector3 d, float R)
+        {
+            for (int i = 0; i < _zones.Count; i++) if (SphericalMath.ArcDistance(d, _zones[i].Dir, R) < _zones[i].Radius) return true;
+            for (int i = 0; i < _clearings.Count; i++) if (SphericalMath.ArcDistance(d, _clearings[i].Center, R) < _clearings[i].Radius) return true;
+            return Walkways.Covers(d, R);
+        }
+
+        /// <summary>Null when the ground was not ready (colliders still building): retried later instead of caching an empty cell.</summary>
+        Cell Generate(int id)
+        {
+            var data = _planet.Data;
+            float R = data.Radius;
+            var rng = new System.Random(Hash(_seed + 7, id));
+            var items = new List<Inst>(64);
+            int f = id / (N * N), i = (id / N) % N, j = id % N;
+            float u0 = -1f + 2f * i / N, v0 = -1f + 2f * j / N, du = 2f / N;
+            int tried = 0, failed = 0;
+            for (int k = 0; k < BigCandidates + SmallCandidates; k++)
+            {
+                bool small = k >= BigCandidates;
+                // every candidate draws the same random numbers whatever happens to it: the result never shifts
+                Vector3 d = FaceDir(f, u0 + du * (float)rng.NextDouble(), v0 + du * (float)rng.NextDouble());
+                double roll = rng.NextDouble();
+                int v = rng.Next(4);
+                float s01 = (float)rng.NextDouble(), yaw = (float)rng.NextDouble() * 360f, rank = (float)rng.NextDouble();
+                if (Excluded(d, R) || data.IsWater(d)) continue;
+                var smp = data.Sample(d);
+                int proto = small ? PickSmall(smp, roll, v) : PickBig(smp, roll, v, data);
+                if (proto < 0) continue;
+                var p = _protos[proto];
+                float scale = p.Tree ? Mathf.Lerp(0.85f, 1.35f, s01) : p.Small ? Mathf.Lerp(0.75f, 1.3f, s01) : Mathf.Lerp(0.6f, 1.4f, s01);
+                tried++;
+                if (!Place(d, p, scale, yaw, R, out var m, out bool noGround)) { if (noGround) failed++; continue; }
+                items.Add(new Inst { Proto = proto, M = m, Rank = rank });
+            }
+            if (tried > 4 && failed * 2 > tried) return null;
+            var cell = new Cell { Items = items.ToArray() };
+            cell.Band = Mathf.RoundToInt(Mathf.Clamp01((Mathf.Abs(_cellDir[id].y) - 0.22f) / 0.35f) * 3f);
+            if (items.Count > 0)
+            {
+                var b = new Bounds((Vector3)items[0].M.GetColumn(3), Vector3.one);
+                for (int k = 1; k < items.Count; k++) b.Encapsulate((Vector3)items[k].M.GetColumn(3));
+                b.Expand(12f);
+                cell.Bounds = b;
+                cell.HasBounds = true;
+            }
+            return cell;
+        }
+
+        int PickBig(TerrainSample s, double roll, int v, PlanetData data)
+        {
+            float forest = Mathf.Clamp01((s.Moisture - 0.45f) / 0.2f);   // smooth edge between meadow and forest
+            switch (s.Biome)
+            {
+                case Biome.Forest:
+                {
+                    double t = 0.30 + 0.15 * forest;
+                    if (roll < t) return s.TemperatureC < 9f ? _pine[v] : _broadleaf[v];
+                    if (roll < t + 0.08) return _bush[v];
+                    if (roll < t + 0.11) return _rock[v];
+                    return -1;
+                }
+                case Biome.Grassland:
+                {
+                    double t = 0.02 + 0.12 * forest;
+                    if (roll < t) return s.TemperatureC < 7f ? _pine[v] : _broadleaf[v];
+                    if (roll < t + 0.05) return _bush[v];
+                    if (roll < t + 0.075) return _rock[v];
+                    return -1;
+                }
+                case Biome.Tundra:
+                    if (roll < 0.07) return _pineSnow[v];
+                    return roll < 0.15 ? _rock[v] : -1;
+                case Biome.Mountain:
+                {
+                    float e01 = s.Elevation / Mathf.Max(1f, data.Settings.LandHeight);
+                    if (roll < 0.16) return _rock[v];
+                    return roll < 0.16 + 0.08 * Mathf.Clamp01(1.4f - e01 * 1.6f) ? _pineSnow[v] : -1;
+                }
+                case Biome.Snow: return roll < 0.04 ? _rock[v] : -1;
+                case Biome.Desert:
+                    if (roll < 0.035) return _cactus[v];
+                    return roll < 0.075 ? _sandRock[v] : -1;
+                case Biome.Beach: return roll < 0.03 ? _sandRock[v] : -1;
+            }
+            return -1;
+        }
+
+        int PickSmall(TerrainSample s, double roll, int v)
+        {
+            int g = v % 3;
+            switch (s.Biome)
+            {
+                case Biome.Forest:
+                case Biome.Grassland:
+                    if (roll < 0.62) return _grass[g];
+                    if (roll < 0.78) return _flower[g];
+                    return roll < 0.86 ? _pebbles[0] : -1;
+                case Biome.Tundra:
+                    if (roll < 0.3) return _dryGrass[g];
+                    return roll < 0.45 ? _pebbles[0] : -1;
+                case Biome.Desert:
+                case Biome.Beach:
+                    if (roll < 0.15) return _dryGrass[g];
+                    return roll < 0.35 ? _pebbles[1] : -1;
+                case Biome.Mountain: return roll < 0.3 ? _pebbles[0] : -1;
+            }
+            return -1;
+        }
+
+        bool Place(Vector3 d, Proto p, float scale, float yaw, float R, out Matrix4x4 m, out bool noGround)
+        {
+            m = Matrix4x4.identity;
+            noGround = false;
+            if (!_planet.TryGetGround(d, out var g, out var nrm)) { noGround = true; return false; }
+            Vector3 c = _planet.Center;
+            float h = (g - c).magnitude;
+            if (p.Tree && Vector3.Dot(nrm, d) < 0.82f) return false;   // no tree on a cliff
+            if (!p.Small)
+            {
+                // the object rests on the LOWEST ground round its base (never hangs over a dip)
+                float fr = (p.Tree ? 0.45f : 0.6f) * scale;
+                SphericalMath.TangentBasis(d, out var t1, out var t2);
+                for (int k = 0; k < 3; k++)
+                {
+                    float a = k * Mathf.PI * 2f / 3f;
+                    Vector3 d2 = SphericalMath.Rotate(d, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), fr / R);
+                    if (_planet.Data.IsWater(d2)) return false;
+                    _planet.TryGetGround(d2, out var q, out _);
+                    h = Mathf.Min(h, (q - c).magnitude);
+                }
+            }
+            Vector3 up = p.Tree ? d : Vector3.Slerp(d, nrm, p.Small ? 0.5f : 0.35f).normalized;
+            Quaternion rot = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, yaw, 0f);
+            m = Matrix4x4.TRS(c + d * (h - (p.Small ? 0.05f : 0.1f)), rot, Vector3.one * scale);
+            return true;
+        }
+
+        // ------------------------------------------------------------------ invalidation and clearings
+
+        void OnTerrainChanged(Vector3 center, float radius) => InvalidateAround(center, radius + 2f);
+
+        void OnFounded(SettlementData s)
+        {
+            if (s == null) return;
+            _knownRadius[s.Id] = s.Radius;
+            InvalidateAround(s.Center, s.Radius * 3f + 10f);
+        }
+
+        public void InvalidateAll()
+        {
+            foreach (var c in _cells.Values) c.Dirty = true;
+            _knownRadius.Clear();
+        }
+
+        public void InvalidateAround(Vector3 dir, float radius)
+        {
+            if (_planet == null || _planet.Data == null) return;
+            if (float.IsInfinity(radius) || float.IsNaN(radius)) { InvalidateAll(); return; }
+            dir.Normalize();
+            float a = radius / _planet.Data.Radius;
+            foreach (var kv in _cells)
+                if (Vector3.Angle(_cellDir[kv.Key], dir) * Mathf.Deg2Rad <= a + _cellAng[kv.Key]) kv.Value.Dirty = true;
+        }
+
+        /// <summary>A meteor burnt the wild nature inside the radius (kept in the save).</summary>
+        public void AddClearing(Vector3 dir, float radius)
+        {
+            if (radius <= 0f) return;
+            dir.Normalize();
+            foreach (var c in _clearings) if ((c.Center - dir).sqrMagnitude < 1e-6f && c.Radius >= radius) return;
+            if (_clearings.Count >= 400) _clearings.RemoveAt(0);
+            _clearings.Add(new WildClearing30 { Center = dir, Radius = radius });
+            InvalidateAround(dir, radius + 2f);
+        }
+
+        public List<WildClearing30> CaptureClearings() => new List<WildClearing30>(_clearings);
+
+        public void RestoreClearings(List<WildClearing30> list)
+        {
+            _clearings.Clear();
+            if (list != null) foreach (var c in list) if (c != null && c.Radius > 0f) _clearings.Add(c);
+            InvalidateAll();
+        }
+
+        /// <summary>A grown village takes in more ground: the wild nature there gives way.</summary>
+        void WatchSettlements()
+        {
+            _watchTimer -= Time.unscaledDeltaTime;
+            if (_watchTimer > 0f || _settlements == null) return;
+            _watchTimer = 5f;
+            foreach (var s in _settlements.Settlements)
+            {
+                if (s == null) continue;
+                if (_knownRadius.TryGetValue(s.Id, out var r) && Mathf.Abs(r - s.Radius) < 1f) continue;
+                _knownRadius[s.Id] = s.Radius;
+                InvalidateAround(s.Center, s.Radius * 3f + 10f);
+            }
+        }
+
+        // ------------------------------------------------------------------ drawing
+
+        void LateUpdate()
+        {
+            if (_planet == null || _planet.Data == null || _camera == null || _camera.Cam == null) return;
+            _frame++;
+            var cam = _camera.Cam;
+            Vector3 camPos = cam.transform.position, c = _planet.Center;
+            float R = _planet.Data.Radius;
+            DrawnInstances = 0;
+            if ((camPos - c).magnitude - R > FarDist) return;   // from orbit the terrain colours carry the biomes
+            int step = SeasonSystem.CurrentStep;
+            if (step != _seasonStep) { _seasonStep = step; _seasonMats.Clear(); }
+            WatchSettlements();
+            RefreshZones();
+            GeometryUtility.CalculateFrustumPlanes(cam, _planes);
+            foreach (var l in _batches.Values) l.Clear();
+            _queue.Clear();
+            for (int id = 0; id < _cellDir.Length; id++)
+            {
+                Vector3 dir = _cellDir[id];
+                Vector3 sp = c + dir * R;
+                float cellR = _cellAng[id] * R;
+                Vector3 toCam = camPos - sp;
+                float dist = toCam.magnitude;
+                if (dist > FarDist + cellR) continue;
+                if (Vector3.Dot(toCam, dir) < -cellR) continue;   // beyond the horizon
+                _cells.TryGetValue(id, out var cell);
+                if (cell == null || cell.Dirty) _queue.Add(new KeyValuePair<float, int>(dist, id));
+                if (cell == null) continue;
+                cell.LastSeen = _frame;
+                if (cell.HasBounds && !GeometryUtility.TestPlanesAABB(_planes, cell.Bounds)) continue;
+                int level = dist < NearDist + cellR * 0.5f ? 0 : dist < MidDist + cellR * 0.5f ? 1 : 2;
+                AddToBatches(cell, level);
+            }
+            GenerateQueued();
+            Draw();
+            if (_frame % 120 == 0) Evict(camPos);
+        }
+
+        void AddToBatches(Cell cell, int level)
+        {
+            var items = cell.Items;
+            for (int i = 0; i < items.Length; i++)
+            {
+                var p = _protos[items[i].Proto];
+                if (p.Small && level > 0) continue;
+                if (level == 2 && (!p.Tree || items[i].Rank > 0.5f)) continue;
+                bool shadows = level == 0 && !p.Small;
+                for (int part = 0; part < p.Parts.Length; part++)
+                {
+                    long key = ((((long)items[i].Proto * 4 + part) * 8 + cell.Band) << 1) | (shadows ? 1L : 0L);
+                    if (!_batches.TryGetValue(key, out var list)) { list = new List<Matrix4x4>(256); _batches[key] = list; }
+                    list.Add(items[i].M);
+                }
+                DrawnInstances++;
+            }
+        }
+
+        void GenerateQueued()
+        {
+            if (_queue.Count == 0) return;
+            _queue.Sort((a, b) => a.Key.CompareTo(b.Key));
+            _watch.Restart();
+            for (int i = 0; i < _queue.Count; i++)
+            {
+                if (i > 0 && _watch.Elapsed.TotalMilliseconds > GenBudgetMs) break;
+                int id = _queue[i].Value;
+                var fresh = Generate(id);
+                if (fresh == null) continue;   // ground not ready: the old objects (if any) stay until it is
+                fresh.LastSeen = _frame;
+                _cells[id] = fresh;
+            }
+            _watch.Stop();
+        }
+
+        void Draw()
+        {
+            foreach (var kv in _batches)
+            {
+                var list = kv.Value;
+                if (list.Count == 0) continue;
+                long key = kv.Key;
+                bool shadows = (key & 1L) == 1L;
+                long rest = key >> 1;
+                int band = (int)(rest % 8);
+                rest /= 8;
+                int part = (int)(rest % 4);
+                int proto = (int)(rest / 4);
+                var asset = _protos[proto].Parts[part];
+                if (asset == null || asset.Mesh == null) continue;
+                var mats = SeasonMaterials(proto, part, band, asset);
+                int subs = Mathf.Min(asset.Mesh.subMeshCount, mats.Length);
+                for (int start = 0; start < list.Count; start += _buffer.Length)
+                {
+                    int n = Mathf.Min(_buffer.Length, list.Count - start);
+                    list.CopyTo(start, _buffer, 0, n);
+                    for (int sub = 0; sub < subs; sub++)
+                        if (mats[sub] != null)
+                            UnityEngine.Graphics.DrawMeshInstanced(asset.Mesh, sub, mats[sub], _buffer, n, null,
+                                shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, true, 0, null);
+                }
+            }
+        }
+
+        /// <summary>The materials of a part tinted for the season (same tint as the settlements' nature, SeasonSystem).</summary>
+        Material[] SeasonMaterials(int proto, int part, int band, AssetMesh asset)
+        {
+            long key = ((long)proto * 4 + part) * 8 + band;
+            if (_seasonMats.TryGetValue(key, out var m)) return m;
+            var p = _protos[proto];
+            var src = asset.Materials ?? new Material[0];
+            m = new Material[src.Length];
+            for (int i = 0; i < m.Length; i++)
+                m[i] = _seasonStep >= 0 && p.Foliage
+                    ? SeasonSystem.Seasonal(src[i], SeasonSystem.YearOfStep(_seasonStep), true, band / 3f, proto * 31 + i * 7)
+                    : src[i];
+            _seasonMats[key] = m;
+            return m;
+        }
+
+        void Evict(Vector3 camPos)
+        {
+            if (_cells.Count <= MaxCached) return;
+            _scratch.Clear();
+            Vector3 c = _planet.Center;
+            float R = _planet.Data.Radius;
+            foreach (var kv in _cells)
+                if ((camPos - (c + _cellDir[kv.Key] * R)).magnitude > EvictDist || _frame - kv.Value.LastSeen > 1800) _scratch.Add(kv.Key);
+            foreach (int id in _scratch) _cells.Remove(id);
+        }
+    }
+}

@@ -67,6 +67,7 @@ namespace VillageLife.UI.Toolkit
             _doc = gameObject.AddComponent<UIDocument>();
             _doc.panelSettings = _settings;
             try { _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); } catch (Exception) { _font = null; }
+            InputService.TextInputProbe = TextInputFocus.IsEditing;   // Stage 30
         }
 
         void OnEnable() => UiBlocker.Register(this);
@@ -77,7 +78,11 @@ namespace VillageLife.UI.Toolkit
         // (height) the toolkit scale is exactly UiScale.Factor (unchanged at 1080 p and above).
         int _scaledW = -1, _scaledH = -1;
 
-        void Update() => SyncScale();
+        void Update()
+        {
+            SyncScale();
+            TextInputFocus.Tick(Root);   // Stage 30: keyboard navigation never focuses a text field; a click elsewhere leaves it
+        }
 
         void SyncScale()
         {

@@ -231,7 +231,14 @@ namespace VillageLife.Core
         public static Vector2 PointerDelta => _delta;
 
         /// <summary>True while an IMGUI text field owns the keyboard.</summary>
-        static bool KeyboardCaptured => GUIUtility.keyboardControl != 0;
+        static bool KeyboardCaptured => GUIUtility.keyboardControl != 0 || (TextInputProbe != null && TextInputProbe());
+
+        /// <summary>Stage 30: true while a UI Toolkit text field is being edited (set by UiToolkitRoot). Every window with a
+        /// text field is covered at once: camera keys and hotkeys stay silent only while the player really types.</summary>
+        public static Func<bool> TextInputProbe;
+
+        /// <summary>Stage 30: the player is typing text (IMGUI or UI Toolkit).</summary>
+        public static bool TypingText => KeyboardCaptured;
 
 #if ENABLE_INPUT_SYSTEM
         public static Vector2 PointerPosition => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;

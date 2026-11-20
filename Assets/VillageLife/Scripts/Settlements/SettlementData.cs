@@ -175,6 +175,10 @@ namespace VillageLife.Settlements
         /// <summary>Stage 14: day the settlement became empty (-1 = inhabited) and whether its ruins are gone for good.</summary>
         public int AbandonedDay = -1;
         public bool Erased;
+        /// <summary>Stage 30: blast radius of the meteor that erased it (0 = the ruins just overgrew); replayed on loading.</summary>
+        public float MeteorBlastRadius;
+        /// <summary>Stage 30: the widest the village was ever paved (the paving never shrinks with the population).</summary>
+        public float PavedRadiusKept;
         [NonSerialized] public bool EraseQueued;
 
         /// <summary>Social news posted today (pranks, brawls) - throttles the chronicle.</summary>

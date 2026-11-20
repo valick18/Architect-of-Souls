@@ -471,6 +471,10 @@ namespace VillageLife.Villagers
             return s_need[Mathf.Min(count, s_need.Length) - 1];
         }
 
+        /// <summary>Stage 30: where a grave is drawn. A cemetery no longer grows without end: when every place of its fence is
+        /// taken, a new grave takes the place of the oldest one (slot modulo the capacity). Every burial stays in the list.</summary>
+        public static int VisualSlot(int slot, int capacity) => capacity <= 0 || slot < capacity ? slot : slot % capacity;
+
         /// <summary>The column of a grave counted from the path (0 = next to the path, 1 = the next one ...).</summary>
         public static int ColumnOf(int slot) => Mathf.RoundToInt((Mathf.Abs(GraveOffset(slot).x) - GraveInnerX) / GraveColStep);
 
@@ -536,10 +540,19 @@ namespace VillageLife.Villagers
             _shownDay = today;
             for (int i = _graves.childCount - 1; i >= 0; i--) Destroy(_graves.GetChild(i).gameObject);
             float R = _planet.Data.Radius;
+            // Stage 30: one grave per place: the newest burial of a place is drawn (the older ones lie beneath, still listed)
+            int cap = Mathf.Max(1, CapacityFor(Radius));
+            var top = new Dictionary<int, GraveData>();
             foreach (var gd in graves)
             {
                 if (gd == null || gd.Yard != yard || !gd.HasSlot || gd.Slot < 0) continue;
-                Vector3 dir = GraveDirection(_center, _toward, gd.Slot, R);
+                int place = VisualSlot(gd.Slot, cap);
+                if (!top.TryGetValue(place, out var o) || gd.BuriedDay > o.BuriedDay || (gd.BuriedDay == o.BuriedDay && gd.Slot > o.Slot)) top[place] = gd;
+            }
+            foreach (var kv in top)
+            {
+                var gd = kv.Value;
+                Vector3 dir = GraveDirection(_center, _toward, kv.Key, R);
                 _planet.TryGetGround(dir, out var gp, out _);
                 var g = new GameObject("Grave_" + gd.Name).transform;
                 g.SetParent(_graves, false);

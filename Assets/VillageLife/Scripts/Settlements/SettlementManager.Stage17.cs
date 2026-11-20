@@ -77,6 +77,37 @@ namespace VillageLife.Settlements
                     if (d < Mathf.Min(best, 1.3f)) { best = d; node = n; kind = n.Type == ResourceType.Wood ? StrikeTarget.Tree : StrikeTarget.Rock; }
                 }
             }
+            // Stage 30: what the god pointed at (InteractionController.AimUnder30) is struck, whatever stands next to it
+            if (AimTarget.TryTake(dir, out var aimKind, out int aimId))
+            {
+                switch (aimKind)
+                {
+                    case AimKind.Villager:
+                    {
+                        var av = GetVillager(aimId);
+                        if (av != null && av.Alive && !av.Carried && !av.Possessed && !av.InArms) { person = av; kind = StrikeTarget.Person; }
+                        break;
+                    }
+                    case AimKind.Animal:
+                    {
+                        var aa = am != null ? am.Get(aimId) : null;
+                        if (aa != null && aa.Alive) { beast = aa; kind = StrikeTarget.Animal; }
+                        break;
+                    }
+                    case AimKind.Building:
+                        foreach (var art in _runtimes)
+                            foreach (var ab in art.Data.Buildings)
+                                if (ab != null && ab.Id == aimId && !ab.Burned) { building = ab; owner = art; kind = StrikeTarget.Building; }
+                        break;
+                    case AimKind.Node:
+                        foreach (var art in _runtimes)
+                        {
+                            var an = art.GetNode(aimId);
+                            if (an != null && (an.Type == ResourceType.Wood || an.Type == ResourceType.Stone)) { node = an; kind = an.Type == ResourceType.Wood ? StrikeTarget.Tree : StrikeTarget.Rock; }
+                        }
+                        break;
+                }
+            }
             if (kind == StrikeTarget.Ground && _planet.Data.IsWater(dir)) kind = StrikeTarget.Water;
 
             Vector3 at;

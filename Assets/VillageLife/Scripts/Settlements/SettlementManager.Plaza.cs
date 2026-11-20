@@ -58,7 +58,7 @@ namespace VillageLife.Settlements
             if (_planet.Data.IsWater(d) || Walkways.Covers(d, R)) return true;
             foreach (var b in s.Buildings)
             {
-                if (b == null || (b.Type != BuildingType.Farm && b.Type != BuildingType.Pen && b.Type != BuildingType.Apiary)) continue;
+                if (b == null || (b.Type != BuildingType.Farm && b.Type != BuildingType.Pen && b.Type != BuildingType.Apiary && b.Type != BuildingType.Garden)) continue;   // Stage 30: the garden stays earth
                 // Fix pack: the hole in the paving follows the real outline of the field / pen (it was a wide circle that
                 // left a ring of bare green ground round every field inside the village)
                 if (_buildingViews.TryGetValue(b.Id, out var view) && view != null)
@@ -94,9 +94,11 @@ namespace VillageLife.Settlements
         /// </summary>
         int PlazaLevelFor(SettlementRuntime rt)
         {
-            int level = PlazaLevelAt(rt, 0);
-            if (level < rt.Data.PlazaLevel) level = Mathf.Min(rt.Data.PlazaLevel, PlazaLevelAt(rt, PlazaShrinkMargin));
-            return level;
+            // Stage 30 (task part 6): the square and the paving are what people built. They no longer go back down when the
+            // village loses people (fix pack 3 did that, so the stones "vanished" with every death). Decay of a dying village,
+            // if it ever comes, must be a mechanic of its own. Only an erased settlement loses its ground (DoErase).
+            if (rt.Data.OnWater || rt.Data.Erased) return 0;
+            return Mathf.Max(rt.Data.PlazaLevel, PlazaLevelAt(rt, 0));
         }
 
         /// <summary>The level by the thresholds; margin is added to the people and building counts (hysteresis).</summary>
@@ -160,6 +162,7 @@ namespace VillageLife.Settlements
             {
                 var n = rt.Nodes[i];
                 if (n == null || n.Type == ResourceType.Water || n.Type == ResourceType.Fish) continue;
+                if (FloraInfo.IsGarden(n.Flora)) continue;   // Stage 30: the plots of a garden are not "built ground" (they were removed an hour after the garden was fenced)
                 BuildingData on = null;
                 foreach (var b in s.Buildings)
                 {
@@ -265,7 +268,10 @@ namespace VillageLife.Settlements
             float R = _planet.Data.Radius;
             float radius = PlazaRadius(rt, level);          // the central square (benches, lanterns, no buildings)
             float paved = Mathf.Max(radius + 1f, PavedRadius(rt, level));   // Stage 25: the whole village
-            if (!shrank && oldPaved > 0f && paved < oldPaved - 0.5f) { _groundRegrow.Add(s.Id); _groundSig.Remove(s.Id); }   // Fix pack 3: a smaller village
+            // Stage 30 (task part 6): paved ground stays paved (a lost house or fewer people no longer take the stones up);
+            // the radius is kept in the save, so a reload gives the same paving
+            paved = Mathf.Max(paved, Mathf.Min(s.PavedRadiusKept, s.Radius * 1.25f));
+            s.PavedRadiusKept = paved;
             _plazaRadius[s.Id] = radius;
             _pavedRadius[s.Id] = paved;
             // no grass, no bushes, no trees on the paving (rocks of the quarry stay)
@@ -273,6 +279,7 @@ namespace VillageLife.Settlements
             {
                 var n = rt.Nodes[i];
                 if (n == null || n.Type == ResourceType.Water || n.Type == ResourceType.Fish) continue;
+                if (FloraInfo.IsGarden(n.Flora)) continue;   // Stage 30: the plots of a garden are not "built ground" (they were removed an hour after the garden was fenced)
                 float dn = SphericalMath.ArcDistance(n.Position, s.Center, R);
                 if (dn < radius + 0.6f || n.Type != ResourceType.Stone && IsPaved(rt, n.Position))
                 {

@@ -174,16 +174,94 @@ namespace VillageLife.Interaction
 
         // ---------- raycasts ----------
 
-        bool GroundUnder(Vector2 screenPos, out Vector3 point)
+        bool GroundUnder(Vector2 screenPos, out Vector3 point) => GroundUnder(_camera.Cam.ScreenPointToRay(screenPos), out point, out _);
+
+        /// <summary>
+        /// Stage 30 (task part 4): the visible surface under the pointer. The nearest hit of the planet's own ground counts
+        /// (any other solid collider only when no ground is hit), and over water or a deck the point is moved up from the
+        /// sea or lake bed to the water surface / planks the player sees (the bed under the water was hit before, so at an
+        /// angle the point slid away from the cursor).
+        /// </summary>
+        bool GroundUnder(Ray ray, out Vector3 point, out float distance)
         {
-            Ray ray = _camera.Cam.ScreenPointToRay(screenPos);
-            if (Physics.Raycast(ray, out RaycastHit hit, 100000f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            int n = Physics.RaycastNonAlloc(ray, _hits, 100000f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            int best = -1, any = -1;
+            for (int i = 0; i < n; i++)
             {
-                point = hit.point;
-                return true;
+                if (any < 0 || _hits[i].distance < _hits[any].distance) any = i;
+                if (_planet.IsTerrain(_hits[i].collider) && (best < 0 || _hits[i].distance < _hits[best].distance)) best = i;
             }
-            point = Vector3.zero;
-            return false;
+            if (best < 0) best = any;
+            if (best < 0) { point = Vector3.zero; distance = 0f; return false; }
+            point = _hits[best].point;
+            distance = _hits[best].distance;
+            SurfaceOverWater30(ray, ref point, ref distance);
+            return true;
+        }
+
+        void SurfaceOverWater30(Ray ray, ref Vector3 point, ref float distance)
+        {
+            var data = _planet.Data;
+            Vector3 c = _planet.Center;
+            Vector3 dir = (point - c).normalized;
+            float surface;
+            if (Walkways.TryHeight(dir, data.Radius, out float deck)) surface = data.Radius + deck;
+            else if (data.IsWaterRaw(dir)) surface = data.Radius + Mathf.Max(0f, data.WaterLevelAt(dir));
+            else return;
+            if ((point - c).magnitude >= surface - 0.01f) return;
+            Vector3 oc = ray.origin - c;
+            float b = Vector3.Dot(oc, ray.direction);
+            float disc = b * b - (oc.sqrMagnitude - surface * surface);
+            if (disc < 0f) return;
+            float t = -b - Mathf.Sqrt(disc);
+            if (t <= 0f || t >= distance) return;
+            point = ray.GetPoint(t);
+            distance = t;
+        }
+
+        /// <summary>
+        /// Stage 30 (task part 4): where a god power lands. Cause of the misses: the old ray ignored trigger colliders, so
+        /// with the cursor on a person, a tree crown or a roof it went on and hit the ground behind the object (at a 45 deg
+        /// camera a crown 6 units high put the point 6 units behind the tree, out of the 1.3-1.5 unit reach of the bolt).
+        /// Now a person / animal (first), a tree or rock, or a house under the pointer and in front of the ground is the
+        /// aim: the power lands at its foot and AimTarget names it, so the lightning strikes exactly that object.
+        /// </summary>
+        bool AimUnder30(Vector2 screenPos, out Vector3 dir)
+        {
+            AimTarget.Clear();
+            Ray ray = _camera.Cam.ScreenPointToRay(screenPos);
+            if (!GroundUnder(ray, out var ground, out float groundDist)) { dir = Vector3.zero; return false; }
+            dir = _planet.DirectionOf(ground);
+            int n = Physics.RaycastNonAlloc(ray, _hits, groundDist + 0.05f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+            int bestTier = 99;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                var col = _hits[i].collider;
+                if (col == null) continue;
+                int tier = 99, id = -1;
+                AimKind kind = AimKind.None;
+                Vector3 at = Vector3.zero;
+                var vv = col.GetComponentInParent<VillagerView>();
+                var av = vv == null ? col.GetComponentInParent<AnimalView>() : null;
+                var rv = vv == null && av == null ? col.GetComponentInParent<ResourceNodeView>() : null;
+                var bv = vv == null && av == null && rv == null ? col.GetComponentInParent<BuildingView>() : null;
+                if (vv != null && vv.Data != null && vv.Data.Alive && !vv.Data.Possessed && !vv.Data.Carried && !vv.Data.InArms)
+                { tier = 0; kind = AimKind.Villager; id = vv.Data.Id; at = _planet.DirectionOf(vv.transform.position); }
+                else if (av != null && av.Data != null && av.Data.Alive)
+                { tier = 0; kind = AimKind.Animal; id = av.Data.Id; at = _planet.DirectionOf(av.transform.position); }
+                else if (rv != null && rv.Node != null && (rv.Node.Type == ResourceType.Wood || rv.Node.Type == ResourceType.Stone))
+                { tier = 1; kind = AimKind.Node; id = rv.Node.Id; at = rv.Node.Position.normalized; }
+                else if (bv != null && bv.Data != null)
+                { tier = 2; kind = AimKind.Building; id = bv.Data.Id; at = bv.Data.Position.normalized; }
+                if (kind == AimKind.None) continue;
+                if (tier > bestTier || (tier == bestTier && _hits[i].distance >= bestDist)) continue;
+                bestTier = tier;
+                bestDist = _hits[i].distance;
+                dir = at;
+                AimTarget.Set(kind, id, at);
+            }
+            return true;
         }
 
         /// <summary>Nearest pickable thing under the pointer (villager, building, resource), ignoring 'skip'.</summary>
@@ -312,8 +390,10 @@ namespace VillageLife.Interaction
             }
             if (Mode == InteractionMode.GodPower)
             {
-                if (!GroundUnder(screenPos, out var ground)) return;
-                _god.Apply(ActivePower, _planet.DirectionOf(ground), SelectedSpecies, out string message);
+                // Stage 30: the power lands exactly on what is under the pointer (see AimUnder30)
+                if (!AimUnder30(screenPos, out var aim)) return;
+                _god.Apply(ActivePower, aim, SelectedSpecies, out string message);
+                AimTarget.Clear();
                 if (message != null) Notifications.Post(message);
                 return;
             }

@@ -60,6 +60,16 @@ namespace VillageLife.UI
             _body.style.marginTop = 4;
             _body.style.marginBottom = 8;
             _win.Add(_body);
+            // Stage 30 (task part 5): the god acts on the animal from its card
+            var acts = UiToolkitRoot.Row();
+            acts.style.marginBottom = 6;
+            var kill = UiToolkitRoot.Button("Вбити", null, KillShown);
+            kill.style.flexGrow = 1;
+            acts.Add(kill);
+            var shoo = UiToolkitRoot.Button("Прогнати", null, ShooShown);
+            shoo.style.flexGrow = 1;
+            acts.Add(shoo);
+            _win.Add(acts);
             var row = UiToolkitRoot.Row();
             row.Add(UiToolkitRoot.Button("Слідувати камерою", null, () => _interaction.FocusOnSelectedAnimal()));
             row.Add(UiToolkitRoot.Button("Закрити", null, Close));
@@ -69,6 +79,42 @@ namespace VillageLife.UI
         }
 
         void Close() => _interaction.SelectAnimal(null);
+
+        void KillShown()
+        {
+            var a = _interaction.SelectedAnimal;
+            var mgr = AnimalManager.Instance;
+            if (a == null || a.Data == null || mgr == null) return;
+            Vector3 at = a.Data.Position;
+            mgr.GodKill(a.Data, out string msg);
+            if (msg != null) Notifications.Post(msg, at);
+            _interaction.SelectAnimal(null);
+        }
+
+        void ShooShown()
+        {
+            var a = _interaction.SelectedAnimal;
+            var mgr = AnimalManager.Instance;
+            if (a == null || a.Data == null || mgr == null) return;
+            mgr.DriveAway(a.Data, out string msg);
+            if (msg != null) Notifications.Post(msg, a.Data.Position);
+            _shown = null;   // refresh the card now
+        }
+
+        string TargetText(AnimalData d)
+        {
+            if (d.TargetVillagerId >= 0)
+            {
+                var v = _settlements != null ? _settlements.GetVillager(d.TargetVillagerId) : null;
+                if (v != null && v.Alive) return (d.State == AnimalState.Attack ? "атакує: " : "переслідує: ") + v.FullName;
+            }
+            if (d.TargetAnimalId >= 0)
+            {
+                var o = AnimalManager.Instance != null ? AnimalManager.Instance.Get(d.TargetAnimalId) : null;
+                if (o != null && o.Alive) return "полює на: " + o.Name;
+            }
+            return "немає";
+        }
 
         void Fill(AnimalData d)
         {
@@ -88,6 +134,11 @@ namespace VillageLife.UI
             Line("Здоров'я", Mathf.RoundToInt(d.Health) + " / " + Mathf.RoundToInt(d.MaxHealth), d.Health < d.MaxHealth * 0.3f ? UiToolkitRoot.Warn : UiToolkitRoot.Text);
             Line("Ситість", Mathf.RoundToInt(d.Hunger) + " / 100", d.Hunger < 25f ? UiToolkitRoot.Warn : UiToolkitRoot.Text);
             Line("Стан", StateName(d.State));
+            Line("Ціль", TargetText(d), d.TargetVillagerId >= 0 ? UiToolkitRoot.Warn : UiToolkitRoot.Text);   // Stage 30
+            if (d.Raider) Line("Набіг", "нападає на поселення", UiToolkitRoot.Warn);
+            var mgr = AnimalManager.Instance;
+            if (mgr != null && d.ShooedUntil > mgr.NowMinutes)
+                Line("Прогнана", "тримається далеко від селища ще " + Mathf.CeilToInt((float)((d.ShooedUntil - mgr.NowMinutes) / 60.0)) + " год.");
             Line("Череда", HerdText(d, info));
             if (d.Tame && info.Product != AnimalProduct.None)
             {

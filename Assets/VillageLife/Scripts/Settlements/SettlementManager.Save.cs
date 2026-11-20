@@ -192,6 +192,7 @@ namespace VillageLife.Settlements
             RestoreFunerals();       // Stage 12: bodies and cemeteries
             RestoreStage27();        // Stage 27: memorial statues
             RestoreVillageWorks();   // Stage 12: pastures and roads
+            ReapplyErased30();       // Stage 30: the meteor scar of erased settlements (trees of the blast stay gone)
 
             _nextSettlementId = Mathf.Max(save.NextSettlementId, maxSettlement + 1);
             _nextNodeId = Mathf.Max(save.NextNodeId, maxNode + 1);
@@ -255,12 +256,17 @@ namespace VillageLife.Settlements
             }
             _natureRoots[s.Id] = nature;
             DecorateFlora27(rt, nature, false);   // Stage 27: the fly agarics (the saved plants come back as nodes)
-            BuildWalkways(s);   // Stage 24: decks and piers of a village on the water
-            var camp = WorldDecorator.CreateCampfire(root.transform, _planet, s.Center);
-            camp.gameObject.AddComponent<StockpileView>().Init(s);
+            if (!s.Erased)   // Stage 30: an erased settlement has no campfire, decks or piers any more (they came back after loading)
+            {
+                BuildWalkways(s);   // Stage 24: decks and piers of a village on the water
+                var camp = WorldDecorator.CreateCampfire(root.transform, _planet, s.Center);
+                camp.gameObject.AddComponent<StockpileView>().Init(s);
+            }
 
             // Nodes the generator did not place: shore water / fishing spots, god-planted trees and bushes.
-            foreach (var n in unspawned) SpawnNodeView(root.transform, nature, n);
+            foreach (var n in unspawned)
+                if (!s.Erased || (n.Type != ResourceType.Water && n.Type != ResourceType.Fish))   // Stage 30: no springs / piers of an erased village
+                    SpawnNodeView(root.transform, nature, n);
 
             foreach (var z in s.Dangers)
                 _dangerObjects[z.Id] = WorldDecorator.CreateDen(root.transform, _planet, z.Center, rng);

@@ -121,6 +121,7 @@ namespace VillageLife.Settlements
 
             // scenery (grass, flowers, pebbles, decorative trees and rocks) and any leftover object on the ground
             ClearSceneryAt(dir, radius);
+            WildNature.Instance?.AddClearing(dir, radius);   // Stage 30: the wild nature of the planet burns too
             ScorchMark(dir, radius);
             int scared = WrathFrighten(dir, radius * 3f, 12f);
             harm += scared;

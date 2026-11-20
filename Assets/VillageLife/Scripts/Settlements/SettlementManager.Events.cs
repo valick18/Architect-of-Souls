@@ -147,7 +147,7 @@ namespace VillageLife.Settlements
             {
                 Vector3 d = SphericalMath.RandomNearby(around, 9f / _planet.Data.Radius, rng);
                 if (_planet.Data.IsWater(d) || rt.NearestNode(d, 2.5f) != null) continue;
-                WorldDecorator.SpawnBerryBush(_natureRoots[rt.Data.Id], _planet, d, rng, CreateNode(rt, ResourceType.Berries, d, 8f, 5f));
+                WorldDecorator.SpawnBerryBush(NatureOf30(rt), _planet, d, rng, CreateNode(rt, ResourceType.Berries, d, 8f, 5f));
                 planted++;
             }
             return planted;
@@ -187,7 +187,7 @@ namespace VillageLife.Settlements
                 if (SphericalMath.ArcDistance(at, s.Center, _planet.Data.Radius) > 50f)
                 {
                     s.Dangers.Add(z);
-                    _dangerObjects[z.Id] = WorldDecorator.CreateDen(_roots[s.Id].transform, _planet, at, new System.Random(z.Id));
+                    _dangerObjects[z.Id] = WorldDecorator.CreateDen(RootOf30(s.Id), _planet, at, new System.Random(z.Id));
                     v.SetNeed(NeedType.Safety, 10f);
                     Notifications.Post("«" + s.Name + "»: " + who + " вовче лігво. Обережно!");
                 }

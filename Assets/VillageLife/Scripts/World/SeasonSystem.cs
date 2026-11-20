@@ -88,6 +88,20 @@ namespace VillageLife.World
             if (i == 0) sp += w; else if (i == 1) su += w; else if (i == 2) au += w; else wi += w;
         }
 
+        /// <summary>Stage 30: the season step now (-1 before the first update) and its point in the year (for WildNature).</summary>
+        public static int CurrentStep => Instance != null ? Instance._step : -1;
+        public static float YearOfStep(int step) => (step + 0.5f) / StepsPerYear;
+
+        /// <summary>Stage 30: the seasonal version of one material (green ones only), as Apply does for renderers.</summary>
+        public static Material Seasonal(Material om, float year, bool foliage, float cold, int hash)
+        {
+            if (om == null || !om.HasProperty("_BaseColor")) return om;
+            Color c = om.GetColor("_BaseColor");
+            if (!IsGreen(c)) return om;
+            float smooth = om.HasProperty("_Smoothness") ? om.GetFloat("_Smoothness") : 0.1f;
+            return MaterialFactory.GetLit(Tint(c, year, foliage, cold, hash), smooth, 0f);
+        }
+
         static bool IsGreen(Color c) => c.g > 0.16f && c.g > c.r * 1.05f && c.g > c.b * 1.1f;
 
         /// <summary>coldness 0 (tropics) .. 1 (cold lands).</summary>

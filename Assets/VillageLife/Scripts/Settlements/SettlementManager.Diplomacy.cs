@@ -36,6 +36,10 @@ namespace VillageLife.Settlements
         public float LoadMinutes;
         public const float LoadTime = 45f;
         internal SettlementRuntime HomeRt, PartnerRt;
+        /// <summary>Stage 30: a herd sold to the partner (the animals walk there themselves; the caravan brings the payment).</summary>
+        public int LivestockHead30;
+        public float LivestockValue30;
+        public string LivestockText30;
 
         public float Progress01 => Distance > 0.001f ? Mathf.Clamp01(Travelled / Distance) : 1f;
         public Stockpile Goods => Returning ? Payment : Cargo;
@@ -490,7 +494,9 @@ namespace VillageLife.Settlements
             AddContact(home.Data, partner.Data, 10f, true);
             // Stage 18: the partner pays in coins at its own prices (barter when it has none), and a caravan with
             // coins buys what its home lacks from the partner's surplus.
-            string brought = DescribeGoods(c.Cargo);
+            string brought = c.LivestockHead30 > 0
+                ? c.LivestockText30 + (c.Cargo.Food + c.Cargo.Wood + c.Cargo.Money >= 0.5f ? ", " + DescribeGoods(c.Cargo) : "")   // Stage 30
+                : DescribeGoods(c.Cargo);
             float value = 0f;
             var pled = LedgerOf(partner.Data.Id);
             for (int i = 0; i < FoodInfo.Count; i++)
@@ -501,6 +507,7 @@ namespace VillageLife.Settlements
                 pled.BoughtToday[i] += q;
             }
             value += c.Cargo.Wood * 1.2f;
+            value += c.LivestockValue30;   // Stage 30: the herd it drove here
             float purse = c.Cargo.Money;
             c.Cargo.Money = 0f;
             AddGoods(partner.Stock, c.Cargo);
@@ -775,6 +782,7 @@ namespace VillageLife.Settlements
             v.HasLookAt = false;
             v.DecisionCounter = v.Id % VillagerBrain.DecisionInterval;
             to.AddResident(v);
+            CarryKnowledge30(v, from, to);   // Stage 30 (task part 8): migrants bring what they know
             if (_views.TryGetValue(v.Id, out var view) && view != null && _roots.TryGetValue(to.Data.Id, out var root) && root != null)
                 view.transform.SetParent(root.transform, true);
             // Stage 23: a mother (or whoever carries it) takes her baby along
