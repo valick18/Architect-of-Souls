@@ -127,11 +127,12 @@ namespace VillageLife.UI
             if (_clock != null && !ModalOpen && !TextFieldFocused())
             {
                 var t = _clock.State;
-                if (InputService.Pressed(GameAction.Speed16)) t.SetSpeedIndex(5);
-                if (InputService.Pressed(GameAction.Speed32)) t.SetSpeedIndex(6);
-                if (InputService.Pressed(GameAction.Speed64)) t.SetSpeedIndex(7);
-                if (InputService.Pressed(GameAction.Speed128)) t.SetSpeedIndex(8);
-                if (InputService.Pressed(GameAction.SkipDay)) _clock.SkipAhead(SimulationTime.MinutesPerDay);
+                // Stage 27: a warning first when all the people may die meanwhile (SkipWarningPanel)
+                if (InputService.Pressed(GameAction.Speed16)) SkipWarningPanel.RequestSpeed(_clock, 5);
+                if (InputService.Pressed(GameAction.Speed32)) SkipWarningPanel.RequestSpeed(_clock, 6);
+                if (InputService.Pressed(GameAction.Speed64)) SkipWarningPanel.RequestSpeed(_clock, 7);
+                if (InputService.Pressed(GameAction.Speed128)) SkipWarningPanel.RequestSpeed(_clock, 8);
+                if (InputService.Pressed(GameAction.SkipDay)) SkipWarningPanel.RequestSkip(_clock, SimulationTime.MinutesPerDay);
                 if (_visible && InputService.Pressed(GameAction.Cancel)) _visible = false;
             }
             if (_win == null) Build();
@@ -202,7 +203,7 @@ namespace VillageLife.UI
                 int idx = SimulationTime.FirstFastSpeedIndex + i;
                 var b = Btn(SimulationTime.SpeedLabelOf(idx), bw, 30f, i > 0 ? 6f : 0f, () =>
                 {
-                    if (_clock != null) _clock.State.SetSpeedIndex(idx);
+                    if (_clock != null) SkipWarningPanel.RequestSpeed(_clock, idx);   // Stage 27
                 });
                 _speedButtons[i] = b;
                 speeds.Add(b);
@@ -413,7 +414,7 @@ namespace VillageLife.UI
         {
             if (_clock == null) return;
             _lastResult = null;
-            _clock.SkipAhead(minutes < 0f ? MinutesUntilMorning() : minutes);
+            SkipWarningPanel.RequestSkip(_clock, minutes < 0f ? MinutesUntilMorning() : minutes);   // Stage 27: warn if all may die
         }
 
         // ---------------------------------------------------------------- element helpers

@@ -137,8 +137,20 @@ namespace VillageLife.Settlements
         public List<VillageLife.Villagers.GraveData> Graves = new List<VillageLife.Villagers.GraveData>();
         public bool HasCemetery;
         public Vector3 Cemetery;
-        /// <summary>Stage 13: further cemeteries laid out when the earlier ones are full.</summary>
+        /// <summary>Stage 13: further cemeteries laid out when the earlier ones are full. Stage 26: old saves only; they are
+        /// merged into the one cemetery (which grows instead) the first time the settlement is simulated.</summary>
         public List<Vector3> MoreCemeteries = new List<Vector3>();
+        /// <summary>Stage 26: fence radius of the settlement's cemetery (0 = the smallest, 6.2); it grows so one plot is always free.</summary>
+        public float CemeteryRadius;
+        /// <summary>Stage 26: the point the main cemetery's gate faces when it came from another village (else the centre).</summary>
+        public Vector3 CemeteryToward;
+        public bool HasCemeteryToward;
+        /// <summary>Stage 26: cemeteries of villages that joined this one (union, conquest, an emptied neighbour): kept for ever.</summary>
+        public List<VillageLife.Villagers.CemeteryYard> InheritedYards = new List<VillageLife.Villagers.CemeteryYard>();
+        /// <summary>Stage 27: people whose unburied remains turned into a skeleton and then vanished (they can be raised).</summary>
+        public List<MissingRecord> Missing = new List<MissingRecord>();
+        /// <summary>Stage 27: memorial statues of the heroes of the village (great discoveries, defence of the village).</summary>
+        public List<StatueRecord> Statues = new List<StatueRecord>();
         public bool HasPasture;
         public Vector3 Pasture;
         /// <summary>Stage 24: a village on stilts over the water (decks, piers to the shore) and the shore its pier reaches.</summary>

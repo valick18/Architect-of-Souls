@@ -15,7 +15,9 @@ namespace VillageLife.Technologies
         // Stage 18 (appended)
         Gardening, RiceFarming, Milling, Baking, Cheesemaking, Smoking, Preserving, Beekeeping, Floriculture,
         // Stage 21
-        Viticulture, Winemaking, Waterwheel
+        Viticulture, Winemaking, Waterwheel,
+        // Stage 27
+        Orchards
     }
 
     public sealed class TechDef
@@ -93,6 +95,8 @@ namespace VillageLife.Technologies
             Add(TechId.Viticulture, "Виноградарство", "Лоза на сонячних схилах.", "Відкриває виноградники (тепло й сухо — найкраще).", 70f, TechId.Gardening);
             Add(TechId.Winemaking, "Виноробство", "Чани, бочки й терпіння.", "Відкриває виноробню: з винограду роблять вино — найдорожчий товар.", 80f, TechId.Viticulture, TechId.Pottery);
             Add(TechId.Waterwheel, "Водяне колесо", "Сила річки на жорнах.", "Відкриває водяний млин біля води: меле швидше за вітряк.", 75f, TechId.Milling);
+
+            Add(TechId.Orchards, "Садівництво", "Щеплення й догляд за деревами.", "Відкриває сади: люди висаджують яблуні, груші, вишні, сливи й горіхи, а ті щороку родять.", 55f, TechId.Gardening);   // Stage 27
 
             foreach (var d in All) d.Tier = TierOf(d, 0);
         }

@@ -36,6 +36,11 @@ namespace VillageLife.Villagers
         public double InspiredUntil;     // game minutes; works faster while blessed
         public bool Sick;
         public float SickHours;
+        /// <summary>Stage 26: what this person has learnt about treating illness with herbs, rest and broths (self-care
+        /// sessions, nursing others, being nursed, the healer's teaching). SettlementManager.SelfCare turns it into a skill.</summary>
+        public float HealingXp;
+        /// <summary>Stage 26: game minute until which the last remedy still works (the illness wears the body down slower).</summary>
+        public double TreatedUntil;
 
         // Family
         public int SpouseId = -1;

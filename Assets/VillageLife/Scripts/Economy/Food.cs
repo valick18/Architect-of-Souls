@@ -12,36 +12,40 @@ namespace VillageLife.Economy
         Wheat, Rice, Flour, Bread, Potato, Carrot, Cabbage, Beet, Onion, Fruit, Berries, Meat, Fish, Milk, Cheese, Eggs, Honey,
         SmokedMeat, SmokedFish, DriedFruit, Jam, Butter,
         // Stage 21
-        Grapes, Wine
+        Grapes, Wine,
+        // Stage 27: gathered in the wild and grown in gardens (appended: saves store the kind as an int)
+        Mushrooms, Nuts, Herbs, Cherries, Plums, Pears
     }
 
     public enum FoodGroup { Grain, Vegetables, Fruit, Animal, Prepared }
 
     public static class FoodInfo
     {
-        public const int Count = 24;
+        public const int Count = 30;
 
         static readonly string[] Names =
         {
             "Пшениця", "Рис", "Борошно", "Хліб", "Картопля", "Морква", "Капуста", "Буряк", "Цибуля", "Фрукти", "Ягоди", "М'ясо",
-            "Риба", "Молоко", "Сир", "Яйця", "Мед", "Копчене м'ясо", "Копчена риба", "Сухофрукти", "Варення", "Масло", "Виноград", "Вино"
+            "Риба", "Молоко", "Сир", "Яйця", "Мед", "Копчене м'ясо", "Копчена риба", "Сухофрукти", "Варення", "Масло", "Виноград", "Вино",
+            "Гриби", "Горіхи", "Лікарські трави", "Вишні", "Сливи", "Груші"
         };
 
         /// <summary>Nourishment of one unit (berries = 1). 0 = cannot be eaten as it is (wheat, flour).</summary>
-        static readonly float[] Value = { 0f, 1.2f, 0f, 1.8f, 1.3f, 0.9f, 1f, 1f, 0.6f, 1f, 1f, 1.6f, 1.6f, 1f, 1.7f, 1.2f, 1.4f, 1.8f, 1.8f, 1.3f, 1.4f, 1.2f, 1.0f, 0.8f };
+        static readonly float[] Value = { 0f, 1.2f, 0f, 1.8f, 1.3f, 0.9f, 1f, 1f, 0.6f, 1f, 1f, 1.6f, 1.6f, 1f, 1.7f, 1.2f, 1.4f, 1.8f, 1.8f, 1.3f, 1.4f, 1.2f, 1.0f, 0.8f, 1.1f, 1.5f, 0.4f, 0.9f, 1.0f, 1.0f };
 
         /// <summary>Share lost per day in storage (granary and pottery slow it down).</summary>
-        static readonly float[] Spoil = { 0.003f, 0.003f, 0.004f, 0.06f, 0.008f, 0.015f, 0.02f, 0.01f, 0.006f, 0.04f, 0.06f, 0.08f, 0.08f, 0.12f, 0.01f, 0.05f, 0f, 0.008f, 0.008f, 0.004f, 0.002f, 0.03f, 0.05f, 0f };
+        static readonly float[] Spoil = { 0.003f, 0.003f, 0.004f, 0.06f, 0.008f, 0.015f, 0.02f, 0.01f, 0.006f, 0.04f, 0.06f, 0.08f, 0.08f, 0.12f, 0.01f, 0.05f, 0f, 0.008f, 0.008f, 0.004f, 0.002f, 0.03f, 0.05f, 0f, 0.07f, 0.004f, 0.01f, 0.06f, 0.05f, 0.04f };
 
         /// <summary>Base market price in coins per unit.</summary>
-        static readonly float[] Price = { 1f, 1.3f, 1.8f, 3f, 1f, 1f, 1.1f, 1f, 1.1f, 1.6f, 1.2f, 2.2f, 2f, 1.3f, 3.2f, 1.5f, 4f, 3.4f, 3.2f, 2.6f, 3.4f, 3f, 1.8f, 5.5f };
+        static readonly float[] Price = { 1f, 1.3f, 1.8f, 3f, 1f, 1f, 1.1f, 1f, 1.1f, 1.6f, 1.2f, 2.2f, 2f, 1.3f, 3.2f, 1.5f, 4f, 3.4f, 3.2f, 2.6f, 3.4f, 3f, 1.8f, 5.5f, 1.6f, 2.4f, 2.8f, 1.8f, 1.7f, 1.7f };
 
         static readonly FoodGroup[] Groups =
         {
             FoodGroup.Grain, FoodGroup.Grain, FoodGroup.Grain, FoodGroup.Prepared, FoodGroup.Vegetables, FoodGroup.Vegetables, FoodGroup.Vegetables,
             FoodGroup.Vegetables, FoodGroup.Vegetables, FoodGroup.Fruit, FoodGroup.Fruit, FoodGroup.Animal, FoodGroup.Animal, FoodGroup.Animal,
             FoodGroup.Prepared, FoodGroup.Animal, FoodGroup.Prepared, FoodGroup.Prepared, FoodGroup.Prepared, FoodGroup.Prepared, FoodGroup.Prepared, FoodGroup.Prepared,
-            FoodGroup.Fruit, FoodGroup.Prepared
+            FoodGroup.Fruit, FoodGroup.Prepared,
+            FoodGroup.Vegetables, FoodGroup.Fruit, FoodGroup.Vegetables, FoodGroup.Fruit, FoodGroup.Fruit, FoodGroup.Fruit
         };
 
         static readonly string[] GroupNames = { "Зерно й борошно", "Овочі", "Фрукти та ягоди", "Від тварин", "Готові продукти" };

@@ -12,7 +12,9 @@ namespace VillageLife.Buildings
         // Stage 21
         Watermill, Winery,
         // Fix pack 6B (appended at the end: saves store the type as an int)
-        School }
+        School,
+        // Stage 27: a fenced garden where the villagers plant fruit trees
+        Garden }
 
     /// <summary>Static building rules (cost, work, beds, upgrades). Hut -> wooden house -> stone house (masonry).</summary>
     public static class BuildingCatalog
@@ -34,6 +36,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Watermill: return "Водяний млин";
                 case BuildingType.Winery: return "Виноробня";
                 case BuildingType.School: return "Школа";   // Fix pack 6B
+                case BuildingType.Garden: return "Сад";   // Stage 27
                 case BuildingType.Windmill: return "Вітряк";
                 case BuildingType.Bakery: return "Пекарня";
                 case BuildingType.Dairy: return "Сироварня";
@@ -62,6 +65,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Watermill: return 30f;
                 case BuildingType.Winery: return 22f;
                 case BuildingType.School: return 20f;   // Fix pack 6B
+                case BuildingType.Garden: return 8f;    // Stage 27: a wattle fence
                 case BuildingType.Windmill: return 28f;
                 case BuildingType.Bakery: return 22f;
                 case BuildingType.Dairy: return 20f;
@@ -90,6 +94,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Watermill: return 360f;
                 case BuildingType.Winery: return 280f;
                 case BuildingType.School: return 260f;   // Fix pack 6B
+                case BuildingType.Garden: return 140f;   // Stage 27
                 case BuildingType.Windmill: return 340f;
                 case BuildingType.Bakery: return 280f;
                 case BuildingType.Dairy: return 260f;
@@ -133,6 +138,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Watermill: return Technologies.TechTree.Has(s, Technologies.TechId.Waterwheel);
                 case BuildingType.Winery: return Technologies.TechTree.Has(s, Technologies.TechId.Winemaking);
                 case BuildingType.School: return Technologies.TechTree.Has(s, Technologies.TechId.Writing);   // Fix pack 6B
+                case BuildingType.Garden: return Technologies.TechTree.Has(s, Technologies.TechId.Orchards);   // Stage 27
                 case BuildingType.Windmill: return Technologies.TechTree.Has(s, Technologies.TechId.Milling);
                 case BuildingType.Bakery: return Technologies.TechTree.Has(s, Technologies.TechId.Baking);
                 case BuildingType.Dairy: return Technologies.TechTree.Has(s, Technologies.TechId.Cheesemaking);
@@ -158,6 +164,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Watermill: return "«Водяне колесо»";
                 case BuildingType.Winery: return "«Виноробство»";
                 case BuildingType.School: return "«Писемність»";   // Fix pack 6B
+                case BuildingType.Garden: return "«Садівництво»";   // Stage 27
                 case BuildingType.Windmill: return "«Млинарство»";
                 case BuildingType.Bakery: return "«Хлібопечення»";
                 case BuildingType.Dairy: return "«Сироваріння»";
@@ -187,6 +194,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Watermill: return 3.0f;
                 case BuildingType.Winery: return 2.9f;
                 case BuildingType.School: return 3.0f;   // Fix pack 6B
+                case BuildingType.Garden: return 3.6f;   // Stage 27
                 case BuildingType.Windmill: return 2.6f;
                 case BuildingType.Bakery: return 3.0f;
                 case BuildingType.Dairy: return 2.8f;

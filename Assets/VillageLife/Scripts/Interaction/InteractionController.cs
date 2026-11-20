@@ -313,6 +313,8 @@ namespace VillageLife.Interaction
             SelectAnimal(animal);   // Stage 25 (clears villager and building when set; null = empty ground)
             if (v == null && animal == null && SelectedBuilding == null)   // Stage 16: the cemetery window
             {
+                var statue = PickUnder<VillageLife.Graphics.StatueView>(screenPos, null);   // Stage 27: whose memorial and for what
+                if (statue != null && statue.Record != null) { VillageLife.UI.StatuePanel.Open(statue.Record); return; }
                 var cemetery = PickUnder<CemeteryView>(screenPos, null);
                 if (cemetery != null && cemetery.SettlementId >= 0) VillageLife.UI.CemeteryPanel.Open(cemetery.SettlementId, cemetery.Yard);
             }

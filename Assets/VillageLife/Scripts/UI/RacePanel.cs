@@ -1,0 +1,508 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using VillageLife.Core;
+using VillageLife.Interaction;
+using VillageLife.UI.Toolkit;
+using VillageLife.Villagers;
+
+namespace VillageLife.UI
+{
+    /// <summary>
+    /// Stage 27: «Народи світу» — the god creates his own races. For each race he designs the first man and the first
+    /// woman in every detail (skin, hair and its cut, beard, eyes, clothes, height, build, head, ears, horns, tail) and
+    /// the body plan and character of the whole race (size, length of life, speed, learning, climate, the eight traits,
+    /// how alike its members are). Everybody else of the race — children, wanderers, the people the god creates — is
+    /// made in their likeness. Relations: how each race feels about every other race (and about its own kind); the
+    /// settlements of the races drift towards these attitudes. «Заснувати плем'я» founds a tribe of the race whose first
+    /// pair is exactly the designed one.
+    /// </summary>
+    public sealed class RacePanel : MonoBehaviour
+    {
+        public static RacePanel Instance { get; private set; }
+        const float WinWidth = 720f;
+        const float ListWidth = 170f;
+        const float EdWidth = WinWidth - ListWidth - 28f - 30f;
+
+        bool _open, _rebuild = true, _dirtyApply;
+        float _applyTimer;
+        string _selected = RaceBook.HumanId;
+        bool _female;
+        VisualElement _win, _list, _editor;
+        ScrollView _edScroll;
+        Image _preview;
+        Label _status;
+        VillagerData _previewData;
+        bool _suspendedByMe;
+
+        static readonly Color[] SkinPalette =
+        {
+            new Color(0.98f, 0.84f, 0.72f), new Color(0.92f, 0.74f, 0.60f), new Color(0.80f, 0.60f, 0.45f), new Color(0.62f, 0.44f, 0.32f),
+            new Color(0.45f, 0.31f, 0.22f), new Color(0.30f, 0.2f, 0.15f), new Color(0.55f, 0.72f, 0.45f), new Color(0.48f, 0.62f, 0.85f),
+            new Color(0.7f, 0.72f, 0.76f), new Color(0.82f, 0.4f, 0.35f), new Color(0.66f, 0.5f, 0.8f), new Color(0.95f, 0.93f, 0.9f)
+        };
+        static readonly Color[] HairPalette =
+        {
+            new Color(0.10f, 0.08f, 0.07f), new Color(0.30f, 0.18f, 0.10f), new Color(0.55f, 0.36f, 0.18f), new Color(0.85f, 0.70f, 0.40f),
+            new Color(0.60f, 0.22f, 0.10f), new Color(0.92f, 0.9f, 0.85f), new Color(0.55f, 0.56f, 0.6f), new Color(0.2f, 0.45f, 0.25f),
+            new Color(0.25f, 0.35f, 0.75f), new Color(0.75f, 0.15f, 0.2f), new Color(0.6f, 0.3f, 0.7f), new Color(0.95f, 0.75f, 0.2f)
+        };
+        static readonly Color[] ClothPalette =
+        {
+            new Color(0.70f, 0.25f, 0.20f), new Color(0.25f, 0.45f, 0.70f), new Color(0.85f, 0.65f, 0.25f), new Color(0.35f, 0.55f, 0.30f),
+            new Color(0.55f, 0.35f, 0.60f), new Color(0.80f, 0.78f, 0.70f), new Color(0.45f, 0.30f, 0.20f), new Color(0.15f, 0.15f, 0.18f),
+            new Color(0.9f, 0.9f, 0.92f), new Color(0.2f, 0.55f, 0.55f), new Color(0.6f, 0.1f, 0.15f), new Color(0.35f, 0.38f, 0.45f)
+        };
+        static readonly Color[] HornPalette =
+        {
+            new Color(0f, 0f, 0f, 0f), new Color(0.3f, 0.25f, 0.2f), new Color(0.15f, 0.13f, 0.12f), new Color(0.75f, 0.55f, 0.3f),
+            new Color(0.8f, 0.2f, 0.15f), new Color(0.6f, 0.62f, 0.66f)
+        };
+
+        public static void Toggle()
+        {
+            if (Instance == null) Instance = new GameObject("RacePanel").AddComponent<RacePanel>();
+            Instance._open = !Instance._open;
+            Instance._rebuild = true;
+        }
+
+        public static void Open(string raceId = null)
+        {
+            if (Instance == null) Instance = new GameObject("RacePanel").AddComponent<RacePanel>();
+            Instance._open = true;
+            if (!string.IsNullOrEmpty(raceId)) Instance._selected = raceId;
+            Instance._rebuild = true;
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            if (_win != null) _win.RemoveFromHierarchy();
+            if (_suspendedByMe) InputService.Suspended = false;
+        }
+
+        void Update()
+        {
+            if (_win == null) Build();
+            if (_win == null) return;
+            bool show = _open && !MainMenuPanel.IsBlocking;
+            _win.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            Keyboard(show);
+            if (!show) return;
+            _win.style.height = Mathf.Min(760f, UiToolkitRoot.PanelHeight() - 100f);
+            if (_rebuild) { _rebuild = false; Rebuild(); }
+            if (_dirtyApply)
+            {
+                _applyTimer -= Time.unscaledDeltaTime;
+                if (_applyTimer <= 0f)
+                {
+                    _dirtyApply = false;
+                    var r = RaceBook.Get(_selected);
+                    if (r != null) RaceBook.Register(r);
+                    RefreshPreview();
+                }
+            }
+            if (_preview != null && _previewData != null)
+            {
+                var photo = PortraitStudio.Get(_previewData);
+                if (photo != null && _preview.image != photo) { _preview.scaleMode = ScaleMode.ScaleAndCrop; _preview.image = photo; }
+            }
+        }
+
+        void Keyboard(bool shown)
+        {
+            bool typing = false;
+            if (shown)
+            {
+                var fc = _win.panel != null ? _win.panel.focusController : null;
+                var f = fc != null ? fc.focusedElement as VisualElement : null;
+                typing = f != null && (f is TextField || f.GetFirstAncestorOfType<TextField>() != null) && _win.Contains(f);
+            }
+            if (typing && !InputService.Suspended) { InputService.Suspended = true; _suspendedByMe = true; }
+            else if (!typing && _suspendedByMe) { InputService.Suspended = false; _suspendedByMe = false; }
+        }
+
+        void Build()
+        {
+            var ui = UiToolkitRoot.Ensure(gameObject);
+            if (ui == null || ui.Root == null) return;
+            _win = UiToolkitRoot.Window("Народи світу", () => _open = false, WinWidth);
+            _win.style.left = 300;
+            _win.style.top = 56;
+            var body = UiToolkitRoot.Row();
+            body.style.alignItems = Align.Stretch;
+            body.style.flexGrow = 1;
+            body.style.flexShrink = 1;
+            _list = new VisualElement();
+            _list.style.width = ListWidth;
+            _list.style.flexShrink = 0;
+            _list.style.marginRight = 10;
+            body.Add(_list);
+            _editor = new VisualElement();
+            _editor.style.width = EdWidth;
+            _editor.style.flexGrow = 1;
+            _editor.style.flexShrink = 1;
+            _edScroll = UiToolkitRoot.Scroll(4000f);
+            _edScroll.style.flexGrow = 1;
+            _editor.Add(_edScroll);
+            body.Add(_editor);
+            _win.Add(body);
+            _status = UiToolkitRoot.Label("", 13, UiToolkitRoot.Accent);
+            _status.style.marginTop = 4;
+            _win.Add(_status);
+            _win.style.display = DisplayStyle.None;
+            ui.Add(_win);
+        }
+
+        // ---------------------------------------------------------------- the list of races
+
+        void Rebuild()
+        {
+            _list.Clear();
+            _list.Add(UiToolkitRoot.Label("Народи", 15, UiToolkitRoot.Accent, true));
+            AddRaceButton(RaceBook.HumanId, SpeciesRegistry.Get(RaceBook.HumanId).DisplayName + " (споконвічні)");
+            foreach (var r in RaceBook.Races) if (r != null) AddRaceButton(r.Id, r.Name);
+            var add = UiToolkitRoot.Button("+ Створити народ", null, () =>
+            {
+                var root = GameRoot.Instance;
+                int day = root != null && root.Clock != null ? root.Clock.State.Day : 1;
+                var r = RaceBook.Create("Народ " + (RaceBook.Races.Count + 1), day, new System.Random(System.Environment.TickCount));
+                _selected = r.Id;
+                _status.text = "Створено новий народ. Задайте вигляд першого чоловіка й першої жінки — усі інші будуть схожі на них.";
+                _rebuild = true;
+            });
+            add.style.marginTop = 8;
+            UiToolkitRoot.SetOn(add, true);
+            _list.Add(add);
+            var hint = UiToolkitRoot.Label("Діти, мандрівники й люди, яких створює бог, народжуються на подобу першої пари свого народу.", 12, UiToolkitRoot.TextDim);
+            hint.style.marginTop = 8;
+            _list.Add(hint);
+            BuildEditor();
+        }
+
+        void AddRaceButton(string id, string text)
+        {
+            var b = UiToolkitRoot.Button(text, null, () => { _selected = id; _rebuild = true; _status.text = ""; });
+            b.style.marginBottom = 3;
+            b.style.width = ListWidth - 4;
+            UiToolkitRoot.SetOn(b, _selected == id);
+            _list.Add(b);
+        }
+
+        // ---------------------------------------------------------------- the editor
+
+        void BuildEditor()
+        {
+            float keep = _edScroll.scrollOffset.y;
+            _edScroll.Clear();
+            var r = RaceBook.Get(_selected);
+            if (r == null) _selected = RaceBook.HumanId;
+            if (r == null)
+            {
+                Header("Люди");
+                Note("Споконвічний народ планети. Їхній вигляд різноманітний. Ви можете задати, як люди ставляться до інших народів.");
+                Relations(RaceBook.HumanId);
+                _preview = null;
+                _previewData = null;
+                return;
+            }
+
+            // name and the preview of the first pair
+            var top = UiToolkitRoot.Row();
+            top.style.alignItems = Align.FlexStart;
+            _preview = new Image { scaleMode = ScaleMode.ScaleToFit };
+            _preview.style.width = 112;
+            _preview.style.height = 112;
+            _preview.style.flexShrink = 0;
+            _preview.style.marginRight = 10;
+            top.Add(_preview);
+            var col = new VisualElement();
+            col.style.flexGrow = 1;
+            col.style.flexShrink = 1;
+            col.Add(SmallLabel("Назва народу"));
+            col.Add(Field(r.Name, 24, v => r.Name = v));
+            col.Add(SmallLabel("Про цей народ"));
+            col.Add(Field(r.Description, 120, v => r.Description = v));
+            var who = UiToolkitRoot.Row();
+            who.style.marginTop = 4;
+            var mb = UiToolkitRoot.Button("Перший чоловік", null, () => { _female = false; _rebuild = true; });
+            var fb = UiToolkitRoot.Button("Перша жінка", null, () => { _female = true; _rebuild = true; });
+            UiToolkitRoot.SetOn(mb, !_female);
+            UiToolkitRoot.SetOn(fb, _female);
+            who.Add(mb);
+            who.Add(fb);
+            col.Add(who);
+            top.Add(col);
+            _edScroll.Add(top);
+            RefreshPreview();
+
+            var a = _female ? r.Female : r.Male;
+            Header(_female ? "Перша жінка народу" : "Перший чоловік народу");
+            var names = UiToolkitRoot.Row();
+            var nameCol = new VisualElement(); nameCol.style.width = EdWidth * 0.5f - 6f;
+            nameCol.Add(SmallLabel("Ім'я (порожньо = як випаде)"));
+            nameCol.Add(Field(_female ? r.FemaleName : r.MaleName, 24, v => { if (_female) r.FemaleName = v; else r.MaleName = v; }));
+            var famCol = new VisualElement(); famCol.style.width = EdWidth * 0.5f - 6f; famCol.style.marginLeft = 8;
+            famCol.Add(SmallLabel("Прізвище роду"));
+            famCol.Add(Field(r.FamilyName, 24, v => r.FamilyName = v));
+            names.Add(nameCol);
+            names.Add(famCol);
+            _edScroll.Add(names);
+
+            Swatches("Шкіра", SkinPalette, () => a.Skin, c => { a.Skin = c; if (!_female) r.Female.Skin = Color.Lerp(r.Female.Skin, c, 0.85f); });
+            Swatches("Волосся", HairPalette, () => a.Hair, c => a.Hair = c);
+            Swatches("Одяг", ClothPalette, () => a.Clothes, c => a.Clothes = c);
+            Swatches("Штани / спідниця", ClothPalette, () => a.Pants, c => a.Pants = Color.Lerp(c, Color.black, 0.35f));
+            Choice("Зачіска", Appearance.HairCutNames, () => a.HairCut, i => a.HairCut = i);
+            if (!_female) Choice("Борода", Appearance.BeardNames, () => a.Beard, i => a.Beard = i);
+            Choice("Очі", Appearance.EyeNames, () => a.EyeColor, i => a.EyeColor = i);
+            Choice("Вуха", Appearance.EarNames, () => a.Ears, i => a.Ears = i);
+            Choice("Роги", Appearance.HornNames, () => a.Horns, i => a.Horns = i);
+            if (a.Horns > 0) Swatches("Колір рогів", HornPalette, () => a.HornColor, c => a.HornColor = c);
+            Choice("Хвіст", Appearance.TailNames, () => a.Tail, i => a.Tail = i);
+            SliderRow("Зріст", 0.75f, 1.3f, a.Height, v => a.Height = v, v => Mathf.RoundToInt(v * 100f) + "%");
+            SliderRow("Статура", 0.8f, 1.25f, a.Build, v => a.Build = v, v => v < 0.92f ? "худорлява" : v > 1.1f ? "кремезна" : "звичайна");
+            SliderRow("Голова", 0.8f, 1.3f, a.HeadScale, v => a.HeadSize = v, v => Mathf.RoundToInt(v * 100f) + "%");
+            var copy = UiToolkitRoot.Button(_female ? "Взяти риси чоловіка (вуха, роги, хвіст, очі)" : "Передати ці риси жінці", null, () =>
+            {
+                var from = r.Male;
+                var to = r.Female;
+                to.Ears = from.Ears; to.Horns = from.Horns; to.Tail = from.Tail; to.EyeColor = from.EyeColor; to.HornColor = from.HornColor; to.HeadSize = from.HeadSize;
+                MarkDirty();
+                _rebuild = true;
+            });
+            copy.style.alignSelf = Align.FlexStart;
+            copy.style.marginTop = 4;
+            _edScroll.Add(copy);
+
+            Header("Тіло й життя народу");
+            SliderRow("Розмір тіла", 0.6f, 1.5f, r.BodyScale, v => r.BodyScale = v, v => Mathf.RoundToInt(v * 100f) + "%");
+            SliderRow("Тривалість життя", 30f, 300f, r.LifespanYears, v => r.LifespanYears = v, v => Mathf.RoundToInt(v) + " р.");
+            SliderRow("Швидкість ходи", 0.4f, 1.6f, r.WalkSpeed, v => r.WalkSpeed = v, v => (v / 0.8f).ToString("0.00") + "×");
+            SliderRow("Навчання", 0.3f, 3f, r.LearningRate, v => r.LearningRate = v, v => v.ToString("0.0") + "×");
+            SliderRow("Холод до", -30f, 20f, r.MinComfortTemp, v => r.MinComfortTemp = v, v => Mathf.RoundToInt(v) + " °C");
+            SliderRow("Спека до", 15f, 50f, r.MaxComfortTemp, v => r.MaxComfortTemp = v, v => Mathf.RoundToInt(v) + " °C");
+            SliderRow("Схожість", 0f, 1f, 1f - r.Variation, v => r.Variation = 1f - v, v => v > 0.85f ? "усі як одна родина" : v > 0.55f ? "дуже схожі" : v > 0.3f ? "схожі" : "різноманітні");
+
+            Header("Вдача народу");
+            for (int i = 0; i < PersonalityTraits.Count; i++)
+            {
+                int t = i;
+                SliderRow(PersonalityTraits.Names[i], 0f, 1f, r.Traits[i], v => r.Traits[t] = v, v => Mathf.RoundToInt(v * 100f) + "");
+            }
+
+            Relations(r.Id);
+
+            Header("Дії");
+            var acts = UiToolkitRoot.Row();
+            acts.style.flexWrap = Wrap.Wrap;
+            var found = UiToolkitRoot.Button("Заснувати плем'я цього народу", null, () => Found(r));
+            UiToolkitRoot.SetOn(found, true);
+            acts.Add(found);
+            var pick = UiToolkitRoot.Button("Обрати для сил «Чоловік» / «Жінка»", null, () =>
+            {
+                var it = GameRoot.Instance != null ? GameRoot.Instance.Interaction : null;
+                var sp = SpeciesRegistry.TryGet(r.Id);
+                if (it != null && sp != null) { it.SelectedSpecies = sp; _status.text = "Сили «Чоловік» і «Жінка» тепер створюють народ «" + r.Name + "»"; }
+            });
+            acts.Add(pick);
+            var del = UiToolkitRoot.Button("Видалити народ", null, () => Delete(r));
+            acts.Add(del);
+            _edScroll.Add(acts);
+            _edScroll.schedule.Execute(() => _edScroll.scrollOffset = new Vector2(0f, keep));
+        }
+
+        void Relations(string raceId)
+        {
+            Header("Стосунки з іншими народами");
+            Note("Від -100 (вороги) до 100 (братні народи). Стосунки їхніх поселень поволі тягнуться до цієї думки; перша зустріч теж нею забарвлена.");
+            var ids = new List<string> { RaceBook.HumanId };
+            foreach (var x in RaceBook.Races) if (x != null) ids.Add(x.Id);
+            foreach (var other in ids)
+            {
+                string o = other;
+                string label = o == raceId ? "До своїх" : RaceBook.NameOf(o);
+                SliderRow(label, -100f, 100f, RaceBook.Relation(raceId, o), v => RaceBook.SetRelation(raceId, o, v),
+                          v => Mathf.RoundToInt(v) + " · " + RaceBook.AttitudeLabel(v), false);
+            }
+        }
+
+        void Found(RaceRecord r)
+        {
+            RaceBook.Register(r);
+            var root = GameRoot.Instance;
+            var it = root != null ? root.Interaction : null;
+            var sp = SpeciesRegistry.TryGet(r.Id);
+            if (it == null || sp == null) return;
+            it.SelectedSpecies = sp;
+            it.BeginCreateLife();
+            _open = false;
+            Notifications.Post("Оберіть місце для племені народу «" + r.Name + "»: перша пара буде саме такою, як ви її створили");
+        }
+
+        void Delete(RaceRecord r)
+        {
+            var sm = GameRoot.Instance != null ? GameRoot.Instance.SettlementSystem : null;
+            if (sm != null)
+            {
+                foreach (var v in sm.Villagers) if (v != null && v.Alive && v.SpeciesId == r.Id) { _status.text = "Народ «" + r.Name + "» ще живе на планеті: видалити не можна"; return; }
+                foreach (var s in sm.Settlements) if (s != null && !s.Erased && s.SpeciesId == r.Id) { _status.text = "Є поселення народу «" + r.Name + "»: видалити не можна"; return; }
+            }
+            var it = GameRoot.Instance != null ? GameRoot.Instance.Interaction : null;
+            if (it != null && it.SelectedSpecies != null && it.SelectedSpecies.Id == r.Id) it.SelectedSpecies = SpeciesRegistry.Get(RaceBook.HumanId);
+            RaceBook.Remove(r);
+            _selected = RaceBook.HumanId;
+            _status.text = "Народ видалено";
+            _rebuild = true;
+        }
+
+        void RefreshPreview()
+        {
+            var r = RaceBook.Get(_selected);
+            if (r == null || _preview == null) { _previewData = null; return; }
+            int index = 0;
+            for (int i = 0; i < RaceBook.Races.Count; i++) if (RaceBook.Races[i] == r) index = i;
+            var a = (_female ? r.Female : r.Male).Clone();
+            _previewData = new VillagerData
+            {
+                Id = -1000 - index * 2 - (_female ? 1 : 0), SpeciesId = r.Id, Gender = _female ? Gender.Female : Gender.Male, AgeYears = 25f,
+                Appearance = a, Traits = r.Traits != null ? r.Traits.Clone() : PersonalityTraits.Random(new System.Random(1)),
+                FirstName = _female ? r.FemaleName : r.MaleName, FamilyName = r.FamilyName
+            };
+        }
+
+        void MarkDirty()
+        {
+            _dirtyApply = true;
+            _applyTimer = 0.4f;
+        }
+
+        // ---------------------------------------------------------------- controls
+
+        void Header(string text)
+        {
+            var l = UiToolkitRoot.Label(text, 15, UiToolkitRoot.Accent, true);
+            l.style.marginTop = 10;
+            l.style.marginBottom = 2;
+            _edScroll.Add(l);
+        }
+
+        void Note(string text)
+        {
+            var l = UiToolkitRoot.Label(text, 12, UiToolkitRoot.TextDim);
+            l.style.width = EdWidth - 20f;
+            _edScroll.Add(l);
+        }
+
+        static Label SmallLabel(string text) => UiToolkitRoot.Label(text, 12, UiToolkitRoot.TextDim);
+
+        TextField Field(string value, int max, System.Action<string> set)
+        {
+            var f = new TextField { maxLength = max };
+            f.SetValueWithoutNotify(value ?? "");
+            f.style.height = 26;
+            f.style.fontSize = 14;
+            f.style.marginLeft = 0;
+            f.RegisterValueChangedCallback(e => { set(e.newValue ?? ""); MarkDirty(); });
+            return f;
+        }
+
+        void Swatches(string label, Color[] palette, System.Func<Color> get, System.Action<Color> set)
+        {
+            var row = UiToolkitRoot.Row();
+            row.style.marginTop = 3;
+            var l = UiToolkitRoot.Label(label, 13, UiToolkitRoot.Text);
+            l.style.width = 120;
+            l.style.flexShrink = 0;
+            row.Add(l);
+            var buttons = new List<Button>();
+            Color now = get();
+            for (int i = 0; i < palette.Length; i++)
+            {
+                Color c = palette[i];
+                var b = new Button { text = c.a < 0.05f ? "×" : "" };
+                b.style.width = 24; b.style.height = 22;
+                b.style.marginLeft = b.style.marginRight = 1;
+                b.style.backgroundColor = c.a < 0.05f ? new Color(0.86f, 0.8f, 0.66f) : c;
+                b.style.borderTopWidth = b.style.borderBottomWidth = b.style.borderLeftWidth = b.style.borderRightWidth = 2;
+                b.clicked += () =>
+                {
+                    set(c);
+                    foreach (var o in buttons) Outline(o, false);
+                    Outline(b, true);
+                    MarkDirty();
+                };
+                Outline(b, Close(now, c));
+                buttons.Add(b);
+                row.Add(b);
+            }
+            _edScroll.Add(row);
+        }
+
+        static bool Close(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) + Mathf.Abs(a.a - b.a) * (b.a < 0.05f ? 1f : 0f) < 0.06f;
+
+        static void Outline(Button b, bool on)
+        {
+            Color c = on ? Color.white : new Color(0f, 0f, 0f, 0.4f);
+            b.style.borderTopColor = b.style.borderBottomColor = b.style.borderLeftColor = b.style.borderRightColor = c;
+        }
+
+        void Choice(string label, string[] names, System.Func<int> get, System.Action<int> set)
+        {
+            var wrap = new VisualElement();
+            wrap.style.marginTop = 3;
+            var l = UiToolkitRoot.Label(label, 13, UiToolkitRoot.Text);
+            wrap.Add(l);
+            var row = UiToolkitRoot.Row();
+            row.style.flexWrap = Wrap.Wrap;
+            var buttons = new List<Button>();
+            int cur = get();
+            for (int i = 0; i < names.Length; i++)
+            {
+                int idx = i;
+                var b = UiToolkitRoot.Button(names[i], null, null);
+                b.style.height = 22;
+                b.style.fontSize = 12;
+                b.style.marginBottom = 2;
+                b.clicked += () =>
+                {
+                    set(idx);
+                    for (int k = 0; k < buttons.Count; k++) UiToolkitRoot.SetOn(buttons[k], k == idx);
+                    MarkDirty();
+                    if (label == "Роги") _rebuild = true;   // the horn colour row appears / disappears
+                };
+                UiToolkitRoot.SetOn(b, i == cur);
+                buttons.Add(b);
+                row.Add(b);
+            }
+            wrap.Add(row);
+            _edScroll.Add(wrap);
+        }
+
+        void SliderRow(string label, float lo, float hi, float value, System.Action<float> set, System.Func<float, string> show, bool applies = true)
+        {
+            var row = UiToolkitRoot.Row();
+            row.style.marginTop = 2;
+            var l = UiToolkitRoot.Label(label, 13, UiToolkitRoot.Text);
+            l.style.width = 140;
+            l.style.flexShrink = 0;
+            row.Add(l);
+            var s = new Slider(lo, hi);
+            s.SetValueWithoutNotify(Mathf.Clamp(value, lo, hi));
+            s.style.flexGrow = 1;
+            s.style.height = 20;
+            var val = UiToolkitRoot.Label(show(value), 12, UiToolkitRoot.TextDim);
+            val.style.width = 150;
+            val.style.flexShrink = 0;
+            s.RegisterValueChangedCallback(e =>
+            {
+                set(e.newValue);
+                val.text = show(e.newValue);
+                if (applies) MarkDirty();
+            });
+            row.Add(s);
+            row.Add(val);
+            _edScroll.Add(row);
+        }
+    }
+}

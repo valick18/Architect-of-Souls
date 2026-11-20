@@ -109,13 +109,11 @@ namespace VillageLife.Settlements
                         else if (DamagePasture(s, dir, radius) > 0) fences++;
                     }
                 }
-                // bodies waiting for burial
+                // Stage 26: bodies waiting for burial and cemeteries are never wiped out (the dead keep their graves;
+                // a body still on the ground is buried later as usual); the blast is only counted for the message.
                 EnsureFuneralLists(s);
-                for (int i = s.Corpses.Count - 1; i >= 0; i--)
-                    if (SphericalMath.ArcDistance(s.Corpses[i].Position, dir, rp) <= radius) RemoveCorpse(s, s.Corpses[i]);
-                // cemeteries the meteor touches vanish with their graves
                 for (int k = YardCount(s) - 1; k >= 0; k--)
-                    if (SphericalMath.ArcDistance(YardCenter(s, k), dir, rp) <= radius + CemeteryView.FenceRadius) { RemoveYard(rt, k); yards++; }
+                    if (SphericalMath.ArcDistance(YardCenter(s, k), dir, rp) <= radius + YardRadius(s, k)) yards++;
                 _roadsDirty = true;
             }
 
@@ -128,7 +126,7 @@ namespace VillageLife.Settlements
             var parts = new List<string>();
             if (people > 0) parts.Add("загинуло людей: " + people + (names.Count > 0 ? " (" + string.Join(", ", names) + (people > names.Count ? "..." : "") + ")" : ""));
             if (houses > 0) parts.Add("знищено будівель: " + houses);
-            if (yards > 0) parts.Add("зникло кладовищ: " + yards);
+            if (yards > 0) parts.Add("кладовищ під вогнем: " + yards + " (могили вціліли)");
             if (trees > 0) parts.Add("дерев, кущів і скель: " + trees);
             if (beasts > 0) parts.Add("тварин: " + beasts);
             if (dens > 0) parts.Add("лігв: " + dens);
@@ -203,27 +201,7 @@ namespace VillageLife.Settlements
             s.Buildings.Remove(b);
         }
 
-        /// <summary>Removes cemetery k with all its graves; the yards after it move down one place.</summary>
-        void RemoveYard(SettlementRuntime rt, int k)
-        {
-            var s = rt.Data;
-            s.Graves.RemoveAll(g => g == null || g.Yard == k);
-            foreach (var g in s.Graves) if (g.Yard > k) g.Yard--;
-            foreach (var c in s.Corpses) if (c.HasPlot) { ReleaseDigger(c, false); c.HasPlot = false; }
-            if (k == 0)
-            {
-                if (s.MoreCemeteries.Count > 0) { s.Cemetery = s.MoreCemeteries[0]; s.MoreCemeteries.RemoveAt(0); }
-                else s.HasCemetery = false;
-            }
-            else if (k - 1 < s.MoreCemeteries.Count) s.MoreCemeteries.RemoveAt(k - 1);
-            for (int i = 0; i < 64; i++)
-            {
-                if (_cemeteryViews.TryGetValue(s.Id * 64 + i, out var cv) && cv != null) Destroy(cv.gameObject);
-                _cemeteryViews.Remove(s.Id * 64 + i);
-            }
-            if (s.HasCemetery) EnsureCemetery(rt);
-            _roadsDirty = true;
-        }
+        // Stage 26: RemoveYard (a meteor wiped a cemetery with its graves) is gone: a cemetery stays in every case.
 
         /// <summary>Destroys every scenery object inside the radius (the campfire and roads stay: the village goes on).</summary>
         void ClearSceneryAt(Vector3 dir, float radius)

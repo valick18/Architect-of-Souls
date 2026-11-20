@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using VillageLife.Buildings;
 using VillageLife.Core;
 using VillageLife.Economy;
 using VillageLife.Graphics;
@@ -151,6 +152,7 @@ namespace VillageLife.Settlements
             if (ia >= 0 && ib >= 0) return false;
             if (ia >= 0) relation = a.ContactRelations[ia];          // repair a one-sided contact
             else if (ib >= 0) relation = b.ContactRelations[ib];
+            if (ia < 0 && ib < 0) relation += RaceBook.FirstContact(a.SpeciesId, b.SpeciesId);   // Stage 27: what their races think of each other
             relation = Mathf.Clamp(relation, -100f, 100f);
             if (ia < 0) { a.Contacts.Add(b.Id); a.ContactRelations.Add(relation); a.ContactQuarrel.Add(false); a.ContactTradesToday.Add(0); }
             if (ib < 0) { b.Contacts.Add(a.Id); b.ContactRelations.Add(relation); b.ContactQuarrel.Add(false); b.ContactTradesToday.Add(0); }
@@ -264,6 +266,7 @@ namespace VillageLife.Settlements
                     float delta = trades;
                     if (hostile) delta -= 2f;
                     else if (before < 0f && trades == 0) delta += 1f;
+                    delta += RaceBook.DailyDrift(a.SpeciesId, b.SpeciesId, before);   // Stage 27: the attitude the god set between the races
                     float after = Mathf.Clamp(before + delta, -100f, 100f);
                     SetRelation(a, b, after);
                     a.ContactTradesToday[k] = 0;
@@ -628,7 +631,10 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             int pop = rt.Population;
-            if (pop < 6 || !(pop > s.Beds + 6 || pop > 60)) return;   // Fix pack 6B: was pop > 35: every village was split at 35 people
+            // Stage 26: no size limit: a village is never split because it is big (was: more than 60 people). A group leaves
+            // only when the village is badly overcrowded AND there is no room left to build a home inside its borders.
+            if (pop < 6 || pop <= s.Beds + 6) return;
+            if (FindBuildingSpot(rt, BuildingType.Hut).HasValue) return;
             if (day - s.LastMigrationDay < MigrationIntervalDays) return;
             s.LastMigrationDay = day; // also when nobody leaves: try again in 3 days
             var sp = SpeciesRegistry.Get(s.SpeciesId);

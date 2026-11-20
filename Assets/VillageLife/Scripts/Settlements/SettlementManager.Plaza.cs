@@ -72,7 +72,7 @@ namespace VillageLife.Settlements
                 if (b.Type == BuildingType.Farm) { if (SphericalMath.ArcDistance(d, b.Position, R) < FieldHalf * 1.45f) return true; continue; }
                 if (SphericalMath.ArcDistance(d, b.Position, R) < BuildingCatalog.Footprint(b.Type) + 0.4f) return true;
             }
-            for (int k = 0; k < YardCount(s); k++) if (SphericalMath.ArcDistance(d, YardCenter(s, k), R) < CemeteryView.FenceRadius + 0.5f) return true;
+            for (int k = 0; k < YardCount(s); k++) if (SphericalMath.ArcDistance(d, YardCenter(s, k), R) < YardRadius(s, k) + 0.5f) return true;
             if (s.HasPasture && SphericalMath.ArcDistance(d, s.Pasture, R) < PastureRadiusOf(s) + 0.4f) return true;
             return false;
         }
@@ -143,7 +143,7 @@ namespace VillageLife.Settlements
             }
             if (s.PlazaLevel > 0 && SphericalMath.ArcDistance(d, s.Center, R) < PlazaRadius(rt, s.PlazaLevel) + 1f) return true;
             if (IsPaved(rt, d)) return true;   // Stage 25: the paved village
-            for (int k = 0; k < YardCount(s); k++) if (SphericalMath.ArcDistance(d, YardCenter(s, k), R) < CemeteryView.FenceRadius + 1.2f) return true;
+            for (int k = 0; k < YardCount(s); k++) if (SphericalMath.ArcDistance(d, YardCenter(s, k), R) < YardRadius(s, k) + 1.2f) return true;
             if (s.HasPasture && SphericalMath.ArcDistance(d, s.Pasture, R) < PastureRadiusOf(s) + 0.5f) return true;
             return false;
         }

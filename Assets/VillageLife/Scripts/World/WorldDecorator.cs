@@ -193,6 +193,17 @@ namespace VillageLife.World
         public static ResourceNodeView SpawnTree(Transform parent, Planet planet, Vector3 d, System.Random rng, ResourceNode node, Biome biome)
         {
             int v = rng.Next(AssetLibrary.Variants);
+            if (node != null && FloraInfo.IsTree(node.Flora))   // Stage 27: birch, oak, spruce, willow, maple, palm, linden
+            {
+                int f = node.Flora;
+                var ft = Anchor(parent, planet, d, rng, FloraInfo.Name(f), 0.85f, 1.3f, 0.45f, 0f);
+                var ftrunk = AssetLibrary.FloraTrunk(f, v).Spawn("Trunk", ft);
+                var fcrown = AssetLibrary.FloraCrown(f, v, f == (int)FloraKind.Spruce && biome != Biome.Forest).Spawn("Crown", ft);
+                var fview = ft.gameObject.AddComponent<ResourceNodeView>();
+                fview.Bind(node, new[] { fcrown }, ftrunk.transform, f == (int)FloraKind.Oak ? 2.2f : 1.6f, 1.6f);
+                ft.gameObject.AddComponent<WindSway>();
+                return fview;
+            }
             bool conifer = biome == Biome.Tundra || biome == Biome.Mountain || biome == Biome.Snow ||
                            (biome == Biome.Forest && planet.Data.Sample(d).TemperatureC < 9f);
             var t = Anchor(parent, planet, d, rng, conifer ? "Pine" : "Tree", 0.85f, 1.35f, 0.45f, 0f);
@@ -215,6 +226,7 @@ namespace VillageLife.World
 
         public static ResourceNodeView SpawnBerryBush(Transform parent, Planet planet, Vector3 d, System.Random rng, ResourceNode node)
         {
+            if (node != null && node.Flora != 0) return FloraDecorator.SpawnWildPlant(parent, planet, d, rng, node);   // Stage 27
             int v = rng.Next(AssetLibrary.Variants);
             var t = Anchor(parent, planet, d, rng, "BerryBush", 0.8f, 1.2f, 0.7f, 0.3f);
             AssetLibrary.Bush(v).Spawn("Bush", t);

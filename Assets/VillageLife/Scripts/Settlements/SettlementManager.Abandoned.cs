@@ -18,6 +18,15 @@ namespace VillageLife.Settlements
     {
         const float LootReach = 260f;
 
+        /// <summary>Stage 27: a living village within reach (its people would bury the dead of an emptied one).</summary>
+        bool HasNeighbour27(SettlementRuntime rt, float reach)
+        {
+            float R = _planet.Data.Radius;
+            foreach (var o in _runtimes)
+                if (o != rt && o.Population > 0 && !o.Data.Erased && SphericalMath.ArcDistance(o.Data.Center, rt.Data.Center, R) < reach) return true;
+            return false;
+        }
+
         void DailyAbandoned(int day)
         {
             float R = _planet.Data.Radius;
@@ -34,6 +43,13 @@ namespace VillageLife.Settlements
                     continue;
                 }
                 int age = day - s.AbandonedDay;
+                // Stage 26: the bodies left in an emptied village are buried (by the neighbours) the next day: they never
+                // vanish, and whoever moves in later does not find a village full of the dead
+                if (age >= 1 && s.Corpses != null && s.Corpses.Count > 0 && HasNeighbour27(rt, LootReach))   // Stage 27: with nobody near, the bodies decay
+                {
+                    int buried = QuietBurials26(rt);
+                    if (buried > 0) Notifications.Post("Покійних спорожнілого «" + s.Name + "» поховали на його кладовищі (" + buried + ")", s.HasCemetery ? s.Cemetery : s.Center);
+                }
                 SettlementRuntime near = null;
                 float best = LootReach;
                 foreach (var o in _runtimes)
@@ -106,6 +122,9 @@ namespace VillageLife.Settlements
             }
             if (movers.Count == 0) return false;
             if (movers.Count > 7) movers.RemoveRange(7, movers.Count - 7);
+            // Stage 26: the newcomers first lay the old dead to rest (quietly, all at once): they came to live, not to dig
+            int laid = QuietBurials26(to);
+            if (laid > 0) Notifications.Post("Переселенці спершу поховали " + laid + " покійних «" + to.Data.Name + "» на старому кладовищі", to.Data.HasCemetery ? to.Data.Cemetery : to.Data.Center);
             foreach (var v in movers) MoveVillagerTo(v, from, to);
             var s = to.Data;
             s.AbandonedDay = -1;
@@ -140,6 +159,7 @@ namespace VillageLife.Settlements
             var s = rt.Data;
             if (s.Erased) return;
             if (rt.Population > 0) { s.EraseQueued = false; return; }   // people moved in meanwhile
+            HandOverDead26(rt);   // Stage 26: bodies buried, the cemetery stays (with the nearest living village)
             foreach (var b in s.Buildings)
             {
                 if (b == null) continue;
@@ -151,10 +171,13 @@ namespace VillageLife.Settlements
             }
             s.Buildings.Clear();
             EnsureFuneralLists(s);
-            for (int i = s.Corpses.Count - 1; i >= 0; i--) RemoveCorpse(s, s.Corpses[i]);
-            s.Graves.Clear();
-            for (int k = 0; k < 16; k++) _cemeteryViews.Remove(s.Id * 64 + k);
-            s.HasCemetery = false;
+            for (int i = s.Corpses.Count - 1; i >= 0; i--) RemoveCorpse(s, s.Corpses[i]);   // only when nobody at all is left alive
+            if (s.Graves.Count == 0)   // Stage 26: a cemetery with graves outlives its village (see HandOverDead26)
+            {
+                for (int k = 0; k < 64; k++) _cemeteryViews.Remove(s.Id * 64 + k);
+                s.HasCemetery = false;
+                s.InheritedYards.Clear();
+            }
             s.MoreCemeteries.Clear();
             s.HasPasture = false;
             if (_pastureViews.TryGetValue(s.Id, out var pv) && pv != null) Destroy(pv);

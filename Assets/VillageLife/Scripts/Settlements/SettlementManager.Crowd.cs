@@ -94,7 +94,7 @@ namespace VillageLife.Settlements
             }
             int yards = YardCount(s);
             for (int k = 0; k < yards; k++)
-                list.Add(Fence(YardCenter(s, k), s.Center, CemeteryView.FenceRadius, 0f, 13f));   // the gate faces the village
+                list.Add(Fence(YardCenter(s, k), YardToward(s, k), YardRadius(s, k), 0f, GateHalfDeg(YardRadius(s, k))));   // the gate faces the village (Stage 26: any size)
             return list;
         }
 

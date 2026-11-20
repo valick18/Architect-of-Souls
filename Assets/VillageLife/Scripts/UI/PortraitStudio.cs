@@ -49,7 +49,8 @@ namespace VillageLife.UI
             var stage = sp.StageOf(v.AgeYears);
             var a = v.Appearance;
             Color32 sk = a != null ? a.Skin : new Color32(), hr = a != null ? a.Hair : new Color32(), cl = a != null ? a.Clothes : new Color32();
-            return (int)stage + "_" + v.Profession + "_" + (v.Sick ? 1 : 0) + "_" + sk.r + sk.g + "_" + hr.r + hr.g + hr.b + "_" + cl.r + cl.g + "_" + (a != null ? a.HairStyle : 0);
+            return (int)stage + "_" + v.Profession + "_" + (v.Sick ? 1 : 0) + "_" + sk.r + sk.g + "_" + hr.r + hr.g + hr.b + "_" + cl.r + cl.g + "_" + (a != null ? a.HairStyle : 0) +
+                   (a != null ? "_" + a.Ears + a.Horns + a.Tail + a.EyeColor + "_" + a.HairCut + a.Beard + "_" + Mathf.RoundToInt(a.HeadScale * 100f) + "_" + Mathf.RoundToInt(a.Height * 100f) : "");   // Stage 27
         }
 
         Texture Request(VillagerData v)

@@ -126,7 +126,7 @@ namespace VillageLife.Settlements
             var s = rt.Data;
             float R = _planet.Data.Radius;
             for (int y = 0; y < YardCount(s); y++)
-                if (SphericalMath.ArcDistance(d, YardCenter(s, y), R) < PastureRadius + CemeteryView.FenceRadius + FenceLane) return false;
+                if (SphericalMath.ArcDistance(d, YardCenter(s, y), R) < PastureRadius + YardRadius(s, y) + FenceLane) return false;
             return true;
         }
 
@@ -140,7 +140,7 @@ namespace VillageLife.Settlements
             foreach (var b in s.Buildings)
                 if (b != null && SphericalMath.ArcDistance(p, b.Position, R) < newR + BuildingCatalog.Footprint(b.Type) + 0.5f) return false;
             for (int y = 0; y < YardCount(s); y++)
-                if (SphericalMath.ArcDistance(p, YardCenter(s, y), R) < newR + CemeteryView.FenceRadius + FenceLane) return false;   // Fix pack 5: a lane between the fences (was 0.5: nobody could pass)
+                if (SphericalMath.ArcDistance(p, YardCenter(s, y), R) < newR + YardRadius(s, y) + FenceLane) return false;   // Fix pack 5: a lane between the fences (was 0.5: nobody could pass)
             SphericalMath.TangentBasis(p, out var t1, out var t2);
             for (int i = 0; i < 12; i++)
             {
@@ -223,7 +223,7 @@ namespace VillageLife.Settlements
             var s = rt.Data;
             int h = 17 + (TechTree.Has(s, TechId.Masonry) ? 7 : 0) + (rt.Population >= 3 ? 1000 : 0) + PlazaLevelFor(rt) * 101;   // Stage 24: the square
             foreach (var b in s.Buildings) if (b != null && b.Usable) h = h * 31 + b.Id;
-            h = h * 31 + YardCount(s) * 3 + (s.HasPasture ? 5 + s.PastureLevel * 11 : 0);
+            h = h * 31 + YardCount(s) * 3 + Mathf.RoundToInt(YardRadius(s, 0) * 2f) * 13 + (s.HasPasture ? 5 + s.PastureLevel * 11 : 0);   // Stage 26: a grown fence moves the gate
             if (s.Allies != null) foreach (int a in s.Allies) h = h * 31 + a;
             h = h * 31 + s.TradesDone / 3;
             return h;
@@ -254,7 +254,7 @@ namespace VillageLife.Settlements
             if (fish != null && bf < s.Radius * 3f && (water == null || SphericalMath.ArcDistance(fish.Position, water.Position, R) > 6f))
                 legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(fish.Position, c, 1.2f / R) });
             for (int y = 0; y < YardCount(s); y++)   // Stage 13: to the gate of every cemetery
-                legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(YardCenter(s, y), c, (CemeteryView.FenceRadius + 0.6f) / R) });
+                legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(YardCenter(s, y), YardToward(s, y), (YardRadius(s, y) + 0.6f) / R) });   // Stage 26: to its gate
             if (s.HasPasture) legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(s.Pasture, c, (PastureRadiusOf(s) + 0.6f) / R) });
             // long roads to allies and trade partners (built by the settlement with the lower id, once)
             foreach (var o in _settlements)

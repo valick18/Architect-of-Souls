@@ -24,7 +24,9 @@ namespace VillageLife.Villagers
         // Stage 13
         Dance, Hammer, Toast, Preach, Pet,
         // Stage 15
-        Shoulder
+        Shoulder,
+        // Stage 26: illness and self-care (picking herbs, grinding a remedy, drinking it, a fever, a cough, a bandage)
+        HerbPick, GrindHerbs, DrinkRemedy, Feverish, Cough, BandageSelf
     }
 
     /// <summary>
@@ -152,6 +154,12 @@ namespace VillageLife.Villagers
                 case Gesture.Preach: return 4f;
                 case Gesture.Pet: return 2.5f;
                 case Gesture.Shoulder: return 2f;
+                case Gesture.HerbPick: return 4f;
+                case Gesture.GrindHerbs: return 4f;
+                case Gesture.DrinkRemedy: return 2.6f;
+                case Gesture.Feverish: return 2.6f;
+                case Gesture.Cough: return 1.5f;
+                case Gesture.BandageSelf: return 3.5f;
             }
             return 1f;
         }
@@ -166,6 +174,7 @@ namespace VillageLife.Villagers
                 case Gesture.Laugh: case Gesture.PointLaugh: case Gesture.ShakeFist: case Gesture.Whisper: case Gesture.Offer:
                 case Gesture.Receive: case Gesture.Handshake: case Gesture.Comfort: case Gesture.Flirt: case Gesture.Block:
                 case Gesture.Toast: case Gesture.Preach: case Gesture.Shoulder:
+                case Gesture.Cough: case Gesture.Feverish:   // Stage 26: a sick person coughs while walking too
                     return true;
             }
             return false;
@@ -173,7 +182,8 @@ namespace VillageLife.Villagers
 
         /// <summary>Stage 14: gestures done on the knees (never while walking).</summary>
         static bool Kneels(Gesture g) =>
-            g == Gesture.Worship || g == Gesture.PrayKneel || g == Gesture.Mourn || g == Gesture.Propose || g == Gesture.Pet;
+            g == Gesture.Worship || g == Gesture.PrayKneel || g == Gesture.Mourn || g == Gesture.Propose || g == Gesture.Pet ||
+            g == Gesture.HerbPick || g == Gesture.GrindHerbs || g == Gesture.BandageSelf;   // Stage 26
 
         static bool IsLegJoint(int j) =>
             j == JHips || j == CharacterRig.JUpperLegL || j == CharacterRig.JLowerLegL || j == CharacterRig.JFootL ||
@@ -264,6 +274,13 @@ namespace VillageLife.Villagers
             if (_autoGestureTimer > 0f || _gKind != Gesture.None) return;
             var d = Data;
             bool performing = d.Phase == ActionPhase.Performing;
+            // Stage 26: the sick cough and hold their hot forehead now and then (also on the way and while talking)
+            if (d.Sick && !d.Possessed && d.Action != ActionType.Sleep && Random.value < 0.55f)
+            {
+                _autoGestureTimer = 5f + Random.value * 9f;
+                PlayGesture(Random.value < 0.55f ? Gesture.Cough : Gesture.Feverish);
+                return;
+            }
             if (performing && d.Action == ActionType.Socialize && _stage != LifeStage.Child)
             {
                 _autoGestureTimer = 2.5f + Random.value * 4f;
@@ -1000,6 +1017,76 @@ namespace VillageLife.Villagers
                     }
                     Torso(a, 18f + 22f * d, 8f, 0f, 10f);
                     tool = ToolShovel;   // Stage 17: a real spade for digging
+                    break;
+                }
+                // ------------------------------------------------ Stage 26: illness and self-care
+                case Gesture.HerbPick:   // on the knees: one hand picks herbs from the ground, the other holds the bundle
+                {
+                    float hk = Ease(Seg(u, 0f, 0.15f)) * (1f - Ease(Seg(u, 0.9f, 1f)));
+                    float pick = 0.5f + 0.5f * Mathf.Sin(time * 3.2f);   // 0 at the ground, 1 at the bundle
+                    Kneel(a, 4f);
+                    for (int j = CharacterRig.JUpperLegL; j <= CharacterRig.JFootR; j++) a[j] *= hk;
+                    Arm(a, 1, Mathf.Lerp(-34f, -72f, pick) * hk, 10f, Mathf.Lerp(-12f, -96f, pick) * hk, -14f * pick, 22f * (1f - pick));
+                    Arm(a, 0, -52f * hk, 18f, -88f * hk, 20f, -10f);
+                    Torso(a, (36f - 12f * pick) * hk, 8f, 6f, 20f * hk, 8f * Mathf.Sin(time * 1.1f));
+                    lid = 0.35f;
+                    break;
+                }
+                case Gesture.GrindHerbs:   // on the knees over a pot: the pestle circles, the other hand steadies the pot
+                {
+                    float gk = Ease(Seg(u, 0f, 0.15f)) * (1f - Ease(Seg(u, 0.9f, 1f)));
+                    float gc = Mathf.Sin(time * 5f), gs = Mathf.Cos(time * 5f);
+                    Kneel(a, 4f);
+                    for (int j = CharacterRig.JUpperLegL; j <= CharacterRig.JFootR; j++) a[j] *= gk;
+                    Arm(a, 1, (-58f + gc * 9f) * gk, 12f + gs * 8f, (-68f + gs * 12f) * gk, -24f, 0f);
+                    Arm(a, 0, -48f * gk, 14f, -82f * gk, 26f, 0f);
+                    Torso(a, (22f + gc * 3f) * gk, 6f, 6f, 22f * gk);
+                    tool = ToolStick;   // the pestle
+                    lid = 0.3f;
+                    break;
+                }
+                case Gesture.DrinkRemedy:   // both hands lift the bowl to the mouth, the head tips back for the sip
+                {
+                    float dk = Ease(Seg(u, 0f, 0.25f)) * (1f - Ease(Seg(u, 0.85f, 1f)));
+                    float sip = Ease(Seg(u, 0.3f, 0.5f)) * (1f - Ease(Seg(u, 0.72f, 0.88f)));
+                    for (int i = 0; i < 2; i++) Arm(a, i, (-72f - 28f * sip) * dk, -8f, (-118f - 12f * sip) * dk, -40f, 0f);
+                    Torso(a, -2f * dk, -4f * sip, -6f * sip, -20f * sip);
+                    mouth = 0.35f * sip;
+                    lid = 0.55f * sip;
+                    break;
+                }
+                case Gesture.Feverish:   // a hand on the hot forehead, the other arm round the body, shivering
+                {
+                    float fk = Ease(Seg(u, 0f, 0.2f)) * (1f - Ease(Seg(u, 0.85f, 1f)));
+                    float tr = Mathf.Sin(time * 30f) * 1.5f;
+                    Arm(a, 1, -150f * fk + tr, 30f, -140f * fk, -20f, 0f);
+                    Arm(a, 0, -22f * fk + tr, 34f, -70f * fk, 34f, 0f);
+                    Torso(a, 10f * fk + tr * 0.4f, 6f, 6f, 12f * fk, 0f, 8f * fk);
+                    lid = 0.6f;
+                    mouth = 0.15f;
+                    break;
+                }
+                case Gesture.Cough:   // bends forward in fits, fist to the mouth
+                {
+                    float ck = Bump(u, 0f, 1f);
+                    float fit = Mathf.Max(0f, Mathf.Sin(time * 14f)) * Mathf.Max(0f, Mathf.Sin(time * 2.2f + 0.5f));
+                    Arm(a, 1, -60f * ck, -6f, -146f * ck, -36f, -18f);
+                    Arm(a, 0, -14f, 12f, -30f, 10f);
+                    Torso(a, (10f + 24f * fit) * ck, 10f * fit, 6f, 14f * fit * ck);
+                    mouth = 0.5f * fit;
+                    lid = 0.6f * fit;
+                    break;
+                }
+                case Gesture.BandageSelf:   // on the knees: one forearm held out, the other hand winds a cloth round it
+                {
+                    float bk = Ease(Seg(u, 0f, 0.15f)) * (1f - Ease(Seg(u, 0.9f, 1f)));
+                    float wind = time * 4.5f;
+                    Kneel(a, 4f);
+                    for (int j = CharacterRig.JUpperLegL; j <= CharacterRig.JFootR; j++) a[j] *= bk;
+                    Arm(a, 0, -55f * bk, 20f, -70f * bk, 30f, 0f);
+                    Arm(a, 1, (-62f + Mathf.Sin(wind) * 14f) * bk, 10f + Mathf.Cos(wind) * 14f, (-78f + Mathf.Cos(wind) * 12f) * bk, -30f, 0f);
+                    Torso(a, 18f * bk, 6f, 6f, 22f * bk, -10f);
+                    lid = 0.3f;
                     break;
                 }
                 case Gesture.Mourn:

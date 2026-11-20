@@ -145,21 +145,32 @@ namespace VillageLife.Settlements
 
         // ---------- growth ----------
 
-        /// <summary>The territory widens with the population: 35 units up to 20 people, +0.5 per person, at most 50
-        /// (more would keep migrants from finding a site 80-160 units away). Never shrinks.</summary>
+        /// <summary>The territory widens with the population: 35 units up to 20 people, then +0.5 per person up to 100
+        /// people and +0.3 per person beyond (Stage 26: no upper limit: 200 people about 105 units, 300 about 135).
+        /// It never shrinks and never swallows a neighbour's centre: it stops 25 units short of the nearest other village
+        /// (which the two can then unite with or conquer). Grows by 0.5 a game hour.</summary>
         void GrowTerritory6B(SettlementRuntime rt)
         {
-            float want = 35f + Mathf.Clamp((rt.Population - 20) * 0.5f, 0f, 15f);
+            int pop = rt.Population;
+            float want = 35f + Mathf.Clamp(pop - 20, 0, 80) * 0.5f + Mathf.Max(0, pop - 100) * 0.3f;
+            float R = _planet.Data.Radius;
+            foreach (var o in _settlements)   // Stage 26: borders meet, they do not overlap
+            {
+                if (o == null || o.Id == rt.Data.Id || o.Erased || (o.Population == 0 && o.Buildings.Count == 0)) continue;
+                float d = SphericalMath.ArcDistance(rt.Data.Center, o.Center, R);
+                want = Mathf.Min(want, Mathf.Max(35f, d - 25f));
+            }
             if (rt.Data.Radius < want) rt.Data.Radius = Mathf.Min(want, rt.Data.Radius + 0.5f);
         }
 
-        /// <summary>Rings of FindBuildingSpot (9 + 4.5 per ring): 5 (27 units) for a small village, up to the territory
-        /// radius x1.1 (at most 11 rings, 54 units) once it has 12 people or 12 buildings.</summary>
+        /// <summary>Rings of FindBuildingSpot (9 + 4.5 per ring): 5 (27 units) for a small village, out to the territory
+        /// radius x1.1 once it has 12 people or 12 buildings. Stage 26: no limit of 11 rings (54 units) any more: a village of
+        /// 200-300 people builds out to its widened borders (up to 34 rings, about 160 units).</summary>
         int BuildRings6B(SettlementRuntime rt)
         {
             if (rt.Population < 12 && rt.Data.Buildings.Count < 12) return 5;
             float reach = Mathf.Max(27f, rt.Data.Radius * 1.1f);
-            return Mathf.Clamp(1 + Mathf.FloorToInt((reach - 9f) / 4.5f), 5, 11);
+            return Mathf.Clamp(1 + Mathf.FloorToInt((reach - 9f) / 4.5f), 5, 34);
         }
 
         /// <summary>True when the point lies on the side of another village (nearer to its fire than ours + 12 units).</summary>

@@ -1022,6 +1022,10 @@ namespace VillageLife.Villagers.AI
             p.SickHours = Mathf.Max(0f, p.SickHours - 24f);
             p.Health = Mathf.Min(100f, p.Health + 15f);
             if (_rng.NextDouble() < (v.Profession == Profession.Healer ? 0.75 : 0.35)) p.Sick = false;
+            // Stage 26: nursing teaches both: the nurse learns the herbs, the patient watches and learns to treat himself
+            v.HealingXp += 0.6f * (0.6f + 0.8f * (v.Traits != null ? v.Traits.LearningAptitude : 0.5f));
+            p.HealingXp += (v.Profession == Profession.Healer ? 0.5f : 0.25f) * (0.6f + 0.8f * (p.Traits != null ? p.Traits.LearningAptitude : 0.5f));
+            p.TreatedUntil = System.Math.Max(p.TreatedUntil, c.NowMinutes + 8 * 60);
             SocialUtil.Change(v, p, 8f);
             Karma.Good(v, p.Sick ? 1 : 2, (p.Sick ? "доглядав(ла) хворого " : "вилікував(ла) ") + p.FirstName);   // Stage 23
             return true;

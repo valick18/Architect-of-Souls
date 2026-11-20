@@ -47,6 +47,9 @@ namespace VillageLife.Economy
         public float Growth;
         /// <summary>Stage 18: a field: the FoodKind its harvest becomes (-1 = an ordinary bush, tree or spot).</summary>
         public int Crop = -1;
+        /// <summary>Stage 27: the kind of plant (FloraKind; 0 = classic tree / bush). Garden trees: Growth -1 = an empty
+        /// plot, 0..1 a growing sapling, 1 = a grown tree that bears fruit.</summary>
+        public int Flora;
         [NonSerialized] public int Workers;
 
         public bool Infinite => Type == ResourceType.Water;

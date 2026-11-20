@@ -390,7 +390,8 @@ namespace VillageLife.Settlements
             int wd = Casualties(winner, winnerDead, "ран у битві з " + enemyOfWinner);
             Wound(loser, 1 + _rng.Next(3));
             Wound(winner, _rng.Next(2));
-            Hero(winner, ld);
+            var hero = Hero(winner, ld);
+            if (!attackerWins) OnVillageDefended27(def, hero, att.Data, ld);   // Stage 27: a statue for the defender
             string captives = RaidCaptives(winner, loser, ratio);   // prisoners of war
 
             var defRecord = WarWith(def.Data, att.Data.Id);
@@ -472,16 +473,17 @@ namespace VillageLife.Settlements
             }
         }
 
-        void Hero(SettlementRuntime rt, int victories)
+        VillagerData Hero(SettlementRuntime rt, int victories)
         {
-            if (victories <= 0 || rt.Residents.Count == 0) return;
+            if (victories <= 0 || rt.Residents.Count == 0) return null;
             VillagerData best = null;
             foreach (var v in rt.Residents)
                 if (v.Alive && !v.IsCaptive && v.Traits != null && SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Adult &&
                     (best == null || v.Traits.Bravery > best.Traits.Bravery)) best = v;
-            if (best == null) return;
+            if (best == null) return null;
             best.Victories += victories;
             best.Happiness = Mathf.Min(100f, best.Happiness + 10f);
+            return best;
         }
 
         string StealTechnology(SettlementData from, SettlementData to)
@@ -560,7 +562,9 @@ namespace VillageLife.Settlements
             bool helperWar = wr != null && (wr.HelpingId >= 0 || (WarWith(b, a.Id) != null && WarWith(b, a.Id).HelpingId >= 0));
 
             // conquest: a broken village is absorbed by a much stronger enemy
-            if (!helperWar && weak.Population <= 3 && strong.Population >= 6 && ratio > 2.5f)
+            // Stage 26: also a larger village, worn out by the war, falls to an enemy at least twice its size
+            bool broken = weak.Population <= 3 || (weak.WarWeariness > 70f && strong.Population >= weak.Population * 2 && ratio > 3f);
+            if (!helperWar && broken && strong.Population >= 6 && ratio > 2.5f)
             {
                 Annex(strong, weak);
                 return;

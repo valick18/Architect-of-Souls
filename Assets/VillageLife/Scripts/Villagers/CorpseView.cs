@@ -22,6 +22,12 @@ namespace VillageLife.Villagers
         public int DiedDay;
         public double DiedAt;
         public string Json;           // the full VillagerData at the moment of death (for resurrection)
+        /// <summary>Stage 27: 0 a body, 1 the body lay unburied so long that only the bones are left (a skeleton).</summary>
+        public int Decay;
+        /// <summary>Stage 27: when it became a skeleton (game minutes); a couple of days later it is gone for good.</summary>
+        public double SkeletonAt;
+        /// <summary>Stage 27: the village knows about this body (it lies in the village or somebody came across it).</summary>
+        public bool Found;
         [NonSerialized] public int CarrierId = -1;
         [NonSerialized] public int Phase;          // 0 waiting / undertaker walking, 1 carried, 2 being buried
         [NonSerialized] public float PhaseMinutes;
@@ -57,6 +63,23 @@ namespace VillageLife.Villagers
         public bool Female;
         /// <summary>Stage 15: the god raised this person: the grave stands open and empty.</summary>
         public bool Raised;
+        /// <summary>Stage 26: the fixed place of the grave in its cemetery (CemeteryView.SlotOffset); HasSlot false in old
+        /// saves until the cemetery is converted. Slot -1: an emptied grave whose place was given to a new burial.</summary>
+        public int Slot = -1;
+        public bool HasSlot;
+    }
+
+    /// <summary>
+    /// Stage 26: a cemetery a settlement inherited from a village that joined it (union, conquest, an emptied neighbour).
+    /// It stays where it was, with its graves, gate direction and size, for ever.
+    /// </summary>
+    [Serializable]
+    public sealed class CemeteryYard
+    {
+        public Vector3 Center;
+        public Vector3 Toward;
+        public float Radius = 6.2f;
+        public string Origin;
     }
 
     /// <summary>
@@ -87,6 +110,17 @@ namespace VillageLife.Villagers
             float k = stage == LifeStage.Child ? 0.75f : stage == LifeStage.Teen ? 0.92f : 1f;
             _scale = sp.BodyScale * (data.Appearance != null ? data.Appearance.Height : 1f) * k;
             _visual.localScale = Vector3.one * _scale;
+            if (rec.Decay >= 1)   // Stage 27: only the bones are left
+            {
+                SkeletonMesh().Spawn("Skeleton", _visual);
+                IsSkeleton = true;
+                var c0 = gameObject.AddComponent<SphereCollider>();
+                c0.isTrigger = true;
+                c0.radius = 0.9f;
+                _fall = 1f;
+                Place();
+                return;
+            }
             _rig = CharacterBuilder.Build(_visual, data, stage, sp);
             var J = _rig.Joints;
             J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(4f, 0f, -16f);
@@ -183,66 +217,151 @@ namespace VillageLife.Villagers
             if (_rig != null) _rig.DestroyMeshes();
             _rig = null;
         }
+
+        // ---------------------------------------------------------------- Stage 27: skeletons
+
+        public bool IsSkeleton { get; private set; }
+
+        /// <summary>Stage 27: the body that lay unburied too long turns into a skeleton (dust rises from it).</summary>
+        public void Skeletonize(bool fx)
+        {
+            if (IsSkeleton || _visual == null) return;
+            IsSkeleton = true;
+            if (_rig != null) _rig.DestroyMeshes();
+            _rig = null;
+            for (int i = _visual.childCount - 1; i >= 0; i--) Destroy(_visual.GetChild(i).gameObject);
+            SkeletonMesh().Spawn("Skeleton", _visual);
+            if (_coffin != null) _visual.gameObject.SetActive(false);
+            if (fx) GestureFx.Dust(transform.position, transform.up);
+        }
+
+        static AssetMesh _skeleton;
+
+        /// <summary>A standing skeleton in model space (feet at y = 0, +Z forward); it is laid down like the body.</summary>
+        public static AssetMesh SkeletonMesh()
+        {
+            if (_skeleton != null && _skeleton.Mesh != null) return _skeleton;
+            var b = new MeshBuilder();
+            int bone = b.Col(new Color(0.88f, 0.85f, 0.76f), 0.25f), dark = b.Col(new Color(0.68f, 0.64f, 0.55f), 0.2f), hole = b.Col(new Color(0.12f, 0.1f, 0.09f));
+            // skull, jaw, eye sockets, the nose
+            b.Ellipsoid(new Vector3(0f, 1.62f, 0.01f), new Vector3(0.095f, 0.11f, 0.105f), 8, 12, bone);
+            b.Ellipsoid(new Vector3(0f, 1.53f, 0.045f), new Vector3(0.06f, 0.032f, 0.05f), 5, 8, dark);
+            for (int s = -1; s <= 1; s += 2) b.Octa(new Vector3(s * 0.036f, 1.635f, 0.098f), 0.024f, hole);
+            b.Octa(new Vector3(0f, 1.595f, 0.106f), 0.013f, hole);
+            // neck and spine
+            b.Capsule(new Vector3(0f, 1.42f, -0.01f), new Vector3(0f, 1.52f, 0f), 0.02f, 0.018f, 6, 1, dark);
+            b.Capsule(new Vector3(0f, 0.98f, -0.02f), new Vector3(0f, 1.42f, -0.03f), 0.026f, 0.022f, 6, 2, bone);
+            for (int i = 0; i < 6; i++) b.Octa(new Vector3(0f, 1.0f + i * 0.075f, -0.045f), 0.022f, dark);
+            // ribs and the breastbone
+            for (int i = 0; i < 5; i++)
+            {
+                float y = 1.36f - i * 0.065f;
+                float w = 0.145f - Mathf.Abs(i - 1.5f) * 0.012f;
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Vector3 a0 = new Vector3(0f, y, -0.03f), a1 = new Vector3(s * w, y - 0.02f, 0.0f), a2 = new Vector3(s * w * 0.62f, y - 0.045f, 0.09f);
+                    b.Beam(a0, a1, 0.011f, 4, bone);
+                    b.Beam(a1, a2, 0.01f, 4, bone);
+                }
+            }
+            b.Capsule(new Vector3(0f, 1.37f, 0.1f), new Vector3(0f, 1.12f, 0.09f), 0.016f, 0.013f, 5, 1, bone);
+            for (int s = -1; s <= 1; s += 2) b.Beam(new Vector3(0f, 1.43f, 0.05f), new Vector3(s * 0.17f, 1.44f, 0f), 0.013f, 4, bone);
+            // pelvis
+            b.Ellipsoid(new Vector3(0f, 0.96f, 0f), new Vector3(0.135f, 0.06f, 0.07f), 5, 10, dark);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                // arms
+                b.Capsule(new Vector3(s * 0.19f, 1.42f, 0f), new Vector3(s * 0.22f, 1.12f, -0.01f), 0.022f, 0.018f, 6, 1, bone);
+                b.Capsule(new Vector3(s * 0.22f, 1.12f, -0.01f), new Vector3(s * 0.24f, 0.86f, 0.02f), 0.016f, 0.013f, 6, 1, bone);
+                b.Ellipsoid(new Vector3(s * 0.245f, 0.8f, 0.03f), new Vector3(0.026f, 0.045f, 0.015f), 4, 6, dark);
+                // legs
+                b.Capsule(new Vector3(s * 0.09f, 0.93f, 0f), new Vector3(s * 0.1f, 0.5f, 0.01f), 0.03f, 0.024f, 6, 1, bone);
+                b.Ellipsoid(new Vector3(s * 0.1f, 0.5f, 0.02f), new Vector3(0.03f, 0.03f, 0.03f), 4, 6, dark);
+                b.Capsule(new Vector3(s * 0.1f, 0.5f, 0.01f), new Vector3(s * 0.105f, 0.08f, 0f), 0.022f, 0.018f, 6, 1, bone);
+                b.Box(new Vector3(s * 0.105f, 0.03f, 0.06f), new Vector3(0.06f, 0.04f, 0.17f), bone);
+            }
+            _skeleton = b.Build("Skeleton");
+            return _skeleton;
+        }
     }
 
     /// <summary>
     /// Stage 12-13: a cemetery of the settlement: stone posts and a picket fence, a roofed gate facing the village,
-    /// a gravel path, a tree, a memorial cross, a bench and lanterns. Up to 12 graves in three rows of four (Stage 25: with clear gaps): mounds (with a
-    /// stone border for stone graves), wooden crosses or roofed crosses, headstones, stone crosses or obelisks with
-    /// masonry, flowers and candles on fresh graves. Every piece stands on the real ground. When it is full the
-    /// villagers lay out a new cemetery.
+    /// a gravel path, a tree, a memorial cross, a bench and lanterns. Graves in rows of two on each side of the path
+    /// (Stage 25: with clear gaps): stone graves like the memorial, flowers and candles on fresh graves.
+    /// Stage 26: ONE cemetery per settlement that grows: the fence is rebuilt wider whenever the graves need it, so one
+    /// plot is always free for the next funeral (no second cemetery any more). Every grave keeps its fixed slot: the
+    /// first 12 slots are the old three rows of four, the further slots are added ring by ring as the fence widens.
     /// </summary>
     public sealed class CemeteryView : MonoBehaviour
     {
+        /// <summary>The smallest (and the old fixed) radius of the fence.</summary>
         public const float FenceRadius = 6.2f;
-        public const int Capacity = 12;   // Stage 25: three rows of four with clear gaps (was 16 touching graves)
+        /// <summary>Graves of the smallest cemetery (three rows of four).</summary>
+        public const int Capacity = 12;
         /// <summary>Stage 16: whose cemetery (the cemetery window opens on a click).</summary>
         public int SettlementId = -1, Yard;
+        public float Radius { get; private set; } = FenceRadius;
         Planet _planet;
         Vector3 _center, _toward;
         Transform _graves;
         int _shown = -1, _shownDay = -1;
 
-        public void Init(Planet planet, Vector3 center) => Init(planet, center, Vector3.zero);
+        public void Init(Planet planet, Vector3 center) => Init(planet, center, Vector3.zero, FenceRadius);
 
-        /// <summary>toward: a point the gate should face (the village centre), or zero for any direction.</summary>
-        public void Init(Planet planet, Vector3 center, Vector3 toward)
+        public void Init(Planet planet, Vector3 center, Vector3 toward) => Init(planet, center, toward, FenceRadius);
+
+        /// <summary>toward: a point the gate should face (the village centre), or zero for any direction; radius of the fence.</summary>
+        public void Init(Planet planet, Vector3 center, Vector3 toward, float radius)
         {
             _planet = planet;
             _center = center.normalized;
             _toward = toward;
+            Radius = Mathf.Max(FenceRadius, radius);
+            float r = Radius;
             name = "Cemetery";
             _planet.TryGetGround(_center, out var g, out _);
             transform.SetPositionAndRotation(g, Quaternion.LookRotation(Forward(_center, toward), _center));
-            const int segs = 24;
+            int segs = Mathf.Max(24, Mathf.RoundToInt(24f * r / FenceRadius));
             float step = Mathf.PI * 2f / segs;
-            float seg = 2f * FenceRadius * Mathf.Sin(step * 0.5f);
+            float seg = 2f * r * Mathf.Sin(step * 0.5f);
+            // the gate (pillars at ±1.5) fills the gap round angle 0: the posts start just beside it (one step at 6.2)
+            int gap = Mathf.Max(1, Mathf.CeilToInt(Mathf.Asin(Mathf.Clamp01(1.6f / r)) / step - 0.02f));
             var post = AssetLibrary.CemeteryPost();
             var pick = AssetLibrary.CemeteryPickets(seg - 0.32f);
-            for (int i = 1; i < segs; i++)
+            for (int i = gap; i <= segs - gap; i++)
             {
                 float a = i * step;
-                Place(post, new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * FenceRadius, 0f);
-                if (i == segs - 1) continue;   // the gate fills the gap around angle 0
+                Place(post, new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * r, 0f);
+                if (i == segs - gap) continue;
                 float b = (i + 0.5f) * step;
-                Place(pick, new Vector3(Mathf.Sin(b), 0f, Mathf.Cos(b)) * FenceRadius * Mathf.Cos(step * 0.5f), b * Mathf.Rad2Deg + 90f);
+                Place(pick, new Vector3(Mathf.Sin(b), 0f, Mathf.Cos(b)) * r * Mathf.Cos(step * 0.5f), b * Mathf.Rad2Deg + 90f);
             }
-            Place(AssetLibrary.CemeteryGate(), new Vector3(0f, 0f, FenceRadius), 0f);
-            // Stage 20: one smooth gravel path that follows the ground from the gate to the memorial cross,
-            // graves in four rows on both sides of it, the tree and the bench in corners clear of the graves
+            Place(AssetLibrary.CemeteryGate(), new Vector3(0f, 0f, r), 0f);
             BuildPath(MaterialFactory.Get(new Color(0.62f, 0.58f, 0.50f)));
-            Place(AssetLibrary.TreeTrunk(2), new Vector3(-4.9f, 0f, 3.5f), 30f);
-            Place(AssetLibrary.TreeCrown(2), new Vector3(-4.9f, 0f, 3.5f), 30f);
-            Place(AssetLibrary.MemorialCross(), new Vector3(0f, 0f, -5.0f), 0f);
-            Place(AssetLibrary.CemeteryBench(), new Vector3(4.9f, 0f, 3.3f), -90f);
+            if (r <= FenceRadius + 0.05f)
+            {
+                Place(AssetLibrary.TreeTrunk(2), new Vector3(-4.9f, 0f, 3.5f), 30f);
+                Place(AssetLibrary.TreeCrown(2), new Vector3(-4.9f, 0f, 3.5f), 30f);
+                Place(AssetLibrary.CemeteryBench(), new Vector3(4.9f, 0f, 3.3f), -90f);
+            }
+            else
+            {
+                // Stage 26: inside a grown cemetery every corner may hold graves: the old tree and the bench stand
+                // outside, beside the gate (the bench faces the village)
+                Place(AssetLibrary.TreeTrunk(2), new Vector3(-3.6f, 0f, r + 1.4f), 30f);
+                Place(AssetLibrary.TreeCrown(2), new Vector3(-3.6f, 0f, r + 1.4f), 30f);
+                Place(AssetLibrary.CemeteryBench(), new Vector3(3.5f, 0f, r + 1.0f), 180f);
+            }
+            Place(AssetLibrary.MemorialCross(), new Vector3(0f, 0f, -(r - 1.2f)), 0f);
             var lamp = AssetLibrary.CemeteryLantern();
-            Place(lamp, new Vector3(-2.1f, 0f, FenceRadius - 0.6f), 0f);
-            Place(lamp, new Vector3(2.1f, 0f, FenceRadius - 0.6f), 0f);
+            Place(lamp, new Vector3(-2.1f, 0f, r - 0.6f), 0f);
+            Place(lamp, new Vector3(2.1f, 0f, r - 0.6f), 0f);
             _graves = new GameObject("Graves").transform;
             _graves.SetParent(transform, false);
             var col = gameObject.AddComponent<SphereCollider>();   // Stage 16: click to see who lies here
             col.isTrigger = true;
-            col.radius = FenceRadius;
+            col.radius = r;
             col.center = Vector3.up * 0.5f;
         }
 
@@ -265,40 +384,105 @@ namespace VillageLife.Villagers
             m.Spawn(m.Mesh != null ? m.Mesh.name : "Prop", transform, new Vector3(local.x, dy, local.z), Quaternion.Euler(0f, yaw, 0f), Vector3.one);
         }
 
-        void PlaceBox(Vector3 local, Vector3 size, Material mat)
-        {
-            Vector3 wp = transform.TransformPoint(new Vector3(local.x, 0f, local.z));
-            _planet.TryGetGround(_planet.DirectionOf(wp), out var gp, out _);
-            float dy = transform.InverseTransformPoint(gp).y;
-            PrimitiveFactory.Create("Path", PrimitiveType.Cube, transform, new Vector3(local.x, dy + local.y, local.z), size, mat);
-        }
+        // ---------------------------------------------------------------- Stage 26: the grave slots
+
+        /// <summary>The grave grid (local units): columns at ±1.5, ±3.4, ±5.3 ... (a grave is 1.0 x 2.05, 0.9 between
+        /// neighbours, 0.55 to the path), rows 3.0 apart.</summary>
+        public const float GraveInnerX = 1.5f, GraveOuterX = 3.4f, GraveFirstRowZ = 3.0f, GraveRowStep = 3.0f, GraveColStep = 1.9f;
+
+        static Vector2[] s_slots;
+        static float[] s_need;
 
         /// <summary>
-        /// Local offset of grave i. Stage 25: three rows of four, two graves on each side of the path
-        /// (x = ±1.5, ±3.4; a grave is 1.0 x 2.05, so 0.9 between neighbours and 0.55 to the path),
-        /// rows 3.0 apart (0.95 between rows), from the gate inwards, all inside the fence. Old saves may hold
-        /// more graves in one yard: they go to further fields behind the fence, laid out the same way.
+        /// Every possible grave place in a fixed order: the 12 old places first (three rows of four from the gate), then
+        /// the others by the fence radius they need. Growing the fence only appends places, so a grave never moves.
         /// </summary>
-        public static Vector2 GraveOffset(int i)
+        static void EnsureSlots()
         {
-            if (i < 0) i = 0;
-            int ring = i / Capacity, k = i % Capacity;
-            int row = k / 4, col = k % 4;
-            float x = col == 0 ? -GraveOuterX : col == 1 ? -GraveInnerX : col == 2 ? GraveInnerX : GraveOuterX;
-            return new Vector2(x, GraveFirstRowZ - row * GraveRowStep - ring * 11f);
+            if (s_slots != null) return;
+            var list = new List<KeyValuePair<float, Vector2>>();
+            var first = new List<Vector2>();
+            for (int row = 0; row < 3; row++)
+                for (int c = 0; c < 4; c++)
+                    first.Add(new Vector2(c == 0 ? -GraveOuterX : c == 1 ? -GraveInnerX : c == 2 ? GraveInnerX : GraveOuterX, GraveFirstRowZ - row * GraveRowStep));
+            for (int cx = 0; cx < 14; cx++)
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int rz = -9; rz <= 9; rz++)
+                    {
+                        var p = new Vector2(sx * (GraveInnerX + cx * GraveColStep), rz * GraveRowStep);
+                        bool old = false;
+                        foreach (var f in first) if ((f - p).sqrMagnitude < 1e-3f) { old = true; break; }
+                        if (old) continue;
+                        list.Add(new KeyValuePair<float, Vector2>(Need(p), p));
+                    }
+            list.Sort((a, b) =>
+            {
+                int k = a.Key.CompareTo(b.Key);
+                if (k != 0) return k;
+                k = b.Value.y.CompareTo(a.Value.y);   // nearer the gate first
+                return k != 0 ? k : a.Value.x.CompareTo(b.Value.x);
+            });
+            s_slots = new Vector2[first.Count + list.Count];
+            s_need = new float[s_slots.Length];
+            for (int i = 0; i < first.Count; i++) { s_slots[i] = first[i]; s_need[i] = FenceRadius; }
+            for (int i = 0; i < list.Count; i++)
+            {
+                s_slots[first.Count + i] = list[i].Value;
+                s_need[first.Count + i] = Mathf.Max(FenceRadius, Mathf.Ceil(list[i].Key * 2f) * 0.5f);   // whole half units
+            }
         }
 
-        /// <summary>Stage 25: the grave grid (local units; see GraveOffset).</summary>
-        public const float GraveInnerX = 1.5f, GraveOuterX = 3.4f, GraveFirstRowZ = 3.0f, GraveRowStep = 3.0f;
+        /// <summary>The fence radius a grave at local p needs: all four corners 0.4 inside the rails, the front graves
+        /// 2.0 clear of the gate, the back ones clear of the memorial cross.</summary>
+        static float Need(Vector2 p)
+        {
+            float ax = Mathf.Abs(p.x) + 0.5f, az = Mathf.Abs(p.y) + 1.03f;
+            float need = Mathf.Sqrt(ax * ax + az * az) + 0.4f;
+            if (Mathf.Abs(p.x) - 0.5f < 2.6f && p.y > 0f) need = Mathf.Max(need, p.y + 1.03f + 2.0f);   // the gate and its lanterns
+            return need;
+        }
 
-        /// <summary>Stage 20: a continuous strip of gravel lying on the ground (no steps, no gaps).</summary>
+        /// <summary>Local offset of grave slot i (the old GraveOffset).</summary>
+        public static Vector2 GraveOffset(int i)
+        {
+            EnsureSlots();
+            if (i < 0) i = 0;
+            if (i < s_slots.Length) return s_slots[i];
+            // far beyond any real village: further fields behind the last place
+            int over = i - s_slots.Length;
+            var last = s_slots[s_slots.Length - 1];
+            return new Vector2(last.x, last.y - 3f * (1 + over / 4));
+        }
+
+        /// <summary>How many graves a cemetery of this fence radius holds.</summary>
+        public static int CapacityFor(float radius)
+        {
+            EnsureSlots();
+            int n = 0;
+            while (n < s_need.Length && s_need[n] <= radius + 1e-3f) n++;
+            return n;
+        }
+
+        /// <summary>The fence radius that holds the slots 0..count-1.</summary>
+        public static float RadiusFor(int count)
+        {
+            EnsureSlots();
+            if (count <= Capacity) return FenceRadius;
+            return s_need[Mathf.Min(count, s_need.Length) - 1];
+        }
+
+        /// <summary>The column of a grave counted from the path (0 = next to the path, 1 = the next one ...).</summary>
+        public static int ColumnOf(int slot) => Mathf.RoundToInt((Mathf.Abs(GraveOffset(slot).x) - GraveInnerX) / GraveColStep);
+
+        /// <summary>Stage 20: a continuous strip of gravel lying on the ground (no steps, no gaps), gate to memorial.</summary>
         void BuildPath(Material mat)
         {
             var verts = new List<Vector3>();
             var tris = new List<int>();
             const float half = 0.45f;
             int n = 0;
-            for (float z = FenceRadius - 0.1f; z >= -4.4f; z -= 0.4f, n++)
+            float end = -(Radius - 1.8f);
+            for (float z = Radius - 0.1f; z >= end; z -= 0.4f, n++)
                 for (int side = -1; side <= 1; side += 2)
                 {
                     Vector3 wp = transform.TransformPoint(new Vector3(side * half, 0f, z));
@@ -341,22 +525,21 @@ namespace VillageLife.Villagers
 
         public void Refresh(List<GraveData> graves, int today) => Refresh(graves, today, 0);
 
+        /// <summary>Draws the graves of this yard, each at its own slot (Stage 26; an emptied grave given away is not drawn).</summary>
         public void Refresh(List<GraveData> graves, int today, int yard)
         {
             if (graves == null) return;
             int count = 0;
-            foreach (var gd in graves) if (gd != null && gd.Yard == yard) count += gd.Raised ? 1000 : 1;   // Stage 15: an opened grave changes the look
+            foreach (var gd in graves) if (gd != null && gd.Yard == yard) count += (gd.Raised ? 1000 : 1) + (gd.Slot + 1) * 7;
             if (count == _shown && today == _shownDay) return;
             _shown = count;
             _shownDay = today;
             for (int i = _graves.childCount - 1; i >= 0; i--) Destroy(_graves.GetChild(i).gameObject);
             float R = _planet.Data.Radius;
-            int j = 0;
             foreach (var gd in graves)
             {
-                if (gd == null || gd.Yard != yard) continue;
-                int idx = j++;
-                Vector3 dir = GraveDirection(_center, _toward, idx, R);
+                if (gd == null || gd.Yard != yard || !gd.HasSlot || gd.Slot < 0) continue;
+                Vector3 dir = GraveDirection(_center, _toward, gd.Slot, R);
                 _planet.TryGetGround(dir, out var gp, out _);
                 var g = new GameObject("Grave_" + gd.Name).transform;
                 g.SetParent(_graves, false);

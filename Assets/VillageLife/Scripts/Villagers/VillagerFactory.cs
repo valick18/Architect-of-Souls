@@ -30,8 +30,8 @@ namespace VillageLife.Villagers
                 FamilyName = family,
                 Gender = gender,
                 AgeYears = age,
-                Appearance = Appearance.Random(_rng, gender),
-                Traits = PersonalityTraits.Random(_rng),
+                Appearance = RaceBook.RandomAppearance(speciesId, _rng, gender),   // Stage 27: in the likeness of the race
+                Traits = RaceBook.RandomTraits(speciesId, _rng),
                 Position = position.normalized,
                 PreviousPosition = position.normalized,
                 Destination = position.normalized,

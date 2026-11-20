@@ -19,7 +19,7 @@ namespace VillageLife.UI
     /// (deterministic pick by id and time). Toggle: ThoughtBubbles.Enabled (checkbox in the goals panel).
     /// Not an IUiPanel: it never blocks world input.
     /// </summary>
-    public sealed class ThoughtBubbles : MonoBehaviour
+    public sealed partial class ThoughtBubbles : MonoBehaviour
     {
         /// <summary>Show bubbles (default on).</summary>
         public static bool Enabled = true;
@@ -255,6 +255,9 @@ namespace VillageLife.UI
             bool free = v.Action == ActionType.Idle || v.Action == ActionType.Rest || v.Action == ActionType.Wander || v.Action == ActionType.Study;
             if (prayer != PrayerType.None && free && (v.Id + slot) % 3 == 0) return PrayerInfo.Bubble(prayer);
 
+            string situation = SituationThought(v, rt, slot, odd, free);   // Stage 27: words that fit what is going on around
+            if (situation != null) return situation;
+
             if (v.Pregnant && odd) return Pick(Pregnant, v, slot);
             if (rt != null && (RelativeDied(v, rt) || (v.Happiness < 35f && v.AgeYears < 14f && MissingParent(v))) && odd) return Pick(Grief, v, slot);
             string love = LoveThought(v, slot);
@@ -318,6 +321,7 @@ namespace VillageLife.UI
                 case BuildingType.Tavern: return "Скоро корчма!";
                 case BuildingType.Barn: return "Хлів для худоби";
                 case BuildingType.School: return "Школа для дітей!";   // Fix pack 6B
+                case BuildingType.Garden: return Pick(new[] { "Тут буде сад!", "Яблуні, груші, вишні...", "Огорожу ставимо міцну" }, v, slot);   // Stage 27
             }
             return Pick(Build, v, slot);
         }
@@ -381,7 +385,7 @@ namespace VillageLife.UI
                 case ActionType.Work:
                     if (v.Delivering) return Pick(Deliver, v, slot);
                     return v.WorkType == ResourceType.Fish ? Pick(Fish, v, slot) : v.WorkType == ResourceType.Wood ? Pick(Wood, v, slot) :
-                           v.WorkType == ResourceType.Stone ? Pick(StoneWork, v, slot) : Pick(Berries, v, slot);
+                           v.WorkType == ResourceType.Stone ? Pick(StoneWork, v, slot) : GatherThought(v, rt, slot);   // Stage 27
                 case ActionType.Build: return BuildThought(v, rt, slot);
                 case ActionType.Eat: return Pick(Eat, v, slot);
                 case ActionType.Drink: return Pick(Drink, v, slot);
@@ -394,9 +398,7 @@ namespace VillageLife.UI
                 case ActionType.MoveOrder: return Pick(Move, v, slot);
                 case ActionType.Socialize:
                 {
-                    var p = _settlements.GetVillager(v.PartnerId);
-                    string n = p != null ? p.FirstName : "друже";
-                    return Pick(new[] { "Чув" + G(v, "", "ла") + " новину?", "Ха-ха, от сміх!", "Як справи?", "Слухай, що розкажу..." }, v, slot);
+                    return SocialLine(v, rt, slot);   // Stage 27: talk about what really happens
                 }
                 case ActionType.Heal:
                 {

@@ -17,6 +17,7 @@ namespace VillageLife.Settlements
     /// (a relative if one is near) walks over, carries it across the shoulders to the cemetery (chosen and fenced at
     /// the first death, at the edge of the village), digs a grave and buries it while family and friends gather and
     /// mourn. Graves get a cross, or a stone once the village knows masonry, and flowers for a few days.
+    /// Stage 26: one cemetery per settlement that grows (one plot always free), kept for ever (SettlementManager.Cemetery26).
     /// Until the burial the god can resurrect the person (god power "Воскресіння" or a miracle in a human body).
     /// Bodies and graves are saved with the settlement (the body keeps the full villager data as JSON).
     /// </summary>
@@ -40,36 +41,15 @@ namespace VillageLife.Settlements
             if (s.Corpses == null) s.Corpses = new List<CorpseRecord>();
             if (s.Graves == null) s.Graves = new List<GraveData>();
             if (s.MoreCemeteries == null) s.MoreCemeteries = new List<Vector3>();
+            if (s.InheritedYards == null) s.InheritedYards = new List<CemeteryYard>();   // Stage 26
         }
 
-        // ---------------------------------------------------------------- Stage 13: several cemeteries
-
-        static int YardCount(SettlementData s) => s.HasCemetery ? 1 + (s.MoreCemeteries != null ? s.MoreCemeteries.Count : 0) : 0;
-
-        static Vector3 YardCenter(SettlementData s, int k) =>
-            k <= 0 || s.MoreCemeteries == null || k - 1 >= s.MoreCemeteries.Count ? s.Cemetery : s.MoreCemeteries[k - 1];
-
-        static int GravesIn(SettlementData s, int k)
-        {
-            int n = 0;
-            foreach (var g in s.Graves) if (g != null && g.Yard == k) n++;
-            return n;
-        }
-
-        static int PlotsReserved(SettlementData s, int k, CorpseRecord except)
-        {
-            int n = 0;
-            foreach (var c in s.Corpses) if (c != null && c != except && c.HasPlot && c.Yard == k) n++;
-            return n;
-        }
-
-        Vector3 PlotDirection(SettlementData s, CorpseRecord c) =>
-            CemeteryView.GraveDirection(YardCenter(s, c.Yard), s.Center, c.Slot, _planet.Data.Radius);
+        // Stage 26: yards, slots and the growing cemetery live in SettlementManager.Cemetery26.cs
 
         /// <summary>A free spot for a cemetery, searching ever wider around the village (a body must never stay unburied).</summary>
         bool FindCemeterySpot(SettlementRuntime rt, out Vector3 spot)
         {
-            float fr = CemeteryView.FenceRadius;
+            float fr = CemeteryView.FenceRadius + 1.5f;   // Stage 26: room for the fence to grow
             float r = Mathf.Max(rt.Radius, 6f);
             // Fix pack 5: first a place whose gate opens onto free ground, with a walkable lane round the fence; the old
             // tiers below (lanes of 1.0 / 0.4 or even overlapping fences, fields in front of the gate) stay as a fallback
@@ -83,27 +63,21 @@ namespace VillageLife.Settlements
             return FindFreeSpot(rt, r * 3f, r * 7f, fr * 0.8f, out spot);
         }
 
-        /// <summary>Reserves a grave for the body: the first cemetery with room, or a new cemetery when all are full.</summary>
+        /// <summary>
+        /// Reserves a grave for the body. Stage 26: always in the settlement's one cemetery (yard 0), on its first free plot;
+        /// the fence then grows if needed so that one more plot stays free for the next funeral.
+        /// </summary>
         bool ReservePlot(SettlementRuntime rt, CorpseRecord c)
         {
             var s = rt.Data;
             EnsureFuneralLists(s);
             EnsureCemetery(rt);
             if (!s.HasCemetery) return false;
-            int yards = YardCount(s);
-            for (int k = 0; k < yards; k++)
-            {
-                int used = GravesIn(s, k) + PlotsReserved(s, k, c);
-                if (used < CemeteryView.Capacity) { c.Yard = k; c.Slot = used; c.HasPlot = true; return true; }
-            }
-            if (!FindCemeterySpot(rt, out var spot)) return false;
-            s.MoreCemeteries.Add(spot);
-            Notifications.Post("«" + s.Name + "»: старе кладовище заповнене, люди облаштували нове", spot);
-            EnsureCemetery(rt);
-            c.Yard = YardCount(s) - 1;
-            c.Slot = PlotsReserved(s, c.Yard, c);
+            if (c.HasPlot && c.Yard == 0 && !SlotBusy(s, 0, c.Slot, c)) return true;   // keeps the plot (and the pit) it has
+            c.Yard = 0;
+            c.Slot = FreeSlot(s, 0, c);
             c.HasPlot = true;
-            _roadsDirty = true;
+            if (GrowYard26(rt)) EnsureCemetery(rt);
             return true;
         }
 
@@ -114,7 +88,7 @@ namespace VillageLife.Settlements
         {
             if (TakeVaporized(v.Id)) return;   // Stage 19: nothing is left of those the meteor hit
             var rt = GetRuntime(v.SettlementId);
-            if (rt == null || !_roots.ContainsKey(rt.Data.Id)) return;
+            if (rt == null) return;   // Stage 26: the body is kept even when the village is not drawn (it was lost before)
             var s = rt.Data;
             EnsureFuneralLists(s);
             Vector3 pos = v.Position.normalized;
@@ -141,6 +115,7 @@ namespace VillageLife.Settlements
                 Female = v.Gender == Gender.Female, Position = pos, HeadingDeg = heading, DiedDay = _clock.State.Day,
                 DiedAt = _clock.State.TotalMinutes, Json = json, CarrierId = -1
             };
+            rec.Found = BodyNoticed27(rt, rec);   // Stage 27: a body far from the village may lie unfound
             s.Corpses.Add(rec);
             SpawnCorpseView(rec, v, true);
         }
@@ -211,7 +186,7 @@ namespace VillageLife.Settlements
         {
             if (_pits.TryGetValue(c.VillagerId, out var pit) && pit != null) return pit;
             if (!_roots.TryGetValue(s.Id, out var root) || root == null) return null;
-            pit = GravePitView.Create(root.transform, _planet, grave, CemeteryView.Forward(YardCenter(s, c.Yard), s.Center), HeapSide(c));   // Stage 25
+            pit = GravePitView.Create(root.transform, _planet, grave, CemeteryView.Forward(YardCenter(s, c.Yard), YardToward(s, c.Yard)), HeapSide(c));   // Stage 25
             _pits[c.VillagerId] = pit;
             return pit;
         }
@@ -224,14 +199,14 @@ namespace VillageLife.Settlements
         {
             float x = CemeteryView.GraveOffset(c.Slot).x;
             float sx = x >= 0f ? 1f : -1f;
-            return Mathf.Abs(x) < (CemeteryView.GraveInnerX + CemeteryView.GraveOuterX) * 0.5f ? sx : -sx;
+            return CemeteryView.ColumnOf(c.Slot) % 2 == 0 ? sx : -sx;   // Stage 26: columns come in pairs out to any width
         }
 
         /// <summary>Stage 25: a point in the grave's own frame (along = towards the gate / foot end, across = to its right).</summary>
         Vector3 PitSpot(SettlementData s, CorpseRecord c, Vector3 grave, float along, float across)
         {
             Vector3 up = grave.normalized;
-            Vector3 f = Tangent(up, CemeteryView.Forward(YardCenter(s, c.Yard), s.Center), Vector3.forward);
+            Vector3 f = Tangent(up, CemeteryView.Forward(YardCenter(s, c.Yard), YardToward(s, c.Yard)), Vector3.forward);
             Vector3 right = Vector3.Cross(up, f).normalized;   // the pit's local +X
             return InsideYard(s, c.Yard, grave, Offset(up, f * along + right * across));   // Fix pack 5: never on the rails
         }
@@ -349,29 +324,37 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             EnsureFuneralLists(s);
+            ConvertYards26(rt);   // Stage 26: old saves: slots, one cemetery
             if (!s.HasCemetery)
             {
-                if (!FindCemeterySpot(rt, out var spot)) return;
+                if (s.Erased || !FindCemeterySpot(rt, out var spot)) return;
                 s.Cemetery = spot;
                 s.HasCemetery = true;
+                s.CemeteryRadius = CemeteryView.FenceRadius;
+                s.HasCemeteryToward = false;
                 Notifications.Post("«" + s.Name + "»: люди облаштували кладовище на краю селища", spot);
             }
-            if (!_roots.TryGetValue(s.Id, out var root) || root == null) return;
+            GrowYard26(rt);   // Stage 26: one plot always free
+            var parent = YardParent(s);
+            if (parent == null) return;
             int yards = YardCount(s);
             for (int k = 0; k < yards; k++)
             {
                 int key = s.Id * 64 + k;
-                if (!_cemeteryViews.TryGetValue(key, out var view) || view == null)
+                float r = YardRadius(s, k);
+                if (!_cemeteryViews.TryGetValue(key, out var view) || view == null || Mathf.Abs(view.Radius - r) > 0.01f)
                 {
+                    if (view != null) Destroy(view.gameObject);   // Stage 26: a grown fence is built anew
                     var go = new GameObject("Cemetery_" + k);
-                    go.transform.SetParent(root.transform, false);
+                    go.transform.SetParent(parent, false);
                     view = go.AddComponent<CemeteryView>();
-                    view.Init(_planet, YardCenter(s, k), s.Center);   // Stage 13: the gate faces the village
+                    view.Init(_planet, YardCenter(s, k), YardToward(s, k), r);   // Stage 13: the gate faces the village
                     view.SettlementId = s.Id;
                     view.Yard = k;
                     _cemeteryViews[key] = view;
-                    ClearCemeteryGround(rt, YardCenter(s, k));
+                    if (!s.Erased) ClearCemeteryGround(rt, YardCenter(s, k), r);
                 }
+                else if (view.transform.parent != parent) view.transform.SetParent(parent, true);
                 view.Refresh(s.Graves, _clock.State.Day, k);
             }
         }
@@ -405,8 +388,9 @@ namespace VillageLife.Settlements
                         if (b != null) clear = Mathf.Min(clear, SphericalMath.ArcDistance(b.Position, d, R) - BuildingCatalog_Footprint(b));
                     foreach (var n in rt.Nodes)
                         if (n != null && n.Type != ResourceType.Wood) clear = Mathf.Min(clear, SphericalMath.ArcDistance(n.Position, d, R) - 1.5f);
-                    for (int y = 0; y < YardCount(s); y++) clear = Mathf.Min(clear, SphericalMath.ArcDistance(YardCenter(s, y), d, R) - CemeteryView.FenceRadius);
+                    for (int y = 0; y < YardCount(s); y++) clear = Mathf.Min(clear, SphericalMath.ArcDistance(YardCenter(s, y), d, R) - YardRadius(s, y));
                     if (s.HasPasture) clear = Mathf.Min(clear, SphericalMath.ArcDistance(s.Pasture, d, R) - PastureRadiusOf(s));
+                    if (s.Statues != null) foreach (var st in s.Statues) if (st != null) clear = Mathf.Min(clear, SphericalMath.ArcDistance(st.Position, d, R) - 1.2f);   // Stage 27
                     if (clear < clearance) continue;
                     if (accept != null && !accept(d)) continue;   // Fix pack 5
                     float score = Mathf.Min(clear, clearance * 2f) - ring * 0.5f;
@@ -427,7 +411,7 @@ namespace VillageLife.Settlements
         bool YardSpotOpen(SettlementRuntime rt, Vector3 d)
         {
             var s = rt.Data;
-            float R = _planet.Data.Radius, fr = CemeteryView.FenceRadius;
+            float R = _planet.Data.Radius, fr = CemeteryView.FenceRadius + 1.5f;   // Stage 26: a new yard keeps room to grow
             Vector3 gate = SphericalMath.MoveTowards(d, s.Center, (fr + 2.2f) / R);
             if (_planet.Data.IsWater(gate)) return false;
             foreach (var b in s.Buildings)
@@ -439,7 +423,8 @@ namespace VillageLife.Settlements
             for (int y = 0; y < YardCount(s); y++)
             {
                 Vector3 yc = YardCenter(s, y);
-                if (SphericalMath.ArcDistance(d, yc, R) < 2f * fr + FenceLane || SphericalMath.ArcDistance(gate, yc, R) < fr + 1.5f) return false;
+                float yr = YardRadius(s, y);
+                if (SphericalMath.ArcDistance(d, yc, R) < yr + fr + FenceLane || SphericalMath.ArcDistance(gate, yc, R) < yr + 1.5f) return false;
             }
             if (s.HasPasture)
             {
@@ -449,9 +434,9 @@ namespace VillageLife.Settlements
             return true;
         }
 
-        /// <summary>Fix pack 5: places of the funeral inside a cemetery stay this far from its centre (the rails are at 6.2,
-        /// walkers are kept 0.65 off them, the path grid 0.75).</summary>
-        const float YardInner = CemeteryView.FenceRadius - 0.9f;
+        /// <summary>Fix pack 5: places of the funeral inside a cemetery stay this far from its centre (0.9 inside the rails;
+        /// walkers are kept 0.65 off them, the path grid 0.75). Stage 26: per yard, the fence grows.</summary>
+        static float YardInner(SettlementData s, int yard) => YardRadius(s, yard) - 0.9f;
 
         /// <summary>
         /// Fix pack 5: a place at a grave pulled inside the fence. The gravedigger's and the helpers' places at the front graves
@@ -463,11 +448,12 @@ namespace VillageLife.Settlements
         {
             float R = _planet.Data.Radius;
             Vector3 c = YardCenter(s, yard).normalized;
-            if (SphericalMath.ArcDistance(grave, c, R) > CemeteryView.FenceRadius - 0.5f) return p;
-            if (SphericalMath.ArcDistance(p, c, R) <= YardInner) return p;
+            float inner = YardInner(s, yard);
+            if (SphericalMath.ArcDistance(grave, c, R) > YardRadius(s, yard) - 0.5f) return p;
+            if (SphericalMath.ArcDistance(p, c, R) <= inner) return p;
             SphericalMath.TangentBasis(c, out var t1, out _);
             Vector3 t = SphericalMath.ProjectTangent(p - c, c, t1);
-            return SphericalMath.Rotate(c, t, YardInner / R);
+            return SphericalMath.Rotate(c, t, inner / R);
         }
 
         /// <summary>Fix pack 5: a helper's place round the grave, inside the fence.</summary>
@@ -701,23 +687,23 @@ namespace VillageLife.Settlements
         void AlignWithGrave(SettlementData s, CorpseRecord c, Vector3 grave)
         {
             Vector3 up = grave.normalized;
-            Vector3 f = CemeteryView.Forward(YardCenter(s, c.Yard), s.Center);
+            Vector3 f = CemeteryView.Forward(YardCenter(s, c.Yard), YardToward(s, c.Yard));
             f = SphericalMath.ProjectTangent(f, up, f);
             SphericalMath.TangentBasis(up, out var t1, out var t2);
             c.HeadingDeg = Mathf.Atan2(Vector3.Dot(f, t2), Vector3.Dot(f, t1)) * Mathf.Rad2Deg;
         }
 
         /// <summary>Stage 20: no rocks, pebbles, grass or trees inside a cemetery's fence (they covered the graves).</summary>
-        void ClearCemeteryGround(SettlementRuntime rt, Vector3 center)
+        void ClearCemeteryGround(SettlementRuntime rt, Vector3 center, float radius = CemeteryView.FenceRadius)
         {
             float R = _planet.Data.Radius;
             for (int i = rt.Nodes.Count - 1; i >= 0; i--)
             {
                 var n = rt.Nodes[i];
                 if (n == null || n.Type == ResourceType.Water || n.Type == ResourceType.Fish) continue;
-                if (SphericalMath.ArcDistance(n.Position, center, R) < CemeteryView.FenceRadius + 1.2f) rt.RemoveNode(n);
+                if (SphericalMath.ArcDistance(n.Position, center, R) < radius + 1.2f) rt.RemoveNode(n);
             }
-            ClearSceneryAt(center, CemeteryView.FenceRadius + 0.8f);
+            ClearSceneryAt(center, radius + 0.8f);
         }
 
         /// <summary>
@@ -926,13 +912,8 @@ namespace VillageLife.Settlements
         void Bury(SettlementRuntime rt, CorpseRecord c)
         {
             var s = rt.Data;
-            s.Graves.Add(new GraveData
-            {
-                Name = c.Name, AgeYears = c.AgeYears, BuriedDay = _clock.State.Day, Cause = c.Cause,
-                Stone = TechTree.Has(s, TechId.Masonry),
-                Yard = c.HasPlot ? c.Yard : 0,
-                VillagerId = c.VillagerId, Json = c.Json, Female = c.Female   // Stage 15: can be raised again
-            });
+            if (!c.HasPlot) ReservePlot(rt, c);
+            AddGrave26(s, c);   // Stage 26: on its own plot (an emptied grave there gives its place up)
             Vector3 yardAt = YardCenter(s, c.HasPlot ? c.Yard : 0);
             if (c.Mourners != null)
                 foreach (int id in c.Mourners)
@@ -961,13 +942,18 @@ namespace VillageLife.Settlements
             if (s.Corpses.Count == 0 || rt.Population == 0) return;
             double now = _clock.State.TotalMinutes;
             float R = _planet.Data.Radius;
+            QuietBacklog26(rt, now);   // Stage 26: bodies are never left for ever, newcomers are not buried in work
+            int running = 0;
+            foreach (var c in s.Corpses) if (c.CarrierId >= 0) running++;
             foreach (var c in s.Corpses)
             {
-                if (c.CarrierId >= 0 || now - c.DiedAt < BurialDelayMinutes) continue;
+                if (running >= MaxFunerals26(rt.Population)) break;   // Stage 26: one funeral at a time in a small village
+                if (c.CarrierId >= 0 || now - c.DiedAt < BurialDelayMinutes || !c.Found) continue;   // Stage 27: nobody knows of a body far away
                 EnsureCemetery(rt);
                 if (!s.HasCemetery) return;
                 var best = PickBearer(rt, c, null, now);
                 if (best == null) continue;
+                running++;
                 _brain.StopCurrent(best, rt);
                 best.Undertaker = true;
                 // Fix pack 6: carrying the coffin is karma-neutral now (was Karma.Good +1 "ніс(ла) домовину на похороні")
@@ -1058,14 +1044,10 @@ namespace VillageLife.Settlements
             foreach (var s in _settlements)
             {
                 if (s.Graves == null || s.Erased) continue;
-                var perYard = new Dictionary<int, int>();
                 foreach (var g in s.Graves)
                 {
-                    if (g == null) continue;
-                    perYard.TryGetValue(g.Yard, out int idx);
-                    perYard[g.Yard] = idx + 1;
-                    if (g.Raised) continue;
-                    Vector3 gd = CemeteryView.GraveDirection(YardCenter(s, g.Yard), s.Center, idx, R);
+                    if (g == null || g.Raised || !g.HasSlot || g.Slot < 0) continue;
+                    Vector3 gd = GravePlace(s, g);   // Stage 26: every grave at its own slot
                     float d = SphericalMath.ArcDistance(gd, dir, R);
                     if (d >= bestD) continue;
                     if (string.IsNullOrEmpty(g.Json)) { oldGrave = true; continue; }
@@ -1086,9 +1068,7 @@ namespace VillageLife.Settlements
             message = null;
             if (s == null || g == null || g.Raised) { message = "Ця могила вже порожня"; return false; }
             if (string.IsNullOrEmpty(g.Json)) { message = "Ця могила надто стара: душа вже далеко"; return false; }
-            int idx = 0;
-            foreach (var o in s.Graves) { if (o == g) break; if (o != null && o.Yard == g.Yard) idx++; }
-            Vector3 at = CemeteryView.GraveDirection(YardCenter(s, g.Yard), s.Center, idx, _planet.Data.Radius);
+            Vector3 at = GravePlace(s, g);   // Stage 26
             return ResurrectGraveAt(s, g, at, out message);
         }
 
@@ -1133,6 +1113,7 @@ namespace VillageLife.Settlements
             try { v = JsonUtility.FromJson<VillagerData>(c.Json); }
             catch (System.Exception e) { Debug.LogWarning("[VillageLife] Resurrection failed: " + e.Message); v = null; }
             if (v == null) { message = "Душа " + c.Name + " вже надто далеко"; return false; }
+            v.SettlementId = s.Id;   // Stage 27: a missing person may come back to another village
             Vector3 pos = c.Position;
             RemoveCorpse(s, c);
 
@@ -1219,6 +1200,8 @@ namespace VillageLife.Settlements
         {
             _corpseViews.Clear();
             _cemeteryViews.Clear();
+            ClearOrphanYards26();   // Stage 26
+            ClearSelfCare();        // Stage 26: treatments in progress (not saved: the sick start again)
         }
 
         /// <summary>After a load: bodies lie where they were, cemeteries are rebuilt.</summary>
@@ -1243,7 +1226,7 @@ namespace VillageLife.Settlements
                     if (data == null) { s.Corpses.RemoveAt(i); continue; }
                     SpawnCorpseView(c, data, false);
                 }
-                if (s.HasCemetery) EnsureCemetery(rt);
+                if (s.HasCemetery) EnsureCemetery(rt);   // Stage 26: also the cemetery of a village that is gone
             }
         }
     }

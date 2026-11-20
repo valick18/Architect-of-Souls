@@ -65,6 +65,7 @@ namespace VillageLife.UI
                 case GodPower.BuildWatermill: return BuildingType.Watermill;
                 case GodPower.BuildWinery: return BuildingType.Winery;
                 case GodPower.BuildSchool: return BuildingType.School;   // Fix pack 6B
+                case GodPower.BuildGarden: return BuildingType.Garden;   // Stage 27
             }
             return null;
         }
@@ -145,6 +146,7 @@ namespace VillageLife.UI
                 case GodPower.BuildWatermill: return "watermill";
                 case GodPower.BuildWinery: return "winery";
                 case GodPower.BuildSchool: return "study";   // Fix pack 6B: the existing book icon
+                case GodPower.BuildGarden: return "garden";   // Stage 27
                 // Fix pack 6 (existing Icons.cs keys)
                 case GodPower.Matchmaker: return "matchmake";
                 case GodPower.BlessMarriage: return "reconcile";

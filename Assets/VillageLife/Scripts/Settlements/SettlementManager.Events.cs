@@ -37,6 +37,7 @@ namespace VillageLife.Settlements
             s.ResearchPoints -= current.Cost;
             s.Techs.Add((int)current.Id);
             s.Researching = -1;
+            OnTechDiscovered27(rt, current);   // Stage 27: a statue for a great discovery
             Notifications.Post("«" + s.Name + "» відкрило технологію: " + current.Name + ". " + current.Description);
             s.PlayerResearch = false;
             var next = CouncilResearch(s) ?? TechTree.Cheapest(s);
@@ -66,10 +67,10 @@ namespace VillageLife.Settlements
             {
                 if (!v.Sick) continue;
                 v.SickHours += 1f;
-                v.Health -= 2.2f * med;
+                v.Health -= IllnessDamage(rt.Data, v, med);   // Stage 26: knowledge of herbs and a remedy slow the illness down
                 v.SetNeed(NeedType.Rest, v.Need(NeedType.Rest) - 4f);
                 if (v.Health <= 0f) { _brain.Kill(v, rt, "хвороби"); continue; }
-                if (_rng.NextDouble() < 0.03f / med || v.SickHours > 72f)
+                if (_rng.NextDouble() < RecoveryChance(rt.Data, v, med) || v.SickHours > 72f)
                 {
                     v.Sick = false;
                     v.SickHours = 0f;
@@ -84,7 +85,7 @@ namespace VillageLife.Settlements
             v.Sick = true;
             v.SickHours = 0f;
             Notifications.Post("«" + rt.Data.Name + "»: " + v.FirstName + (v.Gender == Gender.Female ? " захворіла" : " захворів") +
-                               ". Допоможе цілитель або сила «Зцілення».");
+                               ". Лікуватиметься травами сам" + (v.Gender == Gender.Female ? "а" : "") + "; допоможуть і цілитель або сила «Зцілення».");
         }
 
         // ---------- daily events ----------
@@ -111,7 +112,7 @@ namespace VillageLife.Settlements
                 victim.SetNeed(NeedType.Safety, 0f);
                 Notifications.Post("«" + s.Name + "»: вовки напали на " + victim.FirstName + "! Вдарте блискавкою в лігво, щоб прогнати їх.");
             }
-            else if (roll == 1 && rt.Population >= 3 && rt.Population < 40)
+            else if (roll == 1 && rt.Population >= 3)   // Stage 26: travellers join villages of any size (was under 40)
             {
                 var sp = SpeciesRegistry.Get(s.SpeciesId);
                 Gender g = _rng.NextDouble() < 0.5 ? Gender.Male : Gender.Female;
@@ -171,6 +172,7 @@ namespace VillageLife.Settlements
                 s.ResearchPoints += 25f;
                 FaithGained?.Invoke(15f);
                 Notifications.Post("«" + s.Name + "»: " + who + " стародавні руїни! +25 знань, +15 віри");
+                ErectStatue(rt, v, 0, (v.Gender == Gender.Female ? "знайшла" : "знайшов") + " стародавні руїни");   // Stage 27
             }
             else if (roll < 0.6)
             {
@@ -345,6 +347,7 @@ namespace VillageLife.Settlements
             else if (granaries == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Granary, s)) type = BuildingType.Granary;
             else if (shops == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Workshop, s)) type = BuildingType.Workshop;
             else if (BuildingCatalog.Unlocked(BuildingType.School, s) && SchoolWanted(rt, schools)) type = BuildingType.School;   // Fix pack 6B: 4+ children
+            else if (GardenWanted27(rt, pop)) type = BuildingType.Garden;   // Stage 27: an orchard
             // Stage 13: more kinds of buildings, and more (bigger) pens when the herd grows
             else if (shrines == 0 && pop >= 6) type = BuildingType.Shrine;
             else if (smithies == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Smithy, s)) type = BuildingType.Smithy;
@@ -400,6 +403,8 @@ namespace VillageLife.Settlements
                 Notifications.Post("«" + rt.Data.Name + "»: відкрилася корчма, люди вечорами збираються разом", b.Position);
             else if (b.Type == BuildingType.Barn)
                 Notifications.Post("«" + rt.Data.Name + "»: збудовано хлів, на пасовищі вміщується більше худоби", b.Position);
+            else if (b.Type == BuildingType.Garden)   // Stage 27
+                CreateGardenPlots27(rt, b);
             else if (b.Type == BuildingType.School)   // Fix pack 6B
                 Notifications.Post("«" + rt.Data.Name + "»: відкрилася школа! Удень діти вчитимуться грамоти й ремесел", b.Position);
         }

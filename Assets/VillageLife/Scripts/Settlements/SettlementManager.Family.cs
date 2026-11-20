@@ -175,7 +175,7 @@ namespace VillageLife.Settlements
             var s = rt.Data;
             int projects = 0;
             foreach (var b in s.Buildings) if (b.Type == BuildingType.Hut && b.OwnerFamilyId >= 0 && b.Level == 0) projects++;
-            if (projects >= MaxFamilyProjects + Mathf.Min(2, rt.Population / 20)) return;   // Fix pack 6B: big villages build up to 4 homes at once (was 2)
+            if (projects >= MaxFamilyProjects + Mathf.Min(10, rt.Population / 20)) return;   // Fix pack 6B / Stage 26: one more home at once per 20 people (a village of 300 builds up to 12)
             VillagerData best = null;
             foreach (var v in rt.Residents)
             {

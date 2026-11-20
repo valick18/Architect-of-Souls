@@ -51,6 +51,10 @@ namespace VillageLife.Villagers
         static readonly Dictionary<string, SpeciesDefinition> All = new Dictionary<string, SpeciesDefinition>();
 
         public static void Register(SpeciesDefinition s) => All[s.Id] = s;
+        /// <summary>Stage 27: the species with this id, or null (no fallback to humans).</summary>
+        public static SpeciesDefinition TryGet(string id) => id != null && All.TryGetValue(id, out var s) ? s : null;
+        /// <summary>Stage 27: forgets a race of the god (humans always stay).</summary>
+        public static void Unregister(string id) { if (!string.IsNullOrEmpty(id) && id != "human") All.Remove(id); }
         public static IEnumerable<SpeciesDefinition> Species => All.Values;
 
         public static SpeciesDefinition Get(string id)

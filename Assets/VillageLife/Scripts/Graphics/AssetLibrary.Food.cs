@@ -415,6 +415,13 @@ namespace VillageLife.Graphics
                     break;
                 }
                 case FoodKind.DriedFruit: b.Box(new Vector3(0f, 0.03f, 0f), new Vector3(0.6f, 0.05f, 0.45f), crate); Fill(new Color(0.62f, 0.38f, 0.2f), 0.06f, 6); break;
+                // Stage 27: from the woods and the gardens
+                case FoodKind.Mushrooms: b.Cylinder(Vector3.zero, 0.22f, 0.26f, 0.25f, 8, b.Col(new Color(0.7f, 0.55f, 0.3f))); Fill(new Color(0.55f, 0.36f, 0.2f), 0.08f, 6); break;
+                case FoodKind.Nuts: b.Cylinder(Vector3.zero, 0.24f, 0.2f, 0.45f, 7, sackDark); Fill(new Color(0.6f, 0.42f, 0.22f), 0.05f, 3); break;
+                case FoodKind.Herbs: { int h = b.Col(new Color(0.42f, 0.62f, 0.3f)), y = b.Col(new Color(0.95f, 0.85f, 0.3f)); for (int i = 0; i < 4; i++) { b.Beam(new Vector3(-0.2f + i * 0.13f, 0.05f, 0f), new Vector3(-0.2f + i * 0.13f, 0.45f, 0.05f), 0.035f, 4, h); b.Octa(new Vector3(-0.2f + i * 0.13f, 0.48f, 0.05f), 0.04f, y); } } break;
+                case FoodKind.Cherries: Crate(); Fill(new Color(0.7f, 0.05f, 0.12f), 0.05f, 6); break;
+                case FoodKind.Plums: Crate(); Fill(new Color(0.32f, 0.18f, 0.45f), 0.07f, 6); break;
+                case FoodKind.Pears: Crate(); Fill(new Color(0.82f, 0.8f, 0.35f), 0.09f, 6); break;
             }
             return b.Build("Food_" + k);
         });

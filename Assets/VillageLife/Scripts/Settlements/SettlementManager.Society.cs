@@ -302,7 +302,7 @@ namespace VillageLife.Settlements
             SocialUtil.Change(spouse, lover, -45f);
             spouse.Happiness = Mathf.Max(0f, spouse.Happiness - 30f);
             if (spouse.Traits != null && spouse.Traits.Aggression > 0.5f && _rng.NextDouble() < 0.6) Brawl(rt, spouse, lover, "зради");
-            bool divorce = SocialUtil.ValueOf(spouse, cheater.Id) < -10f || _rng.NextDouble() < 0.5;
+            bool divorce = SocialUtil.ValueOf(spouse, cheater) < -10f || _rng.NextDouble() < 0.5;
             if (divorce)
             {
                 Divorce(rt, cheater, spouse, false);

@@ -45,7 +45,9 @@ namespace VillageLife.Settlements
                 Day = time.Day,
                 Year = time.Year,
                 SettlementCount = _settlements.Count,
-                TerrainEdits = _planet != null && _planet.Data != null ? PlanetEdits.Copy(_planet.Data.Edits) : new List<TerrainEdit>()
+                TerrainEdits = _planet != null && _planet.Data != null ? PlanetEdits.Copy(_planet.Data.Edits) : new List<TerrainEdit>(),
+                Races = RaceBook.CaptureRaces(),               // Stage 27
+                RaceRelations = RaceBook.CaptureRelations()
             };
             for (int i = 0; i < _settlements.Count; i++) save.Settlements.Add(_settlements[i]);
             for (int i = 0; i < _villagerList.Count; i++)
@@ -90,6 +92,8 @@ namespace VillageLife.Settlements
             _buildingViews.Clear();
             ClearDiplomacy();
             ClearFunerals();      // Stage 12
+            ClearStage27();       // Stage 27: statues, gardeners
+            RaceBook.Clear();     // Stage 27: a new world has only humans (Restore brings the saved races back)
             ClearVillageWorks();  // Stage 12
 
             _nextSettlementId = 1;
@@ -115,6 +119,7 @@ namespace VillageLife.Settlements
                 Debug.LogWarning("[VillageLife] Save was made on planet seed " + save.Seed + ", current planet seed is " + _seed + ". Terrain may not match.");
 
             ClearAll();
+            RaceBook.Restore(save.Races, save.RaceRelations);   // Stage 27: before any villager is built
             // Terrain first (null in older saves = unedited planet): nature, buildings and dens are placed on it.
             if (_planet != null) _planet.ReplaceTerrainEdits(save.TerrainEdits);
             _rng = new System.Random(unchecked(_seed * 31 + (int)save.TickCount));
@@ -180,6 +185,7 @@ namespace VillageLife.Settlements
             }
             foreach (var rt in _runtimes) SanitizeSettlement(rt);
             RestoreFunerals();       // Stage 12: bodies and cemeteries
+            RestoreStage27();        // Stage 27: memorial statues
             RestoreVillageWorks();   // Stage 12: pastures and roads
 
             _nextSettlementId = Mathf.Max(save.NextSettlementId, maxSettlement + 1);
@@ -243,6 +249,7 @@ namespace VillageLife.Settlements
                 nature.SetParent(root.transform, false);
             }
             _natureRoots[s.Id] = nature;
+            DecorateFlora27(rt, nature, false);   // Stage 27: the fly agarics (the saved plants come back as nodes)
             BuildWalkways(s);   // Stage 24: decks and piers of a village on the water
             var camp = WorldDecorator.CreateCampfire(root.transform, _planet, s.Center);
             camp.gameObject.AddComponent<StockpileView>().Init(s);

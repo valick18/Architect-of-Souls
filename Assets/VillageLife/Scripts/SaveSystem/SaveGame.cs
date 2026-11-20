@@ -53,6 +53,10 @@ namespace VillageLife.Saving
 
         // Wild and tame animals (Stage 7). Missing in older files: fauna is spawned anew around the settlements.
         public List<VillageLife.Animals.AnimalData> Animals = new List<VillageLife.Animals.AnimalData>();
+
+        // Stage 27: the races the god created and their attitudes to each other. Missing in older files: humans only.
+        public List<RaceRecord> Races = new List<RaceRecord>();
+        public List<RaceRelation> RaceRelations = new List<RaceRelation>();
     }
 
     /// <summary>Only the small header fields of a save file (JsonUtility ignores the big lists).</summary>

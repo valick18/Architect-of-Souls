@@ -142,6 +142,7 @@ namespace VillageLife.Settlements
                 Gender g = i % 2 == 0 ? Gender.Male : Gender.Female;
                 var v = _factory.Create(s.Id, species.Id, g, _factory.FounderAge(i, founders), FindLandNear(s.Center, 6f));
                 v.CreatedByGod = true;
+                if (i < 2) RaceBook.ApplyArchetype(v);   // Stage 27: the first pair of a god's race is exactly as he made it
                 AddVillager(v, rt);
                 if (i == 0) firstMan = v;
                 if (i == 1) firstWoman = v;
@@ -177,8 +178,9 @@ namespace VillageLife.Settlements
             _roots[s.Id] = root;
             var rng = new System.Random(_seed + s.Id * 7919);
             WorldDecorator.Decorate(root.transform, _planet, s.Center, s.Radius, rng,
-                (type, at, amount, regen) => CreateNode(rt, type, at, amount, regen));
+                (type, at, amount, regen) => CreateNode27(rt, type, at, amount, regen));   // Stage 27: new trees and wild plants
             _natureRoots[s.Id] = root.transform.Find("Nature");
+            DecorateFlora27(rt, _natureRoots[s.Id], true);   // Stage 27: mushrooms, herbs, wild apples, fly agarics
             if (_planet.Data.IsWaterRaw(dir))   // Stage 24: a village on stilts over the water
             {
                 s.OnWater = true;
@@ -346,6 +348,8 @@ namespace VillageLife.Settlements
             }
             ProcessDeaths();
             TickFunerals(minutes);    // Stage 12: undertakers, burials, mourners
+            TickStage27(minutes);     // Stage 27: gardeners planting saplings
+            TickSelfCare(minutes);    // Stage 26: the sick pick herbs, brew and drink remedies
             TickBurning(minutes);     // Stage 14: people on fire
             TickFirefight(minutes);   // Stage 14: villagers put out house fires
             TickHearths(minutes);     // Stage 25: the campfire, small fires, arson
@@ -364,6 +368,7 @@ namespace VillageLife.Settlements
                     HourlySociety(rt);
                     HourlyResearch(rt);
                     HourlyHealth(rt);
+                    HourlySelfCare(rt);   // Stage 26: people learn to treat themselves (and their children)
                     HourlyFunerals(rt);   // Stage 12
                     HourlyVillageWorks(rt);   // Stage 12: pasture, roads, clearing burnt ruins
                     HourlyFood(rt);           // Stage 18: fields, workshops, bees
@@ -377,6 +382,7 @@ namespace VillageLife.Settlements
                 HourlyDiplomacy();
                 HourlyWar();
                 HourlyCaptives();   // prisoners: food and water from the captors, no house, the stake
+                HourlyStage27();    // Stage 27: skeletons and the missing, gardens, statues
             }
             if (time.Day != _lastDay)
             {
@@ -391,6 +397,7 @@ namespace VillageLife.Settlements
                 DailyUnions6B(time.Day);   // Fix pack 6B: long-allied close neighbours may unite into one settlement
                 DailyNeighbourWeddings(time.Day);   // Fix pack 5: lonely singles marry into friendly neighbour villages
                 DailyAbandoned(time.Day);  // Stage 14: plundered, resettled or vanishing empty villages
+                DailyStage27(time.Day);    // Stage 27: garden trees grow, statues for valour
             }
         }
 

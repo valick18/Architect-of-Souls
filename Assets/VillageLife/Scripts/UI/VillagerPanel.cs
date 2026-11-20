@@ -699,7 +699,7 @@ namespace VillageLife.UI
             }
             SetLine(_name, v.FullName);
             SetLine(_sub, GenderLabel(v.Gender, stage) + " · " + AgeLabel(v.AgeYears) + " · " + StageNames[(int)stage]);
-            SetLine(_place, "Поселення: " + (home != null ? home.Name : "-") + " · покоління " + v.Generation + (v.CreatedByGod ? " · створений богом" : ""));
+            SetLine(_place, "Поселення: " + (home != null ? home.Name : "-") + " · " + RaceBook.NameOf(v.SpeciesId) + " · покоління " + v.Generation + (v.CreatedByGod ? " · створений богом" : ""));   // Stage 27: the race
             UpdateRenameButton();
 
             // «Стан»
@@ -707,7 +707,11 @@ namespace VillageLife.UI
             SetLine(_captive, _settlements.CaptiveStatus(v));   // prisoner of war
             Show(_captiveRow, v.IsCaptive);
             SetLine(_task, v.Task.Active ? "Завдання від бога · пріоритет " + PriorityInfo.GetName(v.Task.Priority) : null);
-            SetLine(_sick, v.Sick ? "Хворіє вже " + Mathf.RoundToInt(v.SickHours) + " год." : null);
+            // Stage 26: the illness, what the person does about it and what he knows of herbs
+            string care = v.Sick ? _settlements.SelfCareStatus(v) : null;
+            SetLine(_sick, v.Sick ? "Хворіє вже " + Mathf.RoundToInt(v.SickHours) + " год." + (care != null ? " · " + care : "") +
+                                    " · знання трав: " + SettlementManager.SelfCareLevelName(v)
+                                  : v.HealingXp >= 2f ? "Знання трав: " + SettlementManager.SelfCareLevelName(v) : null);
             SetLine(_inspired, _clock != null && _clock.State.TotalMinutes < v.InspiredUntil ? "Натхнення бога: працює швидше" : null);
             // Fix pack 6: a woman's state: pregnant (how far, time left, the father or «благословення бога»), nursing, resting
             string pregnancy = _settlements.PregnancyStatus(v), motherhood = _settlements.MotherhoodStatus(v);

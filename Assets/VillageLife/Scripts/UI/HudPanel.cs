@@ -346,7 +346,7 @@ namespace VillageLife.UI
         {
             if (!_windowsOpen) { _windowsRect = Rect.zero; return; }
             var items = UiPanels.Managed;
-            int extra = 7;
+            int extra = 10;   // Stage 27: + races, the missing, statues
             _windowsRect = new Rect(10f, 48f, 300f, 40f + (items.Length + extra) * 26f + 14f);
             GUI.Box(_windowsRect, GUIContent.none, UiStyles.Panel);
             float x = _windowsRect.x + 12f, y = _windowsRect.y + 8f, w = _windowsRect.width - 24f;
@@ -369,6 +369,12 @@ namespace VillageLife.UI
             if (GUI.Button(new Rect(x, y, w, 24f), "Добро і зло (" + InputService.KeyName(GameAction.Karma) + ")", UiStyles.Button)) KarmaPanel.Open = !KarmaPanel.Open;   // Stage 23
             y += 26f;
             if (GUI.Button(new Rect(x, y, w, 24f), "Час і перемотка", UiStyles.Button) && TimeControlPanel.Instance != null) TimeControlPanel.Instance.Toggle();
+            y += 26f;
+            if (GUI.Button(new Rect(x, y, w, 24f), "Народи світу (творення рас)", UiStyles.Button)) RacePanel.Toggle();   // Stage 27
+            y += 26f;
+            if (GUI.Button(new Rect(x, y, w, 24f), "Зниклі люди", UiStyles.Button)) MissingPanel.Toggle();   // Stage 27
+            y += 26f;
+            if (GUI.Button(new Rect(x, y, w, 24f), "Статуї пам'яті", UiStyles.Button)) StatuePanel.OpenList();   // Stage 27
             y += 26f;
             if (GUI.Button(new Rect(x, y, w, 24f), "Показати все", UiStyles.ButtonActive)) foreach (var it in items) UiPanels.Show(it.Key);
         }

@@ -44,7 +44,7 @@ namespace VillageLife.UI
         VisualElement _audioBox, _fxBox, _qualityRow;
         Label _noAudio, _noFx, _volumePct, _nightPct, _statusLabel;
         Slider _volume, _night;
-        VisualElement _music, _post, _clouds, _shadows, _atmosphere, _fog, _compact;
+        VisualElement _music, _post, _clouds, _shadows, _atmosphere, _fog, _compact, _skipWarn;
         Button[] _qualityButtons;
         Button[] _hintButtons;
         Button[] _keyButtons;
@@ -302,6 +302,10 @@ namespace VillageLife.UI
             _compact = Check(" Компактні підказки (коротко, лише головні клавіші)", Inner, () => HintSettings.Compact = !HintSettings.Compact);
             _compact.style.marginTop = 2;
             AddFixed(_compact);
+            // Stage 27: the warning before skipping time when all the people may die
+            _skipWarn = Check(" Попереджати при перемотці часу, якщо люди можуть усі загинути", Inner, () => SkipWarningPanel.Enabled = !SkipWarningPanel.Enabled);
+            _skipWarn.style.marginTop = 2;
+            AddFixed(_skipWarn);
 
             // ---- Controls ----
             var ctl = FixedRow(Inner, 26f);
@@ -446,6 +450,7 @@ namespace VillageLife.UI
                 for (int i = 0; i < _hintButtons.Length; i++) UiToolkitRoot.SetOn(_hintButtons[i], i == place);
             }
             SetCheck(_compact, HintSettings.Compact);
+            SetCheck(_skipWarn, SkipWarningPanel.Enabled);   // Stage 27
 
             // ---- Controls: status line
             int mode = _capturing ? 1 : !string.IsNullOrEmpty(_status) ? 2 : 0;

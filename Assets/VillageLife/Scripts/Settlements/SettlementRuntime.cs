@@ -311,7 +311,8 @@ namespace VillageLife.Settlements
         {
             float days = minutes / SimulationTime.MinutesPerDay * (IsRaining ? 2.5f : 1f);
             for (int i = 0; i < Nodes.Count; i++)
-                Nodes[i].Regenerate(days, ResourceInfo.SeasonalRegen(Nodes[i].Type, season));
+                Nodes[i].Regenerate(days, ResourceInfo.SeasonalRegen(Nodes[i].Type, season) *
+                                          (Nodes[i].Flora != 0 ? FloraInfo.SeasonFactor(Nodes[i].Flora, season) : 1f));   // Stage 27
         }
 
         // ---------- Stage 7: animals ----------

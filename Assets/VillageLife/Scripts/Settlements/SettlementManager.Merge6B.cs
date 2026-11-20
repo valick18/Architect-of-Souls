@@ -114,8 +114,11 @@ namespace VillageLife.Settlements
                     if (irt.FindWaterAnywhere(p, 10f) == null)
                         WorldDecorator.CreateWaterPoint(root, _planet, CreateNode(irt, ResourceType.Water, p, 0f, 0f));
             if (from.HasWater) into.HasWater = true;
+            // Stage 26: the dead come along too: bodies waiting for burial and every cemetery of the absorbed village,
+            // which stays where it is with all its graves (it used to vanish with the empty shell)
+            InheritCemeteries26(irt, frt);
             float dist = SphericalMath.ArcDistance(into.Center, from.Center, R);
-            into.Radius = Mathf.Max(into.Radius, Mathf.Min(60f, dist * 0.6f + 10f));
+            into.Radius = Mathf.Max(into.Radius, dist * 0.6f + 10f + from.Radius * 0.3f);   // Stage 26: no cap: the borders take in both villages
             // 5. diplomacy: the survivor inherits the contacts, the absorbed name leaves every table and caravan
             for (int i = 0; i < from.Contacts.Count; i++)
             {

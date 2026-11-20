@@ -104,6 +104,7 @@ namespace VillageLife.Settlements
                 if (e < 0.15f || Mathf.Abs(e - e0) > 2.2f) return false;
             }
             if (SphericalMath.ArcDistance(d, rt.Camp, data.Radius) < foot + 4.5f) return false;
+            if (StatueBlocks27(rt, d, foot)) return false;   // Stage 27: memorial statues stay free
             foreach (var b in rt.Data.Buildings)
                 if (SphericalMath.ArcDistance(d, b.Position, data.Radius) < foot + BuildingCatalog.Footprint(b.Type) + 2f) return false;
             foreach (var n in rt.Nodes)
@@ -113,10 +114,8 @@ namespace VillageLife.Settlements
             }
             if (rt.Data.PlazaLevel > 0 && SphericalMath.ArcDistance(d, rt.Camp, data.Radius) < PlazaRadius(rt, rt.Data.PlazaLevel) + foot + 0.5f) return false;   // Stage 24: keep the square
             // Stage 12: keep the cemetery and the pasture free
-            if (rt.Data.HasCemetery && SphericalMath.ArcDistance(d, rt.Data.Cemetery, data.Radius) < foot + CemeteryView.FenceRadius + 1f) return false;
-            if (rt.Data.MoreCemeteries != null)
-                foreach (var yc in rt.Data.MoreCemeteries)
-                    if (SphericalMath.ArcDistance(d, yc, data.Radius) < foot + CemeteryView.FenceRadius + 1f) return false;
+            for (int y = 0; y < YardCount(rt.Data); y++)   // Stage 26: every cemetery (grown, inherited); the own one keeps room to grow
+                if (SphericalMath.ArcDistance(d, YardCenter(rt.Data, y), data.Radius) < foot + YardRadius(rt.Data, y) + (y == 0 ? 2.5f : 1f)) return false;
             if (rt.Data.HasPasture && SphericalMath.ArcDistance(d, rt.Data.Pasture, data.Radius) < foot + PastureRadiusOf(rt.Data) + 1f) return false;
             // Fix pack 5: the ground in front of every gate (cemeteries, the pasture, pens) stays free, and a field (its
             // corners reach 5.5, its footprint is only 4.2) never covers a fence: a field in front of a cemetery gate shut

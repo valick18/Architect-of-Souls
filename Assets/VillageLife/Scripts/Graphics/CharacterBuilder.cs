@@ -101,6 +101,13 @@ namespace VillageLife.Graphics
             new Color(0.50f, 0.56f, 0.60f)   // grey
         };
 
+        /// <summary>Stage 27: eye colours the god can give a race (Appearance.EyeColor 1..8).</summary>
+        static readonly Color[] RaceEyeColors =
+        {
+            new Color(0.33f, 0.20f, 0.11f), new Color(0.48f, 0.36f, 0.16f), new Color(0.30f, 0.50f, 0.74f), new Color(0.32f, 0.52f, 0.33f),
+            new Color(0.50f, 0.56f, 0.60f), new Color(0.92f, 0.72f, 0.18f), new Color(0.80f, 0.16f, 0.14f), new Color(0.55f, 0.32f, 0.78f)
+        };
+
         /// <summary>Deterministic non-negative hash used for per-villager variety.</summary>
         public static int Hash(int id, int salt)
         {
@@ -163,7 +170,66 @@ namespace VillageLife.Graphics
                 BuildLeg(r, c, side);
             }
             BuildProps(r, c);
+            BuildRaceFeatures(r, c);   // Stage 27: horns and tail of the god's races
             return r;
+        }
+
+        /// <summary>Stage 27: horns on the head and a tail on the hips (Appearance.Horns / Tail), sized with the head and age.</summary>
+        static void BuildRaceFeatures(CharacterRig r, Ctx c)
+        {
+            var a = c.D.Appearance;
+            if (a == null || (a.Horns <= 0 && a.Tail <= 0)) return;
+            float age = c.Child ? 0.45f : c.Teen ? 0.75f : 1f;
+            if (a.Horns > 0)
+            {
+                var b = new MeshBuilder();
+                Color hc = a.HornColor.a > 0.05f ? a.HornColor : new Color(0.86f, 0.80f, 0.66f);
+                int horn = b.Col(hc, 0.3f), tip = b.Col(Color.Lerp(hc, Color.black, 0.35f), 0.3f);
+                Vector3 C = c.SkullC, R = c.SkullR;
+                float k = c.HeadS * age;
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Vector3 p0 = C + new Vector3(s * R.x * 0.55f, R.y * 0.72f, R.z * 0.15f);
+                    if (a.Horns == 1)
+                    {
+                        Vector3 p1 = p0 + new Vector3(s * 0.012f, 0.045f, -0.01f) * k;
+                        b.Capsule(p0, p1, 0.016f * k, 0.004f * k, 7, 2, horn);
+                    }
+                    else if (a.Horns == 2)
+                    {
+                        Vector3 p1 = p0 + new Vector3(s * 0.04f, 0.05f, -0.03f) * k;
+                        Vector3 p2 = p1 + new Vector3(s * 0.035f, 0.01f, -0.06f) * k;
+                        Vector3 p3 = p2 + new Vector3(s * 0.005f, -0.045f, -0.02f) * k;
+                        b.Capsule(p0, p1, 0.022f * k, 0.017f * k, 7, 2, horn);
+                        b.Capsule(p1, p2, 0.017f * k, 0.011f * k, 7, 2, horn);
+                        b.Capsule(p2, p3, 0.011f * k, 0.003f * k, 7, 2, tip);
+                    }
+                    else
+                    {
+                        Vector3 p1 = p0 + new Vector3(s * 0.025f, 0.11f, -0.04f) * k;
+                        Vector3 p2 = p1 + new Vector3(s * 0.01f, 0.07f, -0.035f) * k;
+                        b.Capsule(p0, p1, 0.018f * k, 0.011f * k, 7, 2, horn);
+                        b.Capsule(p1, p2, 0.011f * k, 0.002f * k, 7, 2, tip);
+                    }
+                }
+                Put(r, b.BuildSmooth("Horns", Weld, Crease), "HornsMesh", r.Joints[CharacterRig.JHead]);
+            }
+            if (a.Tail > 0)
+            {
+                var b = new MeshBuilder();
+                Color tc = a.Tail == 2 ? c.Hair : Color.Lerp(c.Skin, c.Hair, 0.35f);
+                int col = b.Col(tc, a.Tail == 2 ? FabricSmooth : SkinSmooth);
+                float k = c.Wb * age;
+                Vector3 p0 = new Vector3(0f, -0.02f * k, -c.HipR * c.Depth * 0.95f);
+                Vector3 p1 = p0 + new Vector3(0f, -0.12f, -0.16f) * k;
+                Vector3 p2 = p1 + new Vector3(0.04f, -0.14f, -0.1f) * k;
+                Vector3 p3 = p2 + new Vector3(0.05f, -0.05f, -0.12f) * k;
+                float t = a.Tail == 2 ? 2.4f : 1f;
+                b.Capsule(p0, p1, 0.028f * k * t, 0.024f * k * t, 7, 2, col);
+                b.Capsule(p1, p2, 0.024f * k * t, 0.022f * k * t, 7, 2, col);
+                b.Capsule(p2, p3, 0.022f * k * t, (a.Tail == 2 ? 0.012f : 0.006f) * k * t, 7, 2, col);
+                Put(r, b.BuildSmooth("Tail", Weld, Crease), "TailMesh", r.Joints[CharacterRig.JHips]);
+            }
         }
 
         static Transform Node(string n, Transform parent, Vector3 pos)
@@ -199,6 +265,7 @@ namespace VillageLife.Graphics
                 case LifeStage.Elder: c.H = 1.68f; c.HeadS = 1.0f; legFrac = 0.49f; wS = 0.94f; neck = 0.075f; break;   // Stage 21: old people are shorter
                 default: c.H = 1.78f; c.HeadS = 1.0f; legFrac = 0.5f; wS = 1f; neck = 0.09f; break;
             }
+            c.HeadS *= a.HeadScale;   // Stage 27: a race of the god may have bigger or smaller heads
             float build = Mathf.Clamp(a.Build, 0.8f, 1.25f);
             c.Wb = wS * Mathf.Lerp(1f, build, 0.8f);
             float hs = c.HeadS;
@@ -275,7 +342,7 @@ namespace VillageLife.Graphics
             c.Lip = Color.Lerp(a.Skin, new Color(0.70f, 0.30f, 0.30f), c.Female ? 0.5f : 0.33f);
             c.Blush = Color.Lerp(a.Skin, new Color(0.96f, 0.50f, 0.50f), c.Female || c.Child ? 0.28f : 0.15f);
             c.Stocking = Color.Lerp(a.Pants, c.Linen, 0.35f);
-            c.Iris = EyeColors[EyeIndex(c.Id, a.Hair)];
+            c.Iris = a.EyeColor > 0 && a.EyeColor <= RaceEyeColors.Length ? RaceEyeColors[a.EyeColor - 1] : EyeColors[EyeIndex(c.Id, a.Hair)];   // Stage 27
 
             // hair & beard
             int hv = Hash(c.Id, 11);
@@ -301,6 +368,10 @@ namespace VillageLife.Graphics
             else if (c.Elder) c.Hair_ = hv % 3 == 2 ? HairKind.Braid : HairKind.Bun;
             else if (a.HairStyle == 1) { HairKind[] up2 = { HairKind.Bun, HairKind.Ponytail, HairKind.Braid }; c.Hair_ = up2[hv % up2.Length]; }
             else { HairKind[] down = { HairKind.Long, HairKind.CurlyLong, HairKind.TwoBraids, HairKind.Long }; c.Hair_ = down[hv % down.Length]; }
+
+            // Stage 27: the god fixed the haircut / beard of a race
+            if (a.HairCut > 0 && !c.Child) c.Hair_ = (HairKind)Mathf.Clamp(a.HairCut - 1, 0, 11);
+            if (a.Beard > 0 && !c.Female && c.Grown) c.Beard = (BeardKind)Mathf.Clamp(a.Beard - 1, 0, 3);
 
             // outfit
             int ov = Hash(c.Id, 13);
@@ -640,11 +711,32 @@ namespace VillageLife.Graphics
             int skin = b.Col(c.Skin, SkinSmooth), blush = b.Col(c.Blush, SkinSmooth);
             b.Ellipsoid(C, R, 12, 18, skin, d => HeadAt(c, d, 1f));
 
-            // ears
+            // ears (Stage 27: the races of the god may have pointed, long elven or big round ears)
+            int earKind = c.D.Appearance != null ? c.D.Appearance.Ears : 0;
             for (int s = -1; s <= 1; s += 2)
             {
-                b.SetTRS(C + new Vector3(s * R.x * 0.95f, -0.012f * hs, -0.012f * hs), Quaternion.Euler(0f, -s * 18f, 0f), Vector3.one);
-                b.Ellipsoid(Vector3.zero, new Vector3(0.013f, 0.03f, 0.021f) * hs * (c.Elder ? 1.1f : 1f), 4, 7, skin);
+                float ek = hs * (c.Elder ? 1.1f : 1f);
+                switch (earKind)
+                {
+                    case 1:   // pointed: a little taller, the tip leaning outwards and up
+                        b.SetTRS(C + new Vector3(s * R.x * 0.95f, -0.004f * hs, -0.014f * hs), Quaternion.Euler(-12f, -s * 22f, -s * 24f), Vector3.one);
+                        b.Ellipsoid(Vector3.zero, new Vector3(0.012f, 0.042f, 0.02f) * ek, 4, 7, skin);
+                        b.Capsule(new Vector3(0f, 0.02f * ek, 0f), new Vector3(s * 0.006f * ek, 0.05f * ek, -0.004f * ek), 0.008f * ek, 0.002f * ek, 5, 1, skin);
+                        break;
+                    case 2:   // long elven ears swept back
+                        b.SetTRS(C + new Vector3(s * R.x * 0.95f, 0f, -0.016f * hs), Quaternion.Euler(-28f, -s * 26f, -s * 52f), Vector3.one);
+                        b.Ellipsoid(new Vector3(0f, 0.018f * ek, 0f), new Vector3(0.011f, 0.06f, 0.019f) * ek, 4, 8, skin);
+                        b.Capsule(new Vector3(0f, 0.05f * ek, 0f), new Vector3(0f, 0.095f * ek, -0.006f * ek), 0.008f * ek, 0.0015f * ek, 5, 1, skin);
+                        break;
+                    case 3:   // big round ears standing out
+                        b.SetTRS(C + new Vector3(s * R.x * 1.0f, 0.004f * hs, -0.01f * hs), Quaternion.Euler(0f, -s * 55f, 0f), Vector3.one);
+                        b.Ellipsoid(Vector3.zero, new Vector3(0.012f, 0.045f, 0.04f) * ek, 4, 8, skin);
+                        break;
+                    default:
+                        b.SetTRS(C + new Vector3(s * R.x * 0.95f, -0.012f * hs, -0.012f * hs), Quaternion.Euler(0f, -s * 18f, 0f), Vector3.one);
+                        b.Ellipsoid(Vector3.zero, new Vector3(0.013f, 0.03f, 0.021f) * ek, 4, 7, skin);
+                        break;
+                }
                 b.ResetTransform();
             }
 

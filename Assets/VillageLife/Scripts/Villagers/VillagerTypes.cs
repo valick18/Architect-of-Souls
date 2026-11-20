@@ -32,6 +32,42 @@ namespace VillageLife.Villagers
         public float Height = 1f;
         public float Build = 1f;
         public int HairStyle;
+        /// <summary>Stage 27 (races of the god): 0 ordinary ears, 1 pointed, 2 long (elven), 3 big round.</summary>
+        public int Ears;
+        /// <summary>Stage 27: 0 no horns, 1 small, 2 big curved, 3 straight long.</summary>
+        public int Horns;
+        /// <summary>Stage 27: 0 no tail, 1 a thin tail, 2 a bushy tail.</summary>
+        public int Tail;
+        /// <summary>Stage 27: size of the head (0 in old saves = 1).</summary>
+        public float HeadSize = 1f;
+        /// <summary>Stage 27: 0 = eyes from the hair (as before), 1..8 = RaceEyeColors[i-1].</summary>
+        public int EyeColor;
+        /// <summary>Stage 27: colour of horns (alpha 0 = ivory).</summary>
+        public Color HornColor;
+        /// <summary>Stage 27: 0 = the haircut is chosen by fate (as before), 1..12 = a fixed haircut (HairCutNames).</summary>
+        public int HairCut;
+        /// <summary>Stage 27: 0 = by fate, 1 no beard, 2 full beard, 3 moustache, 4 goatee (grown men).</summary>
+        public int Beard;
+        public static readonly string[] HairCutNames = { "Як випаде", "Лиса", "Підкова", "Коротка", "На проділ", "Кошлата", "Кучерява", "Довга", "Хвіст", "Гулька", "Коса", "Дві коси", "Довгі кучері" };
+        public static readonly string[] BeardNames = { "Як випаде", "Без бороди", "Повна борода", "Вуса", "Цапина борідка" };
+
+        public float HeadScale => HeadSize > 0.01f ? Mathf.Clamp(HeadSize, 0.8f, 1.3f) : 1f;
+
+        public static readonly string[] EarNames = { "Звичайні", "Гострі", "Довгі", "Великі круглі" };
+        public static readonly string[] HornNames = { "Без рогів", "Малі роги", "Великі закручені", "Прямі довгі" };
+        public static readonly string[] TailNames = { "Без хвоста", "Тонкий хвіст", "Пухнастий хвіст" };
+        public static readonly string[] EyeNames = { "Як у роду", "Карі", "Горіхові", "Блакитні", "Зелені", "Сірі", "Золоті", "Червоні", "Фіалкові" };
+
+        /// <summary>Stage 27: a copy (the god's template of a race is never changed by its members).</summary>
+        public Appearance Clone()
+        {
+            return new Appearance
+            {
+                Skin = Skin, Hair = Hair, Clothes = Clothes, Pants = Pants, Height = Height, Build = Build, HairStyle = HairStyle,
+                Ears = Ears, Horns = Horns, Tail = Tail, HeadSize = HeadSize, EyeColor = EyeColor, HornColor = HornColor,
+                HairCut = HairCut, Beard = Beard
+            };
+        }
 
         static readonly Color[] SkinTones = { new Color(0.98f, 0.84f, 0.72f), new Color(0.92f, 0.74f, 0.60f), new Color(0.80f, 0.60f, 0.45f), new Color(0.62f, 0.44f, 0.32f), new Color(0.45f, 0.31f, 0.22f) };
         static readonly Color[] HairTones = { new Color(0.10f, 0.08f, 0.07f), new Color(0.30f, 0.18f, 0.10f), new Color(0.55f, 0.36f, 0.18f), new Color(0.85f, 0.70f, 0.40f), new Color(0.60f, 0.22f, 0.10f) };
@@ -61,6 +97,14 @@ namespace VillageLife.Villagers
             float h = Mathf.Lerp(mother.Height / (g == Gender.Male ? 0.97f : 1.03f), father.Height, 0.5f);
             a.Height = Mathf.Clamp(h * (0.96f + (float)rng.NextDouble() * 0.08f), 0.85f, 1.18f);
             a.Build = Mathf.Clamp(Mathf.Lerp(mother.Build, father.Build, 0.5f) + ((float)rng.NextDouble() - 0.5f) * 0.1f, 0.85f, 1.2f);
+            // Stage 27: the features of the parents' race (ears, horns, tail, eyes, head) are passed on
+            var from = rng.NextDouble() < 0.5 ? mother : father;
+            a.Ears = from.Ears;
+            a.Horns = (rng.NextDouble() < 0.5 ? mother : father).Horns;
+            a.Tail = (rng.NextDouble() < 0.5 ? mother : father).Tail;
+            a.HeadSize = Mathf.Lerp(mother.HeadScale, father.HeadScale, 0.5f);
+            a.EyeColor = (rng.NextDouble() < 0.5 ? mother : father).EyeColor;
+            a.HornColor = Color.Lerp(mother.HornColor, father.HornColor, 0.5f);
             return a;
         }
     }
@@ -105,6 +149,14 @@ namespace VillageLife.Villagers
             var t = new PersonalityTraits();
             for (int i = 0; i < Count; i++)
                 t[i] = Mathf.Clamp01((float)((rng.NextDouble() + rng.NextDouble() + rng.NextDouble()) / 3.0) * 1.3f - 0.15f);
+            return t;
+        }
+
+        /// <summary>Stage 27: a copy of the character.</summary>
+        public PersonalityTraits Clone()
+        {
+            var t = new PersonalityTraits();
+            for (int i = 0; i < Count; i++) t[i] = this[i];
             return t;
         }
 

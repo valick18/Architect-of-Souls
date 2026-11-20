@@ -31,7 +31,9 @@ namespace VillageLife.God
         // Fix pack 6 (appended at the end: saves and prayers store powers as ints)
         Matchmaker, Divorce, BlessMarriage, Demolish,
         // Fix pack 6B (appended at the end)
-        BuildSchool
+        BuildSchool,
+        // Stage 27
+        BuildGarden
     }
 
     /// <summary>Powers aimed at one selected villager (villager panel).</summary>
@@ -53,7 +55,8 @@ namespace VillageLife.God
             GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.Flatten,
             GodPower.BuildMill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildApiary, GodPower.BuildPantry,
             GodPower.River, GodPower.BuildWatermill, GodPower.BuildWinery,
-            GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Demolish, GodPower.BuildSchool   // Fix pack 6 (Fix pack 6B: BuildSchool)
+            GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Demolish, GodPower.BuildSchool,   // Fix pack 6 (Fix pack 6B: BuildSchool)
+            GodPower.BuildGarden   // Stage 27
         };
 
         /// <summary>Tab captions of the god panel; Tabs[i] holds the powers of TabNames[i].</summary>
@@ -78,7 +81,7 @@ namespace VillageLife.God
             // Stage 13: new village buildings
             new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.BuildSchool },   // Fix pack 6B: the school
             // Stage 18: food crafts and bees
-            new[] { GodPower.BuildMill, GodPower.BuildWatermill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildPantry, GodPower.BuildApiary, GodPower.BuildWinery }
+            new[] { GodPower.BuildMill, GodPower.BuildWatermill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildPantry, GodPower.BuildApiary, GodPower.BuildWinery, GodPower.BuildGarden }   // Stage 27: the garden
         };
 
         /// <summary>Powers of the "Гнів" tab: they harm people and give fear faith (harm x 0.5).</summary>
@@ -188,6 +191,7 @@ namespace VillageLife.God
                 case GodPower.Divorce: return "Розлучити";
                 case GodPower.Demolish: return "Знести будівлю";
                 case GodPower.BuildSchool: return "Школа";   // Fix pack 6B
+                case GodPower.BuildGarden: return "Сад";   // Stage 27
                 default: return "";
             }
         }
@@ -236,6 +240,7 @@ namespace VillageLife.God
                 case GodPower.River: return "Клацніть на пагорбі чи горі: звідти потече річка вниз схилом до моря або озера (або розіллється ставком). Біля річки поля родять більше, люди п'ють і ловлять рибу.";
                 case GodPower.BuildWatermill: return "Водяний млин біля річки чи озера: меле пшеницю швидше за вітряк (колесо крутиться, коли є зерно).";
                 case GodPower.BuildWinery: return "Виноробня: з винограду роблять вино — дороге на торгах, люди радіють на святах.";
+                case GodPower.BuildGarden: return "Сад: огорожена ділянка, де люди висаджують фруктові дерева — яблуні, груші, вишні, сливи й горіхи. Саджанці ростуть кілька днів, потім щороку дають урожай (потрібне садівництво).";   // Stage 27
                 case GodPower.BuildSchool: return "Школа: удень діти вчаться грамоти й ремесел — село швидше пізнає нове, а діти виростають умілішими. Учитель-науковець робить уроки кращими (потрібна писемність).";   // Fix pack 6B
                 case GodPower.Flatten: return "Вирівняти землю в колі до середньої висоти: рівне місце для будинків і полів. На мілині виросте рівний суходіл.";
                 case GodPower.Warm: return "Зробити клімат великої округи теплішим: сніги тануть, тундра стає рівниною.";
@@ -298,6 +303,7 @@ namespace VillageLife.God
                 case GodPower.BuildWatermill:
                 case GodPower.BuildWinery:
                 case GodPower.BuildSchool:   // Fix pack 6B
+                case GodPower.BuildGarden:   // Stage 27
                 case GodPower.BuildWell: return 5f;
                 case GodPower.River: return 40f;
                 case GodPower.Festival: return 15f;
@@ -588,7 +594,8 @@ namespace VillageLife.God
                 case GodPower.BuildWatermill:
                 case GodPower.BuildWinery:
                 case GodPower.BuildSchool:   // Fix pack 6B
-                    var bt = p == GodPower.BuildWatermill ? BuildingType.Watermill : p == GodPower.BuildWinery ? BuildingType.Winery : p == GodPower.BuildMill ? BuildingType.Windmill : p == GodPower.BuildBakery ? BuildingType.Bakery :
+                case GodPower.BuildGarden:   // Stage 27
+                    var bt = p == GodPower.BuildGarden ? BuildingType.Garden : p == GodPower.BuildWatermill ? BuildingType.Watermill : p == GodPower.BuildWinery ? BuildingType.Winery : p == GodPower.BuildMill ? BuildingType.Windmill : p == GodPower.BuildBakery ? BuildingType.Bakery :
                              p == GodPower.BuildDairy ? BuildingType.Dairy : p == GodPower.BuildSmokehouse ? BuildingType.Smokehouse :
                              p == GodPower.BuildApiary ? BuildingType.Apiary : p == GodPower.BuildPantry ? BuildingType.Pantry : p == GodPower.BuildHut ? BuildingType.Hut : p == GodPower.BuildStore ? BuildingType.Storehouse :
                              p == GodPower.BuildFarm ? BuildingType.Farm : p == GodPower.BuildWell ? BuildingType.Well :

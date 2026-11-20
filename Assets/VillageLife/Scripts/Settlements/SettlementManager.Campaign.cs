@@ -308,7 +308,11 @@ namespace VillageLife.Settlements
             int ld = KillAmong(losers, loserRt, loserDead, "ран у битві з «" + winnerRt.Data.Name + "»");
             int wd = KillAmong(winners, winnerRt, winnerDead, "ран у битві з «" + loserRt.Data.Name + "»");
             foreach (var v in losers) if (v.Alive) v.Health = Mathf.Max(10f, v.Health - (10f + (float)_rng.NextDouble() * 20f));
-            if (ld > 0) Hero(winnerRt, ld);
+            if (ld > 0)
+            {
+                var hero = Hero(winnerRt, ld);
+                if (!attWins) OnVillageDefended27(def, hero, att.Data, ld);   // Stage 27: a statue for the defender
+            }
 
             int attDead = attWins ? wd : ld, defDead = attWins ? ld : wd;
             RecordBattle(WarWith(att.Data, def.Data.Id), attWins, attDead, defDead);
