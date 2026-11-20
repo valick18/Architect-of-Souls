@@ -473,6 +473,8 @@ namespace VillageLife.Settlements
             message = null;
             fightsBack = false;
             if (v == null || o == null || !o.Alive) return false;
+            // Stage 29: a blow at a baby in someone's arms lands on the one who carries it (never the child)
+            if (o.InArms) { var carrier = GetVillager(o.CarrierId); if (carrier != null && carrier.Alive && carrier != v) o = carrier; }
             bool alreadyFighting = o.Brawling; // a running fistfight is reported once, not for every blow
             if (IsChild(o)) { message = "Рука не піднімається на дитину"; return false; }
             var rtO = GetRuntime(o.SettlementId);

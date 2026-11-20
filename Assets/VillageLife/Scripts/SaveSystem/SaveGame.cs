@@ -50,6 +50,10 @@ namespace VillageLife.Saving
 
         // Divine terrain edits (design doc 25.11). Missing in older files: treated as none.
         public List<VillageLife.World.TerrainEdit> TerrainEdits = new List<VillageLife.World.TerrainEdit>();
+        /// <summary>Stage 29: 0 (older files) = TerrainEdits is the full ordered list of edits; 2 = TerrainEdits holds the lakes
+        /// and the edits the tiles below keep exactly, TerrainTiles the merged relief per area (TerrainTileStore).</summary>
+        public int TerrainFormat;
+        public List<VillageLife.World.TerrainTileRecord> TerrainTiles = new List<VillageLife.World.TerrainTileRecord>();
 
         // Wild and tame animals (Stage 7). Missing in older files: fauna is spawned anew around the settlements.
         public List<VillageLife.Animals.AnimalData> Animals = new List<VillageLife.Animals.AnimalData>();

@@ -45,11 +45,12 @@ namespace VillageLife.Settlements
                 Day = time.Day,
                 Year = time.Year,
                 SettlementCount = _settlements.Count,
-                TerrainEdits = _planet != null && _planet.Data != null ? PlanetEdits.Copy(_planet.Data.Edits) : new List<TerrainEdit>(),
+                TerrainFormat = TerrainTileStore.SaveFormat,   // Stage 29: the relief per area (TerrainTileStore)
                 Races = RaceBook.CaptureRaces(),               // Stage 27
                 RaceRelations = RaceBook.CaptureRelations(),
                 Genealogy = GenealogyBook.Capture()            // Stage 28: the family trees
             };
+            if (_planet != null && _planet.Data != null) _planet.Data.ExportEdits(save.TerrainEdits, save.TerrainTiles);
             for (int i = 0; i < _settlements.Count; i++) save.Settlements.Add(_settlements[i]);
             for (int i = 0; i < _villagerList.Count; i++)
             {
@@ -124,7 +125,8 @@ namespace VillageLife.Settlements
             RaceBook.Restore(save.Races, save.RaceRelations);   // Stage 27: before any villager is built
             GenealogyBook.Restore(save.Genealogy);              // Stage 28: before the villagers are registered again
             // Terrain first (null in older saves = unedited planet): nature, buildings and dens are placed on it.
-            if (_planet != null) _planet.ReplaceTerrainEdits(save.TerrainEdits);
+            // Stage 29: format 0 (older saves) replays the plain list of edits once into the per-area store
+            if (_planet != null) _planet.ReplaceTerrain(save.TerrainEdits, save.TerrainTiles, save.TerrainFormat);
             _rng = new System.Random(unchecked(_seed * 31 + (int)save.TickCount));
             _lastDay = (int)(save.TotalMinutes / SimulationTime.MinutesPerDay) + 1;
             _hourTimer = 0f;

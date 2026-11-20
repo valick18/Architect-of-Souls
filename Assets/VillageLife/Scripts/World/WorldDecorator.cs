@@ -72,6 +72,7 @@ namespace VillageLife.World
             var tuftDirs = new List<Vector3>();
             var tuftStart = new List<int>();
             var tuftEnd = new List<int>();
+            var tuftHeight = new List<float>();   // Stage 29: the ground height under each tuft (GroundDetails follows it)
             for (int i = 0; i < 2600; i++)
             {
                 Vector3 d = SphericalMath.RandomNearby(center, area * 0.8f / data.Radius, rng);
@@ -82,12 +83,12 @@ namespace VillageLife.World
                 bool dry = s.Biome == Biome.Desert || s.Biome == Biome.Tundra || s.Biome == Biome.Beach;
                 if (s.Biome == Biome.Snow) continue;
                 int v0 = scenery.VertexCount;
-                if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.4f)) continue;
+                if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.4f, out float gh)) continue;
                 if (lush && roll < 0.7) AssetLibrary.AddGrassTuft(scenery, rng, false);
                 else if (lush && roll < 0.86) AssetLibrary.AddFlower(scenery, rng);
                 else if (dry && roll < 0.35) AssetLibrary.AddGrassTuft(scenery, rng, true);
                 else AssetLibrary.AddPebbles(scenery, rng, s.Biome == Biome.Desert || s.Biome == Biome.Beach);
-                tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount);
+                tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount); tuftHeight.Add(gh);
             }
             // Reeds along the shore
             for (int i = 0; i < 400; i++)
@@ -96,9 +97,9 @@ namespace VillageLife.World
                 float e = data.ElevationAt(d);
                 if (e < 0f || e > 0.6f) continue;
                 int v0 = scenery.VertexCount;
-                if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.3f)) continue;
+                if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.3f, out float rh)) continue;
                 AssetLibrary.AddReeds(scenery, rng);
-                tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount);
+                tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount); tuftHeight.Add(rh);
             }
             scenery.ResetTransform();
             if (scenery.VertexCount > 0)
@@ -108,7 +109,7 @@ namespace VillageLife.World
                 go.transform.position = Vector3.zero;
                 go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 var mf = go.GetComponent<MeshFilter>();
-                go.AddComponent<GroundDetails>().Init(mf != null ? mf.sharedMesh : asset.Mesh, tuftDirs, tuftStart, tuftEnd);
+                go.AddComponent<GroundDetails>().Init(mf != null ? mf.sharedMesh : asset.Mesh, tuftDirs, tuftStart, tuftEnd, tuftHeight);
             }
         }
 
@@ -143,9 +144,10 @@ namespace VillageLife.World
             if (node != null) SpawnBerryBush(root, planet, d, rng, node);
         }
 
-        static bool PlaceScenery(MeshBuilder b, Planet planet, Vector3 dir, System.Random rng, float minScale, float maxScale)
+        static bool PlaceScenery(MeshBuilder b, Planet planet, Vector3 dir, System.Random rng, float minScale, float maxScale, out float groundHeight)
         {
             planet.TryGetGround(dir, out var p, out var normal);
+            groundHeight = (p - planet.Center).magnitude;
             Vector3 up = Vector3.Slerp(dir, normal, 0.5f).normalized;
             Quaternion rot = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
             b.SetTRS(p - planet.Center - dir * 0.05f, rot, Vector3.one * Mathf.Lerp(minScale, maxScale, (float)rng.NextDouble()));

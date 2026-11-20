@@ -66,6 +66,8 @@ namespace VillageLife.Villagers.AI
         static bool[] _closed = new bool[MaxCells * MaxCells];
 
         public static void Forget(int villagerId) => Routes.Remove(villagerId);
+        /// <summary>Stage 29: every planned route is dropped (decks or the ground changed: plan again on the new world).</summary>
+        public static void ForgetAll() => Routes.Clear();
 
         /// <summary>
         /// The point the villager should walk to now (a waypoint or the destination itself). Stage 20: steady

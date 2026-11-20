@@ -542,3 +542,51 @@ Also every target (eating, sleeping, fleeing, delivering) was the camp point; no
   cheese, barrels, logs) appear one by one; at the partner they are unloaded and the payment is loaded; porters bend.
 - Not done: UI Toolkit (the whole UI is IMGUI), new animal models.
 - Not compiled here (no Unity); brackets and switch labels checked in all files.
+
+
+## Stage 22: better animal models, UI Toolkit foundation (2026-11-18)
+
+- Animals (AnimalModels): smooth shading (BuildSmooth) for bodies, heads, legs, tails and birds; denser ellipsoids;
+  a rump and a chest; eyes with a white (amber for wolves and foxes), a dark iris and a catch-light; brow ridges and
+  nostrils; legs with a muscled thigh, a knee and a slim shank; hooves (tapered) for grazers, round paws for wolves,
+  foxes, bears, dogs and rabbits.
+- UI Toolkit (UI/Toolkit/UiToolkitRoot.cs): one UIDocument with run-time PanelSettings (scale with screen, 1080 p
+  reference, built-in font), registered with UiBlocker (Pick under the pointer), helpers for windows, rows, labels,
+  buttons with icons and toggle state. Moved: the storehouse window (StorePanel) and the god's journal (GodJournalPanel).
+  The other windows are still IMGUI and will be moved one by one.
+- Not compiled here (no Unity); brackets checked in all files.
+
+
+## Stage 23: walls and fences, one family per home, babies, good and evil, youth, resettling (2026-11-19)
+
+- Walking: houses are entered and left only through the door; fences of pens, the pasture and cemeteries are
+  walls with gates (path finder and crowd resolver); babies never push anyone.
+- Homes: at most 5 people (a husband, a wife, their children). Married couples and grown-up children build their
+  own house, the parents help first; no conception in a full house; orphans with no close kin are adopted by a
+  family with room.
+- Babies: for the first day a newborn rides swaddled in a sling on the mother's shoulder (father or a nurse if needed).
+- Window «Добро і зло» (U): kindest and most wicked people; bless, punish, lightning, rejuvenate, pardon.
+- Card → «Доля»: rejuvenate (-15 years), bless, punish, move to a chosen place, found a new settlement there.
+- Not compiled here (no Unity).
+
+
+## Stage 24: clean building ground, the village square, swimming, villages on the water, fields, migration (2026-11-19)
+
+- Built ground: trees, bushes and rocks never stay in a house, a field, on the square, in a cemetery, the pasture
+  or on a deck (hourly ClearBuiltGround; god-planted groves and bushes avoid built ground). Building sites may be
+  laid over trees and bushes: the villagers fell them first (wood to the stock), the work waits (BuildingData.Blockers).
+- The square (SettlementManager.Plaza): 1 trodden earth without grass, 2 stone paving and stone paths, 3 paved rings,
+  kerb, benches and lanterns, 4 the main square with a pattern, flower beds and 8 lanterns. Never under a building.
+- Swimming: Planet.TryGetGround clamps the sea bottom to the sea surface, so people walked on the sea; now in deep
+  water (PlanetData.WaterDepth) they are drawn swimming at the surface and swim to the shore by themselves.
+  Possession: you swim only where the water is deep and its surface is above the rendered ground (no more swimming
+  along the beach); lakes in the hills are swum at their own level.
+- Villages on the water: founded over shallow water (up to 7 deep, shore within 45): a deck on stilts round the fire,
+  a pier to the shore, houses on stilts with footbridges (World/Walkways: decks count as land for walking and
+  building; fields, pens, wells, windmills, apiaries and barns stay on land).
+- Fields are squares people walk round (the farmer goes in); the god's body is kept off fences and fields too.
+- A mother with a baby is never taken on a war campaign or to defend the village.
+- Families move to another village on their own (unhappy, homeless, hungry; to relatives, a free house, a richer
+  or friendlier village; never to an enemy).
+- Right-click menu of a person: move to a chosen place, found a new settlement there (land or shallows), rejuvenate.
+- Not compiled here (no Unity).

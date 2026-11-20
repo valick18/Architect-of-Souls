@@ -203,6 +203,7 @@ namespace VillageLife.World
             if (center.sqrMagnitude < 1e-12f) return;
             center.Normalize();
             var data = planet.Data;
+            data.CommitEdits();   // Stage 29: new edits go into the per-area store first
             var chunks = planet.Chunks;
             for (int k = 0; k < chunks.Count; k++)
             {
@@ -218,6 +219,7 @@ namespace VillageLife.World
         public static void RebuildAll(Planet planet)
         {
             if (planet == null || planet.Data == null) return;
+            planet.Data.CommitEdits();   // Stage 29
             var chunks = planet.Chunks;
             for (int k = 0; k < chunks.Count; k++)
                 if (chunks[k] != null) FillChunk(chunks[k], planet.Data);

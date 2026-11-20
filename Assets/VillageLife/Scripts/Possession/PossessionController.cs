@@ -545,7 +545,7 @@ namespace VillageLife.Possession
             bool child = sp.StageOf(v.AgeYears) == LifeStage.Child;
             float best = float.MaxValue;
             // Stage 13: while the interaction window is open the person in it stays the target
-            if (_menuOpen && prevKind == TargetKind.Villager && prevOther != null && prevOther.Alive && !prevOther.Carried &&
+            if (_menuOpen && prevKind == TargetKind.Villager && prevOther != null && prevOther.Alive && !prevOther.Carried && !prevOther.InArms &&
                 SphericalMath.ArcDistance(pos, prevOther.Position, R) < InteractRange * 2.2f)
             {
                 _kind = TargetKind.Villager;
@@ -560,7 +560,10 @@ namespace VillageLife.Possession
             for (int i = 0; i < all.Count; i++)
             {
                 var o = all[i];
-                if (o == v || o == null || !o.Alive || o.Carried || o.CarrierId == v.Id) continue;   // Stage 28: not her own baby in the sling
+                // Stage 28: not her own baby in the sling. Stage 29: no baby in ANYONE's arms: it stands exactly where its carrier
+                // stands, so it won the tie (or kept the target by TargetStick) and blows aimed at the adult went to the child,
+                // where GodAvatarAttack refuses them («Рука не піднімається на дитину»). The carrier is the target.
+                if (o == v || o == null || !o.Alive || o.Carried || o.InArms) continue;
                 float d = SphericalMath.ArcDistance(pos, o.Position, R);
                 if (prevKind == TargetKind.Villager && o == prevOther) d -= TargetStick;
                 if (d < InteractRange && d < best) { best = d; _kind = TargetKind.Villager; _other = o; _targetDir = o.Position; }

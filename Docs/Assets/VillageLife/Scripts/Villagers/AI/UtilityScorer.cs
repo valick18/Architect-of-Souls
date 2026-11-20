@@ -1,0 +1,722 @@
+using UnityEngine;
+using VillageLife.Animals;
+using VillageLife.Buildings;
+using VillageLife.Economy;
+using VillageLife.Jobs;
+using VillageLife.Technologies;
+using VillageLife.World;
+
+namespace VillageLife.Villagers.AI
+{
+    public struct ActionChoice
+    {
+        public ActionType Type;
+        public Vector3 Target;
+        public int NodeId;
+        public int PartnerId;
+        public int BuildingId;
+        /// <summary>Animal target of Hunt, Tame and Fight (-1 = none).</summary>
+        public int AnimalId;
+        public float Score;
+
+        public static ActionChoice None(ActionType t, Vector3 at) =>
+            new ActionChoice { Type = t, Target = at, NodeId = -1, PartnerId = -1, BuildingId = -1, AnimalId = -1, Score = 0f };
+    }
+
+    /// <summary>
+    /// Utility AI: scores every possible action from needs (quadratic urgency, +1 when critical), personality,
+    /// time of day, weather, settlement needs (food stock, wood for building sites), priorities, professions,
+    /// skills and player tasks, and picks the best one. Villagers WITHOUT a profession still choose useful work
+    /// by what the settlement lacks, so the village organises itself without the player.
+    /// Targets are spread out (personal sleeping spots, approach points beside trees, ring around buildings),
+    /// so villagers never pile up on a single point.
+    /// </summary>
+    public sealed class UtilityScorer
+    {
+        readonly PlanetData _planet;
+        readonly System.Random _rng;
+        static readonly ResourceType[] HarvestTypes = { ResourceType.Berries, ResourceType.Fish, ResourceType.Wood, ResourceType.Stone };
+
+        public UtilityScorer(PlanetData planet, System.Random rng)
+        {
+            _planet = planet;
+            _rng = rng;
+        }
+
+        public static float Urgency(float need)
+        {
+            float u = (100f - need) / 100f;
+            u *= u;
+            if (need < NeedInfo.Critical) u += 1f;
+            return u;
+        }
+
+        public static float WorkBase(VillagerData v) => 0.35f + 0.35f * v.Traits.Diligence;
+
+        /// <summary>Point at 'distance' units from center in a direction derived from seed (spreads people out).</summary>
+        public Vector3 AroundPoint(Vector3 center, float distance, int seed)
+        {
+            SphericalMath.TangentBasis(center, out var t1, out var t2);
+            for (int i = 0; i < 6; i++)
+            {
+                float a = (seed * 2.399963f) + i * 1.1f;
+                Vector3 d = SphericalMath.Rotate(center, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), distance / _planet.Radius);
+                if (!_planet.IsWater(d)) return d;
+            }
+            return center;
+        }
+
+        public Vector3 RandomAround(Vector3 center, float minDist, float maxDist)
+        {
+            float dist = Mathf.Lerp(minDist, maxDist, (float)_rng.NextDouble());
+            return AroundPoint(center, dist, _rng.Next(100000));
+        }
+
+        /// <summary>Stand beside a target (tree, bush) instead of inside it.</summary>
+        public Vector3 Approach(Vector3 target, Vector3 from, float gap)
+        {
+            float d = SphericalMath.ArcDistance(target, from, _planet.Radius);
+            if (d <= gap) return from;
+            Vector3 p = SphericalMath.MoveTowards(target, from, gap / _planet.Radius);
+            return _planet.IsWater(p) ? target : p;
+        }
+
+        public Vector3 BuildSpot(BuildingData b, int seed) => AroundPoint(b.Position, BuildingCatalog.Footprint(b.Type) + 0.9f, seed);
+
+        public ActionChoice Best(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var best = ActionChoice.None(ActionType.Idle, v.Position);
+            best.Score = 0.06f;
+            Consider(ref best, Eat(v, c));
+            Consider(ref best, Drink(v, c));
+            Consider(ref best, Sleep(v, c));
+            Consider(ref best, Rest(v, c));
+            Consider(ref best, Social(v, c));
+            Consider(ref best, Flee(v, c));
+            Consider(ref best, Work(v, c, sp));
+            Consider(ref best, Build(v, c, sp));
+            Consider(ref best, Play(v, c, sp));
+            Consider(ref best, Study(v, c, sp));
+            Consider(ref best, Explore(v, c, sp));
+            Consider(ref best, HealOther(v, c, sp));
+            Consider(ref best, Celebrate(v, c));
+            Consider(ref best, Hunt(v, c, sp));
+            Consider(ref best, Tame(v, c, sp));
+            Consider(ref best, Herd(v, c, sp));
+            Consider(ref best, Fight(v, c, sp));
+            Consider(ref best, Pray(v, c, sp));
+            Consider(ref best, Wander(v, c));
+            return best;
+        }
+
+        static void Consider(ref ActionChoice best, ActionChoice candidate)
+        {
+            if (candidate.Score > best.Score) best = candidate;
+        }
+
+        /// <summary>Score of what the villager is doing now (hysteresis, so actions are not abandoned at once).</summary>
+        public float CurrentScore(VillagerData v, IVillageContext c)
+        {
+            switch (v.Action)
+            {
+                case ActionType.Eat:
+                case ActionType.Drink: return 3f;
+                case ActionType.Flee: return 2.5f;
+                case ActionType.MoveOrder: return 1.6f;
+                case ActionType.Sleep: return Urgency(v.Need(NeedType.Sleep)) + (c.IsNightAt(v.Position) ? 0.85f : 0.05f);
+                case ActionType.Rest: return Urgency(v.Need(NeedType.Rest)) * 0.9f + 0.2f;
+                case ActionType.Socialize: return 0.7f;
+                case ActionType.Work:
+                    if (v.Delivering) return 2f;
+                    return WorkBase(v) * (v.Task.Active ? PriorityInfo.Multiplier(v.Task.Priority) * 1.3f : 1f);
+                case ActionType.Build:
+                    if (v.BuildStep == 1) return 2f;
+                    return WorkBase(v) * (v.Task.Active ? PriorityInfo.Multiplier(v.Task.Priority) * 1.3f : 1f);
+                case ActionType.Play: return 0.3f;
+                case ActionType.Study: return 0.55f;
+                case ActionType.Explore: return 0.6f;
+                case ActionType.Heal: return 1.2f;
+                case ActionType.Celebrate: return c.IsFestival ? 1.4f : 0f;
+                case ActionType.Wander: return 0.15f;
+                case ActionType.Hunt: return v.Delivering ? 2f : WorkBase(v) * 1.15f;
+                case ActionType.Tame: return WorkBase(v) * 1.1f;
+                case ActionType.Herd: return WorkBase(v) * 1.05f;
+                case ActionType.Fight: return 2.3f;
+                case ActionType.Pray: return c.UnderAttack || c.HasOpenPrayer ? 0.45f : 0f;
+                default: return 0f;
+            }
+        }
+
+        // ---------- direct orders of the god (VillagerBrain.Command) ----------
+
+        static string Suffix(VillagerData v, string male, string female) => v.Gender == Gender.Female ? female : male;
+
+        /// <summary>
+        /// Builds the action for a direct order regardless of how much the villager wants it (needs above the usual
+        /// thresholds are fine). targetId: node id (Eat, Work), villager id (Socialize, Heal) or building id (Build);
+        /// -1 picks the best target itself. Returns false with a Ukrainian reason when the order is impossible.
+        /// </summary>
+        public bool TryCommand(VillagerData v, IVillageContext c, SpeciesDefinition sp, ActionType type, int targetId, out ActionChoice ch, out string reason)
+        {
+            reason = null;
+            ch = ActionChoice.None(type, v.Position);
+            ch.Score = 1f;
+            var stage = sp.StageOf(v.AgeYears);
+            string who = v.FirstName;
+            switch (type)
+            {
+                case ActionType.Idle:
+                case ActionType.Rest:
+                    ch.Target = v.Position;
+                    return true;
+                case ActionType.Wander:
+                    var w = Wander(v, c);
+                    if (w.Score <= 0f) { reason = who + ": тут нікуди піти"; return false; }
+                    ch.Target = w.Target;
+                    return true;
+                case ActionType.Sleep:
+                case ActionType.Flee:
+                    ch.Target = c.SleepSpot(v);
+                    return true;
+                case ActionType.Eat:
+                {
+                    var food = targetId >= 0 ? c.GetNode(targetId) : null;
+                    if (food == null && c.Stock.Food >= 1f)
+                    {
+                        ch.Target = AroundPoint(c.StockPoint(v.Position), 1.8f + (v.Id % 4) * 0.6f, v.Id);
+                        return true;
+                    }
+                    if (food == null)
+                        food = c.FindNode(ResourceType.Berries, v.Position, c.Radius * 3f, v, false)
+                               ?? c.FindNode(ResourceType.Fish, v.Position, c.Radius * 4f, v, false);
+                    if (food == null || !food.Available || !ResourceInfo.IsFood(food.Type)) { reason = "У запасах і поблизу немає їжі"; return false; }
+                    ch.NodeId = food.Id;
+                    ch.Target = Approach(food.Position, v.Position, 1.1f);
+                    return true;
+                }
+                case ActionType.Drink:
+                {
+                    var water = c.FindNode(ResourceType.Water, v.Position, c.Radius * 4.5f, v, false);
+                    if (water == null) { reason = "Поблизу немає води"; return false; }
+                    ch.NodeId = water.Id;
+                    ch.Target = AroundPoint(water.Position, 0.6f + (v.Id % 3) * 0.5f, v.Id);
+                    return true;
+                }
+                case ActionType.Socialize:
+                {
+                    var p = targetId >= 0 ? c.GetVillager(targetId) : c.FindSocialPartner(v, c.Radius * 3f);
+                    if (p == null || p == v || !p.Alive || p.Carried) { reason = who + ": поруч немає з ким поговорити"; return false; }
+                    ch.PartnerId = p.Id;
+                    ch.Target = p.Position;
+                    return true;
+                }
+                case ActionType.Work:
+                {
+                    if (stage == LifeStage.Child) { reason = who + " ще дитина і не може працювати"; return false; }
+                    ResourceNode node = targetId >= 0 ? c.GetNode(targetId) : null;
+                    if (node == null)
+                    {
+                        var best = Work(v, c, sp);
+                        node = best.NodeId >= 0 ? c.GetNode(best.NodeId) : null;
+                    }
+                    if (node == null || node.Type == ResourceType.Water || !node.Available) { reason = "Поблизу немає доступної роботи"; return false; }
+                    ch.NodeId = node.Id;
+                    ch.Target = Approach(node.Position, v.Position, 1.1f);
+                    return true;
+                }
+                case ActionType.Build:
+                {
+                    if (stage == LifeStage.Child) { reason = who + " ще дитина і не може будувати"; return false; }
+                    var site = targetId >= 0 ? c.GetBuilding(targetId) : c.FindBuildSite(v);
+                    if (site == null || !site.UnderConstruction) { reason = "У поселенні немає будов, які треба будувати"; return false; }
+                    bool needWood = site.WoodNeeded > 0.01f;
+                    if (needWood && c.Stock.Wood < 1f) { reason = "На складі немає деревини для будівництва"; return false; }
+                    ch.BuildingId = site.Id;
+                    ch.Target = needWood ? AroundPoint(c.StockPoint(v.Position), 1.6f, v.Id) : BuildSpot(site, v.Id);
+                    return true;
+                }
+                case ActionType.Study:
+                    if (stage == LifeStage.Child) { reason = who + " ще мал" + Suffix(v, "ий", "а") + " для навчання: діти граються"; return false; }
+                    ch.Target = AroundPoint(c.Camp, 2.6f + (v.Id % 3) * 0.5f, v.Id + 31);
+                    return true;
+                case ActionType.Explore:
+                    if (stage < LifeStage.Teen) { reason = who + " ще мал" + Suffix(v, "ий", "а") + ", щоб ходити далеко"; return false; }
+                    if (v.Sick) { reason = who + " хворіє і не може йти далеко"; return false; }
+                    ch.Target = c.ExploreTarget(v);
+                    return true;
+                case ActionType.Heal:
+                {
+                    if (stage < LifeStage.Adult) { reason = "Лікувати можуть лише дорослі"; return false; }
+                    if (v.Sick) { reason = who + " сам" + Suffix(v, "", "а") + " хворіє"; return false; }
+                    var sick = targetId >= 0 ? c.GetVillager(targetId) : c.FindSick(v, c.Radius * 6f);
+                    if (sick == null || sick == v || !sick.Alive || !sick.Sick) { reason = "У поселенні немає хворих"; return false; }
+                    ch.PartnerId = sick.Id;
+                    ch.Target = Approach(sick.Position, v.Position, 0.9f);
+                    return true;
+                }
+                case ActionType.Celebrate:
+                    if (v.Sick) { reason = who + " хворіє: не до свята"; return false; }
+                    ch.Target = AroundPoint(c.Camp, 3.2f + (v.Id % 4) * 0.9f, v.Id + 17);
+                    return true;
+                case ActionType.Play:
+                    if (stage != LifeStage.Child) { reason = "Гратися люблять діти"; return false; }
+                    ch.Target = RandomAround(c.Camp, 2f, 9f);
+                    return true;
+                case ActionType.Hunt:
+                {
+                    if (stage == LifeStage.Child) { reason = who + " ще дитина і не може полювати"; return false; }
+                    if (v.Sick) { reason = who + " хворіє і не може полювати"; return false; }
+                    var prey = targetId >= 0 ? c.GetAnimal(targetId) : c.NearestAnimal(v.Position, c.Radius * 5f, true, true);
+                    if (prey == null || !prey.Alive || prey.Tame) { reason = "Поблизу немає дичини"; return false; }
+                    ch.AnimalId = prey.Id;
+                    ch.Target = Approach(prey.Position, v.Position, HuntRange - 1f);
+                    return true;
+                }
+                case ActionType.Tame:
+                {
+                    if (stage < LifeStage.Teen) { reason = who + " ще мал" + Suffix(v, "ий", "а") + ", щоб приручати звірів"; return false; }
+                    if (!c.KnowsTech(TechId.Taming)) { reason = "Люди ще не вміють приручати тварин: потрібне відкриття «Приручення»"; return false; }
+                    var wild = targetId >= 0 ? c.GetAnimal(targetId) : c.FindTameable(v, c.Radius * 5f);
+                    if (wild == null || !wild.Alive || wild.Tame || !wild.Info.Tameable) { reason = "Поблизу немає тварин, яких можна приручити"; return false; }
+                    if (wild.TamerId >= 0 && wild.TamerId != v.Id) { reason = "Цю тварину вже приручає інша людина"; return false; }
+                    ch.AnimalId = wild.Id;
+                    ch.Target = Approach(wild.Position, v.Position, TameGap);
+                    return true;
+                }
+                case ActionType.Herd:
+                    if (stage < LifeStage.Teen) { reason = who + " ще мал" + Suffix(v, "ий", "а") + ", щоб пасти худобу"; return false; }
+                    if (c.TameAnimalCount == 0) { reason = "У поселенні немає свійських тварин"; return false; }
+                    ch.Target = AroundPoint(c.PenPoint, 3f + (v.Id % 3), v.Id + 5);
+                    return true;
+                case ActionType.Fight:
+                {
+                    if (stage < LifeStage.Teen) { reason = "Діти не можуть битися з хижаками"; return false; }
+                    if (v.Health < 30f) { reason = who + " поранен" + Suffix(v, "ий", "а") + " і не може битися"; return false; }
+                    var enemy = targetId >= 0 ? c.GetAnimal(targetId) : c.NearestThreat(v.Position, c.Radius * 3f) ?? c.NearestAnimal(v.Position, c.Radius * 2f, true, false);
+                    if (enemy == null || !enemy.Alive || enemy.Tame) { reason = "Поблизу немає хижаків"; return false; }
+                    ch.AnimalId = enemy.Id;
+                    ch.Target = Approach(enemy.Position, v.Position, FightGap);
+                    return true;
+                }
+                case ActionType.Pray:
+                    ch.Target = AroundPoint(c.Camp, 2.2f + (v.Id % 4) * 0.5f, v.Id + 53);
+                    return true;
+                default:
+                    reason = "Щоб відправити людину в точку, клацніть ПКМ по землі";
+                    return false;
+            }
+        }
+
+        ActionChoice Eat(VillagerData v, IVillageContext c)
+        {
+            var ch = ActionChoice.None(ActionType.Eat, v.Position);
+            float need = v.Need(NeedType.Food);
+            if (need > 80f) return ch;
+            float s = Urgency(need) * 1.25f;
+            if (c.Stock.Food >= 1f)
+            {
+                ch.Target = AroundPoint(c.StockPoint(v.Position), 1.8f + (v.Id % 4) * 0.6f, v.Id);
+                ch.Score = s;
+                return ch;
+            }
+            var node = c.FindNode(ResourceType.Berries, v.Position, c.Radius * 3f, v, false)
+                       ?? c.FindNode(ResourceType.Fish, v.Position, c.Radius * 4f, v, false);
+            if (node == null) return ch;
+            ch.NodeId = node.Id;
+            ch.Target = Approach(node.Position, v.Position, 1.1f);
+            ch.Score = s * 0.95f;
+            return ch;
+        }
+
+        ActionChoice Drink(VillagerData v, IVillageContext c)
+        {
+            var ch = ActionChoice.None(ActionType.Drink, v.Position);
+            float need = v.Need(NeedType.Water);
+            if (need > 80f) return ch;
+            var node = c.FindNode(ResourceType.Water, v.Position, c.Radius * 4.5f, v, false);
+            if (node == null)
+            {
+                // Stage 15: no spring or well yet: walk to the nearest lake / sea shore and drink there
+                if (need > 60f) return ch;
+                Vector3 shore = ShoreUtil.SnapToShore(_planet, v.Position, c.Radius * 10f, 0.6f);
+                if (_planet.IsWater(shore) || SphericalMath.ArcDistance(shore, v.Position, _planet.Radius) < 0.5f) return ch;
+                ch.Target = shore;
+                ch.Score = Urgency(need) * 1.3f;
+                return ch;
+            }
+            ch.NodeId = node.Id;
+            ch.Target = AroundPoint(node.Position, 0.6f + (v.Id % 3) * 0.5f, v.Id);
+            ch.Score = Urgency(need) * 1.3f;
+            return ch;
+        }
+
+        ActionChoice Sleep(VillagerData v, IVillageContext c)
+        {
+            var ch = ActionChoice.None(ActionType.Sleep, v.Position);
+            float need = v.Need(NeedType.Sleep);
+            if (need > 92f) return ch;
+            ch.Target = c.SleepSpot(v);
+            ch.Score = Urgency(need) + (c.IsNightAt(v.Position) ? 0.55f : -0.25f);
+            return ch;
+        }
+
+        ActionChoice Rest(VillagerData v, IVillageContext c)
+        {
+            var ch = ActionChoice.None(ActionType.Rest, v.Position);
+            float need = v.Need(NeedType.Rest);
+            if (need > 80f) return ch;
+            ch.Score = Urgency(need) * 0.9f;
+            // Stage 17: in the rain or at night people rest under a roof / by the fire, not out in the field
+            if (c.IsRaining || c.IsNightAt(v.Position)) { ch.Target = c.SleepSpot(v); ch.Score *= 1.1f; }
+            return ch;
+        }
+
+        /// <summary>Stage 17: the season now (people plan ahead for the winter).</summary>
+        static VillageLife.Core.Season CurrentSeason()
+        {
+            var root = VillageLife.Core.GameRoot.Instance;
+            return root != null && root.Clock != null ? root.Clock.State.Season : VillageLife.Core.Season.Summer;
+        }
+
+        static ActionChoice Social(VillagerData v, IVillageContext c)
+        {
+            var ch = ActionChoice.None(ActionType.Socialize, v.Position);
+            float need = v.Need(NeedType.Social);
+            if (need > 75f) return ch;
+            var partner = c.FindSocialPartner(v, c.Radius * 2f);
+            if (partner == null) return ch;
+            ch.PartnerId = partner.Id;
+            ch.Target = partner.Position;
+            ch.Score = Urgency(need) * (0.6f + 0.8f * v.Traits.Sociability);
+            return ch;
+        }
+
+        ActionChoice Flee(VillagerData v, IVillageContext c)
+        {
+            var ch = ActionChoice.None(ActionType.Flee, v.Position);
+            float danger = c.DangerAt(v.Position);
+            float safety = v.Need(NeedType.Safety);
+            if (danger <= 0f && safety > 45f) return ch;
+            ch.Target = c.SleepSpot(v);
+            ch.Score = (100f - safety) / 100f * 1.6f * (1.3f - 0.6f * v.Traits.Bravery) + (danger > 0f ? 0.6f : 0f);
+            return ch;
+        }
+
+        float WorkFactor(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var stage = sp.StageOf(v.AgeYears);
+            if (stage == LifeStage.Child) return 0f;
+            float s = WorkBase(v) * (v.Need(NeedType.Rest) > 25f ? 1f : 0.3f);
+            if (stage == LifeStage.Elder) s *= 0.75f;
+            if (stage == LifeStage.Teen) s *= 0.7f;
+            if (c.IsNightAt(v.Position)) s *= 0.3f;
+            if (c.IsRaining) s *= 0.85f;
+            if (c.NowMinutes < v.InspiredUntil) s *= 1.3f;
+            if (v.Sick) s *= 0.3f;
+            if (c.IsFestival) s *= 0.3f;
+            return s;
+        }
+
+        static float ProfessionBias(VillagerData v, ResourceType res)
+        {
+            if (v.Profession == Profession.None) return 1f;
+            var def = ProfessionCatalog.Get(v.Profession);
+            if (def != null && def.Harvests && def.Resource == res) return 1.8f;
+            return 0.5f;
+        }
+
+        ActionChoice Work(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var none = ActionChoice.None(ActionType.Work, v.Position);
+            float s0 = WorkFactor(v, c, sp);
+            if (s0 <= 0f) return none;
+            if (v.Task.Active && v.Task.NodeId >= 0)
+            {
+                var tn = c.GetNode(v.Task.NodeId);
+                if (tn == null || !tn.Available) return none;
+                var tc = none;
+                tc.NodeId = tn.Id;
+                tc.Target = Approach(tn.Position, v.Position, 1.1f);
+                tc.Score = s0 * PriorityInfo.Multiplier(v.Task.Priority) * 1.3f;
+                return tc;
+            }
+            float pop = Mathf.Max(1, c.Population);
+            // Stage 17: foresight: in autumn the village fills its stores for the winter (food and firewood)
+            var season = CurrentSeason();
+            float reserve = season == VillageLife.Core.Season.Autumn ? 11f : season == VillageLife.Core.Season.Winter ? 8f : 6f;
+            float firewood = season == VillageLife.Core.Season.Autumn || season == VillageLife.Core.Season.Winter ? pop * 1.2f : 0f;
+            float foodNeed = Mathf.Clamp01(1f - c.Stock.Food / (pop * reserve + 6f));
+            float woodNeed = Mathf.Clamp01((c.WoodDemand + firewood + 6f - c.Stock.Wood) / (c.WoodDemand + firewood + 6f));
+            // A hungry worker eats from the stores first instead of walking off to work on an empty stomach
+            if (v.Need(NeedType.Food) < 45f && c.Stock.Food >= 1f) s0 *= 0.6f;
+            bool night = c.IsNightAt(v.Position);
+            var best = none;
+            float stoneDemand = 8f + pop * 0.8f;   // Stage 14: stone for stone houses
+            float stoneNeed = Mathf.Clamp01((stoneDemand - c.Stock.Stone) / stoneDemand);
+            foreach (var res in HarvestTypes)
+            {
+                bool wood = res == ResourceType.Wood || res == ResourceType.Stone;
+                float need = res == ResourceType.Wood ? woodNeed : res == ResourceType.Stone ? stoneNeed * 0.7f : foodNeed;
+                var cat = wood ? WorkCategory.Wood : WorkCategory.Food;
+                float skill = SkillInfo.SpeedFactor(v.SkillLevel(SkillInfo.ForResource(res)));
+                float s = s0 * (0.2f + 1.1f * need) * PriorityInfo.Multiplier(c.PriorityFor(cat)) * ProfessionBias(v, res) * skill;
+                if (res == ResourceType.Fish) s *= 0.9f;
+                if (s <= best.Score) continue;
+                var node = c.FindNode(res, v.Position, c.Radius * 4f, v, true);
+                if (node == null) continue;
+                // Stage 17: nobody goes to a tree by the wolves' den unless brave, and nobody walks far in the dark
+                if (c.DangerAt(node.Position) > 0f && v.Traits.Bravery < 0.7f) continue;
+                if (night && SphericalMath.ArcDistance(node.Position, c.Camp, _planet.Radius) > c.Radius * 1.5f) continue;
+                best.NodeId = node.Id;
+                best.Target = Approach(node.Position, v.Position, 1.1f);
+                best.Score = s;
+            }
+            return best;
+        }
+
+        /// <summary>Stage 15: the god's task as a choice, whatever the needs and the hour (score 0 when it cannot be done).</summary>
+        public ActionChoice GodTask(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var none = ActionChoice.None(ActionType.Idle, v.Position);
+            if (!v.Task.Active || sp.StageOf(v.AgeYears) == LifeStage.Child) return none;
+            if (v.Task.NodeId >= 0)
+            {
+                var tn = c.GetNode(v.Task.NodeId);
+                if (tn == null || !tn.Available) return none;
+                var ch = ActionChoice.None(ActionType.Work, v.Position);
+                ch.NodeId = tn.Id;
+                ch.Target = Approach(tn.Position, v.Position, 1.1f);
+                ch.Score = 5f;
+                return ch;
+            }
+            if (v.Task.BuildingId >= 0)
+            {
+                var site = c.GetBuilding(v.Task.BuildingId);
+                if (site == null || !site.UnderConstruction) return none;
+                bool needWood = site.WoodNeeded > 0.01f;
+                if (needWood && c.Stock.Wood < 1f) return none;
+                var ch = ActionChoice.None(ActionType.Build, v.Position);
+                ch.BuildingId = site.Id;
+                ch.Target = needWood ? AroundPoint(c.StockPoint(v.Position), 1.6f, v.Id) : BuildSpot(site, v.Id);
+                ch.Score = 5f;
+                return ch;
+            }
+            return none;
+        }
+
+        ActionChoice Build(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var none = ActionChoice.None(ActionType.Build, v.Position);
+            float s0 = WorkFactor(v, c, sp);
+            if (s0 <= 0f) return none;
+            BuildingData site = null;
+            float mult;
+            if (v.Task.Active && v.Task.BuildingId >= 0)
+            {
+                site = c.GetBuilding(v.Task.BuildingId);
+                if (site == null || !site.UnderConstruction) return none;
+                mult = PriorityInfo.Multiplier(v.Task.Priority) * 1.3f;
+            }
+            else
+            {
+                site = c.FindBuildSite(v);
+                if (site == null) return none;
+                mult = PriorityInfo.Multiplier(c.PriorityFor(WorkCategory.Build)) *
+                       (v.Profession == Profession.Builder ? 1.8f : v.Profession == Profession.None ? 1f : 0.55f);
+                if (site.OrderedByGod) mult *= 3f;   // Stage 15: what the god ordered is built first
+            }
+            bool needWood = site.WoodNeeded > 0.01f;
+            if (needWood && c.Stock.Wood < 1f) return none;
+            var ch = none;
+            ch.BuildingId = site.Id;
+            ch.Target = needWood ? AroundPoint(c.StockPoint(v.Position), 1.6f, v.Id) : BuildSpot(site, v.Id);
+            ch.Score = s0 * 0.95f * mult * SkillInfo.SpeedFactor(v.SkillLevel(SkillType.Building));
+            return ch;
+        }
+
+        ActionChoice Play(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Play, v.Position);
+            if (sp.StageOf(v.AgeYears) != LifeStage.Child || c.IsNightAt(v.Position)) return ch;
+            Vector3 around = c.Camp;
+            var mother = c.GetVillager(v.MotherId);
+            if (mother != null && mother.Alive && _rng.NextDouble() < 0.5) around = mother.Position;
+            ch.Target = RandomAround(around, 2f, 9f);
+            ch.Score = 0.32f + 0.2f * v.Traits.Curiosity;
+            return ch;
+        }
+
+        ActionChoice Study(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Study, v.Position);
+            var stage = sp.StageOf(v.AgeYears);
+            if (stage == LifeStage.Child || c.IsNightAt(v.Position) && v.Need(NeedType.Sleep) < 60f) return ch;
+            float s;
+            if (v.Profession == Profession.Scholar) s = WorkFactor(v, c, sp) * 1.25f;
+            else if (stage == LifeStage.Elder) s = 0.2f + 0.3f * v.Traits.Intelligence;
+            else if (v.Profession == Profession.None && v.Traits.Intelligence > 0.75f) s = 0.18f;
+            else return ch;
+            ch.Target = AroundPoint(c.Camp, 2.6f + (v.Id % 3) * 0.5f, v.Id + 31);
+            ch.Score = s;
+            return ch;
+        }
+
+        ActionChoice Explore(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Explore, v.Position);
+            var stage = sp.StageOf(v.AgeYears);
+            if (stage < LifeStage.Teen || stage == LifeStage.Elder || c.IsNightAt(v.Position) || v.Sick) return ch;
+            float s;
+            if (v.Profession == Profession.Explorer) s = WorkFactor(v, c, sp) * 1.3f;
+            else if (v.Profession == Profession.None && v.Traits.Curiosity > 0.78f) s = 0.16f;
+            else return ch;
+            ch.Target = c.ExploreTarget(v);
+            ch.Score = s;
+            return ch;
+        }
+
+        ActionChoice HealOther(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Heal, v.Position);
+            if (sp.StageOf(v.AgeYears) < LifeStage.Adult || v.Sick) return ch;
+            bool healer = v.Profession == Profession.Healer;
+            if (!healer && v.Traits.Friendliness < 0.7f) return ch;
+            var sick = c.FindSick(v, c.Radius * 3f);
+            if (sick == null) return ch;
+            ch.PartnerId = sick.Id;
+            ch.Target = Approach(sick.Position, v.Position, 0.9f);
+            ch.Score = healer ? 1.3f : 0.45f;
+            return ch;
+        }
+
+        ActionChoice Celebrate(VillagerData v, IVillageContext c)
+        {
+            var ch = ActionChoice.None(ActionType.Celebrate, v.Position);
+            if (!c.IsFestival || v.Sick) return ch;
+            ch.Target = AroundPoint(c.Camp, 3.2f + (v.Id % 4) * 0.9f, v.Id + 17);
+            ch.Score = 1.35f;
+            return ch;
+        }
+
+        // ---------- Stage 7: hunting, taming, herding, fighting predators, praying ----------
+
+        /// <summary>Spear / bow range of a hunter (world units).</summary>
+        public const float HuntRange = 7f;
+        public const float TameGap = 1.4f;
+        public const float FightGap = 1.1f;
+
+        float FoodShortage(IVillageContext c)
+        {
+            float pop = Mathf.Max(1, c.Population);
+            return Mathf.Clamp01(1f - c.Stock.Food / (pop * 6f + 6f));
+        }
+
+        ActionChoice Hunt(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Hunt, v.Position);
+            var stage = sp.StageOf(v.AgeYears);
+            if (stage == LifeStage.Child || stage == LifeStage.Elder || v.Sick || v.Health < 40f) return ch;
+            bool hunter = v.Profession == Profession.Hunter;
+            bool tech = c.KnowsTech(TechId.Hunting);
+            float s0 = WorkFactor(v, c, sp);
+            if (s0 <= 0f) return ch;
+            float need = FoodShortage(c);
+            float s;
+            if (hunter) s = s0 * (tech ? 1.5f : 1.1f) * (0.6f + 0.6f * need);
+            else if (tech && stage == LifeStage.Adult && need > 0.5f && v.Profession == Profession.None) s = s0 * need * (0.5f + 0.5f * v.Traits.Bravery);
+            else return ch;
+            s *= PriorityInfo.Multiplier(c.PriorityFor(WorkCategory.Food));
+            var prey = c.NearestAnimal(v.Position, c.Radius * 4f, true, true);
+            if (prey == null) return ch;
+            ch.AnimalId = prey.Id;
+            ch.Target = Approach(prey.Position, v.Position, HuntRange - 1f);
+            ch.Score = s;
+            return ch;
+        }
+
+        ActionChoice Tame(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Tame, v.Position);
+            if (sp.StageOf(v.AgeYears) != LifeStage.Adult || v.Sick || !c.KnowsTech(TechId.Taming)) return ch;
+            bool herder = v.Profession == Profession.Herder;
+            if (!herder && v.Profession != Profession.None && v.Profession != Profession.Hunter) return ch;
+            if (!herder && v.Traits.Friendliness < 0.62f) return ch;
+            int tame = c.TameAnimalCount;
+            int cap = c.Population * 2 + 4;
+            if (c.KnowsTech(TechId.Herding)) cap += cap / 2;
+            if ((c.PenPoint - c.Camp).sqrMagnitude > 1e-10f) cap += 8;
+            if (tame >= cap) return ch;
+            float s0 = WorkFactor(v, c, sp);
+            if (s0 <= 0f) return ch;
+            var a = c.FindTameable(v, c.Radius * 3f);
+            if (a == null) return ch;
+            ch.AnimalId = a.Id;
+            ch.Target = Approach(a.Position, v.Position, TameGap);
+            ch.Score = s0 * (herder ? 1.2f : 0.35f) * (tame < 3 ? 1.3f : 1f);
+            return ch;
+        }
+
+        ActionChoice Herd(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Herd, v.Position);
+            var stage = sp.StageOf(v.AgeYears);
+            if (stage == LifeStage.Child || v.Sick || c.TameAnimalCount == 0) return ch;
+            bool herder = v.Profession == Profession.Herder;
+            float s0 = WorkFactor(v, c, sp);
+            if (s0 <= 0f) return ch;
+            float s;
+            if (herder) s = s0 * 1.3f;
+            else if (v.Profession == Profession.None && c.KnowsTech(TechId.Herding) && c.AnimalProduce > c.Population * 0.5f + 3f) s = s0 * 0.45f;
+            else return ch;
+            ch.Target = AroundPoint(c.PenPoint, 3f + (v.Id % 3), v.Id + 5);
+            ch.Score = s;
+            return ch;
+        }
+
+        ActionChoice Fight(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Fight, v.Position);
+            var stage = sp.StageOf(v.AgeYears);
+            if (stage == LifeStage.Child || stage == LifeStage.Elder || v.Sick || v.Health < 35f) return ch;
+            bool hunter = v.Profession == Profession.Hunter;
+            if (!hunter && (v.Traits.Bravery < 0.55f || stage == LifeStage.Teen && v.Traits.Bravery < 0.8f)) return ch;
+            var threat = c.NearestThreat(v.Position, c.Radius * 2.5f);
+            if (threat == null) return ch;
+            ch.AnimalId = threat.Id;
+            ch.Target = Approach(threat.Position, v.Position, FightGap);
+            ch.Score = hunter ? 2.7f : 1.6f + 0.9f * v.Traits.Bravery;
+            return ch;
+        }
+
+        ActionChoice Pray(VillagerData v, IVillageContext c, SpeciesDefinition sp)
+        {
+            var ch = ActionChoice.None(ActionType.Pray, v.Position);
+            bool prayer = c.HasOpenPrayer, raid = c.UnderAttack;
+            if (!prayer && !raid) return ch;
+            var stage = sp.StageOf(v.AgeYears);
+            if (stage == LifeStage.Child && !raid) return ch;
+            if (c.IsNightAt(v.Position) && v.Need(NeedType.Sleep) < 60f) return ch;
+            float s = prayer ? 0.2f + 0.15f * (1f - v.Traits.Diligence) + (stage == LifeStage.Elder ? 0.1f : 0f) : 0f;
+            if (raid) s = Mathf.Max(s, stage == LifeStage.Elder ? 0.9f : 0.35f * (1f - v.Traits.Bravery));
+            ch.Target = AroundPoint(c.Camp, 2.2f + (v.Id % 4) * 0.5f, v.Id + 53);
+            ch.Score = s;
+            return ch;
+        }
+
+        ActionChoice Wander(VillagerData v, IVillageContext c)
+        {
+            var ch = ActionChoice.None(ActionType.Wander, v.Position);
+            float range = c.Radius * (0.5f + v.Traits.Curiosity * 0.9f);
+            bool brave = v.Traits.Bravery > 0.7f;
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 d = SphericalMath.RandomNearby(c.Camp, range / _planet.Radius, _rng);
+                if (_planet.IsWater(d) || (!brave && c.DangerAt(d) > 0f)) continue;
+                ch.Target = d;
+                ch.Score = (0.1f + 0.15f * v.Traits.Curiosity) * (c.IsNightAt(v.Position) ? 0.35f : 1f);
+                return ch;
+            }
+            return ch;
+        }
+    }
+}

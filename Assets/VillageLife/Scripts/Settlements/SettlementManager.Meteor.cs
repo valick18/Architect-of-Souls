@@ -36,7 +36,7 @@ namespace VillageLife.Settlements
             dir.Normalize();
             harm = 0f;
             float rp = _planet.Data.Radius;
-            int people = 0, houses = 0, trees = 0, beasts = 0, yards = 0, dens = 0, pens = 0, fences = 0;
+            int people = 0, houses = 0, trees = 0, beasts = 0, yards = 0, graves = 0, dens = 0, pens = 0, fences = 0;
             var names = new List<string>();
 
             // people (not the god's own body)
@@ -109,11 +109,13 @@ namespace VillageLife.Settlements
                         else if (DamagePasture(s, dir, radius) > 0) fences++;
                     }
                 }
-                // Stage 26: bodies waiting for burial and cemeteries are never wiped out (the dead keep their graves;
-                // a body still on the ground is buried later as usual); the blast is only counted for the message.
+                // Stage 29: the meteor wipes out cemeteries too (the owner's decision: even though the god can then no longer
+                // raise the people buried there). Hit in the middle, the whole cemetery is gone (fence, graves); touched at
+                // the edge, the graves inside the blast are gone. Bodies still waiting for burial stay (Stage 26) and get a
+                // grave elsewhere; the family tree keeps every dead person.
                 EnsureFuneralLists(s);
-                for (int k = YardCount(s) - 1; k >= 0; k--)
-                    if (SphericalMath.ArcDistance(YardCenter(s, k), dir, rp) <= radius + YardRadius(s, k)) yards++;
+                yards += MeteorWipeYards29(rt, dir, radius, out int lostGraves);
+                graves += lostGraves;
                 _roadsDirty = true;
             }
 
@@ -126,7 +128,8 @@ namespace VillageLife.Settlements
             var parts = new List<string>();
             if (people > 0) parts.Add("загинуло людей: " + people + (names.Count > 0 ? " (" + string.Join(", ", names) + (people > names.Count ? "..." : "") + ")" : ""));
             if (houses > 0) parts.Add("знищено будівель: " + houses);
-            if (yards > 0) parts.Add("кладовищ під вогнем: " + yards + " (могили вціліли)");
+            if (yards > 0) parts.Add("знищено кладовищ: " + yards);
+            if (graves > 0) parts.Add("зруйновано могил: " + graves + " (цих людей уже не воскресити)");
             if (trees > 0) parts.Add("дерев, кущів і скель: " + trees);
             if (beasts > 0) parts.Add("тварин: " + beasts);
             if (dens > 0) parts.Add("лігв: " + dens);
@@ -183,6 +186,10 @@ namespace VillageLife.Settlements
         void RemoveBuildingCompletely(SettlementRuntime rt, BuildingData b)
         {
             var s = rt.Data;
+            // Stage 29: a house on stilts owns its deck and its footbridge (Walkways + the «Decks» models). They were only
+            // rebuilt on founding, on placing a house and on loading, so after demolition the planks (and the invisible
+            // walkable ground of Walkways) stayed until a reload. The shared deck of the village and its pier stay.
+            bool ownDeck = s.OnWater && _planet.Data.IsWaterRaw(b.Position);
             WrathState.FireUntil.Remove(b.Id);
             WrathState.FireStarted.Remove(b.Id);
             if (_wrathFires.TryGetValue(b.Id, out var fx) && fx != null) Destroy(fx.gameObject);
@@ -199,9 +206,103 @@ namespace VillageLife.Settlements
                 if (!other) s.HasWater = SiteSurvey.FindShorePoints(_planet.Data, s.Center, s.Radius * 4f, 1).Count > 0;
             }
             s.Buildings.Remove(b);
+            if (ownDeck) RefreshWalkways29(rt);
         }
 
-        // Stage 26: RemoveYard (a meteor wiped a cemetery with its graves) is gone: a cemetery stays in every case.
+        /// <summary>Stage 29: every cemetery (of any settlement) under the meteor that erases an abandoned village.</summary>
+        void MeteorWipeYardsAround29(Vector3 dir, float radius)
+        {
+            int yards = 0, graves = 0;
+            foreach (var o in _runtimes)
+            {
+                yards += MeteorWipeYards29(o, dir, radius, out int g);
+                graves += g;
+            }
+            if (yards > 0 || graves > 0)
+                Notifications.Post("Метеорит знищив кладовищ: " + yards + ", могил: " + graves + " — цих людей уже не воскресити", dir);
+        }
+
+        /// <summary>
+        /// Stage 29: the cemeteries of a settlement under a meteor. A yard whose middle is hit disappears with all its graves;
+        /// a yard touched at the edge loses the graves inside the blast. Returns the number of yards destroyed.
+        /// </summary>
+        int MeteorWipeYards29(SettlementRuntime rt, Vector3 dir, float radius, out int graves)
+        {
+            var s = rt.Data;
+            graves = 0;
+            if (!s.HasCemetery) return 0;
+            ConvertYards26(rt);
+            float rp = _planet.Data.Radius;
+            int gone = 0;
+            bool changed = false;
+            for (int k = YardCount(s) - 1; k >= 0; k--)
+            {
+                float d = SphericalMath.ArcDistance(YardCenter(s, k), dir, rp);
+                float yr = YardRadius(s, k);
+                if (d > radius + yr) continue;
+                if (d <= radius + yr * 0.5f)
+                {
+                    graves += RemoveYard29(rt, k);
+                    gone++;
+                    changed = true;
+                    continue;
+                }
+                for (int i = s.Graves.Count - 1; i >= 0; i--)
+                {
+                    var g = s.Graves[i];
+                    if (g == null || g.Yard != k || SphericalMath.ArcDistance(GravePlace(s, g), dir, rp) > radius) continue;
+                    if (!g.Raised) graves++;
+                    s.Graves.RemoveAt(i);
+                    changed = true;
+                }
+            }
+            if (!changed) return gone;
+            for (int k = 0; k < 64; k++) DropYardView(s, k);   // views are rebuilt for what is left
+            if (s.HasCemetery) EnsureCemetery(rt);
+            return gone;
+        }
+
+        /// <summary>Stage 29: removes yard k of a settlement with all its graves (the first inherited yard becomes the own one
+        /// when the own yard goes); plots reserved there are released. Returns the graves lost (open, emptied ones not counted).</summary>
+        int RemoveYard29(SettlementRuntime rt, int k)
+        {
+            var s = rt.Data;
+            EnsureFuneralLists(s);
+            int lost = 0;
+            for (int i = s.Graves.Count - 1; i >= 0; i--)
+            {
+                var g = s.Graves[i];
+                if (g == null) { s.Graves.RemoveAt(i); continue; }
+                if (g.Yard == k) { if (!g.Raised) lost++; s.Graves.RemoveAt(i); }
+                else if (g.Yard > k) g.Yard--;
+            }
+            foreach (var c in s.Corpses)
+            {
+                if (c == null || !c.HasPlot) continue;
+                if (c.Yard == k) { ReleaseDigger(c, false); c.HasPlot = false; }   // the funeral finds a new plot (ReservePlot)
+                else if (c.Yard > k) c.Yard--;
+            }
+            if (k == 0)
+            {
+                if (s.InheritedYards.Count > 0)
+                {
+                    var y = s.InheritedYards[0];
+                    s.InheritedYards.RemoveAt(0);
+                    s.Cemetery = y.Center;
+                    s.CemeteryRadius = y.Radius;
+                    s.CemeteryToward = y.Toward;
+                    s.HasCemeteryToward = true;
+                }
+                else
+                {
+                    s.HasCemetery = false;   // the village lays out a new cemetery at the next burial (EnsureCemetery)
+                    s.InheritedYards.Clear();
+                }
+            }
+            else if (k - 1 < s.InheritedYards.Count) s.InheritedYards.RemoveAt(k - 1);
+            _roadsDirty = true;
+            return lost;
+        }
 
         /// <summary>Destroys every scenery object inside the radius (the campfire and roads stay: the village goes on).</summary>
         void ClearSceneryAt(Vector3 dir, float radius)

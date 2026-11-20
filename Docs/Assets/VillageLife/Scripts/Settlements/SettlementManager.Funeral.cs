@@ -1,0 +1,1051 @@
+using System.Collections.Generic;
+using UnityEngine;
+using VillageLife.Audio;
+using VillageLife.Buildings;
+using VillageLife.Core;
+using VillageLife.Economy;
+using VillageLife.Graphics;
+using VillageLife.Technologies;
+using VillageLife.UI;
+using VillageLife.Villagers;
+using VillageLife.World;
+
+namespace VillageLife.Settlements
+{
+    /// <summary>
+    /// Stage 12: death leaves a body. It lies where the person died; after about an hour an adult of the village
+    /// (a relative if one is near) walks over, carries it across the shoulders to the cemetery (chosen and fenced at
+    /// the first death, at the edge of the village), digs a grave and buries it while family and friends gather and
+    /// mourn. Graves get a cross, or a stone once the village knows masonry, and flowers for a few days.
+    /// Until the burial the god can resurrect the person (god power "Воскресіння" or a miracle in a human body).
+    /// Bodies and graves are saved with the settlement (the body keeps the full villager data as JSON).
+    /// </summary>
+    public sealed partial class SettlementManager
+    {
+        public const float BurialDelayMinutes = 50f;
+        public const float BurialWorkMinutes = 60f;
+        /// <summary>Stage 13: after this long anybody able (teens too, even when hungry or afraid) buries the body.</summary>
+        public const float UrgentBurialMinutes = 240f;
+        /// <summary>Stage 17: game minutes for one gravedigger to dig a grave (helpers at the grave dig faster).</summary>
+        public const float GraveDigMinutes = 75f;
+        readonly Dictionary<int, GravePitView> _pits = new Dictionary<int, GravePitView>();
+
+        readonly Dictionary<int, CorpseView> _corpseViews = new Dictionary<int, CorpseView>();
+        readonly Dictionary<int, CemeteryView> _cemeteryViews = new Dictionary<int, CemeteryView>();
+
+        public event System.Action<CorpseRecord> CorpseRemoved;
+
+        static void EnsureFuneralLists(SettlementData s)
+        {
+            if (s.Corpses == null) s.Corpses = new List<CorpseRecord>();
+            if (s.Graves == null) s.Graves = new List<GraveData>();
+            if (s.MoreCemeteries == null) s.MoreCemeteries = new List<Vector3>();
+        }
+
+        // ---------------------------------------------------------------- Stage 13: several cemeteries
+
+        static int YardCount(SettlementData s) => s.HasCemetery ? 1 + (s.MoreCemeteries != null ? s.MoreCemeteries.Count : 0) : 0;
+
+        static Vector3 YardCenter(SettlementData s, int k) =>
+            k <= 0 || s.MoreCemeteries == null || k - 1 >= s.MoreCemeteries.Count ? s.Cemetery : s.MoreCemeteries[k - 1];
+
+        static int GravesIn(SettlementData s, int k)
+        {
+            int n = 0;
+            foreach (var g in s.Graves) if (g != null && g.Yard == k) n++;
+            return n;
+        }
+
+        static int PlotsReserved(SettlementData s, int k, CorpseRecord except)
+        {
+            int n = 0;
+            foreach (var c in s.Corpses) if (c != null && c != except && c.HasPlot && c.Yard == k) n++;
+            return n;
+        }
+
+        Vector3 PlotDirection(SettlementData s, CorpseRecord c) =>
+            CemeteryView.GraveDirection(YardCenter(s, c.Yard), s.Center, c.Slot, _planet.Data.Radius);
+
+        /// <summary>A free spot for a cemetery, searching ever wider around the village (a body must never stay unburied).</summary>
+        bool FindCemeterySpot(SettlementRuntime rt, out Vector3 spot)
+        {
+            float fr = CemeteryView.FenceRadius;
+            float r = Mathf.Max(rt.Radius, 6f);
+            if (FindFreeSpot(rt, r * 0.95f, r * 1.5f, fr + 1.5f, out spot)) return true;
+            if (FindFreeSpot(rt, r * 1.3f, r * 2.6f, fr + 1.0f, out spot)) return true;
+            if (FindFreeSpot(rt, r * 2f, r * 4.5f, fr + 0.4f, out spot)) return true;
+            return FindFreeSpot(rt, r * 3f, r * 7f, fr * 0.8f, out spot);
+        }
+
+        /// <summary>Reserves a grave for the body: the first cemetery with room, or a new cemetery when all are full.</summary>
+        bool ReservePlot(SettlementRuntime rt, CorpseRecord c)
+        {
+            var s = rt.Data;
+            EnsureFuneralLists(s);
+            EnsureCemetery(rt);
+            if (!s.HasCemetery) return false;
+            int yards = YardCount(s);
+            for (int k = 0; k < yards; k++)
+            {
+                int used = GravesIn(s, k) + PlotsReserved(s, k, c);
+                if (used < CemeteryView.Capacity) { c.Yard = k; c.Slot = used; c.HasPlot = true; return true; }
+            }
+            if (!FindCemeterySpot(rt, out var spot)) return false;
+            s.MoreCemeteries.Add(spot);
+            Notifications.Post("«" + s.Name + "»: старе кладовище заповнене, люди облаштували нове", spot);
+            EnsureCemetery(rt);
+            c.Yard = YardCount(s) - 1;
+            c.Slot = PlotsReserved(s, c.Yard, c);
+            c.HasPlot = true;
+            _roadsDirty = true;
+            return true;
+        }
+
+        // ---------------------------------------------------------------- bodies
+
+        /// <summary>Called from ProcessDeaths before the living view is destroyed.</summary>
+        void SpawnCorpse(VillagerData v, string cause)
+        {
+            if (TakeVaporized(v.Id)) return;   // Stage 19: nothing is left of those the meteor hit
+            var rt = GetRuntime(v.SettlementId);
+            if (rt == null || !_roots.ContainsKey(rt.Data.Id)) return;
+            var s = rt.Data;
+            EnsureFuneralLists(s);
+            Vector3 pos = v.Position.normalized;
+            float heading = 0f;
+            if (_views.TryGetValue(v.Id, out var view) && view != null)
+            {
+                pos = _planet.DirectionOf(view.transform.position);
+                SphericalMath.TangentBasis(pos, out var t1, out var t2);
+                Vector3 f = SphericalMath.ProjectTangent(view.transform.forward, pos, t1);
+                heading = Mathf.Atan2(Vector3.Dot(f, t2), Vector3.Dot(f, t1)) * Mathf.Rad2Deg;
+            }
+            if (_planet.Data.IsWater(pos)) pos = ShoreUtil.SnapToShore(_planet.Data, pos, 20f, 0.8f);
+            bool wasCarried = v.Carried, wasPossessed = v.Possessed;
+            v.Carried = false;
+            v.Possessed = false;
+            v.Brawling = false;
+            v.Undertaker = false;
+            string json = JsonUtility.ToJson(v);
+            v.Carried = wasCarried;
+            v.Possessed = wasPossessed;
+            var rec = new CorpseRecord
+            {
+                VillagerId = v.Id, SettlementId = s.Id, Name = v.FullName, Cause = cause, AgeYears = v.AgeYears,
+                Female = v.Gender == Gender.Female, Position = pos, HeadingDeg = heading, DiedDay = _clock.State.Day,
+                DiedAt = _clock.State.TotalMinutes, Json = json, CarrierId = -1
+            };
+            s.Corpses.Add(rec);
+            SpawnCorpseView(rec, v, true);
+        }
+
+        void SpawnCorpseView(CorpseRecord rec, VillagerData data, bool fresh)
+        {
+            if (!_roots.TryGetValue(rec.SettlementId, out var root) || root == null) return;
+            var go = new GameObject("Corpse");
+            go.transform.SetParent(root.transform, false);
+            var cv = go.AddComponent<CorpseView>();
+            cv.Init(rec, data, _planet, fresh);
+            _corpseViews[rec.VillagerId] = cv;
+        }
+
+        void RemoveCorpse(SettlementData s, CorpseRecord rec)
+        {
+            s.Corpses.Remove(rec);
+            if (_corpseViews.TryGetValue(rec.VillagerId, out var cv)) { if (cv != null) Destroy(cv.gameObject); _corpseViews.Remove(rec.VillagerId); }
+            ReleaseUndertaker(rec);
+            CorpseRemoved?.Invoke(rec);
+        }
+
+        /// <summary>Stage 14: stops a villager wherever it is and lets the brain take over again.</summary>
+        void FreeFuneralWalker(VillagerData u)
+        {
+            if (u == null) return;
+            u.Undertaker = false;
+            if (!u.Alive || u.Possessed) return;
+            u.Action = ActionType.Idle;
+            u.Phase = ActionPhase.Performing;
+            u.HasLookAt = false;
+            u.Destination = u.Position;
+            var rt = GetRuntime(u.SettlementId);
+            if (rt != null) _brain.StopCurrent(u, rt);
+        }
+
+        /// <summary>Stage 14: makes a villager stand still for a while (kneeling, mourning, listening).</summary>
+        public void HoldVillager(VillagerData o, float minutes, Vector3 lookAt)
+        {
+            if (o == null || !o.Alive || o.Possessed || o.Undertaker || o.Carried || o.Brawling || o.CampaignId != 0) return;
+            var rt = GetRuntime(o.SettlementId);
+            if (rt != null && o.HoldUntil <= _clock.State.TotalMinutes) _brain.StopCurrent(o, rt);
+            o.HoldUntil = System.Math.Max(o.HoldUntil, _clock.State.TotalMinutes + minutes);
+            o.Action = ActionType.Idle;
+            o.Phase = ActionPhase.Performing;
+            o.Destination = o.Position;
+            o.LookAt = lookAt;
+            o.HasLookAt = true;
+        }
+
+        void ReleaseMourners(CorpseRecord rec)
+        {
+            if (rec.Mourners == null) return;
+            foreach (int id in rec.Mourners) { var o = GetVillager(id); if (o != null) { o.HoldUntil = 0; o.MourningFor = -1; } }
+            rec.Mourners = null;
+        }
+
+        /// <summary>Stage 17: the gravedigger goes back to his life; the half-dug pit is filled in (the plot is given up).</summary>
+        void ReleaseDigger(CorpseRecord rec, bool keepPit)
+        {
+            if (rec.DiggerId >= 0) { var d = GetVillager(rec.DiggerId); rec.DiggerId = -1; FreeFuneralWalker(d); }
+            if (keepPit) return;
+            rec.DugMinutes = 0f;
+            if (_pits.TryGetValue(rec.VillagerId, out var pit)) { if (pit != null) Destroy(pit.gameObject); _pits.Remove(rec.VillagerId); }
+        }
+
+        GravePitView PitFor(SettlementData s, CorpseRecord c, Vector3 grave)
+        {
+            if (_pits.TryGetValue(c.VillagerId, out var pit) && pit != null) return pit;
+            if (!_roots.TryGetValue(s.Id, out var root) || root == null) return null;
+            pit = GravePitView.Create(root.transform, _planet, grave, CemeteryView.Forward(YardCenter(s, c.Yard), s.Center));
+            _pits[c.VillagerId] = pit;
+            return pit;
+        }
+
+        /// <summary>
+        /// Stage 17: the gravedigger walks to the reserved plot with his spade and digs the grave while the bearers
+        /// fetch the body; when it is ready he waits by its head for the procession.
+        /// </summary>
+        void TickGraveDigger(SettlementRuntime rt, CorpseRecord c, float minutes)
+        {
+            if (c.DiggerId < 0) return;
+            var d = GetVillager(c.DiggerId);
+            if (d == null || !d.Alive || d.Possessed || d.Carried || d.Brawling || d.CampaignId != 0 || !c.HasPlot)
+            {
+                if (d != null) FreeFuneralWalker(d);
+                c.DiggerId = -1;
+                return;
+            }
+            Vector3 grave = PlotDirection(rt.Data, c);
+            var pit = PitFor(rt.Data, c, grave);
+            if (c.DugMinutes >= GraveDigMinutes)
+            {
+                if (pit != null) pit.SetDug(1f, false);
+                if (StepToward(d, GraveRingSpot(grave, 2.2f, 1.9f), 1.6f * minutes, 0.4f))
+                {
+                    d.LookAt = grave;
+                    d.HasLookAt = true;
+                }
+                return;
+            }
+            if (!StepToward(d, GraveRingSpot(grave, 0.2f, 1.05f), 1.8f * minutes, 0.35f)) return;
+            DigAt(d, grave);
+            c.DugMinutes += minutes;
+            if (pit != null) pit.SetDug(c.DugMinutes / GraveDigMinutes, true);
+            if (c.DugMinutes >= GraveDigMinutes)
+            {
+                var view = GetView(d.Id);
+                if (view != null) FloatingText.Spawn(view.transform.position + view.transform.up * 2.3f, view.transform.up, "Могила готова", new Color(0.85f, 0.75f, 0.6f), 15, 0f, 1.8f);
+            }
+        }
+
+        void ReleaseUndertaker(CorpseRecord rec)
+        {
+            ReleaseDigger(rec, false);
+            if (rec.HelperId >= 0) { var h = GetVillager(rec.HelperId); rec.HelperId = -1; FreeFuneralWalker(h); }
+            if (rec.Helpers != null) { foreach (int id in rec.Helpers) FreeFuneralWalker(GetVillager(id)); rec.Helpers = null; }
+            if (rec.ByGod)
+            {
+                rec.ByGod = false;
+                rec.CarrierId = -1;
+                rec.Phase = 0;
+                rec.PhaseMinutes = 0f;
+                rec.HasPlot = false;
+                ReleaseMourners(rec);
+                return;
+            }
+            if (rec.CarrierId < 0) return;
+            var u = GetVillager(rec.CarrierId);
+            rec.CarrierId = -1;
+            rec.Phase = 0;
+            rec.PhaseMinutes = 0f;
+            rec.HasPlot = false;
+            ReleaseMourners(rec);
+            FreeFuneralWalker(u);
+        }
+
+        /// <summary>The body nearest to dir within maxDist world units (any settlement).</summary>
+        public CorpseRecord NearestCorpse(Vector3 dir, float maxDist, out SettlementData owner)
+        {
+            owner = null;
+            CorpseRecord best = null;
+            float bestD = maxDist;
+            foreach (var s in _settlements)
+            {
+                if (s.Corpses == null) continue;
+                foreach (var c in s.Corpses)
+                {
+                    float d = SphericalMath.ArcDistance(c.Position, dir, _planet.Data.Radius);
+                    if (d < bestD) { bestD = d; best = c; owner = s; }
+                }
+            }
+            return best;
+        }
+
+        public int CorpseCount
+        {
+            get { int n = 0; foreach (var s in _settlements) if (s.Corpses != null) n += s.Corpses.Count; return n; }
+        }
+
+        // ---------------------------------------------------------------- cemetery
+
+        void EnsureCemetery(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            EnsureFuneralLists(s);
+            if (!s.HasCemetery)
+            {
+                if (!FindCemeterySpot(rt, out var spot)) return;
+                s.Cemetery = spot;
+                s.HasCemetery = true;
+                Notifications.Post("«" + s.Name + "»: люди облаштували кладовище на краю селища", spot);
+            }
+            if (!_roots.TryGetValue(s.Id, out var root) || root == null) return;
+            int yards = YardCount(s);
+            for (int k = 0; k < yards; k++)
+            {
+                int key = s.Id * 64 + k;
+                if (!_cemeteryViews.TryGetValue(key, out var view) || view == null)
+                {
+                    var go = new GameObject("Cemetery_" + k);
+                    go.transform.SetParent(root.transform, false);
+                    view = go.AddComponent<CemeteryView>();
+                    view.Init(_planet, YardCenter(s, k), s.Center);   // Stage 13: the gate faces the village
+                    view.SettlementId = s.Id;
+                    view.Yard = k;
+                    _cemeteryViews[key] = view;
+                    ClearCemeteryGround(rt, YardCenter(s, k));
+                }
+                view.Refresh(s.Graves, _clock.State.Day, k);
+            }
+        }
+
+        /// <summary>A land point between minR and maxR from the campfire, clear of buildings, trees, water, cemetery and pasture.</summary>
+        bool FindFreeSpot(SettlementRuntime rt, float minR, float maxR, float clearance, out Vector3 spot)
+        {
+            var s = rt.Data;
+            float R = _planet.Data.Radius;
+            SphericalMath.TangentBasis(s.Center, out var t1, out var t2);
+            float bestScore = float.MinValue;
+            spot = s.Center;
+            for (int ring = 0; ring < 4; ring++)
+            {
+                float dist = Mathf.Lerp(minR, maxR, ring / 3f);
+                for (int k = 0; k < 20; k++)
+                {
+                    float a = (k + ring * 0.37f) * Mathf.PI * 2f / 20f;
+                    Vector3 d = SphericalMath.Rotate(s.Center, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), dist / R);
+                    if (_planet.Data.IsWater(d)) continue;
+                    float clear = float.MaxValue;
+                    bool bad = false;
+                    for (int i = 0; i < 8 && !bad; i++)
+                    {
+                        float aa = i * Mathf.PI * 0.25f;
+                        SphericalMath.TangentBasis(d, out var u1, out var u2);
+                        if (_planet.Data.IsWater(SphericalMath.Rotate(d, u1 * Mathf.Cos(aa) + u2 * Mathf.Sin(aa), clearance / R))) bad = true;
+                    }
+                    if (bad) continue;
+                    foreach (var b in s.Buildings)
+                        if (b != null) clear = Mathf.Min(clear, SphericalMath.ArcDistance(b.Position, d, R) - BuildingCatalog_Footprint(b));
+                    foreach (var n in rt.Nodes)
+                        if (n != null && n.Type != ResourceType.Wood) clear = Mathf.Min(clear, SphericalMath.ArcDistance(n.Position, d, R) - 1.5f);
+                    for (int y = 0; y < YardCount(s); y++) clear = Mathf.Min(clear, SphericalMath.ArcDistance(YardCenter(s, y), d, R) - CemeteryView.FenceRadius);
+                    if (s.HasPasture) clear = Mathf.Min(clear, SphericalMath.ArcDistance(s.Pasture, d, R) - PastureRadiusOf(s));
+                    if (clear < clearance) continue;
+                    float score = Mathf.Min(clear, clearance * 2f) - ring * 0.5f;
+                    if (score > bestScore) { bestScore = score; spot = d; }
+                }
+                if (bestScore > float.MinValue) return true;
+            }
+            return false;
+        }
+
+        static float BuildingCatalog_Footprint(BuildingData b) => BuildingCatalog.Footprint(b.Type);
+
+        // ---------------------------------------------------------------- the funeral
+
+        // ---------------------------------------------------------------- Stage 16: pallbearers and the procession
+
+        static int BearerCount(CorpseRecord c) => c.Helpers != null ? c.Helpers.Count : 0;
+        VillagerData Bearer(CorpseRecord c, int i) => c.Helpers != null && i < c.Helpers.Count ? GetVillager(c.Helpers[i]) : null;
+        static bool IsBearer(CorpseRecord c, int id) => c.CarrierId == id || c.HelperId == id || (c.Helpers != null && c.Helpers.Contains(id));
+
+        void DropLostBearers(CorpseRecord c)
+        {
+            if (c.Helpers == null) return;
+            for (int i = c.Helpers.Count - 1; i >= 0; i--)
+            {
+                var h = GetVillager(c.Helpers[i]);
+                if (h != null && h.Alive && !h.Possessed && !h.Carried && !h.Brawling && h.CampaignId == 0 && h.BurnMinutes <= 0f) continue;
+                FreeFuneralWalker(h);
+                c.Helpers.RemoveAt(i);
+            }
+        }
+
+        /// <summary>A point offset from dir by a tangent vector (world units).</summary>
+        Vector3 Offset(Vector3 dir, Vector3 tangent)
+        {
+            float m = tangent.magnitude;
+            return m < 1e-5f ? dir.normalized : SphericalMath.Rotate(dir.normalized, tangent / m, m / _planet.Data.Radius);
+        }
+
+        static Vector3 Tangent(Vector3 up, Vector3 v, Vector3 fallback)
+        {
+            Vector3 t = v - up * Vector3.Dot(v, up);
+            if (t.sqrMagnitude < 1e-12f) t = fallback - up * Vector3.Dot(fallback, up);
+            if (t.sqrMagnitude < 1e-12f) SphericalMath.TangentBasis(up, out t, out _);
+            return t.normalized;
+        }
+
+        /// <summary>Two by two behind the coffin.</summary>
+        Vector3 ProcessionSlot(CorpseRecord c, int i)
+        {
+            Vector3 up = c.Position.normalized;
+            Vector3 fwd = Tangent(up, c.Fwd, Vector3.forward);
+            Vector3 right = Vector3.Cross(up, fwd).normalized;
+            int row = i / 2, col = i % 2;
+            return Offset(c.Position, -fwd * (2.9f + row * 1.3f) + right * ((col - 0.5f) * 1.2f));
+        }
+
+        /// <summary>
+        /// Every simulation tick. Stage 16: four pallbearers (the leader and up to three helpers) fetch the body, lay it
+        /// into a coffin and carry it on their shoulders, one at each corner, the whole village walking two by two behind
+        /// them; at the grave they dig, lower the coffin and close the grave while everybody stands around it.
+        /// </summary>
+        void TickFunerals(float minutes)
+        {
+            for (int r = 0; r < _runtimes.Count; r++)
+            {
+                var rt = _runtimes[r];
+                var s = rt.Data;
+                if (s.Corpses == null || s.Corpses.Count == 0) continue;
+                for (int i = s.Corpses.Count - 1; i >= 0; i--)
+                {
+                    var c = s.Corpses[i];
+                    TickGraveDigger(rt, c, minutes);   // Stage 17: the grave is dug before the coffin comes
+                    if (c.CarrierId < 0) continue;
+                    var u = GetVillager(c.CarrierId);
+                    _corpseViews.TryGetValue(c.VillagerId, out var cv);
+                    if (u == null || !u.Alive || u.Possessed != c.ByGod || u.Carried || u.Brawling || u.CampaignId != 0)
+                    {
+                        if (cv != null) cv.PutDown();
+                        ReleaseUndertaker(c);
+                        continue;
+                    }
+                    if (c.ByGod) { if (c.Phase < 2) c.Position = u.Position; continue; }   // the god's body carries it
+                    DropLostBearers(c);
+                    switch (c.Phase)
+                    {
+                        case 0:
+                        {
+                            for (int h = 0; h < BearerCount(c); h++)
+                            {
+                                var b = Bearer(c, h);
+                                if (b != null) StepToward(b, GraveRingSpot(c.Position, 0.8f + h * 1.7f, 1.4f), 1.8f * minutes, 0.4f);
+                            }
+                            if (StepToward(u, c.Position, 1.8f * minutes, 0.8f))
+                            {
+                                if (!c.HasPlot && !ReservePlot(rt, c)) { ReleaseUndertaker(c); break; }   // no room anywhere yet (Stage 17: keep the plot being dug)
+                                c.Phase = 1;
+                                c.Fwd = Tangent(u.Position.normalized, PlotDirection(s, c) - u.Position, Vector3.forward);
+                                var uv = GetView(u.Id);
+                                if (cv != null) { cv.MakeCoffin(); cv.SetCarriers(uv != null ? uv.transform : null, null); }
+                                VillagerView.Play(u.Id, Gesture.Bow, 1f);
+                                CallMourners(rt, c, PlotDirection(s, c));   // the village gathers behind the coffin
+                                FuneralGloat(rt, c);
+                            }
+                            break;
+                        }
+                        case 1:
+                        {
+                            if (!c.HasPlot && !ReservePlot(rt, c)) { if (cv != null) cv.PutDown(); ReleaseUndertaker(c); break; }
+                            Vector3 grave = PlotDirection(s, c);
+                            bool ready = true;   // the procession starts when every bearer holds his corner
+                            for (int h = 0; h < BearerCount(c); h++)
+                            {
+                                var b = Bearer(c, h);
+                                if (b != null && SphericalMath.ArcDistance(b.Position, u.Position, _planet.Data.Radius) > 3.2f) { ready = false; break; }
+                            }
+                            bool there = false;
+                            if (ready) there = StepToward(u, grave, 1.1f * minutes, 1.8f);
+                            else { u.Action = ActionType.Idle; u.Phase = ActionPhase.Performing; u.Destination = u.Position; }
+                            Vector3 up = u.Position.normalized;
+                            Vector3 fwd = Tangent(up, grave - u.Position, c.Fwd);
+                            Vector3 right = Vector3.Cross(up, fwd).normalized;
+                            c.Fwd = fwd;
+                            c.Position = Offset(u.Position, -fwd * 0.95f + right * 0.6f);   // the coffin's centre
+                            KeepShoulder(u);
+                            for (int h = 0; h < BearerCount(c); h++)
+                            {
+                                var b = Bearer(c, h);
+                                if (b == null) continue;
+                                Vector3 corner = h == 0 ? fwd * 0.95f + right * 0.6f : h == 1 ? -fwd * 0.95f - right * 0.6f : -fwd * 0.95f + right * 0.6f;
+                                StepToward(b, Offset(c.Position, corner), 1.7f * minutes, 0.12f);
+                                KeepShoulder(b);
+                            }
+                            GrieveAtGrave(rt, c, grave, minutes);
+                            if (there)
+                            {
+                                c.Phase = 2;
+                                c.PhaseMinutes = 0f;
+                                c.Position = SphericalMath.MoveTowards(grave, u.Position, -1.2f / _planet.Data.Radius);
+                                AlignWithGrave(s, c, grave);
+                                if (cv != null) cv.PutDown();
+                                if (c.Mourners == null) CallMourners(rt, c, grave);
+                            }
+                            break;
+                        }
+                        default:
+                        {
+                            if (!c.HasPlot && !ReservePlot(rt, c)) { ReleaseUndertaker(c); break; }
+                            Vector3 grave = PlotDirection(s, c);
+                            var pit = PitFor(s, c, grave);
+                            GrieveAtGrave(rt, c, grave, minutes);
+                            if (c.DugMinutes < GraveDigMinutes)
+                            {
+                                // Stage 17: the grave is not ready yet: the coffin rests beside it, two bearers help the digger
+                                int diggers = c.DiggerId >= 0 ? 1 : 0;
+                                if (StepToward(u, GraveRingSpot(grave, 3.3f, 1.05f), 1.5f * minutes, 0.35f)) { DigAt(u, grave); diggers++; }
+                                for (int h = 0; h < BearerCount(c); h++)
+                                {
+                                    var b = Bearer(c, h);
+                                    if (b == null || !StepToward(b, GraveRingSpot(grave, 1.2f + h * 2.1f, 1.6f + (h > 0 ? 0.8f : 0f)), 1.5f * minutes, 0.4f)) continue;
+                                    if (h == 0) { DigAt(b, grave); diggers++; continue; }
+                                    b.LookAt = grave;
+                                    b.HasLookAt = true;
+                                }
+                                if (c.DiggerId < 0 || diggers > 1) c.DugMinutes += minutes * Mathf.Max(0, diggers - (c.DiggerId >= 0 ? 1 : 0));
+                                if (pit != null) pit.SetDug(c.DugMinutes / GraveDigMinutes, true);
+                                break;
+                            }
+                            // The grave is open: lower the coffin into it, then fill it with the earth from the heap.
+                            if (c.DiggerId >= 0)
+                            {
+                                var dg = GetVillager(c.DiggerId);
+                                if (dg != null && StepToward(dg, GraveRingSpot(grave, 0.2f, 1.6f), 1.5f * minutes, 0.4f)) { dg.LookAt = grave; dg.HasLookAt = true; }
+                            }
+                            c.PhaseMinutes += minutes;
+                            float k = c.PhaseMinutes / BurialWorkMinutes;
+                            const float lower = 0.4f;
+                            for (int h = -1; h < BearerCount(c); h++)
+                            {
+                                var b = h < 0 ? u : Bearer(c, h);
+                                if (b == null) continue;
+                                Vector3 spot = h < 0 ? GraveRingSpot(grave, 3.3f, 1.05f) : GraveRingSpot(grave, 1.2f + h * 2.1f, 1.25f);
+                                if (!StepToward(b, spot, 1.5f * minutes, 0.4f)) continue;
+                                if (k >= lower && h <= 0) { DigAt(b, grave); continue; }   // filling the grave
+                                b.LookAt = grave;
+                                b.HasLookAt = true;
+                                var bv = GetView(b.Id);
+                                if (bv != null && bv.CurrentGesture == Gesture.None && _rng.NextDouble() < 0.25)
+                                    bv.PlayGesture(k < lower ? Gesture.Shoulder : Gesture.Bow, k < lower ? 1.5f : 0f, 0f, -1);
+                            }
+                            if (k < lower)
+                            {
+                                c.Position = grave;
+                                AlignWithGrave(s, c, grave);   // Stage 20: lowered straight into the pit, along it
+                                if (cv != null) cv.SetSink(k / lower);   // lowered on ropes into the pit
+                            }
+                            else
+                            {
+                                if (cv != null) cv.SetSink(1f);
+                                if (pit != null) pit.SetFilled((k - lower) / (1f - lower));
+                            }
+                            if (c.PhaseMinutes >= BurialWorkMinutes) Bury(rt, c);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>Stage 20: the coffin lies along the grave (its long side towards the gate), level.</summary>
+        void AlignWithGrave(SettlementData s, CorpseRecord c, Vector3 grave)
+        {
+            Vector3 up = grave.normalized;
+            Vector3 f = CemeteryView.Forward(YardCenter(s, c.Yard), s.Center);
+            f = SphericalMath.ProjectTangent(f, up, f);
+            SphericalMath.TangentBasis(up, out var t1, out var t2);
+            c.HeadingDeg = Mathf.Atan2(Vector3.Dot(f, t2), Vector3.Dot(f, t1)) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>Stage 20: no rocks, pebbles, grass or trees inside a cemetery's fence (they covered the graves).</summary>
+        void ClearCemeteryGround(SettlementRuntime rt, Vector3 center)
+        {
+            float R = _planet.Data.Radius;
+            for (int i = rt.Nodes.Count - 1; i >= 0; i--)
+            {
+                var n = rt.Nodes[i];
+                if (n == null || n.Type == ResourceType.Water || n.Type == ResourceType.Fish) continue;
+                if (SphericalMath.ArcDistance(n.Position, center, R) < CemeteryView.FenceRadius + 1.2f) rt.RemoveNode(n);
+            }
+            ClearSceneryAt(center, CemeteryView.FenceRadius + 0.8f);
+        }
+
+        void KeepShoulder(VillagerData u)
+        {
+            var view = GetView(u.Id);
+            if (view != null && view.CurrentGesture != Gesture.Shoulder) view.PlayGesture(Gesture.Shoulder, 2f);
+        }
+
+        void DigAt(VillagerData u, Vector3 grave)
+        {
+            u.Action = ActionType.Build;
+            u.Phase = ActionPhase.Performing;
+            u.LookAt = grave;
+            u.HasLookAt = true;
+            u.Destination = u.Position;
+            var uv = GetView(u.Id);
+            if (uv != null && uv.CurrentGesture == Gesture.None)
+            {
+                uv.PlayGesture(Gesture.Dig, 3f);
+                if (_rng.NextDouble() < 0.5) AudioManager.PlayAt(AudioManager.Sfx.Dig, uv.transform.position, 0.7f);   // Stage 19
+            }
+        }
+
+        /// <summary>Moves a funeral walker; true when it is within reach of the target.</summary>
+        bool StepToward(VillagerData u, Vector3 target, float units, float reach)
+        {
+            float R = _planet.Data.Radius;
+            float d = SphericalMath.ArcDistance(u.Position, target, R);
+            u.HasLookAt = false;
+            if (d <= reach) { u.Phase = ActionPhase.Performing; u.Action = ActionType.Idle; return true; }
+            Vector3 next = SphericalMath.MoveTowards(u.Position, target, Mathf.Min(units, d) / R);
+            if (_planet.Data.IsWater(next)) return true;   // cannot get closer
+            u.PreviousPosition = u.Position;
+            u.Position = next;
+            u.Destination = target;
+            u.Action = ActionType.Wander;
+            u.Phase = ActionPhase.Moving;
+            return false;
+        }
+
+        /// <summary>Stage 14: family +100, else the opinion of the dead person (enemies below -30).</summary>
+        static float FuneralRelation(VillagerData o, int deadId)
+        {
+            bool family = o.SpouseId == deadId || o.MotherId == deadId || o.FatherId == deadId ||
+                          (o.ChildrenIds != null && o.ChildrenIds.Contains(deadId)) || o.ExSpouseId == deadId;
+            return family ? 100f : SocialUtil.ValueOf(o, deadId);
+        }
+
+        Vector3 GraveRingSpot(Vector3 grave, float ang, float dist)
+        {
+            SphericalMath.TangentBasis(grave.normalized, out var t1, out var t2);
+            return SphericalMath.Rotate(grave.normalized, t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang), dist / _planet.Data.Radius);
+        }
+
+        /// <summary>Stage 14: the whole village comes to the funeral, family and friends first; enemies stay away.</summary>
+        void CallMourners(SettlementRuntime rt, CorpseRecord c, Vector3 grave)
+        {
+            c.Mourners = new List<int>();
+            float R = _planet.Data.Radius;
+            var order = new List<KeyValuePair<float, VillagerData>>();
+            foreach (var o in rt.Residents)
+            {
+                if (!o.Alive || o.Possessed || o.Brawling || o.Undertaker || o.CampaignId != 0 || o.Carried) continue;
+                if (IsBearer(c, o.Id) || o.BurnMinutes > 0f) continue;
+                if (o.Action == ActionType.Sleep && o.Phase == ActionPhase.Performing) continue;
+                if (SphericalMath.ArcDistance(o.Position, grave, R) > rt.Radius * 6f) continue;
+                float rel = FuneralRelation(o, c.VillagerId);
+                if (rel <= -30f) continue;
+                order.Add(new KeyValuePair<float, VillagerData>(-rel, o));
+            }
+            order.Sort((a, b) => a.Key.CompareTo(b.Key));
+            int n = 0;
+            foreach (var kv in order)
+            {
+                var o = kv.Value;
+                Vector3 spot = GraveRingSpot(grave, n * 2.39996f, 2.4f + (n % 3) * 0.9f);
+                if (c.Phase >= 2 && (_planet.Data.IsWater(spot) || !_brain.OrderMove(o, rt, spot))) continue;   // Stage 16: in procession first
+                c.Mourners.Add(o.Id);
+                o.MourningFor = c.VillagerId;
+                if (++n >= 30) break;
+            }
+            if (n > 0) Notifications.Post("«" + rt.Data.Name + "»: село збирається на похорон " + c.Name + " (" + n + " люд.)", grave);
+        }
+
+        /// <summary>Stage 14: enemies of the dead person rejoice where they are.</summary>
+        void FuneralGloat(SettlementRuntime rt, CorpseRecord c)
+        {
+            float R = _planet.Data.Radius;
+            foreach (var o in rt.Residents)
+            {
+                if (!o.Alive || o.Possessed || o.Undertaker || o.Carried) continue;
+                if (FuneralRelation(o, c.VillagerId) > -30f) continue;
+                if (SphericalMath.ArcDistance(o.Position, c.Position, R) > rt.Radius * 3f) continue;
+                o.Happiness = Mathf.Min(100f, o.Happiness + 4f);
+                VillagerView.Play(o.Id, _rng.NextDouble() < 0.5 ? Gesture.Laugh : Gesture.Cheer, 0f, Random.value * 0.6f, -1);
+                var view = GetView(o.Id);
+                if (view != null) FloatingText.Spawn(view.transform.position + view.transform.up * 2.3f, view.transform.up, "Нарешті!", new Color(1f, 0.55f, 0.35f), 16, Random.value * 0.6f, 1.6f);
+            }
+        }
+
+        /// <summary>Stage 14: mourners who reached the grave stand still and grieve; the ones still on the way are hurried on.</summary>
+        void GrieveAtGrave(SettlementRuntime rt, CorpseRecord c, Vector3 grave, float minutes)
+        {
+            if (c.Mourners == null) return;
+            float R = _planet.Data.Radius;
+            int idx = 0;
+            foreach (int id in c.Mourners)
+            {
+                idx++;
+                var o = GetVillager(id);
+                if (o == null || !o.Alive || o.Possessed || o.Carried || o.Brawling || o.CampaignId != 0) continue;
+                if (c.Phase <= 1)   // Stage 16: the procession walks two by two behind the coffin
+                {
+                    o.MourningFor = c.VillagerId;
+                    o.HoldUntil = 0;
+                    Vector3 slot = ProcessionSlot(c, idx - 1);
+                    if (SphericalMath.ArcDistance(o.Position, slot, R) > 1.2f &&
+                        (o.Action != ActionType.MoveOrder || SphericalMath.ArcDistance(o.Destination, slot, R) > 2.5f))
+                        _brain.OrderMove(o, rt, slot);
+                    continue;
+                }
+                float d = SphericalMath.ArcDistance(o.Position, grave, R);
+                if (d > 5.2f)
+                {
+                    Vector3 ring = GraveRingSpot(grave, idx * 2.39996f, 2.4f + (idx % 3) * 0.9f);
+                    if (o.Action != ActionType.MoveOrder || SphericalMath.ArcDistance(o.Destination, ring, R) > 2f)
+                    {
+                        o.HoldUntil = 0;
+                        _brain.OrderMove(o, rt, ring);
+                    }
+                    continue;
+                }
+                HoldVillager(o, 10f, grave);
+                o.MourningFor = c.VillagerId;
+                float rel = FuneralRelation(o, c.VillagerId);
+                o.Happiness = Mathf.Max(0f, o.Happiness - (rel >= 45f ? 0.05f : 0.01f) * minutes);
+                var view = GetView(id);
+                if (view == null || view.CurrentGesture != Gesture.None || _rng.NextDouble() > 0.3) continue;
+                // Stage 15: everybody grieves: relatives and friends weep, the others weep or pray, some bow their heads
+                double roll = _rng.NextDouble();
+                Gesture g = rel >= 45f ? (roll < 0.75 ? Gesture.Mourn : Gesture.PrayKneel) :
+                            roll < 0.45 ? Gesture.Mourn : roll < 0.7 ? Gesture.PrayKneel : Gesture.Bow;
+                view.PlayGesture(g, g == Gesture.Mourn ? 5f : 0f, 0f, -1);
+                if (g == Gesture.Mourn)   // tears
+                    GestureFx.Sparkles(view.transform.position + view.transform.up * 1.5f, view.transform.up, new Color(0.55f, 0.75f, 1f), 5, 1.4f, 0.3f);
+            }
+        }
+
+        void Bury(SettlementRuntime rt, CorpseRecord c)
+        {
+            var s = rt.Data;
+            s.Graves.Add(new GraveData
+            {
+                Name = c.Name, AgeYears = c.AgeYears, BuriedDay = _clock.State.Day, Cause = c.Cause,
+                Stone = TechTree.Has(s, TechId.Masonry),
+                Yard = c.HasPlot ? c.Yard : 0,
+                VillagerId = c.VillagerId, Json = c.Json, Female = c.Female   // Stage 15: can be raised again
+            });
+            Vector3 yardAt = YardCenter(s, c.HasPlot ? c.Yard : 0);
+            if (c.Mourners != null)
+                foreach (int id in c.Mourners)
+                {
+                    var o = GetVillager(id);
+                    if (o == null || !o.Alive) continue;
+                    o.Happiness = Mathf.Min(100f, o.Happiness + 6f);   // farewell brings some peace
+                    o.MourningFor = -1;
+                    o.HoldUntil = 0;
+                    if (FuneralRelation(o, c.VillagerId) >= 45f) VillagerView.Play(o.Id, Gesture.Mourn, 3f, Random.value * 0.5f, -1);
+                    else VillagerView.Play(o.Id, Gesture.Bow, 0f, Random.value * 0.5f, -1);
+                }
+            FuneralGloat(rt, c);
+            RemoveCorpse(s, c);
+            ReleaseUndertaker(c);   // Stage 16: all four bearers go back to their lives
+            EnsureCemetery(rt);
+            Notifications.Post("«" + s.Name + "»: поховали " + c.Name + " (" + Mathf.FloorToInt(c.AgeYears) + "). Рідні прощаються біля могили.", yardAt);
+        }
+
+        /// <summary>Hourly: an adult of the village takes care of every body that has lain long enough.</summary>
+        void HourlyFunerals(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            EnsureFuneralLists(s);
+            if (s.HasCemetery) EnsureCemetery(rt);   // Stage 13: every cemetery (flowers fade day by day)
+            if (s.Corpses.Count == 0 || rt.Population == 0) return;
+            double now = _clock.State.TotalMinutes;
+            float R = _planet.Data.Radius;
+            foreach (var c in s.Corpses)
+            {
+                if (c.CarrierId >= 0 || now - c.DiedAt < BurialDelayMinutes) continue;
+                EnsureCemetery(rt);
+                if (!s.HasCemetery) return;
+                var best = PickBearer(rt, c, null, now);
+                if (best == null) continue;
+                _brain.StopCurrent(best, rt);
+                best.Undertaker = true;
+                best.Task.Active = false;
+                c.CarrierId = best.Id;
+                c.Phase = 0;
+                c.PhaseMinutes = 0f;
+                c.HelperId = -1;
+                c.Helpers = new List<int>();
+                for (int h = 0; h < 3; h++)   // Stage 16: three more pallbearers, one for each corner
+                {
+                    var more = PickBearer(rt, c, best, now);
+                    if (more == null) break;
+                    _brain.StopCurrent(more, rt);
+                    more.Undertaker = true;
+                    more.Task.Active = false;
+                    c.Helpers.Add(more.Id);
+                }
+                // Stage 17: a gravedigger goes ahead to the cemetery and digs the grave before the coffin arrives
+                if (c.DiggerId < 0 && ReservePlot(rt, c))
+                {
+                    var digger = PickBearer(rt, c, best, now);
+                    if (digger == null && c.Helpers.Count >= 2) { digger = GetVillager(c.Helpers[c.Helpers.Count - 1]); c.Helpers.RemoveAt(c.Helpers.Count - 1); }
+                    if (digger != null)
+                    {
+                        _brain.StopCurrent(digger, rt);
+                        digger.Undertaker = true;
+                        digger.Task.Active = false;
+                        c.DiggerId = digger.Id;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Stage 14: the best villager to carry the coffin (relatives first, then the nearest able adult).</summary>
+        VillagerData PickBearer(SettlementRuntime rt, CorpseRecord c, VillagerData except, double now)
+        {
+            float R = _planet.Data.Radius;
+            VillagerData best = null;
+            float bestScore = float.MaxValue;
+            foreach (var o in rt.Residents)
+            {
+                if (o == except) continue;
+                bool urgent = now - c.DiedAt > UrgentBurialMinutes;   // a body never lies for ever
+                if (!o.Alive || o.Possessed || o.Carried || o.Brawling || o.Undertaker || o.CampaignId != 0 || o.BurnMinutes > 0f || o.Health < (urgent ? 15f : 30f)) continue;
+                var stage = SpeciesRegistry.Get(o.SpeciesId).StageOf(o.AgeYears);
+                if (stage < LifeStage.Adult && !(urgent && stage >= LifeStage.Teen)) continue;
+                if (!urgent && (o.Need(NeedType.Safety) < 25f || VillageLife.Villagers.AI.VillagerBrain.HasCriticalNeed(o))) continue;
+                float score = SphericalMath.ArcDistance(o.Position, c.Position, R);
+                float rel = FuneralRelation(o, c.VillagerId);
+                if (rel >= 100f) score -= 25f; else if (rel >= 45f) score -= 10f;
+                if (rel <= -30f) score += 60f;   // an enemy carries the coffin only if nobody else can
+                if (score < bestScore) { bestScore = score; best = o; }
+            }
+            return best;
+        }
+
+        // ---------------------------------------------------------------- resurrection
+
+        public bool ResurrectNear(Vector3 dir, float radius, out string message)
+        {
+            var c = NearestCorpse(dir, radius, out var s);
+            if (c == null) return ResurrectFromGrave(dir, radius, out message);   // Stage 15: or someone already buried
+            return Resurrect(c, s, out message);
+        }
+
+        /// <summary>Stage 15: the nearest closed grave within radius opens and its dead rises (old graves without data cannot).</summary>
+        public bool ResurrectFromGrave(Vector3 dir, float radius, out string message)
+        {
+            message = null;
+            float R = _planet.Data.Radius;
+            GraveData best = null;
+            SettlementData owner = null;
+            Vector3 at = dir;
+            float bestD = radius;
+            bool oldGrave = false;
+            foreach (var s in _settlements)
+            {
+                if (s.Graves == null || s.Erased) continue;
+                var perYard = new Dictionary<int, int>();
+                foreach (var g in s.Graves)
+                {
+                    if (g == null) continue;
+                    perYard.TryGetValue(g.Yard, out int idx);
+                    perYard[g.Yard] = idx + 1;
+                    if (g.Raised) continue;
+                    Vector3 gd = CemeteryView.GraveDirection(YardCenter(s, g.Yard), s.Center, idx, R);
+                    float d = SphericalMath.ArcDistance(gd, dir, R);
+                    if (d >= bestD) continue;
+                    if (string.IsNullOrEmpty(g.Json)) { oldGrave = true; continue; }
+                    bestD = d; best = g; owner = s; at = gd;
+                }
+            }
+            if (best == null)
+            {
+                message = oldGrave ? "Ця могила надто стара: душа вже далеко" : "Поруч немає тіл чи могил померлих";
+                return false;
+            }
+            return ResurrectGraveAt(owner, best, at, out message);
+        }
+
+        /// <summary>Stage 16: raises a chosen grave (the cemetery window).</summary>
+        public bool ResurrectGrave(SettlementData s, GraveData g, out string message)
+        {
+            message = null;
+            if (s == null || g == null || g.Raised) { message = "Ця могила вже порожня"; return false; }
+            if (string.IsNullOrEmpty(g.Json)) { message = "Ця могила надто стара: душа вже далеко"; return false; }
+            int idx = 0;
+            foreach (var o in s.Graves) { if (o == g) break; if (o != null && o.Yard == g.Yard) idx++; }
+            Vector3 at = CemeteryView.GraveDirection(YardCenter(s, g.Yard), s.Center, idx, _planet.Data.Radius);
+            return ResurrectGraveAt(s, g, at, out message);
+        }
+
+        bool ResurrectGraveAt(SettlementData s, GraveData g, Vector3 at, out string message)
+        {
+            float R = _planet.Data.Radius;
+            var rec = new CorpseRecord
+            {
+                VillagerId = g.VillagerId, SettlementId = s.Id, Name = g.Name, Cause = g.Cause, AgeYears = g.AgeYears,
+                Female = g.Female, Position = SphericalMath.MoveTowards(at, s.Center, 1.2f / R), DiedDay = g.BuriedDay,
+                DiedAt = _clock.State.TotalMinutes, Json = g.Json, CarrierId = -1, HelperId = -1
+            };
+            EnsureFuneralLists(s);
+            s.Corpses.Add(rec);
+            g.Raised = true;
+            string json = g.Json;
+            g.Json = null;
+            _planet.TryGetGround(at, out var ground, out _);
+            GestureFx.Dust(ground, at.normalized);
+            if (!Resurrect(rec, s, out message))
+            {
+                g.Raised = false;
+                g.Json = json;
+                s.Corpses.Remove(rec);
+                return false;
+            }
+            var rt = GetRuntime(s.Id);
+            if (rt != null) EnsureCemetery(rt);
+            message = "Могила розкрилася! " + message;
+            return true;
+        }
+
+
+        public bool Resurrect(CorpseRecord c, SettlementData s, out string message)
+        {
+            message = null;
+            if (c == null || s == null) { message = "Тіла немає"; return false; }
+            if (_villagers.ContainsKey(c.VillagerId)) { message = c.Name + " уже живе"; return false; }
+            var rt = GetRuntime(s.Id);
+            if (rt == null || !_roots.ContainsKey(s.Id)) { message = "Поселення цієї людини вже немає"; return false; }
+            VillagerData v;
+            try { v = JsonUtility.FromJson<VillagerData>(c.Json); }
+            catch (System.Exception e) { Debug.LogWarning("[VillageLife] Resurrection failed: " + e.Message); v = null; }
+            if (v == null) { message = "Душа " + c.Name + " вже надто далеко"; return false; }
+            Vector3 pos = c.Position;
+            RemoveCorpse(s, c);
+
+            v.Alive = true;
+            v.Health = 70f;
+            v.Sick = false;
+            v.SickHours = 0f;
+            if (v.Needs != null) for (int i = 0; i < v.Needs.Length; i++) v.Needs[i] = Mathf.Max(v.Needs[i], 60f);
+            v.Happiness = Mathf.Max(v.Happiness, 70f);
+            v.Position = v.PreviousPosition = v.Destination = pos.normalized;
+            v.Action = ActionType.Idle;
+            v.Phase = ActionPhase.Performing;
+            v.HasLookAt = false;
+            v.Carried = v.Possessed = v.Brawling = v.Undertaker = false;
+            v.CampaignId = 0;
+            v.HomeBuildingId = -1;
+            v.TargetNodeId = -1;
+            v.TargetBuildingId = -1;
+            v.PartnerId = -1;
+            v.BuildStep = 0;
+            v.Delivering = false;
+            v.OrderUntil = 0;
+            if (v.Task != null) v.Task.Active = false;
+            var spouse = GetVillager(v.SpouseId);
+            if (spouse == null || spouse.SpouseId != v.Id) v.SpouseId = -1;
+            var lover = GetVillager(v.LoverId);
+            if (lover == null || lover.LoverId != v.Id) v.LoverId = -1;
+            AddVillager(v, rt);
+            if (s.Deaths > 0) s.Deaths--;
+
+            _planet.TryGetGround(v.Position, out var ground, out _);
+            Vector3 up = v.Position.normalized;
+            DivineEffect.Beam(ground, up, new Color(1f, 0.9f, 0.6f, 0.9f), 1.8f, 50f, 2.4f);
+            GestureFx.Sparkles(ground, up, new Color(1f, 0.92f, 0.6f), 22, 2.4f);
+            AudioManager.PlayAt(AudioManager.Sfx.Thunder, ground, 0.25f);
+            VillagerView.Play(v.Id, Gesture.Awe, 1.6f);
+            VillagerView.Queue(v.Id, Gesture.Cheer, 2f);
+            foreach (var o in rt.Residents)
+            {
+                if (o == v || !o.Alive) continue;
+                bool family = o.SpouseId == v.Id || o.MotherId == v.Id || o.FatherId == v.Id || (o.ChildrenIds != null && o.ChildrenIds.Contains(v.Id));
+                if (family) o.Happiness = Mathf.Min(100f, o.Happiness + 30f);
+            }
+            int seen = MiracleWitnesses(null, v.Position, MiracleKind.Resurrect, v);
+            message = v.FullName + (v.Gender == Gender.Female ? " воскресла!" : " воскрес!") + (seen > 0 ? " Свідків дива: " + seen : "");
+            Notifications.Post("«" + s.Name + "»: " + message, v.Position);
+            return true;
+        }
+
+        // ---------------------------------------------------------------- where an event happened (Stage 12)
+
+        /// <summary>Notifications.Locator: a living person named in the text, a body, else a settlement «name».</summary>
+        bool LocateText(string text, out Vector3 where, out int villagerId)
+        {
+            where = Vector3.zero;
+            villagerId = -1;
+            if (string.IsNullOrEmpty(text)) return false;
+            for (int i = 0; i < _villagerList.Count; i++)
+            {
+                var v = _villagerList[i];
+                if (v.Alive && !string.IsNullOrEmpty(v.FirstName) && text.Contains(v.FullName)) { where = v.Position; villagerId = v.Id; return true; }
+            }
+            foreach (var s in _settlements)
+            {
+                if (s.Corpses == null) continue;
+                foreach (var c in s.Corpses)
+                    if (!string.IsNullOrEmpty(c.Name) && text.Contains(c.Name)) { where = c.Position; return true; }
+            }
+            SettlementData best = null;
+            int bestAt = int.MaxValue;
+            foreach (var s in _settlements)
+            {
+                if (string.IsNullOrEmpty(s.Name)) continue;
+                int at = text.IndexOf("«" + s.Name + "»", System.StringComparison.Ordinal);
+                if (at >= 0 && at < bestAt) { bestAt = at; best = s; }
+            }
+            if (best != null) { where = best.Center; return true; }
+            return false;
+        }
+
+        // ---------------------------------------------------------------- save / clear
+
+        void ClearFunerals()
+        {
+            _corpseViews.Clear();
+            _cemeteryViews.Clear();
+        }
+
+        /// <summary>After a load: bodies lie where they were, cemeteries are rebuilt.</summary>
+        void RestoreFunerals()
+        {
+            foreach (var rt in _runtimes)
+            {
+                var s = rt.Data;
+                EnsureFuneralLists(s);
+                for (int i = s.Corpses.Count - 1; i >= 0; i--)
+                {
+                    var c = s.Corpses[i];
+                    if (c == null || string.IsNullOrEmpty(c.Json) || _villagers.ContainsKey(c.VillagerId)) { s.Corpses.RemoveAt(i); continue; }
+                    c.CarrierId = -1;
+                    c.HelperId = -1;
+                    c.Helpers = null;
+                    c.ByGod = false;
+                    c.Phase = 0;
+                    c.PhaseMinutes = 0f;
+                    VillagerData data = null;
+                    try { data = JsonUtility.FromJson<VillagerData>(c.Json); } catch { data = null; }
+                    if (data == null) { s.Corpses.RemoveAt(i); continue; }
+                    SpawnCorpseView(c, data, false);
+                }
+                if (s.HasCemetery) EnsureCemetery(rt);
+            }
+        }
+    }
+}

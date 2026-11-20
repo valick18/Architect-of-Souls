@@ -57,11 +57,14 @@ namespace VillageLife.World
         /// Replaces all terrain edits with a copy of the given list (null = none) and rebuilds the whole planet
         /// if anything was or is edited. Call BEFORE placing settlements / nature on the ground.
         /// </summary>
-        public void ReplaceTerrainEdits(List<TerrainEdit> edits)
+        public void ReplaceTerrainEdits(List<TerrainEdit> edits) => ReplaceTerrain(edits, null, 0);
+
+        /// <summary>Stage 29: the same with the per-area store of a save (format 0 = old saves: the list is replayed).</summary>
+        public void ReplaceTerrain(List<TerrainEdit> edits, List<TerrainTileRecord> tiles, int format)
         {
             if (Data == null) return;
             bool had = Data.HasEdits;
-            Data.Edits = PlanetEdits.Copy(edits);
+            Data.LoadEdits(edits, tiles, format);
             if (had || Data.HasEdits) PlanetBuilder.RebuildAll(this);
         }
 

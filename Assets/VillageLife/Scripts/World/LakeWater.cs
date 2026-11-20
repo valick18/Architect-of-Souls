@@ -15,6 +15,8 @@ namespace VillageLife.World
         Planet _planet;
         MeshFilter _mf;
         Mesh _mesh;
+        int _builtVersion = int.MinValue;   // Stage 29: the lakes are rebuilt only when they changed
+        readonly List<TerrainEdit> _lakes = new List<TerrainEdit>();
 
         public void Init(Planet planet)
         {
@@ -25,7 +27,7 @@ namespace VillageLife.World
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = MaterialFactory.Water();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            planet.TerrainChanged += (c, r) => Rebuild();
+            planet.TerrainChanged += (c, r) => { if (_planet != null && _planet.Data != null && _planet.Data.Store.LakeVersion != _builtVersion) Rebuild(); };
             Rebuild();
         }
 
@@ -37,7 +39,9 @@ namespace VillageLife.World
         public void Rebuild()
         {
             if (_planet == null || _planet.Data == null) return;
-            var edits = _planet.Data.Edits;
+            _planet.Data.CollectLakes(_lakes);   // Stage 29: committed and pending lakes
+            _builtVersion = _planet.Data.Store.LakeVersion;
+            var edits = _lakes;
             var verts = new List<Vector3>();
             var tris = new List<int>();
             var normals = new List<Vector3>();

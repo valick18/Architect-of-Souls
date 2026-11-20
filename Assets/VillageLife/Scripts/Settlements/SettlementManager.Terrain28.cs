@@ -26,7 +26,6 @@ namespace VillageLife.Settlements
             dir.Normalize();
             height = pd.ElevationAt(dir);
             if (pd.IsWaterRaw(dir)) return 0f;   // a village on the water stands on stilts
-            if (pd.Edits != null && pd.Edits.Count >= PlanetEdits.MaxEdits - 20) return 0f;
             float flat = FoundingFlatRadius;
             float target = TerrainShaper.MedianHeight(pd, dir, flat, out float spread, out _, out _);
             target = Mathf.Max(target, pd.Settings.LandBase + 0.6f);
@@ -75,7 +74,6 @@ namespace VillageLife.Settlements
                 s.LevelHeight = Mathf.Max(pd.ElevationAt(s.Center), pd.Settings.LandBase + 0.6f);
             }
             if (s.LevelRadius >= Mathf.Max(FoundingFlatRadius, s.Radius * 0.95f)) return false;
-            if (pd.Edits != null && pd.Edits.Count >= PlanetEdits.MaxEdits - 20) return false;
             if (_clock.State.Day == s.LevelGrownDay) return false;   // once a day at most
             s.LevelGrownDay = _clock.State.Day;
             float flat = s.LevelRadius + 8f;

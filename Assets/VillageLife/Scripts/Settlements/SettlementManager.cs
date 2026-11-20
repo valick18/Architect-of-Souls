@@ -78,6 +78,7 @@ namespace VillageLife.Settlements
             _brain.BuildingCompleted += OnBuildingCompleted;
             _clock.Tick += OnTick;
             InstallCrowdResolver();   // Stage 12
+            HookTerrain29();          // Stage 29: docks, springs, animals and people after terrain / deck changes
             Notifications.Locator = LocateText;   // Stage 12: clickable events
         }
 
@@ -487,6 +488,7 @@ namespace VillageLife.Settlements
 
         void Update()
         {
+            ProcessTerrainChanges29();   // Stage 29
             if (_camera == null) return;
             Vector3 camPos = _camera.transform.position;
             for (int i = 0; i < _settlements.Count; i++)

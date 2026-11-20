@@ -75,12 +75,16 @@ namespace VillageLife.God
             // fill the gap so a fast stroke leaves no dents
             int n = Mathf.Clamp(Mathf.CeilToInt(moved / step), 1, 6);
             Vector3 from = _plateauLast;
+            _plateauBatch.Clear();
             for (int i = 1; i <= n; i++)
             {
                 Vector3 p = Vector3.Slerp(from, dir, i / (float)n).normalized;
-                if (!StampPlateau(p, PlateauTool.Height)) break;
+                if (!StampPlateau(p, PlateauTool.Height, _plateauBatch)) break;
                 _plateauLast = p;
             }
+            // Stage 29: the imprints of this frame rebuild the ground once, not once each
+            TerrainShaper.ApplyMany(_planet, _plateauBatch);
+            _plateauBatch.Clear();
             _plateauLast = dir;
             _plateauTimer = 0.06f;
         }
@@ -99,10 +103,13 @@ namespace VillageLife.God
         }
 
         /// <summary>One imprint of the brush at dir. False when it may not be made here (the reason is kept for the stroke).</summary>
-        bool StampPlateau(Vector3 dir, float height)
+        readonly System.Collections.Generic.List<TerrainEdit> _plateauBatch = new System.Collections.Generic.List<TerrainEdit>();
+
+        /// <summary>batch != null: the edit is only added (the caller rebuilds the ground once for the whole batch).</summary>
+        bool StampPlateau(Vector3 dir, float height, System.Collections.Generic.List<TerrainEdit> batch = null)
         {
             var data = _planet.Data;
-            if (data.Edits != null && data.Edits.Count >= PlanetEdits.MaxEdits) { _plateauRefusal = "Планета втомилася від змін: більше змінювати її не можна"; return false; }
+            // Stage 29: no cap on the number of strokes: the planet keeps the result per area (TerrainTileStore)
             float cost = PlateauTool.StampCost;
             if (Faith < cost) { _plateauRefusal = "Бракує віри для плато (" + cost.ToString("0.0") + " за мазок)"; return false; }
             var e = TerrainShaper.Plateau(dir, PlateauTool.Radius, PlateauTool.Slope, height);
@@ -129,7 +136,8 @@ namespace VillageLife.God
                 data.Edits.Remove(e);
                 if (drowned != null) { _plateauRefusal = "Вода затопила б " + drowned; return true; }
             }
-            TerrainShaper.Apply(_planet, e);
+            if (batch != null) { data.Edits.Add(e); batch.Add(e); }
+            else TerrainShaper.Apply(_planet, e);
             Faith -= cost;
             _plateauFaith += cost;
             _plateauStamps++;

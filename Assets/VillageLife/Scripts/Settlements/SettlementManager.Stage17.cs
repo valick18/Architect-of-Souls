@@ -36,7 +36,7 @@ namespace VillageLife.Settlements
             for (int i = 0; i < _villagerList.Count; i++)
             {
                 var v = _villagerList[i];
-                if (!v.Alive || v.Carried || v.Possessed) continue;   // never the god's own body
+                if (!v.Alive || v.Carried || v.Possessed || v.InArms) continue;   // never the god's own body; Stage 29: nor a baby in arms
                 float d = WrathDist(v.Position, dir);
                 if (d < best) { best = d; person = v; kind = StrikeTarget.Person; }
             }

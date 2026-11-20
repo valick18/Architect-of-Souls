@@ -339,7 +339,7 @@ namespace VillageLife.Settlements
         /// Before an empty settlement is wiped off the map: its bodies are buried and its cemetery passes to the nearest
         /// living settlement (at any distance). With nobody left on the planet the cemetery simply stays.
         /// </summary>
-        void HandOverDead26(SettlementRuntime rt)
+        void HandOverDead26(SettlementRuntime rt, bool quiet = false)
         {
             var s = rt.Data;
             EnsureFuneralLists(s);
@@ -370,7 +370,7 @@ namespace VillageLife.Settlements
             {
                 int graves = s.Graves.Count;
                 InheritCemeteries26(heir, rt);
-                if (graves > 0) Notifications.Post("Кладовище покинутого «" + s.Name + "» (" + graves + " могил) лишається на місці: тепер його доглядає «" + heir.Data.Name + "»", heir.Data.Center);
+                if (graves > 0 && !quiet) Notifications.Post("Кладовище покинутого «" + s.Name + "» (" + graves + " могил) лишається на місці: тепер його доглядає «" + heir.Data.Name + "»", heir.Data.Center);
                 return;
             }
             var keep = OrphanRoot26();   // nobody left anywhere: the cemetery outlives its village

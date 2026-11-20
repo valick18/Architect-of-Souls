@@ -159,7 +159,8 @@ namespace VillageLife.Settlements
             var s = rt.Data;
             if (s.Erased) return;
             if (rt.Population > 0) { s.EraseQueued = false; return; }   // people moved in meanwhile
-            HandOverDead26(rt);   // Stage 26: bodies buried, the cemetery stays (with the nearest living village)
+            HandOverDead26(rt, meteor);   // Stage 26: bodies buried, the cemetery stays (with the nearest living village)
+            if (meteor) MeteorWipeYardsAround29(s.Center, Mathf.Max(rt.Radius, s.Radius) * 1.6f + 10f);   // Stage 29: the meteor takes them
             foreach (var b in s.Buildings)
             {
                 if (b == null) continue;
@@ -188,6 +189,10 @@ namespace VillageLife.Settlements
             s.Stock.Berries = s.Stock.Fish = s.Stock.Wood = s.Stock.Stone = s.Stock.Meat = s.Stock.Milk = s.Stock.Eggs = s.Stock.Wool = 0f;
             if (_roots.TryGetValue(s.Id, out var root) && root != null) Destroy(root);
             _roots.Remove(s.Id);
+            // Stage 29: the decks and piers of a village on the water go with it (they were left as invisible walkable planks)
+            Walkways.RemoveOwner(s.Id);
+            _deckViews.Remove(s.Id);
+            VillageLife.Villagers.AI.Pathfinder.ForgetAll();
             _natureRoots.Remove(s.Id);
             if (meteor) AnimalsKilled(s.Center, s.Radius + 10f);
             s.Erased = true;

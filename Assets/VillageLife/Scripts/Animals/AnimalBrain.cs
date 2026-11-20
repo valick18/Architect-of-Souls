@@ -482,7 +482,7 @@ namespace VillageLife.Animals
             for (int i = 0; i < list.Count; i++)
             {
                 var v = list[i];
-                if (!v.Alive || v.Carried) continue;
+                if (!v.Alive || v.Carried || v.InArms) continue;   // Stage 29: a predator goes for the carrier, not the baby in her arms
                 float d = Dist(v.Position, a.Position);
                 if (v.Action == ActionType.Fight) d -= 4f;   // fighters draw the pack
                 if (d < bestD) { bestD = d; best = v; }

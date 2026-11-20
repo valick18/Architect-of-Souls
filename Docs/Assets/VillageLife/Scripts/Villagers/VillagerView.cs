@@ -1,0 +1,1447 @@
+using System.Collections.Generic;
+using UnityEngine;
+using VillageLife.Core;
+using VillageLife.Economy;
+using VillageLife.Graphics;
+using VillageLife.Jobs;
+using VillageLife.World;
+
+namespace VillageLife.Villagers
+{
+    /// <summary>
+    /// Visual representation of a villager: a stylized-realistic articulated character made by
+    /// <see cref="CharacterBuilder"/> from its Appearance, gender, life stage and Id (smooth-shaded body, sculpted face
+    /// with blinking eyelids and an expressive mouth, hair styles, beards, period clothing, tool props). Reads
+    /// VillagerData, never writes it. Interpolates between simulation ticks, snaps to the ground, plays blended
+    /// procedural animations per action (walk/run gait with foot contact, idle breathing, sitting, kneeling, chopping,
+    /// hammering, fishing, dancing ...), hides while sleeping at home, follows the god's hand when carried, and applies
+    /// distance LOD. Work rhythms match <c>VillagerSounds</c>: chop Mathf.Sin(t * 5), build
+    /// Mathf.Sin(t * 6), t = Time.time + Data.Id * 0.37, arms slerped with Damp(12).
+    /// </summary>
+    public sealed partial class VillagerView : MonoBehaviour
+    {
+        public static Transform CameraTransform;
+        public const float HideDistance = 320f;
+        public const float AnimationDistance = 110f;
+
+        public VillagerData Data { get; private set; }
+        public Vector3 CarryWorldPosition;
+
+        const int JC = CharacterRig.JointCount;
+        const int JHips = CharacterRig.JHips, JSpine = CharacterRig.JSpine, JChest = CharacterRig.JChest,
+                  JNeck = CharacterRig.JNeck, JHead = CharacterRig.JHead;
+        const float ArmSharpness = 12f;     // VillagerSounds.ArmLag assumes the arms follow with Damp(12)
+        const float BodySharpness = 14f;
+        const float BlinkTime = 0.16f;
+
+        static AssetMesh _ringMesh;
+        // registry of live views (neighbour waving, talking-partner look-at); no per-frame allocation
+        static readonly List<VillagerView> s_all = new List<VillagerView>(256);
+        static readonly Dictionary<int, VillagerView> s_byId = new Dictionary<int, VillagerView>(256);
+        const float NeighbourRadius = 11f;
+        const float CrossfadeTime = 0.5f;
+
+        Planet _planet;
+        SimulationClock _clock;
+        SpeciesDefinition _species;
+        Transform _visual;
+        CharacterRig _rig;
+        GameObject _ring, _carryLogs, _carryBasket, _carryFish;
+        Renderer[] _renderers;
+        bool _renderersOn = true;
+        Vector3 _lastPos;
+        LifeStage _stage;
+        float _stageTimer;
+        int _carryShown = -2, _toolShown = -2, _mouthShown = -1;
+
+        // animation state
+        readonly Vector3[] _pose = new Vector3[JC];   // action / idle target (Euler degrees per joint)
+        readonly Vector3[] _gait = new Vector3[JC];   // locomotion target
+        readonly Vector3[] _ang = new Vector3[JC];    // blended target
+        float _poseTwistL, _poseTwistR, _twistL, _twistR;   // thigh roll about its own axis (cross-legged sitting)
+        float _phase, _moveBlend, _run, _lie, _sit, _hop, _spin, _mouthOpen, _sway;
+        float _blinkTimer = 2f, _blinkT;
+        // per-frame pose outputs
+        float _tLie, _tSit, _tHop, _tMouth, _tLid, _tSway;
+        bool _tSpin, _tNoLook;
+        float _tSpinAngle;
+        // variety / emotion / look-at state
+        int _idleVariant, _key = -1, _poseKey = -1, _wavedId = -1;
+        float _idleTimer = 3f, _scanTimer, _waveTimer, _moveHold, _blendSlow;
+        float _headYaw, _headPitch, _lookW;
+        VillagerView _near;
+
+        public void Init(VillagerData data, Planet planet, SimulationClock clock, SpeciesDefinition species)
+        {
+            Data = data;
+            _planet = planet;
+            _clock = clock;
+            _species = species;
+            name = "Villager_" + data.Id + "_" + data.FirstName;
+
+            var body = gameObject.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+            var col = gameObject.AddComponent<CapsuleCollider>();
+            col.isTrigger = true;
+            col.center = new Vector3(0f, 0.9f, 0f);
+            col.height = 1.9f;
+            col.radius = 0.55f;
+
+            _blinkTimer = 1f + (CharacterBuilder.Hash(data.Id, 77) % 400) / 100f;
+            _idleTimer = 2f + (CharacterBuilder.Hash(data.Id, 78) % 600) / 100f;
+            _scanTimer = (data.Id % 10) * 0.13f;
+            _idleVariant = CharacterBuilder.Hash(data.Id, 79) % 7;
+            if (!s_all.Contains(this)) s_all.Add(this);
+            s_byId[data.Id] = this;
+            BuildModel();
+            Vector3 p = Ground(data.Position);
+            transform.SetPositionAndRotation(p, Quaternion.LookRotation(SphericalMath.ProjectTangent(Vector3.forward, data.Position, Vector3.up), data.Position));
+            _lastPos = p;
+        }
+
+        // ---------- model ----------
+
+        void BuildModel()
+        {
+            if (_rig != null) { _rig.DestroyMeshes(); _rig = null; }
+            if (_visual != null)
+            {
+                _visual.SetParent(null, false);   // detach so GetComponentsInChildren below skips the dying model
+                Destroy(_visual.gameObject);
+            }
+            _stage = _species.StageOf(Data.AgeYears);
+            _visual = new GameObject("Visual").transform;
+            _visual.SetParent(transform, false);
+            ApplyStageScale();
+
+            _rig = CharacterBuilder.Build(_visual, Data, _stage, _species);
+            for (int j = 0; j < JC; j++) { _pose[j] = Vector3.zero; _gait[j] = Vector3.zero; _ang[j] = Vector3.zero; }
+            _twistL = _twistR = 0f;
+            _lie = _sit = _hop = _spin = _mouthOpen = _sway = 0f;
+            if (_rig.Belly != null) _rig.Belly.SetActive(Data.Pregnant);
+
+            // carry props ride on the joints, so they follow the arms and torso
+            var r = _rig;
+            float U = r.UpperArmLength, L = r.LowerArmLength, HL = r.HandLength;
+            float small = _stage == LifeStage.Child ? 0.72f : _stage == LifeStage.Teen ? 0.88f : 1f;
+            float shY = r.Joints[CharacterRig.JShoulderL].localPosition.y;
+            // logs ride on the right shoulder, running fore-aft, steadied by both hands
+            Vector3 shR = r.Joints[CharacterRig.JShoulderR].localPosition;
+            float armX = r.Joints[CharacterRig.JUpperArmR].localPosition.x;
+            _carryLogs = AssetLibrary.CarryLogs().Spawn("CarryLogs", r.Joints[JChest],
+                new Vector3(shR.x + armX * 0.55f, Mathf.Max(shY, shR.y) + r.ArmRadius + 0.055f * small, -0.02f), Quaternion.Euler(0f, 90f, 0f), Vector3.one * (0.85f * small));
+            _carryBasket = AssetLibrary.CarryBasket().Spawn("CarryBasket", r.Joints[CharacterRig.JHandL],
+                new Vector3(0f, -0.75f * HL - 0.2f * small, 0f), Quaternion.identity, Vector3.one * small);
+            float fs = 0.6f * small;   // fish hangs by its tail (mesh tail at x = -0.46, y = 0.1)
+            _carryFish = AssetLibrary.FishProp().Spawn("CarryFish", r.Joints[CharacterRig.JHandR],
+                new Vector3(-0.1f * fs, -0.6f * HL - 0.46f * fs, 0f), Quaternion.Euler(0f, 0f, -90f), Vector3.one * fs);
+            _carryLogs.SetActive(false);
+            _carryBasket.SetActive(false);
+            _carryFish.SetActive(false);
+            _carryShown = -2;
+            _toolShown = -2;
+            _mouthShown = -1;
+
+            if (_ring == null)
+            {
+                if (_ringMesh == null || _ringMesh.Mesh == null)
+                {
+                    var b = new MeshBuilder();
+                    int c = b.Col(new Color(1f, 0.85f, 0.3f), 0.3f, 2.2f);
+                    for (int i = 0; i < 16; i++)
+                    {
+                        float ang = i * Mathf.PI * 2f / 16f;
+                        b.SetTRS(new Vector3(Mathf.Cos(ang), 0.04f, Mathf.Sin(ang)) * 0.62f, Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f), Vector3.one);
+                        b.Box(Vector3.zero, new Vector3(0.06f, 0.03f, 0.25f), c);
+                    }
+                    _ringMesh = b.Build("SelectionRing");
+                }
+                _ring = _ringMesh.Spawn("SelectionRing", transform, Vector3.zero, Quaternion.identity, Vector3.one, false);
+                _ring.SetActive(false);
+            }
+            _renderers = GetComponentsInChildren<Renderer>(true);
+            _renderersOn = true;
+        }
+
+        /// <summary>Overall size: species, personal height and growth (stage proportions are built into the model).</summary>
+        void ApplyStageScale()
+        {
+            float s = _species.BodyScale * Data.Appearance.Height;
+            float k;
+            switch (_stage)
+            {
+                case LifeStage.Child: k = Mathf.Lerp(0.75f, 1.3f, Mathf.Clamp01(Data.AgeYears / Mathf.Max(1f, _species.TeenAge))); break;
+                case LifeStage.Teen: k = Mathf.Lerp(0.92f, 1.2f, Mathf.InverseLerp(_species.TeenAge, _species.AdultAge, Data.AgeYears)); break;
+                default: k = 1f; break;
+            }
+            _visual.localScale = Vector3.one * (s * k);
+        }
+
+        void OnDestroy()
+        {
+            int idx = s_all.IndexOf(this);
+            if (idx >= 0) { s_all[idx] = s_all[s_all.Count - 1]; s_all.RemoveAt(s_all.Count - 1); }
+            if (Data != null && s_byId.TryGetValue(Data.Id, out var me) && me == this) s_byId.Remove(Data.Id);
+            if (_rig != null) _rig.DestroyMeshes();
+            _rig = null;
+        }
+
+        Vector3 Ground(Vector3 dir)
+        {
+            _planet.TryGetGround(dir, out var p, out _);
+            return p;
+        }
+
+        public void SetSelected(bool selected) { if (_ring != null) _ring.SetActive(selected); }
+
+        void SetRenderers(bool on)
+        {
+            if (_renderersOn == on) return;
+            _renderersOn = on;
+            for (int i = 0; i < _renderers.Length; i++)
+                if (_renderers[i] != null && _renderers[i].gameObject != _ring) _renderers[i].enabled = on;
+        }
+
+        /// <summary>Carry prop by Data.CarryType while CarryAmount &gt; 0 (logs and fish are put away while the tools are in use).</summary>
+        void UpdateCarry(bool performing)
+        {
+            int carry = Data.CarryAmount > 0f ? (int)Data.CarryType : -1;
+            if (performing && (Data.Action == ActionType.Build || (Data.Action == ActionType.Work && carry != (int)ResourceType.Berries))) carry = -1;
+            if (carry == _carryShown) return;
+            _carryShown = carry;
+            _carryLogs.SetActive(carry == (int)ResourceType.Wood);
+            _carryBasket.SetActive(carry == (int)ResourceType.Berries || carry == (int)ResourceType.Stone);   // Stage 14: stones in the basket
+            _carryFish.SetActive(carry == (int)ResourceType.Fish);
+        }
+
+        const int ToolAxe = 0, ToolHammer = 1, ToolRod = 2, ToolSpear = 3, ToolClub = 4, ToolStaff = 5, ToolStick = 6, ToolScroll = 7, ToolShovel = 8, ToolPick = 9;
+
+        /// <summary>0 axe, 1 hammer, 2 fishing rod, 3 spear, 4 club, 5 shepherd's staff, 6 walking stick, 7 scroll, -1 none.</summary>
+        void SetTool(int tool)
+        {
+            if (tool == _toolShown) return;
+            _toolShown = tool;
+            var r = _rig;
+            if (r.Axe != null) r.Axe.SetActive(tool == ToolAxe);
+            if (r.Hammer != null) r.Hammer.SetActive(tool == ToolHammer);
+            if (r.Rod != null) r.Rod.SetActive(tool == ToolRod);
+            if (r.Spear != null) r.Spear.SetActive(tool == ToolSpear);
+            if (r.Club != null) r.Club.SetActive(tool == ToolClub);
+            if (r.Staff != null) r.Staff.SetActive(tool == ToolStaff);
+            if (r.Stick != null) r.Stick.SetActive(tool == ToolStick);
+            if (r.Scroll != null) r.Scroll.SetActive(tool == ToolScroll);
+            if (r.Shovel != null) r.Shovel.SetActive(tool == ToolShovel);   // Stage 17
+            if (r.Pick != null) r.Pick.SetActive(tool == ToolPick);
+        }
+
+        /// <summary>Fighters with the hunter profession (and every third villager) use a spear, the rest a club.</summary>
+        bool UsesSpear() => Data.Profession == Profession.Hunter || CharacterBuilder.Hash(Data.Id, 83) % 3 == 0;
+
+        /// <summary>Plain standing / walking actions where the hands are free.</summary>
+        static bool IdleLike(ActionType a) =>
+            a == ActionType.Idle || a == ActionType.Wander || a == ActionType.MoveOrder || a == ActionType.Explore || a == ActionType.Flee;
+
+        int ChooseTool(bool performing, bool moving, ActionType action)
+        {
+            var d = Data;
+            if (action == ActionType.Hunt) return ToolSpear;
+            if (action == ActionType.Fight) return UsesSpear() ? ToolSpear : ToolClub;
+            if (action == ActionType.Herd) return ToolStaff;
+            if (performing)
+            {
+                if (action == ActionType.Build) return ToolHammer;
+                if (action == ActionType.Work) return d.WorkType == ResourceType.Wood ? ToolAxe : d.WorkType == ResourceType.Stone ? ToolPick : d.WorkType == ResourceType.Fish ? ToolRod : -1;
+                if (action == ActionType.Study) return ToolScroll;
+                if (!IdleLike(action)) return -1;
+            }
+            if (_stage == LifeStage.Elder && _tLie < 0.5f && _tSit < 0.5f && _waveTimer <= 0f &&
+                _carryShown != (int)ResourceType.Wood && _carryShown != (int)ResourceType.Fish) return ToolStick;
+            return -1;
+        }
+
+        Vector3 HeadPoint() => transform.position + transform.up * HeadHeight();
+        float HeadHeight() => _rig != null && _visual != null ? _rig.Height * _visual.localScale.y * 0.92f : 1.6f;
+
+        // ---------- per frame ----------
+
+        void Update()
+        {
+            if (Data == null || _rig == null) return;
+            _stageTimer -= Time.deltaTime;
+            if (_stageTimer <= 0f)
+            {
+                _stageTimer = 1f;
+                var stage = _species.StageOf(Data.AgeYears);
+                if (stage != _stage) BuildModel();   // proportions, clothes and hair change with the life stage (grey hair for elders)
+                else if (_stage == LifeStage.Child || _stage == LifeStage.Teen) ApplyStageScale();
+                if (_rig.Belly != null && _rig.Belly.activeSelf != Data.Pregnant) _rig.Belly.SetActive(Data.Pregnant);
+            }
+
+            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            if (Data.Carried)
+            {
+                SetRenderers(true);
+                Vector3 up = _planet.DirectionOf(CarryWorldPosition);
+                Vector3 pos = Vector3.Lerp(transform.position, CarryWorldPosition, MathUtil.Damp(14f, dt));
+                Vector3 fwd = SphericalMath.ProjectTangent(transform.forward, up, Vector3.forward);
+                transform.SetPositionAndRotation(pos, Quaternion.LookRotation(fwd, up));
+                _lastPos = pos;
+                UpdateCarry(false);
+                SetTool(-1);
+                AnimateCarried(dt);
+                return;
+            }
+
+            Vector3 dir = Vector3.Slerp(Data.PreviousPosition, Data.Position, _clock.State.TickAlpha).normalized;
+            float camDist = CameraTransform != null ? (CameraTransform.position - transform.position).magnitude : 0f;
+            bool sleepingInside = Data.Action == ActionType.Sleep && Data.Phase == ActionPhase.Performing && Data.HomeBuildingId >= 0;
+            bool visible = camDist < HideDistance && !sleepingInside;
+            SetRenderers(visible);
+            if (!visible)
+            {
+                transform.position = _planet.ApproxSurfacePoint(dir);
+                _lastPos = transform.position;
+                return;
+            }
+
+            Vector3 p = Ground(dir);
+            Vector3 planar = Vector3.ProjectOnPlane(p - _lastPos, dir);
+            _lastPos = p;
+            bool moved = Data.Phase == ActionPhase.Moving && planar.sqrMagnitude > 1e-7f;
+            // short hold so a frame without displacement does not restart the gait (feet stay planted only when really stopped)
+            if (moved) _moveHold = 0.15f; else _moveHold -= dt;
+            bool moving = Data.Phase == ActionPhase.Moving && _moveHold > 0f;
+            Vector3 face;
+            if (moved) face = planar.normalized;
+            else if (moving) face = SphericalMath.ProjectTangent(transform.forward, dir, Vector3.forward);
+            else if (Data.HasLookAt) face = SphericalMath.ProjectTangent(_planet.ApproxSurfacePoint(Data.LookAt) - p, dir, transform.forward);
+            else face = SphericalMath.ProjectTangent(transform.forward, dir, Vector3.forward);
+            if (TryGestureFace(p, dir, out var gface)) face = gface;   // Stage 12: a gesture turns to its target
+            else if (TryFishingFace(p, dir, out var fface)) face = fface;   // anglers face the water
+            transform.SetPositionAndRotation(p, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face, dir), MathUtil.Damp(10f, dt)));
+
+            bool performing = Data.Phase == ActionPhase.Performing;
+            UpdateCarry(performing);
+            if (camDist < AnimationDistance) Animate(moving, planar.magnitude, dt);
+        }
+
+        void Animate(bool moving, float distance, float dt)
+        {
+            var d = Data;
+            var r = _rig;
+            float t = Time.time + d.Id * 0.37f;   // shared with VillagerSounds (chop/hammer impacts)
+            bool performing = d.Phase == ActionPhase.Performing;
+            var action = d.Action;
+            bool elder = _stage == LifeStage.Elder;
+
+            _moveBlend = Mathf.MoveTowards(_moveBlend, moving ? 1f : 0f, dt * 4f);
+            bool runAction = action == ActionType.Flee || action == ActionType.Play || action == ActionType.Hunt || action == ActionType.Fight;
+            _run = Mathf.MoveTowards(_run, moving && runAction ? 1f : 0f, dt * 3f);
+
+            // stride: one gait cycle (two steps) per stride length; the cadence is capped at high time scales
+            float scale = Mathf.Max(0.05f, _visual.lossyScale.y);
+            float legLen = (r.UpperLegLength + r.LowerLegLength + r.AnkleHeight) * scale;
+            float stride = legLen * Mathf.Lerp(elder ? 1.05f : 1.3f, 2.1f, _run);
+            float maxRate = Mathf.Lerp(elder ? 6.5f : 8.5f, 13f, _run) * (d.Sick ? 0.8f : 1f);
+            if (moving) _phase = Mathf.Repeat(_phase + Mathf.Min(distance / stride * Mathf.PI * 2f, maxRate * dt), Mathf.PI * 2f);
+            else if (_moveBlend > 0f)
+            {
+                // stopping: the cycle no longer advances with time; the swing leg finishes its step into double
+                // support (s = +-1) while the gait fades out, so the planted foot does not slide
+                float target = _phase < Mathf.PI ? Mathf.PI * 0.5f : Mathf.PI * 1.5f;
+                _phase = Mathf.MoveTowards(_phase, target, maxRate * dt * 0.5f);
+            }
+
+            ScanNeighbours(dt);
+            BeginPose();
+            if (performing) ActionPose(action, d.WorkType, t, dt);
+            else StandPose(t, dt);
+            if (_moveBlend > 0.001f)
+                GaitPose(_phase, _run, elder, action == ActionType.Play, _stage == LifeStage.Child && _run < 0.5f && d.Happiness > 40f && action != ActionType.Tame);
+            BlendPose(_moveBlend);
+            // a new pose (action, idle variant, emotion, dance move) cross-fades slower than the per-frame follow
+            if (_key != _poseKey) { if (_poseKey >= 0 && _moveBlend < 0.05f) _blendSlow = CrossfadeTime; _poseKey = _key; }
+
+            int tool = ChooseTool(performing, moving, action);
+            UpdateLook(dt, moving, performing, action);
+            Modifiers(t, performing, moving, tool);
+            tool = ApplyGesture(t, dt, tool);   // Stage 12: strikes, reactions, pranks, romance, miracles
+            SetTool(tool);
+
+            ApplyPose(dt, true, t);
+            ApplyGestureOffset(dt);
+            if (tool == ToolRod && r.RodLine != null) AimFishingLine(r);
+        }
+
+        /// <summary>Every ~1 s: nearest visible villager within NeighbourRadius; a newly met neighbour may get a wave.</summary>
+        void ScanNeighbours(float dt)
+        {
+            if (_waveTimer > 0f) _waveTimer -= dt;
+            _scanTimer -= dt;
+            if (_scanTimer > 0f) return;
+            _scanTimer = 1.1f + (CharacterBuilder.Hash(Data.Id, 84) % 10) * 0.05f;
+            VillagerView best = null;
+            float bestSq = NeighbourRadius * NeighbourRadius;
+            Vector3 p = transform.position;
+            for (int i = 0; i < s_all.Count; i++)
+            {
+                var v = s_all[i];
+                if (v == null || v == this || v.Data == null || !v.Data.Alive || v.Data.Carried || !v._renderersOn) continue;
+                float sq = (v.transform.position - p).sqrMagnitude;
+                if (sq < bestSq) { bestSq = sq; best = v; }
+            }
+            _near = best;
+            if (best != null && best.Data.Id != _wavedId && bestSq > 2.5f)
+            {
+                _wavedId = best.Data.Id;
+                bool free = Data.Phase != ActionPhase.Performing || IdleLike(Data.Action);
+                if (free && !Data.Carried && Data.Need(NeedType.Safety) >= 25f && Data.Happiness >= 25f && Random.value < 0.55f) _waveTimer = 2.4f;
+            }
+        }
+
+        /// <summary>Head target: the talking partner, else LookAt while standing, else a neighbour now and then.</summary>
+        void UpdateLook(float dt, bool moving, bool performing, ActionType action)
+        {
+            var d = Data;
+            bool allowed = !_tNoLook && !_tSpin && _tLie < 0.5f &&
+                           (!performing || IdleLike(action) || action == ActionType.Socialize || action == ActionType.Heal ||
+                            action == ActionType.Tame || action == ActionType.Hunt || action == ActionType.Herd ||
+                            action == ActionType.Fight || action == ActionType.Play);
+            bool has = false;
+            Vector3 target = Vector3.zero;
+            if (allowed)
+            {
+                if (d.PartnerId >= 0 && s_byId.TryGetValue(d.PartnerId, out var pv) && pv != null && pv != this &&
+                    (pv.transform.position - transform.position).sqrMagnitude < 400f)
+                {
+                    target = pv.HeadPoint();
+                    has = true;
+                }
+                else if (d.HasLookAt && !moving)
+                {
+                    target = _planet.ApproxSurfacePoint(d.LookAt) + transform.up * (HeadHeight() * 0.35f);
+                    has = true;
+                }
+                else if (_near != null && (_waveTimer > 0f || Mathf.Sin(Time.time * 0.23f + d.Id) > 0.55f))
+                {
+                    target = _near.HeadPoint();
+                    has = true;
+                }
+            }
+            float yaw = 0f, pitch = 0f;
+            if (has)
+            {
+                Vector3 l = transform.InverseTransformPoint(target);
+                l.y -= HeadHeight();
+                float h = Mathf.Sqrt(l.x * l.x + l.z * l.z);
+                yaw = Mathf.Atan2(l.x, l.z) * Mathf.Rad2Deg;
+                if (h < 0.05f || Mathf.Abs(yaw) > 110f) has = false;
+                else
+                {
+                    yaw = Mathf.Clamp(yaw, -70f, 70f);
+                    pitch = Mathf.Clamp(-Mathf.Atan2(l.y, h) * Mathf.Rad2Deg, -25f, 35f);
+                }
+            }
+            float k = MathUtil.Damp(5f, dt);
+            _lookW = Mathf.Lerp(_lookW, has ? 1f : 0f, k);
+            if (has)
+            {
+                _headYaw = Mathf.Lerp(_headYaw, yaw, k);
+                _headPitch = Mathf.Lerp(_headPitch, pitch, k);
+            }
+        }
+
+        /// <summary>Held up by the god: legs kick and dangle, arms flail, the body swings like a pendulum.</summary>
+        void AnimateCarried(float dt)
+        {
+            float t = Time.time * 3f + Data.Id;
+            BeginPose();
+            for (int side = 0; side < 2; side++)
+            {
+                float ph = side == 0 ? 0f : Mathf.PI;
+                Leg(_pose, side, -12f + Mathf.Sin(t + ph) * 28f, 4f, 28f + Mathf.Sin(t + ph + 1f) * 22f, 22f);
+                Arm(_pose, side, -25f + Mathf.Sin(t * 1.3f + ph) * 25f, 72f + Mathf.Sin(t * 1.7f + ph) * 18f, -35f + Mathf.Sin(t * 2.1f) * 15f);
+            }
+            _pose[JSpine] = new Vector3(Mathf.Sin(t * 0.7f) * 6f, 0f, 0f);
+            _pose[JHead] = new Vector3(-12f, Mathf.Sin(t * 0.9f) * 25f, 0f);
+            _tMouth = 0.55f;
+            BlendPose(0f);
+            _moveBlend = 0f;
+            ApplyPose(dt, false, t);
+            _visual.localPosition = Vector3.zero;
+            _visual.localRotation = Quaternion.Slerp(_visual.localRotation, Quaternion.Euler(Mathf.Sin(t * 0.7f) * 8f, 0f, Mathf.Cos(t * 0.5f) * 5f), MathUtil.Damp(10f, dt));
+        }
+
+        // ---------- poses (Euler degrees per joint; limbs: -X swings forward, knees +X, arm/leg roll + is outward) ----------
+
+        void BeginPose()
+        {
+            for (int j = 0; j < JC; j++) { _pose[j] = Vector3.zero; _gait[j] = Vector3.zero; }
+            _poseTwistL = _poseTwistR = 0f;
+            _tLie = _tSit = _tHop = _tMouth = _tLid = _tSway = _tSpinAngle = 0f;
+            _tSpin = _tNoLook = false;
+            _key = 0;
+        }
+
+        /// <summary>side 0 = left, 1 = right. roll + raises the arm sideways, yaw + turns a raised arm outward.</summary>
+        static void Arm(Vector3[] a, int side, float pitch, float roll, float elbow, float yaw = 0f, float wrist = 0f)
+        {
+            int o = side == 0 ? 0 : 4;
+            float s = side == 0 ? -1f : 1f;
+            a[CharacterRig.JUpperArmL + o] = new Vector3(pitch, yaw * s, roll * s);
+            a[CharacterRig.JLowerArmL + o] = new Vector3(elbow, 0f, 0f);
+            a[CharacterRig.JHandL + o] = new Vector3(wrist, 0f, 0f);
+        }
+
+        static void Shoulder(Vector3[] a, int side, float raise)
+        {
+            a[side == 0 ? CharacterRig.JShoulderL : CharacterRig.JShoulderR] = new Vector3(0f, 0f, (side == 0 ? -1f : 1f) * raise);
+        }
+
+        /// <summary>Thigh pitch (- forward), roll (+ outward), knee bend (+), ankle (+ toes down), yaw (+ toes outward).</summary>
+        static void Leg(Vector3[] a, int side, float pitch, float roll, float knee, float ankle, float yaw = 0f)
+        {
+            int o = side == 0 ? 0 : 3;
+            float s = side == 0 ? -1f : 1f;
+            a[CharacterRig.JUpperLegL + o] = new Vector3(pitch, yaw * s, roll * s);
+            a[CharacterRig.JLowerLegL + o] = new Vector3(knee, 0f, 0f);
+            a[CharacterRig.JFootL + o] = new Vector3(ankle, 0f, 0f);
+        }
+
+        /// <summary>Leg with the sole kept level with the ground (ankle compensates thigh + knee).</summary>
+        static void LegFlat(Vector3[] a, int side, float pitch, float roll, float knee, float yaw = 0f) =>
+            Leg(a, side, pitch, roll, knee, -(pitch + knee), yaw);
+
+        static void Torso(Vector3[] a, float spine, float chest, float neck, float head, float headYaw = 0f, float headRoll = 0f)
+        {
+            a[JSpine] = new Vector3(spine, 0f, 0f);
+            a[JChest] = new Vector3(chest, 0f, 0f);
+            a[JNeck] = new Vector3(neck, headYaw * 0.35f, 0f);
+            a[JHead] = new Vector3(head, headYaw * 0.65f, headRoll);
+        }
+
+        /// <summary>Standing: breathing, slow weight shift between the legs, looking around.</summary>
+        void IdlePose(float t, bool lookAround)
+        {
+            var a = _pose;
+            float breath = Mathf.Sin(t * 1.7f);
+            float shift = Mathf.Sin(t * 0.37f);
+            float look = lookAround ? (Mathf.Sin(t * 0.31f) + 0.5f * Mathf.Sin(t * 0.83f + 1f)) * 24f : Mathf.Sin(t * 0.4f) * 6f;
+            _tSway = shift * 0.016f;
+            a[JHips] = new Vector3(0f, 0f, -shift * 2.5f);
+            Torso(a, 1f + breath * 0.8f, -breath * 1.2f, 0f, Mathf.Sin(t * 0.53f) * 3f, look, -shift * 2f);
+            a[JSpine].z = shift * 1.5f;
+            for (int side = 0; side < 2; side++)
+            {
+                float sd = side == 0 ? 1f : -1f;
+                Shoulder(a, side, 1f + breath * 1.2f);
+                Arm(a, side, Mathf.Sin(t * 1.1f + side) * 2.5f, 6f, -9f - Mathf.Max(0f, breath) * 2f, 0f, 6f);
+                LegFlat(a, side, -1f, 2f, 3f + Mathf.Max(0f, sd * shift) * 9f, 4f);
+            }
+        }
+
+        /// <summary>Standing without a performing action: emotions first (fear, grief, waving, cheering), else the idle variant.</summary>
+        void StandPose(float t, float dt)
+        {
+            var d = Data;
+            _idleTimer -= dt;
+            if (_idleTimer <= 0f)
+            {
+                _idleTimer = Random.Range(6f, 12f);
+                int n = _stage == LifeStage.Child ? 9 : 7;
+                int fav = 1 + CharacterBuilder.Hash(d.Id, 80) % 6;   // each villager has a favourite habit
+                int v = Random.value < 0.35f ? fav : Random.Range(0, n);
+                if (v == _idleVariant) v = (v + 1 + CharacterBuilder.Hash(d.Id, 81) % (n - 1)) % n;
+                if (_stage == LifeStage.Elder && v == 3) v = 0;   // no big stretch for the old
+                _idleVariant = v;
+            }
+            if (d.Need(NeedType.Safety) < 25f && d.Action != ActionType.Flee) { Cower(t); _key = 500; return; }
+            if (d.Happiness < 25f) { Sad(t); _key = 501; return; }
+            if (_waveTimer > 0f) { IdlePose(t, false); WaveArm(_pose, t); _key = 502; return; }
+            if (d.Happiness > 85f && !d.Sick && Mathf.Repeat(t * 0.055f, 1f) < 0.15f) { Cheer(t); _key = 503; return; }
+            _key = 510 + _idleVariant;
+            IdleVariant(t, _idleVariant);
+        }
+
+        void IdleVariant(float t, int v)
+        {
+            var a = _pose;
+            switch (v)
+            {
+                case 1:   // hands on hips
+                    IdlePose(t, true);
+                    for (int side = 0; side < 2; side++) Arm(a, side, 14f, 38f, -92f, -62f, 22f);
+                    break;
+                case 2:   // scratching the head, puzzled
+                {
+                    IdlePose(t, false);
+                    float sc = Mathf.Sin(t * 14f);
+                    Arm(a, 1, -148f, 38f, -118f + sc * 6f, -22f, -10f + sc * 10f);
+                    a[JHead].z += 8f;
+                    a[JHead].x -= 4f;
+                    _tNoLook = true;
+                    break;
+                }
+                case 3:   // stretching up on the toes with a yawn
+                {
+                    IdlePose(t, false);
+                    float s = 0.5f - 0.5f * Mathf.Cos(t * 0.9f);
+                    s *= s;
+                    for (int side = 0; side < 2; side++)
+                    {
+                        Arm(a, side, Mathf.Lerp(-6f, -172f, s), Mathf.Lerp(6f, 14f, s), Mathf.Lerp(-10f, -6f, s), Mathf.Lerp(0f, -20f, s), 0f);
+                        a[side == 0 ? CharacterRig.JFootL : CharacterRig.JFootR].x += 14f * s;   // heels rise
+                    }
+                    Torso(a, Mathf.Lerp(1f, -7f, s), Mathf.Lerp(0f, -6f, s), 0f, Mathf.Lerp(0f, -14f, s));
+                    _tMouth = 0.6f * s * s;
+                    _tLid = 0.5f * s;
+                    _tNoLook = true;
+                    break;
+                }
+                case 4:   // looking around, shading the eyes now and then
+                {
+                    IdlePose(t, true);
+                    float look = Mathf.Sin(t * 0.55f) * 55f;
+                    a[JNeck].y = look * 0.35f;
+                    a[JHead].y = look * 0.65f;
+                    a[JHead].x = -6f;
+                    if (Mathf.Sin(t * 0.21f) > 0f) Arm(a, 1, -112f, 30f, -128f, -32f, 0f);
+                    _tNoLook = true;
+                    break;
+                }
+                case 5:   // arms crossed
+                    IdlePose(t, true);
+                    Arm(a, 0, -22f, 4f, -112f, -62f, 0f);
+                    Arm(a, 1, -26f, 4f, -106f, -66f, 0f);
+                    a[JHead].x -= 3f;
+                    break;
+                case 6:   // inspecting the hands
+                    IdlePose(t, false);
+                    for (int side = 0; side < 2; side++) Arm(a, side, -42f, 2f, -88f, -28f, Mathf.Sin(t * 1.4f + side) * 25f);
+                    a[JHead].x = 26f;
+                    a[JSpine].x += 5f;
+                    _tNoLook = true;
+                    break;
+                case 7:   // child: spinning around with the arms out
+                    IdlePose(t, false);
+                    for (int side = 0; side < 2; side++) Arm(a, side, -8f, 82f, -8f);
+                    _tSpin = true;
+                    _tSpinAngle = SpinAngle(t * 1.6f);
+                    _tMouth = 0.35f;
+                    break;
+                case 8:   // child: hopping from foot to foot
+                {
+                    float sn = Mathf.Sin(t * 5f);
+                    _tHop = Mathf.Abs(sn) * 0.1f;
+                    float alt = sn > 0f ? 1f : 0f;
+                    LegFlat(a, 0, -10f - 30f * alt, 4f, 15f + 55f * alt);
+                    LegFlat(a, 1, -10f - 30f * (1f - alt), 4f, 15f + 55f * (1f - alt));
+                    for (int side = 0; side < 2; side++) Arm(a, side, -20f + Mathf.Sin(t * 5f + side * Mathf.PI) * 25f, 20f, -40f);
+                    Torso(a, 2f, 0f, 0f, -4f);
+                    _tMouth = 0.3f;
+                    break;
+                }
+                default:
+                    IdlePose(t, true);
+                    break;
+            }
+        }
+
+        /// <summary>Fear: crouched, arms over the head, trembling.</summary>
+        void Cower(float t)
+        {
+            var a = _pose;
+            float tr = Mathf.Sin(t * 38f) * 1.6f + Mathf.Sin(t * 23f);
+            for (int side = 0; side < 2; side++)
+            {
+                LegFlat(a, side, -78f, 12f, 118f);
+                Arm(a, side, -150f + tr, 22f, -115f - tr, -30f, 0f);
+            }
+            Torso(a, 30f + tr * 0.5f, 14f, 10f, 20f, Mathf.Sin(t * 0.9f) * 12f);
+            a[JSpine].z = tr * 0.6f;
+            _tMouth = 0.2f;
+            _tLid = 0.4f;
+            _tNoLook = true;
+        }
+
+        /// <summary>Grief: hunched, head bowed, sobbing with a hand over the eyes (pauses to stare at the ground).</summary>
+        void Sad(float t)
+        {
+            var a = _pose;
+            IdlePose(t, false);
+            bool weep = Mathf.Repeat(t * 0.08f, 1f) < 0.65f;
+            float sob = weep ? Mathf.Max(0f, Mathf.Sin(t * 7f)) * Mathf.Max(0f, Mathf.Sin(t * 0.9f)) : 0f;
+            Torso(a, 14f + sob * 3f, 10f, 8f, 22f, Mathf.Sin(t * 0.3f) * 6f, 4f);
+            for (int side = 0; side < 2; side++) Shoulder(a, side, 6f + sob * 5f);
+            if (weep) Arm(a, 1, -58f, 10f, -132f, -40f, -18f);
+            else Arm(a, 1, 2f, 4f, -6f);
+            Arm(a, 0, 2f, 4f, -6f);
+            _tMouth = sob * 0.25f;
+            _tLid = 0.35f;
+            _tNoLook = true;
+        }
+
+        /// <summary>Joy: fists pumping overhead with little hops.</summary>
+        void Cheer(float t)
+        {
+            var a = _pose;
+            IdlePose(t, false);
+            float b = Mathf.Sin(t * 7f);
+            _tHop = Mathf.Abs(b) * 0.08f;
+            for (int side = 0; side < 2; side++)
+            {
+                float ph = Mathf.Sin(t * 7f + side * 0.6f);
+                Arm(a, side, -165f + ph * 12f, 25f, -30f + ph * 20f, 0f, 0f);
+                LegFlat(a, side, -6f - 8f * (1f - Mathf.Abs(b)), 4f, 10f + 16f * (1f - Mathf.Abs(b)));
+            }
+            Torso(a, -3f, -4f, 0f, -10f);
+            _tMouth = 0.6f;
+        }
+
+        /// <summary>Right arm raised, hand waving side to side.</summary>
+        static void WaveArm(Vector3[] a, float t)
+        {
+            float w = Mathf.Sin(t * 9f);
+            Arm(a, 1, -150f, 30f + w * 14f, -40f + w * 12f, 0f, 0f);
+        }
+
+        /// <summary>Walk / run cycle: heel strike, knee flexion in swing, push-off, pelvis and shoulder counter-rotation, arm swing.</summary>
+        void GaitPose(float p, float run, bool elder, bool play, bool skip)
+        {
+            var a = _gait;
+            float A = Mathf.Lerp(elder ? 19f : 26f, 42f, run);
+            float kneeSwing = Mathf.Lerp(elder ? 42f : 55f, 98f, run);
+            float B = Mathf.Lerp(elder ? 14f : 22f, 46f, run);
+            for (int side = 0; side < 2; side++)
+            {
+                float ph = p + (side == 0 ? 0f : Mathf.PI);
+                float s = Mathf.Sin(ph), c = Mathf.Cos(ph);
+                float thigh = -A * s;                                    // forward when s > 0 (heel strike at s = 1)
+                float sw = Mathf.Max(0f, c);                             // swing phase: thigh travels forward
+                float knee = 4f + kneeSwing * sw * sw * (3f - 2f * sw) + 10f * Mathf.Max(0f, -c) * Mathf.Max(0f, s);
+                float foot = Mathf.Lerp(20f, 32f, run) * Mathf.Max(0f, -s) - 14f * (1f - 0.5f * run) * Mathf.Max(0f, s);
+                if (skip) { knee += 22f * sw; thigh -= 10f * sw; }   // children skip with high knees
+                Leg(a, side, thigh, 1.5f, knee, foot - (thigh + knee));
+                // the arm swings with the opposite leg; the elbow bends more on the forward swing
+                float armPitch = B * s;                                 // back while this side's leg is forward
+                float fwd = Mathf.Max(0f, -s);
+                Arm(a, side, armPitch, 7f, -(12f + Mathf.Lerp(6f, 72f, run) + 18f * fwd), 0f, 8f);
+            }
+            float s0 = Mathf.Sin(p);
+            a[JHips] = new Vector3(Mathf.Lerp(2f, 8f, run), 6f * s0, 0f);
+            float lean = Mathf.Lerp(3f, 12f, run) + (elder ? 6f : 0f);
+            Torso(a, lean, 1f, -lean * 0.3f, -lean * 0.45f, 4f * s0);
+            a[JChest].y = -9f * s0;
+            if (play) { a[CharacterRig.JUpperArmL].x -= 50f * (1f - run * 0.3f); a[CharacterRig.JUpperArmR].x -= 50f * (1f - run * 0.3f); }
+            float bounce = run * 0.035f * Mathf.Abs(Mathf.Sin(p * 2f)) + (play ? 0.06f * Mathf.Abs(Mathf.Sin(p)) : 0f) +
+                           (skip ? 0.05f * Mathf.Abs(Mathf.Sin(p)) : 0f);
+            _tHop = Mathf.Lerp(_tHop, bounce, _moveBlend);
+        }
+
+        void BlendPose(float m)
+        {
+            for (int j = 0; j < JC; j++) _ang[j] = m <= 0f ? _pose[j] : Vector3.Lerp(_pose[j], _gait[j], m);
+            _poseTwistL *= 1f - m;
+            _poseTwistR *= 1f - m;
+            _tSit *= 1f - m;
+            _tLie *= 1f - m;
+            _tSway *= 1f - m;
+        }
+
+        /// <summary>Both knees on the ground, insteps down.</summary>
+        static void Kneel(Vector3[] a, float roll)
+        {
+            for (int side = 0; side < 2; side++) Leg(a, side, -6f, roll, 102f, 70f);
+        }
+
+        /// <summary>Cross-legged: thighs forward and splayed, rolled outward so the shins fold in front of the body.</summary>
+        void SitCrossLegged(Vector3[] a)
+        {
+            _tSit = 1f;
+            for (int side = 0; side < 2; side++) Leg(a, side, -82f, 0f, 128f, 25f, 38f);
+            _poseTwistL = -90f;
+            _poseTwistR = 90f;
+            a[JHips] = new Vector3(-4f, 0f, 0f);
+        }
+
+        void ActionPose(ActionType action, ResourceType work, float t, float dt)
+        {
+            var a = _pose;
+            var d = Data;
+            _key = 1000 + (int)action * 20;
+            switch (action)
+            {
+                case ActionType.Sleep:   // on the side, knees drawn up, eyes closed, slow breathing
+                {
+                    _tLie = 1f;
+                    _tLid = 1f;
+                    float br = Mathf.Sin(t * 0.9f);
+                    for (int side = 0; side < 2; side++)
+                    {
+                        Leg(a, side, -48f - side * 10f, 2f, 72f + side * 8f, 18f);
+                        Arm(a, side, -50f + side * 12f, 4f, -75f, 0f, 15f);
+                        Shoulder(a, side, 1.5f + br * 1.5f);
+                    }
+                    Torso(a, 14f + br * 1.5f, 6f + br * 1.5f, 6f, 8f, 0f, -12f);
+                    _tMouth = 0.05f + 0.04f * br;
+                    break;
+                }
+                case ActionType.Rest:
+                {
+                    int v = (int)((t / 25f + CharacterBuilder.Hash(d.Id, 82) % 3) % 3f);
+                    _key += v;
+                    RestPose(a, v, t);
+                    break;
+                }
+                case ActionType.Study:   // cross-legged, reading an open scroll, glancing up to think
+                {
+                    SitCrossLegged(a);
+                    bool think = Mathf.Repeat(t * 0.09f, 1f) < 0.2f;
+                    if (think)
+                    {
+                        Torso(a, 8f, 4f, 2f, -8f, Mathf.Sin(t * 0.5f) * 12f, 6f);
+                        Arm(a, 1, -30f, 4f, -70f, -18f, -10f);
+                        Arm(a, 0, -50f, 10f, -128f, -40f, -10f);   // hand to the chin
+                    }
+                    else
+                    {
+                        Torso(a, 12f, 6f, 8f, 18f + Mathf.Sin(t * 0.7f) * 2f, Mathf.Sin(t * 1.6f) * 5f, Mathf.Sin(t * 0.25f) * 4f);
+                        for (int side = 0; side < 2; side++) Arm(a, side, -38f, 4f, -78f + Mathf.Sin(t * 0.9f + side) * 3f, -18f, -10f);
+                    }
+                    _key += think ? 1 : 0;
+                    _tNoLook = true;
+                    break;
+                }
+                case ActionType.Eat:   // bite - chew rhythm, standing or sitting cross-legged
+                {
+                    bool sit = (d.Id & 1) == 1;
+                    if (sit) { SitCrossLegged(a); Torso(a, 10f, 4f, 2f, 6f); _key += 1; }
+                    else IdlePose(t, false);
+                    float f = Mathf.Repeat(t / 3f, 1f);
+                    float c = f < 0.3f ? Mathf.SmoothStep(0f, 1f, f / 0.3f) : f < 0.45f ? 1f : f < 0.62f ? 1f - Mathf.SmoothStep(0f, 1f, (f - 0.45f) / 0.17f) : 0f;
+                    Arm(a, 1, Mathf.Lerp(-30f, -50f, c), 10f, Mathf.Lerp(-80f, -124f, c), Mathf.Lerp(-26f, -38f, c), -10f);
+                    Arm(a, 0, sit ? -34f : -26f, 6f, -78f, -12f, 8f);
+                    float bite = f > 0.3f && f < 0.45f ? Mathf.Sin((f - 0.3f) / 0.15f * Mathf.PI) : 0f;
+                    a[JHead].x = Mathf.Lerp(8f, -2f, c) + bite * 6f;
+                    _tMouth = bite > 0f ? 0.2f + 0.5f * bite : f >= 0.45f ? 0.12f + 0.22f * Mathf.Abs(Mathf.Sin(t * 9f)) : 0.02f;
+                    _tNoLook = true;
+                    break;
+                }
+                case ActionType.Drink:   // kneeling: scoop water, raise the cupped hands, sip
+                {
+                    Kneel(a, 4f);
+                    float f = Mathf.Repeat(t / 4f, 1f);
+                    float c = f < 0.3f ? 0f : f < 0.5f ? Mathf.SmoothStep(0f, 1f, (f - 0.3f) / 0.2f) : f < 0.8f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (f - 0.8f) / 0.2f);
+                    float scoop = c < 0.05f ? Mathf.Sin(t * 5f) * 8f : 0f;
+                    Torso(a, Mathf.Lerp(55f, 28f, c), Mathf.Lerp(20f, 8f, c), Mathf.Lerp(6f, 8f, c), Mathf.Lerp(-6f, -12f, c));
+                    for (int side = 0; side < 2; side++) Arm(a, side, Mathf.Lerp(-100f, -40f, c), -4f, Mathf.Lerp(-15f, -140f, c), -22f, 22f + scoop);
+                    _tMouth = c > 0.9f ? 0.15f + 0.1f * Mathf.Abs(Mathf.Sin(t * 6f)) : 0f;
+                    _tNoLook = true;
+                    break;
+                }
+                case ActionType.Socialize:
+                    SocializePose(a, t);
+                    break;
+                case ActionType.Play:   // bouncing and jumping with the arms up; children twirl now and then
+                {
+                    float h = Mathf.Abs(Mathf.Sin(t * 6f));
+                    _tHop = h * 0.22f;
+                    for (int side = 0; side < 2; side++)
+                    {
+                        LegFlat(a, side, -10f - 25f * h, 4f, 20f + 45f * h);
+                        Arm(a, side, -150f + Mathf.Sin(t * 6f + side * Mathf.PI) * 30f, 25f, -20f);
+                    }
+                    Torso(a, 4f, 0f, 0f, -8f);
+                    if (_stage == LifeStage.Child && (d.Id & 1) == 0) { _tSpin = true; _tSpinAngle = SpinAngle(t); }
+                    _tMouth = 0.5f;
+                    break;
+                }
+                case ActionType.Celebrate:
+                    CelebratePose(a, t);
+                    break;
+                default:
+                    ActionPose2(action, work, t, dt);
+                    break;
+            }
+        }
+
+        /// <summary>Rest variants: 0 cross-legged, hands on the knees; 1 hugging the knees, rocking; 2 leaning back on the hands.</summary>
+        void RestPose(Vector3[] a, int v, float t)
+        {
+            float breath = Mathf.Sin(t * 1.2f);
+            _tSit = 1f;
+            switch (v)
+            {
+                case 1:
+                    for (int side = 0; side < 2; side++)
+                    {
+                        LegFlat(a, side, -105f, 7f, 140f);
+                        Arm(a, side, -55f, -6f, -45f, -30f, 10f);
+                    }
+                    a[JHips] = new Vector3(-4f, 0f, 0f);
+                    Torso(a, 22f + Mathf.Sin(t * 0.8f) * 3f + breath, 10f, 4f, 6f, Mathf.Sin(t * 0.2f) * 14f);
+                    break;
+                case 2:
+                    for (int side = 0; side < 2; side++)
+                    {
+                        Leg(a, side, -70f + side * 4f, 5f, 8f + side * 30f, -20f);
+                        Arm(a, side, 52f, 14f, -4f, 0f, -55f);
+                    }
+                    a[JHips] = new Vector3(-16f, 0f, 0f);
+                    Torso(a, -8f + breath, -4f - breath, -4f, -12f + Mathf.Sin(t * 0.3f) * 4f, Mathf.Sin(t * 0.17f) * 20f);
+                    _tLid = 0.25f;
+                    break;
+                default:
+                    SitCrossLegged(a);
+                    Torso(a, 8f + breath, 4f - breath, 2f, 8f + Mathf.Sin(t * 0.3f) * 4f, Mathf.Sin(t * 0.21f) * 18f);
+                    for (int side = 0; side < 2; side++) Arm(a, side, -26f, 18f, -16f, 0f, 12f);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Conversation: partners share one turn clock (seeded by the lower Id) so one speaks while the other listens
+        /// and nods; gesture and listening styles vary by Id; both laugh together now and then.
+        /// </summary>
+        void SocializePose(Vector3[] a, float t)
+        {
+            var d = Data;
+            IdlePose(t, false);
+            int partner = d.PartnerId;
+            int lo = partner >= 0 ? Mathf.Min(d.Id, partner) : d.Id;
+            float conv = Time.time * 0.55f + (CharacterBuilder.Hash(lo, 85) % 100) * 0.13f;
+            bool first = partner < 0 || d.Id == lo;
+            bool speaking = (Mathf.Sin(conv) + 0.3f * Mathf.Sin(conv * 2.3f) > 0f) == first;
+            bool laugh = Mathf.Repeat(conv * 0.37f, 1f) < 0.08f;
+            int style = CharacterBuilder.Hash(d.Id, 31) % 3;
+            if (laugh)
+            {
+                float l = Mathf.Abs(Mathf.Sin(t * 14f));
+                Torso(a, 4f + l * 3f, -6f, -4f, -14f + l * 6f, 0f, Mathf.Sin(t * 1.7f) * 6f);
+                for (int side = 0; side < 2; side++) Shoulder(a, side, 3f + l * 4f);
+                if (style == 1) Arm(a, 0, -20f, -6f, -85f, -45f, 10f);   // hand on the belly
+                _tMouth = 0.45f + 0.25f * l;
+                _key += 9;
+                return;
+            }
+            if (speaking)
+            {
+                switch (style)
+                {
+                    case 0:   // one expressive hand
+                        Arm(a, 1, -26f + Mathf.Sin(t * 3f) * 22f, 10f, -48f + Mathf.Sin(t * 2.6f) * 20f, -10f, -8f);
+                        Arm(a, 0, -10f + Mathf.Sin(t * 2.3f) * 8f, 6f, -20f - Mathf.Max(0f, Mathf.Sin(t * 1.9f)) * 25f);
+                        break;
+                    case 1:   // both palms open
+                        for (int side = 0; side < 2; side++)
+                            Arm(a, side, -30f + Mathf.Sin(t * 2.4f + side * 1.7f) * 14f, 14f, -62f + Mathf.Sin(t * 3.1f + side) * 16f, 18f, -20f);
+                        break;
+                    default:   // pointing, other hand on the hip
+                        Arm(a, 1, -60f + Mathf.Sin(t * 1.5f) * 12f, 8f, -20f + Mathf.Sin(t * 3.7f) * 8f, -8f, -10f);
+                        Arm(a, 0, 14f, 38f, -92f, -62f, 22f);
+                        break;
+                }
+                a[JHead].x = Mathf.Sin(t * 2f) * 5f;
+                a[JHead].z = Mathf.Sin(t * 0.7f) * 6f;
+                _tMouth = Mathf.Abs(Mathf.Sin(t * 12f)) * (0.5f + 0.4f * Mathf.Sin(t * 3.3f));
+                _key += 1 + style;
+            }
+            else
+            {
+                switch (style)
+                {
+                    case 0: Arm(a, 0, -22f, 4f, -112f, -62f, 0f); Arm(a, 1, -26f, 4f, -106f, -66f, 0f); break;   // arms crossed
+                    case 1: for (int side = 0; side < 2; side++) Arm(a, side, 22f, 6f, -30f, 0f, 0f); break;      // hands behind the back
+                }
+                float nod = Mathf.Max(0f, Mathf.Sin(t * 2.6f)) * (Mathf.Sin(t * 0.7f) > 0f ? 1f : 0.2f);
+                a[JHead].x = 4f + nod * 8f;
+                a[JHead].z = 6f;
+                _tMouth = 0f;
+                _key += 5 + style;
+            }
+        }
+
+        /// <summary>Dance: clap, spin, jump and overhead arm waves, cycling every 4 s (order offset per villager).</summary>
+        void CelebratePose(Vector3[] a, float t)
+        {
+            int move = ((int)(t * 0.25f) + CharacterBuilder.Hash(Data.Id, 86)) % 4;
+            _key += move;
+            float beat = Mathf.Sin(t * 5f), h = Mathf.Abs(beat);
+            _tMouth = 0.45f;
+            switch (move)
+            {
+                case 0:   // clapping to the beat with knee bounces
+                {
+                    float cl = 0.5f + 0.5f * Mathf.Sin(t * 10f);   // 1 = hands together
+                    _tHop = h * 0.05f;
+                    for (int side = 0; side < 2; side++)
+                    {
+                        LegFlat(a, side, -6f - 10f * (1f - h), 5f, 10f + 22f * (1f - h));
+                        Arm(a, side, -72f, Mathf.Lerp(28f, -12f, cl), -42f, Mathf.Lerp(10f, -40f, cl), 0f);
+                    }
+                    Torso(a, 2f + h * 3f, 0f, 0f, -4f + Mathf.Sin(t * 2.5f) * 5f, 0f, Mathf.Sin(t * 2.5f) * 6f);
+                    break;
+                }
+                case 1:   // spin with the arms out
+                {
+                    float wf = Mathf.Repeat(t * 0.25f, 1f);
+                    _tSpin = true;
+                    _tSpinAngle = wf < 0.6f ? Mathf.SmoothStep(0f, 720f, wf / 0.6f) : 0f;
+                    for (int side = 0; side < 2; side++)
+                    {
+                        LegFlat(a, side, -8f, 6f, 14f + 10f * h);
+                        Arm(a, side, -20f, 85f + beat * 6f, -10f, 0f, 0f);
+                    }
+                    Torso(a, -2f, -2f, 0f, -8f);
+                    break;
+                }
+                case 2:   // jumps, arms flung up at the top
+                {
+                    float jh = Mathf.Max(0f, Mathf.Sin(t * 4f));
+                    _tHop = jh * 0.3f;
+                    for (int side = 0; side < 2; side++)
+                    {
+                        LegFlat(a, side, -10f - 30f * jh, 4f, 20f + 50f * jh);
+                        Arm(a, side, Mathf.Lerp(-40f, -165f, jh), 30f, -20f);
+                    }
+                    Torso(a, 6f - jh * 10f, 0f, 0f, -6f - jh * 6f);
+                    _tMouth = 0.4f + 0.3f * jh;
+                    break;
+                }
+                default:   // swaying hips, arms waving overhead
+                {
+                    float sw = Mathf.Sin(t * 2.5f);
+                    _tHop = h * 0.12f;
+                    _tSway = sw * 0.04f;
+                    a[JHips] = new Vector3(0f, sw * 10f, sw * 5f);
+                    for (int side = 0; side < 2; side++)
+                    {
+                        float sd = side == 0 ? 1f : -1f;
+                        LegFlat(a, side, -8f - 12f * (1f - h), 5f, 12f + 22f * (1f - h));
+                        Arm(a, side, -158f + sd * beat * 25f, 30f, -22f + Mathf.Sin(t * 10f + side) * 12f, 0f, 10f);
+                    }
+                    Torso(a, -4f, -4f, 0f, sw * 6f - 6f, 0f, sw * 8f);
+                    break;
+                }
+            }
+        }
+
+        void ActionPose2(ActionType action, ResourceType work, float t, float dt)
+        {
+            var a = _pose;
+            var d = Data;
+            switch (action)
+            {
+                case ActionType.Heal:   // kneeling, hands circling over the patient, now and then a palm on the forehead
+                {
+                    Kneel(a, 6f);
+                    float w = Mathf.Sin(t * 2f);
+                    bool touch = Mathf.Repeat(t * 0.12f, 1f) < 0.25f;
+                    Torso(a, 18f + w * 2f, 8f, 8f, 22f, Mathf.Sin(t * 0.4f) * 8f);
+                    if (touch)
+                    {
+                        Arm(a, 1, -70f, 6f, -12f, -14f, -30f);
+                        Arm(a, 0, -40f, 8f, -60f, -20f, 0f);
+                        _key += 1;
+                    }
+                    else
+                        for (int side = 0; side < 2; side++)
+                        {
+                            float ph = t * 1.6f + side * Mathf.PI;
+                            Arm(a, side, -66f + Mathf.Sin(ph) * 10f, 8f + Mathf.Cos(ph) * 8f, -18f + Mathf.Cos(ph) * 8f, -12f, -16f + Mathf.Sin(ph * 2f) * 6f);
+                        }
+                    _tMouth = 0.08f * Mathf.Abs(Mathf.Sin(t * 5f));
+                    break;
+                }
+                case ActionType.Build:   // hammering (VillagerSounds: impact at the peak of Sin(t * 6)), kneeling or standing at a wall
+                {
+                    float u = Mathf.Max(0f, Mathf.Sin(t * 6f));
+                    bool standing = (((int)(t * 0.125f) + CharacterBuilder.Hash(d.Id, 87)) & 1) == 1;
+                    if (standing)
+                    {
+                        for (int side = 0; side < 2; side++) LegFlat(a, side, -4f, 8f, 8f + u * 4f);
+                        Torso(a, 6f + u * 4f, 2f, 0f, 4f);
+                        Arm(a, 1, Mathf.Lerp(-150f, -82f, u), 14f, Mathf.Lerp(-90f, -30f, u), -10f, Mathf.Lerp(-25f, 10f, u));
+                        Arm(a, 0, -80f, 4f, -30f, -20f, 0f);   // holds the plank against the frame
+                        _key += 1;
+                    }
+                    else
+                    {
+                        LegFlat(a, 0, -82f, 6f, 104f);
+                        Leg(a, 1, -4f, 6f, 100f, 70f);
+                        Torso(a, 24f, 10f, 4f, 14f);
+                        Arm(a, 1, Mathf.Lerp(-108f, -48f, u), 8f, Mathf.Lerp(-82f, -24f, u), -10f, Mathf.Lerp(-28f, 12f, u));
+                        Arm(a, 0, -46f, 4f, -38f, -26f, 0f);
+                    }
+                    _tNoLook = true;
+                    break;
+                }
+                case ActionType.Work:
+                    WorkPose(a, work, t);
+                    _key += 1 + (int)work;
+                    _tNoLook = true;
+                    break;
+                case ActionType.Tame:   // crouched low, one hand reaching out very slowly, calm
+                {
+                    float reach = 0.5f + 0.5f * Mathf.Sin(t * 0.45f);
+                    float br = Mathf.Sin(t * 1.1f);
+                    LegFlat(a, 0, -72f, 9f, 108f);
+                    LegFlat(a, 1, -82f, 9f, 118f);
+                    Torso(a, 28f + br, 10f, -6f, -8f + Mathf.Sin(t * 0.3f) * 3f, 0f, 6f);
+                    Arm(a, 1, Mathf.Lerp(-55f, -80f, reach), 6f, Mathf.Lerp(-35f, -8f, reach), -6f, Mathf.Lerp(10f, -20f, reach));
+                    Arm(a, 0, -40f, 10f, -40f, -10f, 10f);   // resting on the knee
+                    _tMouth = 0.04f;
+                    _tLid = 0.15f;
+                    break;
+                }
+                case ActionType.Hunt:   // stalk and aim, then a lunging spear thrust / throw
+                {
+                    float f = Mathf.Repeat(t / 3.2f, 1f);
+                    float u = f < 0.55f ? 0f : f < 0.66f ? Mathf.SmoothStep(0f, 1f, (f - 0.55f) / 0.11f) : 1f - Mathf.SmoothStep(0f, 1f, (f - 0.66f) / 0.34f);
+                    float stalk = Mathf.Sin(t * 1.3f);
+                    LegFlat(a, 0, -35f - u * 15f, 8f, 45f + u * 25f);
+                    LegFlat(a, 1, 12f + u * 10f, 8f, 30f - u * 10f);
+                    a[JHips] = new Vector3(u * 6f, -14f + u * 16f, 0f);
+                    Torso(a, 18f + u * 14f + stalk, 8f, -6f, -10f - u * 4f, 0f);
+                    a[JChest].y = 12f - u * 22f;
+                    Arm(a, 1, Mathf.Lerp(25f, -75f, u), Mathf.Lerp(12f, 8f, u), Mathf.Lerp(-55f, -5f, u), -8f, Mathf.Lerp(30f, 70f, u));
+                    Arm(a, 0, Mathf.Lerp(-80f, -30f, u), 6f, Mathf.Lerp(-10f, -40f, u), -6f, 0f);   // the free hand aims, then swings back
+                    _tMouth = u * 0.5f;
+                    break;
+                }
+                case ActionType.Herd:   // leaning on the crook, now and then raising it to steer the flock
+                {
+                    IdlePose(t, true);
+                    float g = Mathf.Repeat(t / 9f, 1f);
+                    float raise = g < 0.66f ? 0f : Mathf.Sin((g - 0.66f) / 0.34f * Mathf.PI);
+                    Arm(a, 1, Mathf.Lerp(-32f, -115f, raise), Mathf.Lerp(10f, 30f, raise) + Mathf.Sin(t * 4f) * 10f * raise, Mathf.Lerp(-24f, -20f, raise), -6f, 0f);
+                    Arm(a, 0, -20f - raise * 30f + Mathf.Sin(t * 1.3f) * 20f * raise, 12f + raise * 25f, -30f, 0f, 0f);
+                    _tMouth = raise * 0.3f;   // calls / whistles to the animals
+                    break;
+                }
+                case ActionType.Fight:
+                    FightPose(a, t);
+                    break;
+                case ActionType.Pray:   // kneeling, hands together, head bowed, rocking; arms raised to the sky now and then
+                {
+                    Kneel(a, 4f);
+                    float g = Mathf.Repeat(t / 12f + (CharacterBuilder.Hash(d.Id, 88) % 100) * 0.01f, 1f);
+                    float up = g < 0.72f ? 0f : Mathf.Sin((g - 0.72f) / 0.28f * Mathf.PI);
+                    float rock = Mathf.Sin(t * 1.1f) * 4f * (1f - up);
+                    Torso(a, Mathf.Lerp(10f + rock, -6f, up), Mathf.Lerp(6f, -8f, up), Mathf.Lerp(10f, -10f, up), Mathf.Lerp(22f, -22f, up));
+                    for (int side = 0; side < 2; side++)
+                        Arm(a, side, Mathf.Lerp(-28f, -165f, up), Mathf.Lerp(-10f, 28f, up), Mathf.Lerp(-108f, -18f, up), Mathf.Lerp(-42f, 0f, up), Mathf.Lerp(22f, 10f, up));
+                    _tLid = Mathf.Lerp(0.85f, 0.3f, up);
+                    _tMouth = up > 0.3f ? 0.3f : Mathf.Sin(t * 0.5f) > 0f ? 0.12f * Mathf.Abs(Mathf.Sin(t * 7f)) : 0f;   // murmured prayer
+                    _tNoLook = true;
+                    break;
+                }
+                default:   // Idle, Wander, MoveOrder, Explore, Flee while standing
+                    StandPose(t, dt);
+                    break;
+            }
+        }
+
+        /// <summary>Combat stance with guard; strikes every 2.4 s (spear thrust or overhead club blow) and side dodges.</summary>
+        /// <summary>Stage 12: a boxer's stance with clear jab / cross / hook / duck cycles (or spear thrusts and club blows).</summary>
+        void FightPose(Vector3[] a, float t)
+        {
+            const float cycle = 1.5f;
+            float f = Mathf.Repeat(t / cycle, 1f);
+            int move = ((int)(t / cycle) + Data.Id) % 4;
+            float cock = f < 0.2f ? Mathf.SmoothStep(0f, 1f, f / 0.2f) : f < 0.32f ? 1f - (f - 0.2f) / 0.12f : 0f;
+            float s = f < 0.2f ? 0f : f < 0.32f ? Mathf.SmoothStep(0f, 1f, (f - 0.2f) / 0.12f) : f < 0.62f ? 1f - Mathf.SmoothStep(0f, 1f, (f - 0.32f) / 0.3f) : 0f;
+            float bob = Mathf.Sin(t * 7f);
+            LegFlat(a, 0, -20f - (move == 3 ? 0f : 12f * s), 12f, 28f + bob * 5f + (move == 3 ? 40f * s : 10f * s));
+            LegFlat(a, 1, 10f + 6f * s, 12f, 22f + bob * 5f + (move == 3 ? 40f * s : 0f));
+            a[JHips] = new Vector3(2f, -12f, 0f);
+            Torso(a, 10f + bob * 1.5f, 4f, -6f, -6f);
+            Arm(a, 0, -64f + bob * 3f, 12f, -104f, -26f, 0f);
+            Arm(a, 1, -52f + bob * 3f, 14f, -116f, -22f, 0f);
+            _tHop = Mathf.Max(0f, bob) * 0.025f;
+            bool spear = UsesSpear();
+            switch (move)
+            {
+                case 0:   // jab (left) or spear thrust
+                    if (spear) Arm(a, 1, Mathf.Lerp(Mathf.Lerp(10f, 28f, cock), -80f, s), 10f, Mathf.Lerp(-60f, -4f, s), -8f, Mathf.Lerp(34f, 70f, s));
+                    else Arm(a, 0, Mathf.Lerp(-64f, -92f, s), Mathf.Lerp(12f, 4f, s), Mathf.Lerp(-104f, -6f, s), -6f);
+                    a[JChest].y = -18f * s;
+                    break;
+                case 1:   // cross (right) or club blow
+                    if (spear) Arm(a, 1, Mathf.Lerp(Mathf.Lerp(-52f, -168f, cock), -36f, s), 14f, Mathf.Lerp(-80f, -10f, s), -10f);
+                    else Arm(a, 1, Mathf.Lerp(Mathf.Lerp(-52f, -28f, cock), -94f, s), Mathf.Lerp(14f, 4f, s), Mathf.Lerp(Mathf.Lerp(-116f, -138f, cock), -4f, s), -6f);
+                    a[JChest].y = 12f * cock - 28f * s;
+                    a[JSpine].x += 12f * s;
+                    break;
+                case 2:   // hook
+                    Arm(a, 0, Mathf.Lerp(-64f, -86f, Mathf.Max(cock, s)), Mathf.Lerp(Mathf.Lerp(12f, 60f, cock), -4f, s), -94f, Mathf.Lerp(-26f, 10f, s));
+                    a[JChest].y = -14f * cock + 32f * s;
+                    break;
+                default:  // duck under a blow
+                    a[JSpine].x += 26f * s;
+                    a[JSpine].z = ((Data.Id & 1) == 0 ? 1f : -1f) * 14f * s;
+                    _tSway = ((Data.Id & 1) == 0 ? 1f : -1f) * 0.25f * s;
+                    break;
+            }
+            _tMouth = s * 0.6f;
+        }
+
+        void WorkPose(Vector3[] a, ResourceType work, float t)
+        {
+            switch (work)
+            {
+                case ResourceType.Stone:  // Stage 14: breaking stone with the hammer, the same swing
+                case ResourceType.Wood:   // two-handed axe chop
+                {
+                    float u = Mathf.Max(0f, Mathf.Sin(t * 5f));   // VillagerSounds: chop impact at the sin peak
+                    for (int side = 0; side < 2; side++)
+                    {
+                        Arm(a, side, Mathf.Lerp(-168f, -72f, u), -12f, Mathf.Lerp(-45f, -6f, u), -8f, Mathf.Lerp(-20f, 10f, u));
+                        LegFlat(a, side, -Mathf.Lerp(6f, 18f, u) * 0.4f, 8f, Mathf.Lerp(6f, 18f, u));
+                    }
+                    Torso(a, Mathf.Lerp(-6f, 22f, u), Mathf.Lerp(-6f, 10f, u), 0f, Mathf.Lerp(-8f, 12f, u));
+                    break;
+                }
+                case ResourceType.Berries:   // crouched, picking with one hand, basket in the other
+                {
+                    float s6 = Mathf.Sin(t * 6f);
+                    for (int side = 0; side < 2; side++) LegFlat(a, side, -80f, 10f, 115f);
+                    Torso(a, 30f, 10f, 6f, 18f, Mathf.Sin(t * 0.8f) * 10f);
+                    Arm(a, 1, -62f + s6 * 15f, 8f, -25f - Mathf.Max(0f, s6) * 30f, -10f, -10f);
+                    Arm(a, 0, -30f, 12f, -40f, -6f);
+                    break;
+                }
+                case ResourceType.Fish:   // rod held out in front, watching the float
+                {
+                    float bob = Mathf.Sin(t * 1.5f);
+                    IdlePose(t, false);
+                    Arm(a, 1, -42f + bob * 3f, 4f, -48f, -12f, 6f);
+                    Arm(a, 0, -32f, -6f, -60f, -30f, 0f);
+                    Torso(a, 4f, 2f, 4f, 12f);
+                    break;
+                }
+                default:
+                    IdlePose(t, false);
+                    for (int side = 0; side < 2; side++) Arm(a, side, -55f + Mathf.Sin(t * 1.5f + side) * 5f, 6f, -30f, -10f);
+                    break;
+            }
+        }
+
+        /// <summary>Age, sickness, grief, fear, carried loads, hand props, pregnancy, coughing and head look-at layered over the blended pose.</summary>
+        void Modifiers(float t, bool performing, bool moving, int tool)
+        {
+            var d = Data;
+            var a = _ang;
+            var action = d.Action;
+            bool lying = _tLie > 0.5f;
+            bool handsFree = !performing || IdleLike(action);
+            if (_stage == LifeStage.Elder && !lying)
+            {
+                // Stage 21: a clearly bent back, the head pushed forward, bent knees and rounded shoulders
+                a[JSpine].x += 17f; a[JChest].x += 10f; a[JNeck].x -= 12f; a[JHead].x -= 8f;
+                a[CharacterRig.JShoulderL].z += 4f; a[CharacterRig.JShoulderR].z -= 4f;
+                a[CharacterRig.JLowerLegL].x += 10f; a[CharacterRig.JLowerLegR].x += 10f;
+                a[CharacterRig.JFootL].x -= 8f; a[CharacterRig.JFootR].x -= 8f;
+                _tLid = Mathf.Max(_tLid, 0.12f);
+            }
+            if (d.Sick && !lying)
+            {
+                a[JSpine].x += 12f; a[JChest].x += 6f; a[JHead].x += 14f;
+                a[CharacterRig.JShoulderL].z += 3f; a[CharacterRig.JShoulderR].z -= 3f;
+                _tLid = Mathf.Max(_tLid, 0.35f);
+            }
+            if (d.Happiness < 25f && !lying)   // grief weighs on the walk too
+            {
+                a[JSpine].x += 6f * _moveBlend; a[JNeck].x += 4f * _moveBlend; a[JHead].x += 10f * _moveBlend;
+            }
+            if (d.Need(NeedType.Safety) < 25f && !lying)   // fear: trembling
+            {
+                float tr = Mathf.Sin(t * 41f) * 1.2f;
+                a[JChest].z += tr; a[JHead].z += tr;
+                a[CharacterRig.JUpperArmL].x += tr; a[CharacterRig.JUpperArmR].x -= tr;
+            }
+
+            float swing = Mathf.Sin(_phase) * _moveBlend;   // left arm swings with +swing, right with -swing
+            switch (_carryShown)
+            {
+                case (int)ResourceType.Wood:   // logs on the right shoulder: right hand on top, left hand steadying the front end
+                    Arm(a, 1, -150f, 25f, -125f, -10f, 0f);
+                    Arm(a, 0, -95f + swing * 4f, -25f, -40f, -20f, 0f);
+                    a[JHead].z -= 6f;
+                    break;
+                case (int)ResourceType.Berries:   // basket in the left hand, swinging a little; the right arm keeps its swing
+                    if (!(performing && action == ActionType.Work)) Arm(a, 0, -6f + swing * 7f, 14f, -14f);
+                    break;
+                case (int)ResourceType.Fish:
+                    Arm(a, 1, -4f - swing * 6f, 12f, -10f);
+                    break;
+            }
+
+            // hand-held props while walking or standing around (the performing poses place them themselves)
+            if (handsFree)
+            {
+                switch (tool)
+                {
+                    case ToolSpear: Arm(a, 1, 4f - swing * 8f, 10f, -16f, -4f, 2f); break;    // trailed low, tip forward
+                    case ToolClub: Arm(a, 1, -8f - swing * 14f, 9f, -28f, -6f, 4f); break;
+                    case ToolStaff: Arm(a, 1, -32f - swing * 10f, 10f, -24f, -6f, 0f); break;  // crook planted with each step
+                    case ToolStick: Arm(a, 1, -14f - swing * 9f, 9f, -16f, -4f, 0f); break;    // stick upright beside the elder
+                }
+            }
+
+            // pregnant: a hand resting on the belly
+            if (d.Pregnant && !lying && handsFree && _key != 500 && _key != 501 &&
+                _carryShown != (int)ResourceType.Berries && _carryShown != (int)ResourceType.Wood)
+                Arm(a, 0, -20f, -6f, -92f, -48f, 14f);
+
+            // waving at a neighbour while walking past
+            if (_waveTimer > 0f && moving && tool < 0 && _carryShown != (int)ResourceType.Wood && _carryShown != (int)ResourceType.Fish)
+                WaveArm(a, t);
+
+            // sick: a coughing fit every few seconds, hand to the mouth
+            if (d.Sick && !lying)
+            {
+                float f = Mathf.Repeat(t * 0.2f + (d.Id % 8) * 0.13f, 1f);
+                if (f < 0.18f)
+                {
+                    float jerk = Mathf.Abs(Mathf.Sin(f / 0.18f * Mathf.PI * 3f));
+                    a[JSpine].x += 10f * jerk; a[JChest].x += 8f * jerk; a[JHead].x += 6f * jerk;
+                    bool leftBusy = _carryShown == (int)ResourceType.Berries || _carryShown == (int)ResourceType.Wood ||
+                                    (performing && !handsFree && action != ActionType.Socialize && action != ActionType.Rest);
+                    if (!leftBusy) Arm(a, 0, -52f, 10f, -126f, -40f, -12f);
+                    _tMouth = Mathf.Max(_tMouth, 0.25f + 0.45f * jerk);
+                    _tLid = Mathf.Max(_tLid, 0.5f * jerk);
+                }
+            }
+
+            // head turns toward the talking partner / look-at target
+            if (_lookW > 0.01f && !lying)
+            {
+                float w = _lookW;
+                a[JNeck].y = Mathf.Lerp(a[JNeck].y, _headYaw * 0.35f, w);
+                a[JHead].y = Mathf.Lerp(a[JHead].y, _headYaw * 0.65f, w);
+                a[JHead].x = Mathf.Lerp(a[JHead].x, a[JHead].x * 0.5f + _headPitch, w * 0.7f);
+            }
+        }
+
+        // ---------- applying the pose ----------
+
+        void ApplyPose(float dt, bool contact, float t)
+        {
+            var r = _rig;
+            var J = r.Joints;
+            float slow = 1f;
+            if (_blendSlow > 0f) { slow = Mathf.Lerp(1f, 0.3f, _blendSlow / CrossfadeTime); _blendSlow -= dt; }
+            float kA = MathUtil.Damp(ArmSharpness * slow * _sharp, dt), kB = MathUtil.Damp(BodySharpness * slow * _sharp, dt);
+            _twistL = Mathf.Lerp(_twistL, _poseTwistL, kB);
+            _twistR = Mathf.Lerp(_twistR, _poseTwistR, kB);
+            for (int j = 0; j < JC; j++)
+            {
+                var q = Quaternion.Euler(_ang[j]);
+                if (j == CharacterRig.JUpperLegL) q *= Quaternion.AngleAxis(_twistL, Vector3.up);
+                else if (j == CharacterRig.JUpperLegR) q *= Quaternion.AngleAxis(_twistR, Vector3.up);
+                bool arm = j >= CharacterRig.JShoulderL && j <= CharacterRig.JHandR;
+                J[j].localRotation = Quaternion.Slerp(J[j].localRotation, q, arm ? kA : kB);
+            }
+
+            // hips height from foot / knee / seat contact, so feet stay planted in every pose
+            _lie = Mathf.MoveTowards(_lie, _tLie, dt * 1.5f);
+            _sit = Mathf.MoveTowards(_sit, _tSit, dt * 3f);
+            _hop = Mathf.Lerp(_hop, _tHop, MathUtil.Damp(18f, dt));
+            _sway = Mathf.Lerp(_sway, _tSway, kB);
+            var hips = J[JHips];
+            Vector3 hp = r.HipsRest + new Vector3(_sway, 0f, 0f);
+            hips.localPosition = hp;
+            if (contact) hp.y += Mathf.Lerp(-LowestPoint(), 0f, _lie);
+            hp.y += _hop;
+            hips.localPosition = hp;
+
+            if (contact)
+            {
+                _spin = Mathf.MoveTowardsAngle(_spin, _tSpin ? _tSpinAngle : 0f, dt * 720f);
+                float sc = _visual.localScale.y;
+                _visual.localRotation = Quaternion.Euler(0f, _spin, 0f) * Quaternion.Euler(0f, 0f, 90f * _lie);
+                _visual.localPosition = new Vector3(0f, _lie * (r.ShoulderHalfWidth + 2f * r.ArmRadius) * sc, 0f);
+            }
+
+            // dress / tunic skirt follows the thighs; hair tail hangs with gravity
+            if (r.Skirt != null)
+            {
+                float lx = _ang[CharacterRig.JUpperLegL].x, rx = _ang[CharacterRig.JUpperLegR].x;
+                float fwd = Mathf.Min(0f, (lx + rx) * 0.5f);
+                float spread = Mathf.Abs(lx - rx);
+                r.Skirt.localRotation = Quaternion.Slerp(r.Skirt.localRotation, Quaternion.Euler(fwd * (r.LongSkirt ? 0.5f : 0.6f), 0f, 0f), kB);
+                r.Skirt.localScale = new Vector3(1f + _sit * 0.3f, 1f - _sit * 0.1f, 1f + spread * 0.003f);
+            }
+            if (r.HairTail != null)
+            {
+                float bend = _ang[JSpine].x + _ang[JChest].x + _ang[JNeck].x + _ang[JHead].x;
+                var tail = Quaternion.Euler(-bend * 0.8f * (1f - _lie) + Mathf.Sin(_phase * 2f) * 6f * _moveBlend, 0f,
+                                            Mathf.Sin(t * 1.3f) * 3f + Mathf.Sin(_phase) * 5f * _moveBlend);
+                r.HairTail.localRotation = Quaternion.Slerp(r.HairTail.localRotation, tail, MathUtil.Damp(6f, dt));
+            }
+
+            // eyes: blink every 2-6 s, closed while sleeping, heavy when sick or old
+            _blinkTimer -= dt;
+            if (_blinkTimer <= 0f) { _blinkT = BlinkTime; _blinkTimer = Random.Range(2f, 6f); }
+            float blink = 0f;
+            if (_blinkT > 0f)
+            {
+                _blinkT -= dt;
+                blink = Mathf.Sin(Mathf.Clamp01(1f - _blinkT / BlinkTime) * Mathf.PI);
+            }
+            if (r.Eyelids != null)
+                r.Eyelids.localRotation = Quaternion.Euler(Mathf.Lerp(CharacterRig.LidOpen, CharacterRig.LidClosed, Mathf.Max(blink, _tLid)), 0f, 0f);
+            UpdateMouth(dt);
+        }
+
+        /// <summary>Dance spin: one full turn during the first quarter of every ~4.5 s.</summary>
+        static float SpinAngle(float t)
+        {
+            float f = Mathf.Repeat(t * 0.22f, 1f);
+            return f < 0.25f ? Mathf.SmoothStep(0f, 360f, f * 4f) : 0f;
+        }
+
+        /// <summary>Lowest point of soles, knees and (when sitting) the seat, in character space.</summary>
+        float LowestPoint()
+        {
+            var r = _rig;
+            var J = r.Joints;
+            var root = r.Root;
+            float low = float.MaxValue;
+            float sole = -r.AnkleHeight * 0.95f;
+            for (int side = 0; side < 2; side++)
+            {
+                var foot = J[side == 0 ? CharacterRig.JFootL : CharacterRig.JFootR];
+                var knee = J[side == 0 ? CharacterRig.JLowerLegL : CharacterRig.JLowerLegR];
+                low = Mathf.Min(low, root.InverseTransformPoint(foot.TransformPoint(new Vector3(0f, sole, -0.2f * r.FootLength))).y);
+                low = Mathf.Min(low, root.InverseTransformPoint(foot.TransformPoint(new Vector3(0f, sole, 0.7f * r.FootLength))).y);
+                low = Mathf.Min(low, root.InverseTransformPoint(knee.position).y - r.LegRadius * 0.8f);
+            }
+            if (_sit > 0.01f)
+                low = Mathf.Min(low, root.InverseTransformPoint(J[JHips].TransformPoint(new Vector3(0f, -r.HipJointOffset - 0.05f, -0.03f))).y);
+            return low;
+        }
+
+        /// <summary>Expression from happiness / mood / sickness (smile, neutral, frown) plus an open amount (talking, chewing).</summary>
+        void UpdateMouth(float dt)
+        {
+            var d = Data;
+            var r = _rig;
+            if (r.Mouth == null) return;
+            bool performing = d.Phase == ActionPhase.Performing;
+            int expr = d.Sick || d.Happiness < 35f || d.Mood < 30f ? 0 : d.Happiness > 62f && d.Mood > 45f ? 2 : 1;
+            if (performing && (d.Action == ActionType.Celebrate || d.Action == ActionType.Play) && !d.Sick) expr = 2;
+            if (performing && d.Action == ActionType.Fight) expr = 0;   // grim
+            if ((performing && d.Action == ActionType.Sleep) || d.Carried) expr = 1;
+            if (expr != _mouthShown && r.MouthFilter != null && r.MouthMeshes[expr] != null)
+            {
+                r.MouthFilter.sharedMesh = r.MouthMeshes[expr];
+                _mouthShown = expr;
+            }
+            _mouthOpen = Mathf.Lerp(_mouthOpen, _tMouth, MathUtil.Damp(20f, dt));
+            r.Mouth.localScale = new Vector3(1f - 0.15f * _mouthOpen, 1f + 1.8f * _mouthOpen, 1f);
+        }
+    }
+}

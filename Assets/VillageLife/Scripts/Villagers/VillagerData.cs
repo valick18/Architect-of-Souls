@@ -139,6 +139,9 @@ namespace VillageLife.Villagers
         public string LastMisdeed;
         /// <summary>Stage 23: who carries this baby on the shoulder (the mother, else the father or a nurse); -1 = nobody.</summary>
         [NonSerialized] public int CarrierId = -1;
+        /// <summary>Stage 29: a baby riding in someone's arms (sling). It shares its carrier's position, so it is never a target of
+        /// its own for blows, bites, lightning or fire aimed at that spot: the carrier is. Its body, view and colliders stay.</summary>
+        public bool InArms => CarrierId >= 0;
         /// <summary>Stage 23: years the god took away (rejuvenation), for the life story and the card.</summary>
         public float YearsGiven;
 

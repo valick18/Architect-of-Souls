@@ -1,0 +1,335 @@
+using System.Collections.Generic;
+using UnityEngine;
+using VillageLife.Buildings;
+using VillageLife.Core;
+using VillageLife.Economy;
+using VillageLife.Technologies;
+using VillageLife.Villagers;
+using VillageLife.World;
+
+namespace VillageLife.Settlements
+{
+    /// <summary>
+    /// Stage 12, village works done by the villagers on their own (hourly):
+    /// - clearing burnt ruins: once 30% of the rebuild is done the charred frame is gone and the house rises again;
+    /// - a fenced pasture at the edge of the village as soon as it keeps animals (tame animals graze there by day
+    ///   instead of wandering between the houses, and sleep in the pen or the pasture at night);
+    /// - roads: paths from the campfire to every finished building, the well, the water, the fishing docks, the
+    ///   cemetery and the pasture, and a long road to every ally or trade partner within reach. Dirt at first,
+    ///   cobbles with masonry. Rebuilt when something new is connected or the terrain changes.
+    /// </summary>
+    public sealed partial class SettlementManager
+    {
+        public const float PastureRadius = 7.5f;
+        public const int MaxPastureLevel = 3;
+
+        /// <summary>Stage 13: radius of the settlement's pasture (+30% per enlargement).</summary>
+        public static float PastureRadiusOf(SettlementData s) =>
+            PastureRadius * (1f + 0.3f * Mathf.Clamp(s != null ? s.PastureLevel : 0, 0, MaxPastureLevel));
+
+        /// <summary>Stage 13: how many animals the pasture holds before the villagers enlarge it (a barn adds room).</summary>
+        public static int PastureCapacity(SettlementData s) =>
+            8 + 7 * (s != null ? s.PastureLevel : 0) + (s != null && TechTree.HasBuilding(s, BuildingType.Barn) ? 8 : 0);
+        const float RoadWidth = 1.15f;
+        const float InterVillageRoadMax = 230f;
+
+        readonly Dictionary<int, GameObject> _pastureViews = new Dictionary<int, GameObject>();
+        readonly Dictionary<int, GameObject> _roadViews = new Dictionary<int, GameObject>();
+        readonly Dictionary<int, int> _roadSignature = new Dictionary<int, int>();
+        bool _roadsDirty;
+        bool _terrainHooked;
+
+        void HourlyVillageWorks(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            if (!_terrainHooked && _planet != null) { _planet.TerrainChanged += (c, r) => _roadsDirty = true; _terrainHooked = true; }
+            // ruins cleared
+            foreach (var b in s.Buildings)
+                if (b != null && b.Burned && b.Progress01 >= 0.3f)
+                {
+                    b.Burned = false;
+                    Notifications.Post("«" + s.Name + "»: згарище розчищено, «" + b.Name + "» будують заново", b.Position);
+                }
+            // pasture
+            if (!s.HasPasture && (rt.TameAnimalCount > 0 || TechTree.Has(s, TechId.Herding)))
+            {
+                if (FindFreeSpot(rt, rt.Radius * 0.9f, rt.Radius * 1.7f, PastureRadius + 1.5f, out var spot))
+                {
+                    s.Pasture = spot;
+                    s.HasPasture = true;
+                    Notifications.Post("«" + s.Name + "»: люди обгородили пасовище для худоби, тепер тварини не бродять між хатами", spot);
+                }
+            }
+            // Stage 13: a big herd gets a bigger pasture (up to three times), the fence moves outwards
+            if (s.HasPasture && s.PastureLevel < MaxPastureLevel)
+            {
+                int tame = rt.TameAnimalCount;
+                if (tame > PastureCapacity(s) && CanGrowPasture(rt, PastureRadius * (1f + 0.3f * (s.PastureLevel + 1))))
+                {
+                    s.PastureLevel++;
+                    SpawnPasture(s);
+                    Notifications.Post("«" + s.Name + "»: худоби стало багато (" + tame + "), люди розширили пасовище й перенесли огорожу", s.Pasture);
+                }
+            }
+            if (s.HasPasture && (!_pastureViews.TryGetValue(s.Id, out var pv) || pv == null)) SpawnPasture(s);
+            EnsureQuarry(rt);   // Stage 14
+            // roads
+            int sig = RoadSignature(rt);
+            if (_roadsDirty || !_roadSignature.TryGetValue(s.Id, out var old) || old != sig)
+            {
+                _roadSignature[s.Id] = sig;
+                BuildRoads(rt);
+            }
+            if (_roadsDirty && rt == _runtimes[_runtimes.Count - 1]) _roadsDirty = false;
+        }
+
+        /// <summary>Stage 14: every village with 4+ people has a stone outcrop to quarry within reach.</summary>
+        void EnsureQuarry(SettlementRuntime rt)
+        {
+            if (rt.Population < 4) return;
+            float R = _planet.Data.Radius;
+            foreach (var n in rt.Nodes)
+                if (n != null && n.Type == ResourceType.Stone && SphericalMath.ArcDistance(n.Position, rt.Camp, R) < rt.Radius * 4f) return;
+            if (!_natureRoots.TryGetValue(rt.Data.Id, out var nature) || nature == null) return;
+            if (!FindFreeSpot(rt, rt.Radius * 1.3f, rt.Radius * 3f, 3f, out var spot)) return;
+            var node = CreateNode(rt, ResourceType.Stone, spot, 40f, 0.5f);
+            WorldDecorator.SpawnStone(nature, _planet, spot, new System.Random(node.Id * 31 + 7), node);
+            Notifications.Post("«" + rt.Data.Name + "»: люди знайшли вихід каменю й почали добувати камінь", spot);
+        }
+
+        void ClearVillageWorks()
+        {
+            _pastureViews.Clear();
+            _roadViews.Clear();
+            _roadSignature.Clear();
+        }
+
+        void RestoreVillageWorks()
+        {
+            foreach (var rt in _runtimes)
+            {
+                if (rt.Data.HasPasture) SpawnPasture(rt.Data);
+                _roadSignature[rt.Data.Id] = RoadSignature(rt);
+                BuildRoads(rt);
+            }
+        }
+
+        // ---------------------------------------------------------------- pasture
+
+        /// <summary>Stage 13: room for a pasture of the given radius around its current centre (no houses, cemetery, camp or water).</summary>
+        bool CanGrowPasture(SettlementRuntime rt, float newR)
+        {
+            var s = rt.Data;
+            float R = _planet.Data.Radius;
+            Vector3 p = s.Pasture.normalized;
+            if (SphericalMath.ArcDistance(p, s.Center, R) < newR + 3f) return false;
+            foreach (var b in s.Buildings)
+                if (b != null && SphericalMath.ArcDistance(p, b.Position, R) < newR + BuildingCatalog.Footprint(b.Type) + 0.5f) return false;
+            for (int y = 0; y < YardCount(s); y++)
+                if (SphericalMath.ArcDistance(p, YardCenter(s, y), R) < newR + CemeteryView.FenceRadius + 0.5f) return false;
+            SphericalMath.TangentBasis(p, out var t1, out var t2);
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i * Mathf.PI / 6f;
+                if (_planet.Data.IsWater(SphericalMath.Rotate(p, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), newR / R))) return false;
+            }
+            return true;
+        }
+
+        void SpawnPasture(SettlementData s)
+        {
+            if (!_roots.TryGetValue(s.Id, out var root) || root == null) return;
+            if (_pastureViews.TryGetValue(s.Id, out var oldView) && oldView != null) Destroy(oldView);
+            var go = new GameObject("Pasture");
+            go.transform.SetParent(root.transform, false);
+            Vector3 up = s.Pasture.normalized;
+            _planet.TryGetGround(up, out var g, out _);
+            SphericalMath.TangentBasis(up, out var t1, out _);
+            Vector3 toCamp = SphericalMath.ProjectTangent(s.Center - up, up, t1);
+            go.transform.SetPositionAndRotation(g, Quaternion.LookRotation(toCamp, up));
+            var post = MaterialFactory.Get(new Color(0.42f, 0.29f, 0.18f));
+            var rail = MaterialFactory.Get(new Color(0.55f, 0.41f, 0.26f));
+            var hay = MaterialFactory.Get(new Color(0.86f, 0.74f, 0.38f));
+            var water = MaterialFactory.GetLit(new Color(0.35f, 0.55f, 0.8f), 0.8f, 0f);
+            float R = _planet.Data.Radius;
+            float pr = PastureRadiusOf(s);
+            int posts = 30 + 8 * Mathf.Clamp(s.PastureLevel, 0, MaxPastureLevel);
+            for (int i = 0; i < posts; i++)
+            {
+                if (i == 0 || i == posts - 1) continue;   // the gate faces the village
+                float a = i * Mathf.PI * 2f / posts;
+                Vector3 local = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * pr;
+                Vector3 wp = go.transform.TransformPoint(local);
+                _planet.TryGetGround(_planet.DirectionOf(wp), out var gp, out _);
+                float dy = go.transform.InverseTransformPoint(gp).y;
+                PrimitiveFactory.Create("Post", PrimitiveType.Cube, go.transform, new Vector3(local.x, dy + 0.5f, local.z), new Vector3(0.14f, 1.1f, 0.14f), post);
+                if (i == posts - 2) continue;
+                float b = (i + 0.5f) * Mathf.PI * 2f / posts;
+                Vector3 m = new Vector3(Mathf.Sin(b), 0f, Mathf.Cos(b)) * pr;
+                float len = pr * 2f * Mathf.PI / posts;
+                for (int k = 0; k < 2; k++)
+                {
+                    var r = PrimitiveFactory.Create("Rail", PrimitiveType.Cube, go.transform, new Vector3(m.x, dy + 0.4f + k * 0.42f, m.z), new Vector3(0.07f, 0.08f, len), rail);
+                    r.transform.localRotation = Quaternion.Euler(0f, b * Mathf.Rad2Deg + 90f, 0f);
+                }
+            }
+            PrimitiveFactory.Create("Hay", PrimitiveType.Cylinder, go.transform, new Vector3(-2f, 0.45f, -1.5f), new Vector3(1.1f, 0.45f, 1.1f), hay);
+            PrimitiveFactory.Create("Trough", PrimitiveType.Cube, go.transform, new Vector3(2.2f, 0.25f, -0.8f), new Vector3(1.6f, 0.4f, 0.6f), post);
+            PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(2.2f, 0.42f, -0.8f), new Vector3(1.4f, 0.06f, 0.45f), water);
+            // Stage 13: a bigger pasture gets more hay and a second trough
+            for (int k = 1; k <= Mathf.Clamp(s.PastureLevel, 0, MaxPastureLevel); k++)
+            {
+                float a = k * 2.1f;
+                Vector3 h = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * pr * 0.55f;
+                PrimitiveFactory.Create("Hay", PrimitiveType.Cylinder, go.transform, new Vector3(h.x, 0.45f, h.z), new Vector3(1.1f, 0.45f, 1.1f), hay);
+            }
+            if (s.PastureLevel >= 2)
+            {
+                PrimitiveFactory.Create("Trough", PrimitiveType.Cube, go.transform, new Vector3(-pr * 0.4f, 0.25f, pr * 0.2f), new Vector3(1.6f, 0.4f, 0.6f), post);
+                PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(-pr * 0.4f, 0.42f, pr * 0.2f), new Vector3(1.4f, 0.06f, 0.45f), water);
+            }
+            _pastureViews[s.Id] = go;
+        }
+
+        // ---------------------------------------------------------------- roads
+
+        struct RoadLeg { public Vector3 A, B; public bool Long; }
+
+        int RoadSignature(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            int h = 17 + (TechTree.Has(s, TechId.Masonry) ? 7 : 0) + (rt.Population >= 3 ? 1000 : 0);
+            foreach (var b in s.Buildings) if (b != null && b.Usable) h = h * 31 + b.Id;
+            h = h * 31 + YardCount(s) * 3 + (s.HasPasture ? 5 + s.PastureLevel * 11 : 0);
+            if (s.Allies != null) foreach (int a in s.Allies) h = h * 31 + a;
+            h = h * 31 + s.TradesDone / 3;
+            return h;
+        }
+
+        void CollectRoadLegs(SettlementRuntime rt, List<RoadLeg> legs)
+        {
+            var s = rt.Data;
+            float R = _planet.Data.Radius;
+            Vector3 c = s.Center;
+            if (rt.Population < 3) return;
+            foreach (var b in s.Buildings)
+            {
+                if (b == null || !b.Usable || b.Burned) continue;
+                Vector3 door = b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition : SphericalMath.MoveTowards(b.Position, c, (BuildingCatalog.Footprint(b.Type) + 0.9f) / R);
+                legs.Add(new RoadLeg { A = c, B = door });
+            }
+            ResourceNode water = null, fish = null;
+            float bw = float.MaxValue, bf = float.MaxValue;
+            foreach (var n in rt.Nodes)
+            {
+                if (n == null) continue;
+                float d = SphericalMath.ArcDistance(n.Position, c, R);
+                if (n.Type == ResourceType.Water && d < bw) { bw = d; water = n; }
+                if (n.Type == ResourceType.Fish && d < bf) { bf = d; fish = n; }
+            }
+            if (water != null && bw < s.Radius * 3f) legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(water.Position, c, 1.5f / R) });
+            if (fish != null && bf < s.Radius * 3f && (water == null || SphericalMath.ArcDistance(fish.Position, water.Position, R) > 6f))
+                legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(fish.Position, c, 1.2f / R) });
+            for (int y = 0; y < YardCount(s); y++)   // Stage 13: to the gate of every cemetery
+                legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(YardCenter(s, y), c, (CemeteryView.FenceRadius + 0.6f) / R) });
+            if (s.HasPasture) legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(s.Pasture, c, (PastureRadiusOf(s) + 0.6f) / R) });
+            // long roads to allies and trade partners (built by the settlement with the lower id, once)
+            foreach (var o in _settlements)
+            {
+                if (o == s || o.Id < s.Id) continue;
+                bool ally = s.Allies != null && s.Allies.Contains(o.Id);
+                bool trade = s.TradesDone >= 3 && AreInContact(s, o);
+                if (!ally && !trade) continue;
+                if (SphericalMath.ArcDistance(o.Center, c, R) > InterVillageRoadMax) continue;
+                legs.Add(new RoadLeg { A = SphericalMath.MoveTowards(c, o.Center, 2.5f / R), B = SphericalMath.MoveTowards(o.Center, c, 2.5f / R), Long = true });
+            }
+        }
+
+        void BuildRoads(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            if (_roadViews.TryGetValue(s.Id, out var oldGo) && oldGo != null) Destroy(oldGo);
+            _roadViews.Remove(s.Id);
+            if (!_roots.TryGetValue(s.Id, out var root) || root == null) return;
+            var legs = new List<RoadLeg>();
+            CollectRoadLegs(rt, legs);
+            if (legs.Count == 0) return;
+            bool stone = TechTree.Has(s, TechId.Masonry);
+            var verts = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var tris = new List<int>();
+            foreach (var leg in legs) AddRoadStrip(rt, leg, verts, normals, tris);
+            if (verts.Count < 4) return;
+            var mesh = new Mesh { name = "Roads_" + s.Id };
+            if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetNormals(normals);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            var go = new GameObject("Roads");
+            go.transform.SetParent(root.transform, false);
+            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            go.transform.localScale = Vector3.one;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = MaterialFactory.Get(stone ? new Color(0.55f, 0.53f, 0.50f) : new Color(0.52f, 0.41f, 0.28f), stone ? 0.2f : 0.05f);
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            go.AddComponent<RoadMeshOwner>().Mesh = mesh;
+            _roadViews[s.Id] = go;
+        }
+
+        void AddRoadStrip(SettlementRuntime rt, RoadLeg leg, List<Vector3> verts, List<Vector3> normals, List<int> tris)
+        {
+            float R = _planet.Data.Radius;
+            float len = SphericalMath.ArcDistance(leg.A, leg.B, R);
+            if (len < 1.5f) return;
+            float step = leg.Long ? 1.6f : 0.8f;
+            int n = Mathf.Max(2, Mathf.CeilToInt(len / step));
+            float half = (leg.Long ? RoadWidth * 0.85f : RoadWidth) * 0.5f;
+            int prev = -1;
+            var s = rt.Data;
+            for (int i = 0; i <= n; i++)
+            {
+                float f = i / (float)n;
+                Vector3 d = Vector3.Slerp(leg.A.normalized, leg.B.normalized, f).normalized;
+                bool skip = _planet.Data.IsWater(d) || (!leg.Long && SphericalMath.ArcDistance(d, s.Center, R) < 2.2f);
+                if (!skip && !leg.Long)
+                    foreach (var b in s.Buildings)
+                        if (b != null && b.Type != BuildingType.Farm && SphericalMath.ArcDistance(d, b.Position, R) < BuildingCatalog.Footprint(b.Type) * 0.7f) { skip = true; break; }
+                if (skip) { prev = -1; continue; }
+                Vector3 ahead = Vector3.Slerp(leg.A.normalized, leg.B.normalized, Mathf.Min(1f, f + 0.01f)).normalized;
+                Vector3 fwd = SphericalMath.ProjectTangent(ahead - d, d, Vector3.forward);
+                if (f >= 1f) fwd = SphericalMath.ProjectTangent(d - Vector3.Slerp(leg.A.normalized, leg.B.normalized, 0.99f), d, Vector3.forward);
+                Vector3 side = Vector3.Cross(d, fwd).normalized;
+                float wobble = leg.Long ? 0f : Mathf.Sin(f * 17f + leg.B.x * 40f) * 0.08f;
+                Vector3 l = SphericalMath.Rotate(d, side, (half + wobble) / R);
+                Vector3 r = SphericalMath.Rotate(d, -side, (half - wobble) / R);
+                _planet.TryGetGround(l, out var gl, out _);
+                _planet.TryGetGround(r, out var gr, out _);
+                _planet.TryGetGround(d, out var gc, out _);
+                Vector3 up = d;
+                float lift = 0.07f;
+                // keep the strip above the centre ground too (no sinking on convex slopes)
+                float hc = Vector3.Dot(gc - _planet.Center, up);
+                gl += up * (lift + Mathf.Max(0f, hc - Vector3.Dot(gl - _planet.Center, up)) * 0.5f);
+                gr += up * (lift + Mathf.Max(0f, hc - Vector3.Dot(gr - _planet.Center, up)) * 0.5f);
+                int vi = verts.Count;
+                verts.Add(gl); verts.Add(gr);
+                normals.Add(up); normals.Add(up);
+                if (prev >= 0)
+                {
+                    tris.Add(prev); tris.Add(vi); tris.Add(prev + 1);
+                    tris.Add(prev + 1); tris.Add(vi); tris.Add(vi + 1);
+                }
+                prev = vi;
+            }
+        }
+    }
+
+    /// <summary>Destroys the procedural road mesh with its GameObject.</summary>
+    public sealed class RoadMeshOwner : MonoBehaviour
+    {
+        public Mesh Mesh;
+        void OnDestroy() { if (Mesh != null) Destroy(Mesh); }
+    }
+}

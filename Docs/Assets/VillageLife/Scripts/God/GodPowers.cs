@@ -1,0 +1,966 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using VillageLife.Audio;
+using VillageLife.Buildings;
+using VillageLife.Core;
+using VillageLife.Graphics;
+using VillageLife.Settlements;
+using VillageLife.Villagers;
+using VillageLife.World;
+
+namespace VillageLife.God
+{
+    public enum GodPower
+    {
+        None, CreateMan, CreateWoman, FoodGift, WoodGift, Harvest, Rain, Heal, Fertility, Grow, Inspire, Forest, Lightning, BuildHut, BuildStore, Festival, Enlighten, BuildFarm, BuildWell,
+        RaiseLand, LowerLand, CreateLake, Mountain, Warm, Cool, Fertile, Meteor,
+        // Stage 7: the god's wrath (tab "Гнів")
+        StrikePerson, MeteorStrike, Fire, Plague, Drought, Earthquake, SendWolves, SendBear, Curse, Trial,
+        BuildPen, BuildTower, BuildWorkshop, BuildGranary,
+        // Stage 12
+        Resurrect,
+        // Stage 13
+        BuildShrine, BuildSmithy, BuildTavern, BuildBarn,
+        // Stage 17 (appended: saves and prayers store powers as ints)
+        Flatten,
+        // Stage 18
+        BuildMill, BuildBakery, BuildDairy, BuildSmokehouse, BuildApiary, BuildPantry,
+        // Stage 21
+        River, BuildWatermill, BuildWinery
+    }
+
+    /// <summary>Powers aimed at one selected villager (villager panel).</summary>
+    public enum VillagerPower { Heal, Inspire, Matchmake, Grow }
+
+    public static class GodPowerInfo
+    {
+        /// <summary>Every power shown in the god panel (all tabs, in tab order).</summary>
+        public static readonly GodPower[] Bar =
+        {
+            GodPower.CreateMan, GodPower.CreateWoman, GodPower.Fertility, GodPower.Grow, GodPower.Heal, GodPower.Festival,
+            GodPower.FoodGift, GodPower.WoodGift, GodPower.Harvest, GodPower.Rain, GodPower.Inspire, GodPower.Enlighten,
+            GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildFarm, GodPower.BuildWell, GodPower.Forest,
+            GodPower.RaiseLand, GodPower.LowerLand, GodPower.CreateLake, GodPower.Mountain, GodPower.Meteor, GodPower.Lightning,
+            GodPower.Warm, GodPower.Cool, GodPower.Fertile,
+            GodPower.StrikePerson, GodPower.MeteorStrike, GodPower.Fire, GodPower.Plague, GodPower.Drought,
+            GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Curse, GodPower.Trial,
+            GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Resurrect,
+            GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.Flatten,
+            GodPower.BuildMill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildApiary, GodPower.BuildPantry,
+            GodPower.River, GodPower.BuildWatermill, GodPower.BuildWinery
+        };
+
+        /// <summary>Tab captions of the god panel; Tabs[i] holds the powers of TabNames[i].</summary>
+        public static readonly string[] TabNames = { "Життя", "Допомога", "Будівництво", "Планета", "Гнів", "Споруди", "Господарство" };
+
+        public static readonly GodPower[][] Tabs =
+        {
+            new[] { GodPower.CreateMan, GodPower.CreateWoman, GodPower.Fertility, GodPower.Grow, GodPower.Heal, GodPower.Festival, GodPower.Resurrect },
+            new[] { GodPower.FoodGift, GodPower.WoodGift, GodPower.Harvest, GodPower.Rain, GodPower.Inspire, GodPower.Enlighten },
+            new[] { GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildFarm, GodPower.BuildWell, GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Forest },
+            new[]
+            {
+                GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor, GodPower.Lightning,
+                GodPower.Warm, GodPower.Cool, GodPower.Fertile
+            },
+            new[]
+            {
+                GodPower.StrikePerson, GodPower.MeteorStrike, GodPower.Fire, GodPower.Plague, GodPower.Drought,
+                GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Curse, GodPower.Trial
+            },
+            // Stage 13: new village buildings
+            new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn },
+            // Stage 18: food crafts and bees
+            new[] { GodPower.BuildMill, GodPower.BuildWatermill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildPantry, GodPower.BuildApiary, GodPower.BuildWinery }
+        };
+
+        /// <summary>Powers of the "Гнів" tab: they harm people and give fear faith (harm x 0.5).</summary>
+        public static bool IsWrath(GodPower p) => p >= GodPower.StrikePerson && p <= GodPower.Curse;
+
+        /// <summary>Index into Tabs of the tab holding the power, or -1.</summary>
+        public static int TabOf(GodPower p)
+        {
+            for (int t = 0; t < Tabs.Length; t++)
+                for (int i = 0; i < Tabs[t].Length; i++)
+                    if (Tabs[t][i] == p) return t;
+            return -1;
+        }
+
+        /// <summary>Powers that change the height of the ground (forbidden under settlements).</summary>
+        public static bool IsHeightPower(GodPower p) =>
+            p == GodPower.RaiseLand || p == GodPower.LowerLand || p == GodPower.CreateLake || p == GodPower.Mountain || p == GodPower.Flatten || p == GodPower.River;   // Stage 19: meteors leave no crater
+
+        /// <summary>Powers that change the planet surface (height, temperature or moisture).</summary>
+        public static bool IsTerrainPower(GodPower p) =>
+            IsHeightPower(p) || p == GodPower.Warm || p == GodPower.Cool || p == GodPower.Fertile;
+
+        /// <summary>TerrainEdit.Kind* of a terrain power (height for non-terrain powers).</summary>
+        public static int TerrainKind(GodPower p) =>
+            p == GodPower.Warm || p == GodPower.Cool ? TerrainEdit.KindTemperature : p == GodPower.Fertile ? TerrainEdit.KindMoisture :
+            p == GodPower.CreateLake || p == GodPower.Flatten ? TerrainEdit.KindFlatten : TerrainEdit.KindHeight;
+
+        /// <summary>Edit amount at the centre: units of height, °C or moisture.</summary>
+        public static float TerrainAmount(GodPower p)
+        {
+            switch (p)
+            {
+                case GodPower.RaiseLand: return 5f;
+                case GodPower.LowerLand: return -5f;
+                case GodPower.CreateLake: return -2.4f;   // Stage 17: target height of the lake bed (flatten edit)
+                case GodPower.Mountain: return 16f;
+                case GodPower.Meteor: return -6f;
+                case GodPower.Warm: return 6f;
+                case GodPower.Cool: return -6f;
+                case GodPower.Fertile: return 0.25f;
+                default: return 0f;
+            }
+        }
+
+        public static string Name(GodPower p)
+        {
+            switch (p)
+            {
+                case GodPower.CreateMan: return "Чоловік";
+                case GodPower.CreateWoman: return "Жінка";
+                case GodPower.FoodGift: return "Дар їжі";
+                case GodPower.WoodGift: return "Дар деревини";
+                case GodPower.Harvest: return "Врожай";
+                case GodPower.Rain: return "Дощ";
+                case GodPower.Heal: return "Зцілення";
+                case GodPower.Resurrect: return "Воскресіння";
+                case GodPower.Fertility: return "Родючість";
+                case GodPower.Grow: return "Ріст дітей";
+                case GodPower.Inspire: return "Натхнення";
+                case GodPower.Forest: return "Посадити гай";
+                case GodPower.Lightning: return "Блискавка";
+                case GodPower.BuildHut: return "Хатина";
+                case GodPower.BuildStore: return "Склад";
+                case GodPower.Festival: return "Свято";
+                case GodPower.Enlighten: return "Осяяння";
+                case GodPower.BuildFarm: return "Поле";
+                case GodPower.BuildWell: return "Колодязь";
+                case GodPower.BuildPen: return "Загін";
+                case GodPower.BuildTower: return "Вежа";
+                case GodPower.BuildWorkshop: return "Майстерня";
+                case GodPower.BuildGranary: return "Комора";
+                case GodPower.BuildShrine: return "Святилище";
+                case GodPower.BuildSmithy: return "Кузня";
+                case GodPower.BuildTavern: return "Корчма";
+                case GodPower.BuildBarn: return "Хлів";
+                case GodPower.RaiseLand: return "Підняти землю";
+                case GodPower.LowerLand: return "Опустити землю";
+                case GodPower.CreateLake: return "Створити озеро";
+                case GodPower.Mountain: return "Звести гору";
+                case GodPower.Warm: return "Потепління";
+                case GodPower.Cool: return "Похолодання";
+                case GodPower.Fertile: return "Зволожити землю";
+                case GodPower.Meteor: return "Метеорит";
+                case GodPower.Flatten: return "Вирівняти землю";
+                case GodPower.BuildMill: return "Вітряк";
+                case GodPower.BuildBakery: return "Пекарня";
+                case GodPower.BuildDairy: return "Сироварня";
+                case GodPower.BuildSmokehouse: return "Коптильня";
+                case GodPower.BuildApiary: return "Пасіка";
+                case GodPower.BuildPantry: return "Сушарня";
+                case GodPower.River: return "Прокласти річку";
+                case GodPower.BuildWatermill: return "Водяний млин";
+                case GodPower.BuildWinery: return "Виноробня";
+                case GodPower.StrikePerson: return "Блискавка в людину";
+                case GodPower.MeteorStrike: return "Метеоритний удар";
+                case GodPower.Fire: return "Пожежа";
+                case GodPower.Plague: return "Мор";
+                case GodPower.Drought: return "Посуха";
+                case GodPower.Earthquake: return "Землетрус";
+                case GodPower.SendWolves: return "Наслати вовків";
+                case GodPower.SendBear: return "Наслати ведмедя";
+                case GodPower.Curse: return "Прокляття";
+                case GodPower.Trial: return "Випробування";
+                default: return "";
+            }
+        }
+
+        public static string Description(GodPower p)
+        {
+            switch (p)
+            {
+                case GodPower.CreateMan: return "Створити дорослого чоловіка в обраному місці. Перша людина засновує поселення; поруч із самотньою жінкою він стане її парою.";
+                case GodPower.CreateWoman: return "Створити дорослу жінку. Поруч із самотнім чоловіком вона стане його парою, і вони почнуть сім'ю.";
+                case GodPower.FoodGift: return "Наповнити запаси поселення їжею.";
+                case GodPower.WoodGift: return "Подарувати поселенню 15 деревини для будівництва.";
+                case GodPower.Harvest: return "Відновити ягоди й дерева навколо точки та виростити нові кущі.";
+                case GodPower.Rain: return "Дощ втамовує спрагу і пришвидшує відновлення природи.";
+                case GodPower.Heal: return "Зцілити всіх у колі: здоров'я, сили, ситість.";
+                case GodPower.Resurrect: return "Повернути до життя померлого: клацніть біля тіла або біля його могили на кладовищі.";
+                case GodPower.Fertility: return "Подружжя в колі чекатимуть на дитину, вагітні скоро народять.";
+                case GodPower.Grow: return "Діти в колі подорослішають на 3 роки.";
+                case GodPower.Inspire: return "Мешканці в колі цілу добу працюють майже вдвічі швидше.";
+                case GodPower.Forest: return "Виростити гай дерев (деревина для будівництва).";
+                case GodPower.Lightning: return "Вдарити блискавкою куди завгодно: у людину, тварину, будинок (загориться), вовче лігво (вовки втечуть), дерево, скелю, воду чи землю. Влучає в найближче до точки.";
+                case GodPower.BuildHut: return "Наказати збудувати хатину в цьому місці.";
+                case GodPower.BuildStore: return "Наказати збудувати склад у цьому місці.";
+                case GodPower.Festival: return "Влаштувати свято: усі збираються біля вогнища, танцюють, стають щасливішими й ближчими.";
+                case GodPower.Enlighten: return "Подарувати поселенню 30 знань для нових технологій.";
+                case GodPower.BuildFarm: return "Наказати закласти поле: постійне джерело їжі.";
+                case GodPower.BuildWell: return "Наказати викопати колодязь: вода прямо в селі.";
+                case GodPower.BuildPen: return "Загін для прирученої худоби (потрібне приручення або скотарство).";
+                case GodPower.BuildTower: return "Вартова вежа: менше нападів хижаків (потрібна оборона або кам'яна кладка).";
+                case GodPower.BuildWorkshop: return "Майстерня: усі працюють швидше (гончарство або ткацтво).";
+                case GodPower.BuildGranary: return "Комора: їжа псується повільніше (гончарство).";
+                case GodPower.BuildShrine: return "Святилище: щодня дарує віру, молитви сильніші, люди приходять помолитися.";
+                case GodPower.BuildSmithy: return "Кузня: кращі знаряддя, уся робота +8% (бронза або залізо).";
+                case GodPower.BuildTavern: return "Корчма: люди щасливіші й більше спілкуються (кулінарія).";
+                case GodPower.BuildBarn: return "Хлів: на пасовищі вміщується більше худоби (приручення або скотарство).";
+                case GodPower.RaiseLand: return "Підняти землю в колі (можна багато разів): з мілини виросте острів. Будинки, дерева й люди піднімаються разом із землею.";
+                case GodPower.LowerLand: return "Опустити землю в колі: низина може стати затокою. Усе на ній опускається разом із землею; лише не можна затопити будинки.";
+                case GodPower.CreateLake: return "Викопати широке озеро з пологими берегами, яке одразу заповнить вода: нове джерело води й риби для найближчого села.";
+                case GodPower.Mountain: return "Звести високу гору зі скелями й снігом на вершині. Можна й біля села: усе на схилах лишається на землі.";
+                case GodPower.BuildMill: return "Вітряк: мельник меле пшеницю на борошно (крила крутяться, коли є зерно).";
+                case GodPower.BuildBakery: return "Пекарня: пекар пече хліб із борошна — найситніша їжа.";
+                case GodPower.BuildDairy: return "Сироварня: з молока роблять сир і масло, що довго зберігаються.";
+                case GodPower.BuildSmokehouse: return "Коптильня: м'ясо й рибу коптять, і вони не псуються всю зиму.";
+                case GodPower.BuildApiary: return "Пасіка: вулики з бджолами, мед і запилення полів поруч (+20% врожаю).";
+                case GodPower.BuildPantry: return "Сушарня й варильня: фрукти сушать, ягоди варять у варення на зиму.";
+                case GodPower.River: return "Клацніть на пагорбі чи горі: звідти потече річка вниз схилом до моря або озера (або розіллється ставком). Біля річки поля родять більше, люди п'ють і ловлять рибу.";
+                case GodPower.BuildWatermill: return "Водяний млин біля річки чи озера: меле пшеницю швидше за вітряк (колесо крутиться, коли є зерно).";
+                case GodPower.BuildWinery: return "Виноробня: з винограду роблять вино — дороге на торгах, люди радіють на святах.";
+                case GodPower.Flatten: return "Вирівняти землю в колі до середньої висоти: рівне місце для будинків і полів. На мілині виросте рівний суходіл.";
+                case GodPower.Warm: return "Зробити клімат великої округи теплішим: сніги тануть, тундра стає рівниною.";
+                case GodPower.Cool: return "Зробити клімат великої округи холоднішим: пустелі прохолоднішають, з'являються сніги.";
+                case GodPower.Fertile: return "Зволожити землю великої округи: рівнини зеленіють, пустелі відступають.";
+                case GodPower.Meteor: return "Скинути з неба палаючий метеорит: усе, на що він упаде, зникне — люди, тварини, будинки, дерева, каміння, кладовища. Земля лишається рівною, лише обпаленою.";
+                case GodPower.StrikePerson: return "Вдарити блискавкою в людину, найближчу до точки: загине або буде тяжко поранена. Ті, хто поруч, нажахані. Дає віру страху.";
+                case GodPower.MeteorStrike: return "Великий метеорит: стирає з лиця землі все в широкому колі — людей, тварин, будинки, дерева, кладовища. Без кратера. Решта села в жаху.";
+                case GodPower.Fire: return "Підпалити будівлю або людину (клацніть по людині). Люди збігаються гасити: якщо встигнуть, будинок вціліє, інакше згорить дотла.";
+                case GodPower.Plague: return "Наслати мор: більшість мешканців поселення захворіє.";
+                case GodPower.Drought: return "Посуха на 3 дні: ні краплі дощу, джерела й риба міліють, людей мучить спрага.";
+                case GodPower.Earthquake: return "Струсонути землю: кілька будівель пошкоджено, дехто поранений, усі налякані.";
+                case GodPower.SendWolves: return "Наслати на поселення зграю диких вовків.";
+                case GodPower.SendBear: return "Наслати на поселення лютого ведмедя.";
+                case GodPower.Curse: return "Прокляти поселення на добу: люди сумні й працюють повільніше.";
+                case GodPower.Trial: return "Послати поселенню випробування (зграя, зима, посуха, пошесть, буря, повінь, лісова пожежа). Виживуть — отримають нагороду.";
+                default: return "";
+            }
+        }
+
+        public static float Cost(GodPower p)
+        {
+            switch (p)
+            {
+                case GodPower.CreateMan:
+                case GodPower.CreateWoman: return 10f;
+                case GodPower.FoodGift: return 15f;
+                case GodPower.WoodGift: return 12f;
+                case GodPower.Harvest: return 20f;
+                case GodPower.Rain: return 12f;
+                case GodPower.Heal: return 12f;
+                case GodPower.Resurrect: return 45f;
+                case GodPower.Fertility: return 25f;
+                case GodPower.Grow: return 20f;
+                case GodPower.Inspire: return 15f;
+                case GodPower.Forest: return 15f;
+                case GodPower.Lightning: return 20f;
+                case GodPower.BuildHut:
+                case GodPower.BuildStore:
+                case GodPower.BuildFarm:
+                case GodPower.BuildPen:
+                case GodPower.BuildTower:
+                case GodPower.BuildWorkshop:
+                case GodPower.BuildGranary:
+                case GodPower.BuildShrine:
+                case GodPower.BuildSmithy:
+                case GodPower.BuildTavern:
+                case GodPower.BuildBarn:
+                case GodPower.BuildMill:
+                case GodPower.BuildBakery:
+                case GodPower.BuildDairy:
+                case GodPower.BuildSmokehouse:
+                case GodPower.BuildApiary:
+                case GodPower.BuildPantry:
+                case GodPower.BuildWatermill:
+                case GodPower.BuildWinery:
+                case GodPower.BuildWell: return 5f;
+                case GodPower.River: return 40f;
+                case GodPower.Festival: return 15f;
+                case GodPower.Enlighten: return 25f;
+                case GodPower.RaiseLand:
+                case GodPower.LowerLand: return 15f;
+                case GodPower.CreateLake: return 25f;
+                case GodPower.Mountain: return 35f;
+                case GodPower.Warm:
+                case GodPower.Cool:
+                case GodPower.Fertile: return 20f;
+                case GodPower.Meteor: return 30f;
+                case GodPower.Flatten: return 15f;
+                case GodPower.StrikePerson: return 15f;
+                case GodPower.MeteorStrike: return 40f;
+                case GodPower.Fire: return 15f;
+                case GodPower.Plague: return 30f;
+                case GodPower.Drought: return 25f;
+                case GodPower.Earthquake: return 35f;
+                case GodPower.SendWolves: return 25f;
+                case GodPower.SendBear: return 20f;
+                case GodPower.Curse: return 15f;
+                case GodPower.Trial: return 10f;
+                default: return 0f;
+            }
+        }
+
+        public static float Radius(GodPower p)
+        {
+            switch (p)
+            {
+                case GodPower.Harvest: return 30f;
+                case GodPower.Heal:
+                case GodPower.Fertility:
+                case GodPower.Grow:
+                case GodPower.Inspire: return 18f;
+                case GodPower.Forest: return 11f;
+                case GodPower.RaiseLand:
+                case GodPower.LowerLand: return 16f;
+                case GodPower.CreateLake: return 22f;   // Stage 17: wide enough to be seen and fished
+                case GodPower.River: return 4f;
+                case GodPower.Mountain: return 20f;
+                case GodPower.Flatten: return 15f;
+                case GodPower.Meteor: return 9f;
+                case GodPower.Warm:
+                case GodPower.Cool: return 60f;
+                case GodPower.Fertile: return 40f;
+                case GodPower.MeteorStrike: return 14f;
+                case GodPower.StrikePerson: return 3f;
+                case GodPower.Earthquake: return 30f;
+                default: return 0f;
+            }
+        }
+
+        public static Color Tint(GodPower p)
+        {
+            switch (p)
+            {
+                case GodPower.CreateMan: return new Color(0.55f, 0.75f, 1f, 0.8f);
+                case GodPower.CreateWoman: return new Color(1f, 0.65f, 0.85f, 0.8f);
+                case GodPower.Heal: return new Color(0.5f, 1f, 0.6f, 0.8f);
+                case GodPower.Resurrect: return new Color(1f, 0.92f, 0.6f, 0.85f);
+                case GodPower.Fertility: return new Color(1f, 0.55f, 0.7f, 0.8f);
+                case GodPower.Rain: return new Color(0.5f, 0.7f, 1f, 0.7f);
+                case GodPower.Lightning:
+                case GodPower.Meteor: return new Color(0.8f, 0.85f, 1f, 0.9f);
+                case GodPower.RaiseLand:
+                case GodPower.Mountain: return new Color(0.85f, 0.7f, 0.45f, 0.8f);
+                case GodPower.LowerLand:
+                case GodPower.Flatten: return new Color(0.65f, 0.55f, 0.4f, 0.8f);
+                case GodPower.CreateLake:
+                case GodPower.River: return new Color(0.35f, 0.65f, 1f, 0.8f);
+                case GodPower.Warm: return new Color(1f, 0.6f, 0.3f, 0.8f);
+                case GodPower.Cool: return new Color(0.6f, 0.85f, 1f, 0.8f);
+                case GodPower.Fertile: return new Color(0.45f, 0.9f, 0.45f, 0.8f);
+                case GodPower.StrikePerson:
+                case GodPower.MeteorStrike:
+                case GodPower.Fire:
+                case GodPower.Earthquake: return new Color(1f, 0.35f, 0.2f, 0.85f);
+                case GodPower.Plague:
+                case GodPower.Curse: return new Color(0.6f, 0.25f, 0.7f, 0.85f);
+                case GodPower.Drought: return new Color(0.95f, 0.75f, 0.35f, 0.85f);
+                case GodPower.SendWolves:
+                case GodPower.SendBear:
+                case GodPower.Trial: return new Color(0.85f, 0.3f, 0.3f, 0.85f);
+                default: return new Color(1f, 0.85f, 0.45f, 0.8f);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The god's will. Faith is the god's power resource: it regenerates over time and grows with the number of
+    /// believers. Each power has a cost; creating people is cheap so the player can always start life.
+    /// </summary>
+    public sealed class GodPowers : MonoBehaviour
+    {
+        SettlementManager _settlements;
+        Planet _planet;
+        SimulationClock _clock;
+
+        public float Faith { get; private set; } = 80f;
+        /// <summary>Faith gained from fear (wrath powers, harm x 0.5) this session.</summary>
+        public float FearFaith { get; private set; }
+        float _hourMinutes;
+        public float MaxFaith => Mathf.Min(400f, 100f + _settlements.TotalPopulation * 6f);
+
+        /// <summary>Raised after every Apply attempt: power, surface direction, took effect (faith spent).
+        /// Prayers listen to it (answering a prayer = using the matching power in that settlement).</summary>
+        public event Action<GodPower, Vector3, bool> PowerApplied;
+        /// <summary>Raised after a successful ApplyToVillager.</summary>
+        public event Action<VillagerPower, VillagerData> VillagerPowerApplied;
+
+        public void Init(SettlementManager settlements, Planet planet, SimulationClock clock)
+        {
+            _settlements = settlements;
+            _planet = planet;
+            _clock = clock;
+            _clock.Tick += OnTick;
+            _settlements.FaithGained += f => Faith = Mathf.Min(MaxFaith, Faith + f);
+            if (planet.GetComponent<LakeWater>() == null) planet.gameObject.AddComponent<LakeWater>().Init(planet);   // Stage 21: lakes in the hills, rivers
+        }
+
+        void OnDestroy()
+        {
+            if (_clock != null) _clock.Tick -= OnTick;
+        }
+
+        void OnTick(float minutes)
+        {
+            float perHour = 3f + _settlements.TotalPopulation * 0.6f;
+            Faith = Mathf.Min(MaxFaith, Faith + perHour * minutes / 60f);
+            _hourMinutes += minutes;
+            if (_hourMinutes >= 60f)
+            {
+                _hourMinutes -= 60f;
+                _settlements.WrathHourly();
+            }
+        }
+
+        /// <summary>Used by the save system.</summary>
+        public void SetFaith(float value) => Faith = Mathf.Clamp(value, 0f, 400f);
+
+        /// <summary>Reward faith (prayers answered, goals reached); never above MaxFaith.</summary>
+        public void AddFaith(float amount)
+        {
+            if (amount <= 0f) return;
+            Faith = Mathf.Min(Mathf.Max(MaxFaith, Faith), Faith + amount);
+        }
+
+        public bool TrySpend(float cost)
+        {
+            if (Faith < cost) return false;
+            Faith -= cost;
+            return true;
+        }
+
+        public bool CanAfford(GodPower p) => Faith >= GodPowerInfo.Cost(p);
+
+        public static float VillagerCost(VillagerPower p) =>
+            p == VillagerPower.Matchmake ? 10f : p == VillagerPower.Grow ? 6f : 5f;
+
+        public static string VillagerPowerName(VillagerPower p)
+        {
+            switch (p)
+            {
+                case VillagerPower.Heal: return "Зцілити";
+                case VillagerPower.Inspire: return "Натхнути";
+                case VillagerPower.Matchmake: return "Знайти пару";
+                default: return "Подорослішати";
+            }
+        }
+
+        /// <summary>Divine help for one villager. Returns true if it took effect (faith is spent).</summary>
+        public bool ApplyToVillager(VillagerPower p, VillagerData v, out string message)
+        {
+            message = null;
+            float cost = VillagerCost(p);
+            if (Faith < cost) { message = "Недостатньо віри (потрібно " + cost.ToString("0") + ")"; return false; }
+            bool ok = false;
+            switch (p)
+            {
+                case VillagerPower.Heal:
+                    ok = _settlements.HealOne(v);
+                    message = ok ? v.FirstName + ": здоров'я відновлено" : null;
+                    break;
+                case VillagerPower.Inspire:
+                    v.InspiredUntil = _clock.State.TotalMinutes + SimulationTime.MinutesPerDay;
+                    v.Happiness = Mathf.Min(100f, v.Happiness + 15f);
+                    ok = true;
+                    message = v.FirstName + " сповнен" + (v.Gender == Gender.Female ? "а" : "ий") + " натхнення на цілу добу";
+                    break;
+                case VillagerPower.Matchmake:
+                    ok = _settlements.Matchmake(v, out message);
+                    break;
+                case VillagerPower.Grow:
+                    if (v.AgeYears >= 16f) { message = v.FirstName + " вже доросл" + (v.Gender == Gender.Female ? "а" : "ий"); break; }
+                    v.AgeYears = Mathf.Min(16f, v.AgeYears + 3f);
+                    ok = true;
+                    message = v.FirstName + " подорослішав" + (v.Gender == Gender.Female ? "ла" : "") + " на 3 роки";
+                    break;
+            }
+            if (!ok) return false;
+            Faith -= cost;
+            var view = _settlements.GetView(v.Id);
+            if (view != null) DivineEffect.Beam(view.transform.position, _planet.DirectionOf(view.transform.position), GodPowerInfo.Tint(GodPower.Heal), 0.9f, 25f, 1.6f);
+            VillagerPowerApplied?.Invoke(p, v);
+            return true;
+        }
+
+        /// <summary>Applies a power at a surface direction. Returns true if it took effect (faith is spent).</summary>
+        public bool Apply(GodPower p, Vector3 dir, SpeciesDefinition species, out string message)
+        {
+            bool done = ApplyPower(p, dir, species, out message);
+            PowerApplied?.Invoke(p, dir.normalized, done);
+            return done;
+        }
+
+        bool ApplyPower(GodPower p, Vector3 dir, SpeciesDefinition species, out string message)
+        {
+            dir.Normalize();
+            message = null;
+            if (!CanAfford(p))
+            {
+                message = "Недостатньо віри (потрібно " + GodPowerInfo.Cost(p).ToString("0") + "). Віра зростає з часом і з кількістю людей.";
+                return false;
+            }
+            bool ok;
+            float r = GodPowerInfo.Radius(p);
+            int n;
+            float lightningHarm = 0f;
+            switch (p)
+            {
+                case GodPower.CreateMan:
+                case GodPower.CreateWoman:
+                    ok = _settlements.CreateHuman(dir, p == GodPower.CreateMan ? Gender.Male : Gender.Female, species, out message) != null;
+                    break;
+                case GodPower.FoodGift: ok = _settlements.GiftFood(dir, out message); break;
+                case GodPower.WoodGift: ok = _settlements.GiftWood(dir, out message); break;
+                case GodPower.Harvest: ok = _settlements.BlessHarvest(dir, r, out message); break;
+                case GodPower.Rain: ok = _settlements.SendRain(dir, out message); break;
+                case GodPower.Resurrect: ok = _settlements.ResurrectNear(dir, 14f, out message); break;
+                case GodPower.Forest: ok = _settlements.PlantForest(dir, out message); break;
+                case GodPower.Lightning:   // Stage 17: strikes whatever is at the point
+                    ok = _settlements.LightningStrike(dir, out message, out lightningHarm, out _);
+                    break;
+                case GodPower.Heal:
+                    n = _settlements.Heal(dir, r); ok = n > 0;
+                    message = ok ? "Зцілено мешканців: " + n : "У цьому колі нікого немає";
+                    break;
+                case GodPower.Fertility:
+                    n = _settlements.BlessFertility(dir, r); ok = n > 0;
+                    message = ok ? "Благословення родючості отримали жінок: " + n : "Поруч немає подружжя, яке може мати дітей";
+                    break;
+                case GodPower.Grow:
+                    n = _settlements.Grow(dir, r); ok = n > 0;
+                    message = ok ? "Подорослішали дітей: " + n : "Поруч немає дітей";
+                    break;
+                case GodPower.Inspire:
+                    n = _settlements.Inspire(dir, r); ok = n > 0;
+                    message = ok ? "Натхнення отримали: " + n : "У цьому колі нікого немає";
+                    break;
+                case GodPower.BuildHut:
+                case GodPower.BuildStore:
+                case GodPower.BuildFarm:
+                case GodPower.BuildWell:
+                case GodPower.BuildPen:
+                case GodPower.BuildTower:
+                case GodPower.BuildWorkshop:
+                case GodPower.BuildGranary:
+                case GodPower.BuildShrine:
+                case GodPower.BuildSmithy:
+                case GodPower.BuildTavern:
+                case GodPower.BuildBarn:
+                case GodPower.BuildMill:
+                case GodPower.BuildBakery:
+                case GodPower.BuildDairy:
+                case GodPower.BuildSmokehouse:
+                case GodPower.BuildApiary:
+                case GodPower.BuildPantry:
+                case GodPower.BuildWatermill:
+                case GodPower.BuildWinery:
+                    var bt = p == GodPower.BuildWatermill ? BuildingType.Watermill : p == GodPower.BuildWinery ? BuildingType.Winery : p == GodPower.BuildMill ? BuildingType.Windmill : p == GodPower.BuildBakery ? BuildingType.Bakery :
+                             p == GodPower.BuildDairy ? BuildingType.Dairy : p == GodPower.BuildSmokehouse ? BuildingType.Smokehouse :
+                             p == GodPower.BuildApiary ? BuildingType.Apiary : p == GodPower.BuildPantry ? BuildingType.Pantry : p == GodPower.BuildHut ? BuildingType.Hut : p == GodPower.BuildStore ? BuildingType.Storehouse :
+                             p == GodPower.BuildFarm ? BuildingType.Farm : p == GodPower.BuildWell ? BuildingType.Well :
+                             p == GodPower.BuildPen ? BuildingType.Pen : p == GodPower.BuildTower ? BuildingType.Watchtower :
+                             p == GodPower.BuildWorkshop ? BuildingType.Workshop : p == GodPower.BuildShrine ? BuildingType.Shrine :
+                             p == GodPower.BuildSmithy ? BuildingType.Smithy : p == GodPower.BuildTavern ? BuildingType.Tavern :
+                             p == GodPower.BuildBarn ? BuildingType.Barn : BuildingType.Granary;
+                    ok = _settlements.OrderBuilding(dir, bt, out message) != null;
+                    break;
+                case GodPower.Festival: ok = _settlements.StartFestival(dir, out message); break;
+                case GodPower.Enlighten: ok = _settlements.Enlighten(dir, out message); break;
+                case GodPower.RaiseLand:
+                case GodPower.LowerLand:
+                case GodPower.CreateLake:
+                case GodPower.Mountain:
+                case GodPower.Warm:
+                case GodPower.Cool:
+                case GodPower.Fertile:
+                case GodPower.Flatten:
+                    ok = ReshapePlanet(p, dir, out message);
+                    break;
+                case GodPower.River: ok = CarveRiver(dir, out message); break;   // Stage 21
+                case GodPower.Meteor:   // Stage 19: no crater: everything it falls on is gone
+                {
+                    Vector3 hit = dir;
+                    float mr = r;
+                    LaunchMeteor(hit, 1f, () =>
+                    {
+                        _settlements.MeteorObliterate(hit, mr, out string m, out float hurt);
+                        float fearNow = hurt * 0.5f;
+                        if (fearNow > 0f) { AddFaith(fearNow); FearFaith += fearNow; }
+                        Notifications.Post(m + (fearNow > 0f ? WrathText.Fear(fearNow) : ""), hit);
+                    });
+                    ok = true;
+                    message = "Метеорит мчить до землі...";
+                    break;
+                }
+                case GodPower.Trial:
+                    ok = Trials.Instance != null && Trials.Instance.StartAt(dir, out message);
+                    if (Trials.Instance == null) message = "Випробування недоступні";
+                    break;
+                default:
+                    if (GodPowerInfo.IsWrath(p)) return ApplyWrath(p, dir, out message);
+                    ok = false;
+                    break;
+            }
+            if (!ok) return false;
+            Faith -= GodPowerInfo.Cost(p);
+            if (p == GodPower.Trial) return true;
+            _planet.TryGetGround(dir, out var ground, out _);   // after a terrain edit: the rebuilt ground
+            if (p == GodPower.Lightning)
+            {
+                // Stage 17: the bolt is drawn where it hit; hurting people gives fear faith like the wrath powers
+                float fear = lightningHarm * 0.5f;
+                if (fear > 0f) { AddFaith(fear); FearFaith += fear; message += WrathText.Fear(fear); }
+            }
+            else if (p == GodPower.Meteor) { }   // Stage 14: MeteorFx shows the fall and the impact
+            else if (GodPowerInfo.IsHeightPower(p))
+            {
+                DivineEffect.Beam(ground, dir, GodPowerInfo.Tint(p), Mathf.Min(r * 0.25f, 4f));
+                AudioManager.PlayAt(AudioManager.Sfx.Thunder, ground, 0.6f);
+            }
+            else { DivineEffect.Beam(ground, dir, GodPowerInfo.Tint(p), r > 0f ? Mathf.Min(r * 0.25f, 4f) : 1.6f); AudioManager.PlayAt(AudioManager.Sfx.Chime, ground); }
+            return true;
+        }
+
+        // ---------------------------------------------------------------- the god's wrath (stage 7)
+
+        /// <summary>Wrath powers: the effect, its visuals (done by SettlementManager.Wrath) and fear faith = harm x 0.5.</summary>
+        bool ApplyWrath(GodPower p, Vector3 dir, out string message)
+        {
+            message = null;
+            float harm = 0f;
+            bool ok;
+            switch (p)
+            {
+                case GodPower.StrikePerson: ok = _settlements.WrathStrikePerson(dir, out message, out harm); break;
+                case GodPower.MeteorStrike:
+                {
+                    // Stage 14: the meteor falls; crater, deaths, fires and fear come at the impact
+                    Vector3 hit = dir;
+                    LaunchMeteor(hit, 1.4f, () =>
+                    {
+                        // Stage 19: no crater, everything inside the radius vanishes
+                        _settlements.MeteorObliterate(hit, GodPowerInfo.Radius(GodPower.MeteorStrike), out string impact, out float hurt);
+                        float fearNow = hurt * 0.5f;
+                        if (fearNow > 0f) { AddFaith(fearNow); FearFaith += fearNow; }
+                        Notifications.Post(impact + (fearNow > 0f ? WrathText.Fear(fearNow) : ""), hit);
+                    });
+                    ok = true;
+                    message = "З неба падає вогняний метеорит!";
+                    break;
+                }
+                case GodPower.Fire: ok = _settlements.WrathFire(dir, out message, out harm); break;
+                case GodPower.Plague: ok = _settlements.WrathPlague(dir, out message, out harm); break;
+                case GodPower.Drought: ok = _settlements.WrathDrought(dir, out message, out harm); break;
+                case GodPower.Earthquake: ok = _settlements.WrathEarthquake(dir, out message, out harm); break;
+                case GodPower.SendWolves:
+                    {
+                        var near = _settlements.NearestSettlement(dir, 160f);
+                        int n = near != null ? Mathf.Clamp(3 + near.Population / 6, 3, 6) : 3;
+                        ok = _settlements.WrathSendBeasts(dir, VillageLife.Animals.AnimalKind.Wolf, n, out message, out harm);
+                        break;
+                    }
+                case GodPower.SendBear: ok = _settlements.WrathSendBeasts(dir, VillageLife.Animals.AnimalKind.Bear, 1, out message, out harm); break;
+                case GodPower.Curse: ok = _settlements.WrathCurse(dir, out message, out harm); break;
+                default: ok = false; break;
+            }
+            if (!ok) return false;
+            Faith = Mathf.Max(0f, Faith - GodPowerInfo.Cost(p));
+            float fear = harm * 0.5f;
+            if (fear > 0f)
+            {
+                AddFaith(fear);
+                FearFaith += fear;
+                message += WrathText.Fear(fear);
+            }
+            return true;
+        }
+
+        // ---------------------------------------------------------------- changing the planet (design doc 25.11)
+
+        /// <summary>Height edits must stay this far (x settlement radius, plus part of the edit radius) from every settlement centre.</summary>
+        public const float SettlementGuardScale = 1.3f;
+
+        /// <summary>
+        /// Stage 17: height edits work everywhere now (under villages too: buildings, trees, people, dens and the
+        /// cemetery stay on the new ground). Only a full planet refuses. Water that would drown houses is checked
+        /// separately after the edit is computed (FloodedBy).
+        /// </summary>
+        public bool CanReshapeGround(Vector3 dir, float radius, out string message)
+        {
+            message = null;
+            var data = _planet.Data;
+            if (data.Edits != null && data.Edits.Count >= PlanetEdits.MaxEdits)
+            {
+                message = "Планета втомилася від змін: більше змінювати її не можна";
+                return false;
+            }
+            // Stage 19: as before, the ground under a settlement (its houses, fields and fire) may not be moved;
+            // around it everything works and the trees, rocks and dens stay on the new ground.
+            dir.Normalize();
+            float rp = data.Radius;
+            var list = _settlements.Settlements;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                if (s == null) continue;
+                if (SphericalMath.ArcDistance(dir, s.Center, rp) < s.Radius * SettlementGuardScale + radius * 0.6f)
+                {
+                    message = "Не можна змінювати рельєф у поселенні «" + s.Name + "»";
+                    return false;
+                }
+                for (int k = 0; k < s.Buildings.Count; k++)
+                {
+                    var b = s.Buildings[k];
+                    if (b != null && SphericalMath.ArcDistance(dir, b.Position, rp) < radius + BuildingCatalog.Footprint(b.Type) + 1f)
+                    {
+                        message = "Не можна змінювати рельєф під будівлями «" + s.Name + "»";
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        /// <summary>Stage 17: with the edit already in PlanetData: the name of a house / campfire it would put under water, or null.</summary>
+        string FloodedBy(Vector3 dir, float radius)
+        {
+            var data = _planet.Data;
+            float rp = data.Radius;
+            var list = _settlements.Settlements;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                if (s == null) continue;
+                if (SphericalMath.ArcDistance(dir, s.Center, rp) < radius + 2f && data.IsWater(s.Center))
+                    return "вогнище «" + s.Name + "»";
+                for (int k = 0; k < s.Buildings.Count; k++)
+                {
+                    var b = s.Buildings[k];
+                    if (b == null || b.Burned) continue;
+                    if (SphericalMath.ArcDistance(dir, b.Position, rp) > radius + BuildingCatalog.Footprint(b.Type)) continue;
+                    if (data.IsWater(b.Position)) return "«" + b.Name + "» у «" + s.Name + "»";
+                }
+            }
+            return null;
+        }
+
+        float MeasureTerrain(int kind, Vector3 dir)
+        {
+            var data = _planet.Data;
+            if (kind == TerrainEdit.KindTemperature) return data.TemperatureAt(dir, data.ElevationAt(dir));
+            if (kind == TerrainEdit.KindMoisture) return data.MoistureAt(dir);
+            return data.ElevationAt(dir);
+        }
+
+        /// <summary>Adds the terrain edit of a planet power at dir and rebuilds the touched regions.</summary>
+        /// <summary>Stage 14: a meteor falls on dir with the full animation; onImpact runs at the moment it hits.</summary>
+        public void LaunchMeteor(Vector3 dir, float size, System.Action onImpact)
+        {
+            dir.Normalize();
+            _planet.TryGetGround(dir, out var g, out _);
+            MeteorFx.Launch(g, dir, size, 1.5f + size * 0.5f, onImpact);
+        }
+
+        /// <summary>
+        /// Stage 21: a river from the clicked high ground down to the sea or a lake. The course follows the
+        /// steepest way down (keeping its direction, cutting through small rises), a channel is dug along it and
+        /// filled with water a little below its banks; where it cannot flow on it spreads into a pond. It never runs
+        /// through a settlement (it stops before one).
+        /// </summary>
+        bool CarveRiver(Vector3 dir, out string message)
+        {
+            message = null;
+            dir.Normalize();
+            var data = _planet.Data;
+            float R = data.Radius;
+            if (data.IsWater(dir)) { message = "Тут уже вода: річка бере початок на височині"; return false; }
+            float e0 = data.ElevationAt(dir);
+            if (e0 < 2.5f) { message = "Річка бере початок на пагорбі чи в горах: клацніть вище"; return false; }
+            if (!CanReshapeGround(dir, 4f, out message)) return false;
+            var pts = new List<Vector3>();
+            var beds = new List<float>();
+            Vector3 p = dir, heading = Vector3.zero;
+            float bed = e0 - 1.3f;
+            bool reached = false;
+            int uphill = 0;
+            for (int step = 0; step < 170; step++)
+            {
+                pts.Add(p); beds.Add(bed);
+                SphericalMath.TangentBasis(p, out var t1, out var t2);
+                Vector3 bestDir = p, bestTan = Vector3.zero;
+                float bestScore = float.MaxValue, bestE = 0f;
+                for (int k = 0; k < 12; k++)
+                {
+                    float a = k * Mathf.PI / 6f;
+                    Vector3 tan = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
+                    Vector3 d = SphericalMath.Rotate(p, tan, 3f / R);
+                    float e = data.ElevationAt(d);
+                    float back = heading.sqrMagnitude > 0f ? Vector3.Dot(tan, SphericalMath.ProjectTangent(heading, p, tan)) : 1f;
+                    float score = e + (back < -0.1f ? 4f : back < 0.5f ? 0.8f : 0f);
+                    if (score < bestScore) { bestScore = score; bestDir = d; bestTan = tan; bestE = e; }
+                }
+                if (data.IsWater(bestDir)) { pts.Add(bestDir); beds.Add(Mathf.Min(bed - 0.1f, bestE - 1f)); reached = true; break; }
+                if (!CanReshapeGround(bestDir, 4f, out _)) break;   // a settlement ahead: the river stops here
+                if (bestE > data.ElevationAt(p)) uphill++; else uphill = 0;
+                if (uphill > 6 || bestE - bed > 7f) break;            // a basin: it fills with a pond
+                bed = Mathf.Max(-1.5f, Mathf.Min(bed - 0.12f, bestE - 1.3f));
+                heading = bestTan;
+                p = bestDir;
+            }
+            if (pts.Count < 4) { message = "Звідси воді нікуди текти"; return false; }
+            if (data.Edits == null) data.Edits = new List<TerrainEdit>();
+            if (data.Edits.Count + pts.Count * 2 + 2 > PlanetEdits.MaxEdits) { message = "Планета втомилася від змін: більше змінювати її не можна"; return false; }
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                data.Edits.Add(new TerrainEdit(TerrainEdit.KindFlatten, pts[i], 3.4f, beds[i]));
+                float level = beds[i] + 0.9f;
+                if (level > 0.05f) data.Edits.Add(new TerrainEdit(TerrainEdit.KindLake, pts[i], 2.6f, level));
+                sum += pts[i];
+            }
+            if (!reached)
+            {
+                Vector3 last = pts[pts.Count - 1];
+                float lb = beds[beds.Count - 1];
+                data.Edits.Add(new TerrainEdit(TerrainEdit.KindFlatten, last, 9f, lb - 0.6f));
+                if (lb + 0.5f > 0.05f) data.Edits.Add(new TerrainEdit(TerrainEdit.KindLake, last, 8f, lb + 0.5f));
+            }
+            Vector3 center = sum.normalized;
+            float reach = 0f;
+            foreach (var q in pts) reach = Mathf.Max(reach, SphericalMath.ArcDistance(center, q, R));
+            reach += 12f;
+            TerrainFollower.Capture(_planet, center, reach);
+            PlanetBuilder.RebuildRegions(_planet, center, reach);
+            TerrainFollower.Apply(_planet);
+            _settlements.OnLakeCreated(pts[pts.Count / 2], 5f);
+            message = "Потекла нова річка завдовжки ≈" + (pts.Count * 3) + " кроків" + (reached ? ", до моря чи озера" : " — внизу вона розлилася ставком") +
+                      ". Поля біля води родять більше.";
+            return true;
+        }
+
+        bool ReshapePlanet(GodPower p, Vector3 dir, out string message)
+        {
+            message = null;
+            dir.Normalize();
+            var data = _planet.Data;
+            int kind = GodPowerInfo.TerrainKind(p);
+            float radius = GodPowerInfo.Radius(p);
+            float amount = GodPowerInfo.TerrainAmount(p);
+            bool height = kind == TerrainEdit.KindHeight || kind == TerrainEdit.KindFlatten;
+            if (height && !CanReshapeGround(dir, radius, out message)) return false;
+            if (data.Edits == null) data.Edits = new List<TerrainEdit>();
+            if (data.Edits.Count >= PlanetEdits.MaxEdits) { message = "Планета втомилася від змін: більше змінювати її не можна"; return false; }
+
+            float before = MeasureTerrain(kind == TerrainEdit.KindFlatten ? TerrainEdit.KindHeight : kind, dir);
+            bool wasWater = data.IsWater(dir);
+            float spread = 0f;
+            float lakeLevel = 0f;
+            if (p == GodPower.CreateLake)
+            {
+                if (wasWater) { message = "Тут уже є вода"; return false; }
+                // Stage 21: on high ground the lake stays up there: its water surface sits just below the lowest point
+                // of its banks; on low land it is dug down to the sea level as before
+                float rim = float.MaxValue;
+                SphericalMath.TangentBasis(dir, out var lt1, out var lt2);
+                for (int k = 0; k < 16; k++)
+                {
+                    float a = k * Mathf.PI / 8f;
+                    rim = Mathf.Min(rim, data.ElevationAt(SphericalMath.Rotate(dir, lt1 * Mathf.Cos(a) + lt2 * Mathf.Sin(a), radius * 0.95f / data.Radius)));
+                }
+                lakeLevel = Mathf.Min(rim - 0.4f, before + 0.4f);
+                if (lakeLevel > 1.0f) amount = lakeLevel - 2.3f;
+                else { lakeLevel = 0f; radius += Mathf.Clamp(before, 0f, 24f) * 0.55f; }
+            }
+            else if (p == GodPower.Flatten)
+            {
+                // Target: the average height of the circle; never below the shore (no accidental flooding)
+                float sum = 0f, lo = float.MaxValue, hi = float.MinValue;
+                int count = 0;
+                Vector3 t1 = Vector3.Cross(dir, Vector3.up);
+                if (t1.sqrMagnitude < 1e-4f) t1 = Vector3.Cross(dir, Vector3.right);
+                t1.Normalize();
+                Vector3 t2 = Vector3.Cross(dir, t1);
+                for (int ring = 0; ring <= 2; ring++)
+                {
+                    int steps = ring == 0 ? 1 : 8;
+                    for (int k = 0; k < steps; k++)
+                    {
+                        float a = k * Mathf.PI * 2f / steps;
+                        Vector3 tan = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
+                        Vector3 d = SphericalMath.Rotate(dir, tan, radius * 0.3f * ring / data.Radius);
+                        float e = data.ElevationAt(d);
+                        sum += e; count++;
+                        lo = Mathf.Min(lo, e); hi = Mathf.Max(hi, e);
+                    }
+                }
+                float avg = sum / Mathf.Max(1, count);
+                spread = hi - lo;
+                amount = Mathf.Max(avg, data.Settings.LandBase + 0.6f);
+                if (spread < 0.35f && !wasWater) { message = "Земля тут і так рівна"; return false; }
+            }
+
+            var edit = new TerrainEdit(kind, dir, radius, amount);
+            data.Edits.Add(edit);
+            TerrainEdit water = null;
+            if (lakeLevel > 0f) { water = new TerrainEdit(TerrainEdit.KindLake, dir, radius * 0.97f, lakeLevel); data.Edits.Add(water); }
+            float after = MeasureTerrain(kind == TerrainEdit.KindFlatten ? TerrainEdit.KindHeight : kind, dir);
+            bool isWater = data.IsWater(dir);
+            float minChange = kind == TerrainEdit.KindMoisture ? 0.01f : 0.1f;
+            string refuse = null;
+            if (p != GodPower.Flatten && Mathf.Abs(after - before) < minChange)
+                refuse = kind == TerrainEdit.KindMoisture ? "Земля тут і так волога" :
+                         kind == TerrainEdit.KindTemperature ? "Клімат тут уже не можна змінити сильніше" :
+                         amount > 0f ? "Вище земля тут уже не підніметься" : "Глибше земля тут уже не опуститься";
+            else if (p == GodPower.CreateLake && !isWater)
+                refuse = "Тут не вдалося викопати озеро";
+            else if (height && (amount < 0f || kind == TerrainEdit.KindFlatten))
+            {
+                string drowned = FloodedBy(dir, radius);
+                if (drowned != null) refuse = "Вода затопила б " + drowned + ": оберіть місце трохи далі від будинків";
+            }
+            if (refuse != null)
+            {
+                data.Edits.Remove(edit);
+                if (water != null) data.Edits.Remove(water);
+                message = refuse;
+                return false;
+            }
+
+            // Stage 17: everything standing on the ground moves with it
+            if (height) TerrainFollower.Capture(_planet, dir, radius);
+            PlanetBuilder.RebuildRegions(_planet, dir, radius);
+            if (height) TerrainFollower.Apply(_planet);
+            if (p == GodPower.CreateLake) _settlements.OnLakeCreated(dir, radius);
+
+            var sample = data.Sample(dir);
+            string biome = BiomeInfo.GetName(sample.Biome);
+            switch (p)
+            {
+                case GodPower.RaiseLand: message = wasWater && !isWater ? "З води піднявся новий острів" : "Земля піднялася"; break;
+                case GodPower.LowerLand: message = !wasWater && isWater ? "Земля опустилася, і її залила вода" : "Земля опустилася"; break;
+                case GodPower.CreateLake:
+                {
+                    var near = _settlements.NearestSettlement(dir, 140f);
+                    message = (lakeLevel > 0f ? "У горах з'явилося нове озеро" : "З'явилося нове озеро") + (near != null ? ": у «" + near.Name + "» тепер є вода й риба поруч" : "");
+                    break;
+                }
+                case GodPower.Flatten: message = wasWater && !isWater ? "З мілини піднявся рівний суходіл" : "Земля вирівнялася: рівне місце для будівель"; break;
+                case GodPower.Mountain: message = "Здійнялася нова гора (" + biome.ToLowerInvariant() + ")"; break;
+                case GodPower.Meteor: message = "Метеорит упав і залишив кратер"; break;
+                case GodPower.Warm:
+                    message = "Клімат потеплішав: тут тепер " + sample.TemperatureC.ToString("0") + " °C, " + biome.ToLowerInvariant(); break;
+                case GodPower.Cool:
+                    message = "Клімат похолоднішав: тут тепер " + sample.TemperatureC.ToString("0") + " °C, " + biome.ToLowerInvariant(); break;
+                case GodPower.Fertile:
+                    message = "Земля зволожилася: вологість " + (sample.Moisture * 100f).ToString("0") + "%, " + biome.ToLowerInvariant(); break;
+            }
+            return true;
+        }
+    }
+}

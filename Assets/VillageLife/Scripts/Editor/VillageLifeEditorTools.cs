@@ -273,6 +273,99 @@ public static class VillageLifeEditorTools
         var old = new TerrainEdit(TerrainEdit.KindFlatten, Vector3.up, 20f, 0f);
         Check("Plateau: old flatten edits keep their 55% flat top", old.PlateauWeight(Quaternion.AngleAxis(10.5f / pr * Mathf.Rad2Deg, Vector3.right) * Vector3.up, pr) > 0.99f);
 
+        // Stage 29: terrain edits merged per area (TerrainTileStore)
+        {
+            var rng29 = new System.Random(29);
+            Vector3 Near29(Vector3 c, float dist)
+            {
+                SphericalMath.TangentBasis(c, out var a1, out var a2);
+                float ang = (float)rng29.NextDouble() * Mathf.PI * 2f, r = dist * Mathf.Sqrt((float)rng29.NextDouble());
+                return SphericalMath.Rotate(c, a1 * Mathf.Cos(ang) + a2 * Mathf.Sin(ang), r / settings.Radius).normalized;
+            }
+            // the old way: one ordered list evaluated for every query
+            float Old29(PlanetData pd, List<TerrainEdit> list, Vector3 d)
+            {
+                float e = pd.BaseElevationAt(d), h = e;
+                if (!PlanetEdits.ApplyHeight(list, d, settings.Radius, ref h)) return e;
+                float r = Mathf.Clamp(h, Mathf.Min(e, pd.MinEditedElevation), Mathf.Max(e, pd.MaxEditedElevation));
+                if (r > -0.2f && r < settings.LandBase) r = r < (settings.LandBase - 0.2f) * 0.5f ? -0.2f : settings.LandBase;
+                return r;
+            }
+            Vector3 spot = new Vector3(0.7f, 0.7f, 0.15f).normalized, corner = new Vector3(1f, 1f, 1f).normalized;
+            var light = new List<TerrainEdit> { TerrainShaper.Plateau(spot, 24f, 20f, 6f), new TerrainEdit(TerrainEdit.KindHeight, Near29(spot, 30f), 16f, 5f),
+                                                new TerrainEdit(TerrainEdit.KindFlatten, corner, 20f, 4f), new TerrainEdit(TerrainEdit.KindHeight, corner, 12f, 3f) };
+            for (int i = 0; i < 12; i++) light.Add(TerrainShaper.Plateau(Near29(spot, 20f), 8f, 6f, 4f + i * 0.3f));
+            var pdA = new PlanetData(settings);
+            foreach (var e in light) pdA.Edits.Add(e.Clone());
+            pdA.CommitEdits();
+            float worst = 0f;
+            for (int i = 0; i < 600; i++) { var d = Near29(i % 2 == 0 ? spot : corner, 50f); worst = Mathf.Max(worst, Mathf.Abs(pdA.ElevationAt(d) - Old29(pdA, light, d))); }
+            Check("Terrain store: few edits give the same ground as the old list (also on a cube corner)", worst < 5e-3f, "max " + worst.ToString("0.00000"));
+
+            // 6000 brush strokes on one hill: the store keeps a bounded number of edits per area, new strokes still work
+            var pdB = new PlanetData(settings);
+            var heavy = new List<TerrainEdit>();
+            Vector3 p = spot;
+            for (int i = 0; i < 6000; i++)
+            {
+                p = Near29(p, 3.5f);
+                if (SphericalMath.ArcDistance(p, spot, settings.Radius) > 40f) p = spot;
+                var e = TerrainShaper.Plateau(p, 10f, 8f, i < 3000 ? 5f : 7.5f);
+                heavy.Add(e);
+                pdB.Edits.Add(e.Clone());
+                if (i % 50 == 49) pdB.CommitEdits();
+            }
+            pdB.CommitEdits();
+            float heavyWorst = 0f, sum = 0f;
+            for (int i = 0; i < 400; i++)
+            {
+                var d = Near29(spot, 45f);
+                float dh = Mathf.Abs(pdB.ElevationAt(d) - Old29(pdB, heavy, d));
+                heavyWorst = Mathf.Max(heavyWorst, dh); sum += dh;
+            }
+            Check("Terrain store: 6000 strokes accepted, edits per area bounded", heavy.Count == 6000 && pdB.Store.MaxOpsInATile <= TerrainTileStore.MaxOpsPerTile,
+                  "per tile " + pdB.Store.MaxOpsInATile + ", tiles " + pdB.Store.TileCount);
+            Check("Terrain store: merged areas match the old result (< 0.1 units)", heavyWorst < 0.1f, "max " + heavyWorst.ToString("0.0000") + " mean " + (sum / 400f).ToString("0.00000"));
+            Check("Terrain store: the last plateau is flat at its height", Mathf.Abs(pdB.ElevationAt(p) - 7.5f) < 1e-3f, pdB.ElevationAt(p).ToString("0.000"));
+
+            // an old save (one plain list, format 0) and a new save (tiles, format 2) give the same ground
+            var oldSave = new VillageLife.Saving.SaveGame { TerrainEdits = new List<TerrainEdit>(heavy) };
+            oldSave.TerrainEdits.Add(new TerrainEdit(TerrainEdit.KindLake, Near29(spot, 60f), 10f, 2f));
+            oldSave.TerrainEdits.Add(new TerrainEdit(TerrainEdit.KindTemperature, spot, 60f, 6f));
+            var oldBack = JsonUtility.FromJson<VillageLife.Saving.SaveGame>(JsonUtility.ToJson(oldSave));
+            var pdC = new PlanetData(settings);
+            pdC.LoadEdits(oldBack.TerrainEdits, oldBack.TerrainTiles, oldBack.TerrainFormat);
+            var newSave = new VillageLife.Saving.SaveGame { TerrainFormat = TerrainTileStore.SaveFormat };
+            pdC.ExportEdits(newSave.TerrainEdits, newSave.TerrainTiles);
+            var newBack = JsonUtility.FromJson<VillageLife.Saving.SaveGame>(JsonUtility.ToJson(newSave));
+            var pdD = new PlanetData(settings);
+            pdD.LoadEdits(newBack.TerrainEdits, newBack.TerrainTiles, newBack.TerrainFormat);
+            float diff = 0f;
+            for (int i = 0; i < 400; i++)
+            {
+                var d = Near29(spot, 70f);
+                diff = Mathf.Max(diff, Mathf.Abs(pdC.ElevationAt(d) - pdD.ElevationAt(d)));
+                diff = Mathf.Max(diff, Mathf.Abs(pdC.TemperatureAt(d, 0f) - pdD.TemperatureAt(d, 0f)));
+                if (pdC.IsWaterRaw(d) != pdD.IsWaterRaw(d)) diff = 99f;
+            }
+            Check("Terrain store: old save migrates, new save survives save and load", diff < 1e-4f && pdD.Store.HasLakes, "max " + diff.ToString("0.000000"));
+
+            // a lake inside a higher lake adds nothing (exact compaction)
+            var pdE = new PlanetData(settings);
+            pdE.Edits.Add(new TerrainEdit(TerrainEdit.KindLake, spot, 20f, 3f));
+            pdE.Edits.Add(new TerrainEdit(TerrainEdit.KindLake, spot, 5f, 2f));
+            pdE.CommitEdits();
+            Check("Terrain store: a lower lake inside a lake is merged", pdE.Store.Lakes.Count == 1);
+        }
+
+        // Stage 29: a baby in arms is never a target of its own
+        {
+            var baby = new VillagerData { Id = 9200 };
+            baby.CarrierId = 9201;
+            var walker = new VillagerData { Id = 9202 };
+            Check("Combat: a baby in arms is not a separate target, a baby on the ground is", baby.InArms && !walker.InArms);
+        }
+
         Object.DestroyImmediate(settings);
         Object.DestroyImmediate(human);
         string summary = "[VillageLife] Self-checks finished: " + pass + " passed, " + fail + " failed";

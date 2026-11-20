@@ -78,5 +78,23 @@ namespace VillageLife.World
             PlanetBuilder.RebuildRegions(planet, dir, e.Radius);
             TerrainFollower.Apply(planet);
         }
+
+        /// <summary>
+        /// Stage 29: several edits already added to PlanetData.Edits (one drag of the brush in one frame): the touched
+        /// chunks are rebuilt ONCE for all of them instead of once per imprint.
+        /// </summary>
+        public static void ApplyMany(Planet planet, System.Collections.Generic.List<TerrainEdit> edits)
+        {
+            if (planet == null || edits == null || edits.Count == 0) return;
+            Vector3 sum = Vector3.zero;
+            for (int i = 0; i < edits.Count; i++) sum += edits[i].Center.normalized;
+            Vector3 c = sum.sqrMagnitude > 1e-8f ? sum.normalized : edits[0].Center.normalized;
+            float reach = 0f;
+            for (int i = 0; i < edits.Count; i++)
+                reach = Mathf.Max(reach, SphericalMath.ArcDistance(c, edits[i].Center.normalized, planet.Data.Radius) + edits[i].Radius);
+            TerrainFollower.Capture(planet, c, reach);
+            PlanetBuilder.RebuildRegions(planet, c, reach);
+            TerrainFollower.Apply(planet);
+        }
     }
 }

@@ -6,7 +6,8 @@ namespace VillageLife.World
 {
     /// <summary>
     /// One divine change of the planet (design doc 25.11 "Changing the planet"): a smooth bump added to the
-    /// height, temperature or moisture field inside a spherical cap. Stored WHOLE in save files (JsonUtility).
+    /// height, temperature or moisture field inside a spherical cap. Stage 29: once committed it is kept by the tiles
+    /// of TerrainTileStore it reaches (and merged there with other edits of the same area); saved through the store.
     /// Falloff: Amount * (1 - (d/R)^2)^2, d = chord distance on the sea-level sphere (equals the arc distance
     /// for the small radii used by god powers).
     /// </summary>
@@ -99,8 +100,8 @@ namespace VillageLife.World
     /// <summary>Helpers for evaluating and copying lists of terrain edits.</summary>
     public static class PlanetEdits
     {
-        /// <summary>Safety cap on the number of stored edits (each edit costs a dot product per terrain query).</summary>
-        public const int MaxEdits = 3000;
+        // Stage 29: the cap of 3000 edits (MaxEdits) is gone: committed edits live per area in TerrainTileStore, so the
+        // cost of a terrain query no longer grows with the number of edits made on the planet.
         /// <summary>Total temperature change any point can receive from edits, °C.</summary>
         public const float MaxTemperatureShift = 30f;
 
@@ -185,6 +186,9 @@ namespace VillageLife.World
             }
             return list;
         }
+
+        /// <summary>Stage 29: the same test for one edit (loading the store keeps the saved indices).</summary>
+        public static bool IsValidEdit(TerrainEdit e) => e != null && IsValid(e);
 
         static bool IsValid(TerrainEdit e)
         {

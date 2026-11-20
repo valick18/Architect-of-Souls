@@ -1,0 +1,113 @@
+using UnityEngine;
+
+namespace VillageLife.UI
+{
+    /// <summary>Shared IMGUI styles (functional Stage 1 UI; to be migrated to UI Toolkit in the polish stage).</summary>
+    public static class UiStyles
+    {
+        public static GUIStyle Panel, Title, Label, Small, Header, Button, ButtonActive, Toast, Warning, PowerButton;
+        static Texture2D _white;
+
+        public static void Ensure()
+        {
+            if (Panel != null && Panel.normal.background != null) return;
+            Panel = new GUIStyle(GUI.skin.box) { padding = new RectOffset(12, 12, 10, 10), alignment = TextAnchor.UpperLeft };
+            Panel.normal.background = MakeTex(new Color(0.08f, 0.10f, 0.13f, 0.97f));
+            Title = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold };
+            Title.normal.textColor = new Color(1f, 0.92f, 0.75f);
+            Header = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold };
+            Header.normal.textColor = new Color(0.95f, 0.85f, 0.6f);
+            Label = new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true };
+            Label.normal.textColor = new Color(0.92f, 0.94f, 0.96f);
+            Small = new GUIStyle(Label) { fontSize = 13 };
+            Small.normal.textColor = new Color(0.70f, 0.75f, 0.80f);
+            Warning = new GUIStyle(Label) { fontSize = 14 };
+            Warning.normal.textColor = new Color(1f, 0.55f, 0.45f);
+            Button = new GUIStyle(GUI.skin.button) { fontSize = 14 };
+            ButtonActive = new GUIStyle(Button);
+            ButtonActive.normal.background = MakeTex(new Color(0.85f, 0.55f, 0.15f, 1f));
+            ButtonActive.normal.textColor = Color.white;
+            ButtonActive.hover.background = ButtonActive.normal.background;
+            ButtonActive.hover.textColor = Color.white;
+            PowerButton = new GUIStyle(Button) { fontSize = 12, wordWrap = true, alignment = TextAnchor.MiddleCenter };
+            PowerButton.normal.background = MakeTex(new Color(0.16f, 0.20f, 0.28f, 0.95f));
+            PowerButton.normal.textColor = new Color(1f, 0.93f, 0.8f);
+            PowerButton.hover.background = MakeTex(new Color(0.26f, 0.32f, 0.45f, 1f));
+            PowerButton.hover.textColor = Color.white;
+            ButtonActive.wordWrap = true;
+            ButtonActive.alignment = TextAnchor.MiddleCenter;
+            Toast = new GUIStyle(Label) { fontSize = 14, padding = new RectOffset(10, 10, 4, 4) };
+            Toast.normal.background = MakeTex(new Color(0f, 0f, 0f, 0.6f));
+        }
+
+        static Texture2D MakeTex(Color c)
+        {
+            var t = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+            t.SetPixel(0, 0, c);
+            t.Apply();
+            return t;
+        }
+
+        static Texture2D White
+        {
+            get
+            {
+                if (_white == null) _white = MakeTex(Color.white);
+                return _white;
+            }
+        }
+
+        public static void Bar(Rect r, float value01, Color color)
+        {
+            Color old = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.5f);
+            GUI.DrawTexture(r, White);
+            GUI.color = color;
+            GUI.DrawTexture(new Rect(r.x, r.y, r.width * Mathf.Clamp01(value01), r.height), White);
+            GUI.color = old;
+        }
+
+        /// <summary>Label + bar row for GUILayout areas.</summary>
+        public static void BarRow(string label, float value01, Color color)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, Small, GUILayout.Width(170));
+            Rect r = GUILayoutUtility.GetRect(120f, 12f, GUILayout.ExpandWidth(true));
+            r.y += 5f;
+            Bar(r, value01, color);
+            GUILayout.EndHorizontal();
+        }
+
+        /// <summary>Stage 19: a layout button with an icon on its left (menus in a human body and elsewhere).</summary>
+        public static bool IconButton(string icon, string label, GUIStyle style, float height)
+        {
+            bool click = GUILayout.Button("      " + label, style, GUILayout.Height(height));
+            Rect r = GUILayoutUtility.GetLastRect();
+            float sz = Mathf.Min(20f, r.height - 6f);
+            Icons.Draw(new Rect(r.x + 5f, r.y + (r.height - sz) * 0.5f, sz, sz), icon, !GUI.enabled);
+            return click;
+        }
+
+        /// <summary>Stage 17: icon + label + bar row (needs, skills, health on the villager card).</summary>
+        public static void BarRowIcon(string icon, string label, float value01, Color color)
+        {
+            GUILayout.BeginHorizontal();
+            Rect ir = GUILayoutUtility.GetRect(18f, 18f, GUILayout.Width(18f), GUILayout.Height(18f));
+            Icons.Draw(ir, icon);
+            GUILayout.Space(4f);
+            GUILayout.Label(label, Small, GUILayout.Width(150));
+            Rect r = GUILayoutUtility.GetRect(120f, 12f, GUILayout.ExpandWidth(true));
+            r.y += 5f;
+            Bar(r, value01, color);
+            GUILayout.EndHorizontal();
+        }
+
+        public static void Swatch(Rect r, Color c)
+        {
+            Color old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, White);
+            GUI.color = old;
+        }
+    }
+}

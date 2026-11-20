@@ -1,0 +1,279 @@
+using UnityEngine;
+
+namespace VillageLife.Graphics
+{
+    /// <summary>Buildings, construction sites, camp props, carried goods and effect meshes.</summary>
+    public static partial class AssetLibrary
+    {
+        public static readonly Color Wattle = new Color(0.58f, 0.43f, 0.28f);
+        public static readonly Color WattleDark = new Color(0.48f, 0.35f, 0.23f);
+        public static readonly Color Thatch = new Color(0.86f, 0.70f, 0.38f);
+        public static readonly Color ThatchDark = new Color(0.74f, 0.58f, 0.30f);
+        public static readonly Color Log = new Color(0.55f, 0.38f, 0.22f);
+        public static readonly Color LogDark = new Color(0.44f, 0.30f, 0.18f);
+        public static readonly Color Plank = new Color(0.64f, 0.48f, 0.30f);
+        public static readonly Color Stone = new Color(0.60f, 0.58f, 0.55f);
+        public static readonly Color StoneDark = new Color(0.47f, 0.46f, 0.44f);
+        public static readonly Color Door = new Color(0.30f, 0.20f, 0.13f);
+        public static readonly Color WindowGlow = new Color(1f, 0.78f, 0.42f);
+
+        /// <summary>Level 1: round wattle hut with a thatched cone roof. Level 2: log house with gable roof and chimney.</summary>
+        public static AssetMesh Hut(int level) => Hut(level, 0);
+
+        /// <summary>Stage 13: four looks of every home (palette swaps plus porches, shutters, sheds, flowers ...).</summary>
+        public static AssetMesh Hut(int level, int variant)
+        {
+            int v = ((variant % HouseVariants) + HouseVariants) % HouseVariants;
+            return Cached("hut" + level + "v" + v, () => level >= 2 ? BuildHouse(v) : BuildHut(v));
+        }
+
+        static AssetMesh BuildHut(int v)
+        {
+            var b = NewBuilder(HutRemap(v));
+            var rng = new System.Random(7);
+            int wall = b.Col(Wattle), wallDark = b.Col(WattleDark), roof = b.Col(Thatch), roofDark = b.Col(ThatchDark);
+            int door = b.Col(Door), stone = b.Col(StoneDark), win = b.Col(WindowGlow, 0.2f, 1.6f);
+            b.Cylinder(new Vector3(0f, -0.2f, 0f), 2.05f, 2.05f, 0.35f, 12, stone, stone, 0.03f, rng);
+            b.Cylinder(new Vector3(0f, 0.1f, 0f), 1.8f, 1.7f, 1.7f, 12, wall, wallDark, 0.02f, rng, wallDark);
+            b.Cylinder(new Vector3(0f, 1.6f, 0f), 2.45f, 0f, 2.3f, 12, roof, roofDark, 0.06f, rng, roofDark);
+            b.Cylinder(new Vector3(0f, 1.45f, 0f), 2.5f, 2.3f, 0.25f, 12, roofDark, roofDark, 0.05f, rng);
+            b.Cylinder(new Vector3(0f, 3.6f, 0f), 0.22f, 0.05f, 0.55f, 6, roofDark);
+            b.Box(new Vector3(0f, 0.75f, 1.72f), new Vector3(0.75f, 1.3f, 0.12f), door);
+            b.Box(new Vector3(1.25f, 1.05f, 1.2f), new Vector3(0.35f, 0.3f, 0.1f), win);
+            b.Beam(new Vector3(-0.5f, 0.1f, 1.9f), new Vector3(-0.5f, 1.55f, 1.9f), 0.07f, 5, b.Col(LogDark));
+            b.Beam(new Vector3(0.5f, 0.1f, 1.9f), new Vector3(0.5f, 1.55f, 1.9f), 0.07f, 5, b.Col(LogDark));
+            HutExtras(b, v);
+            return b.Build("Hut" + v);
+        }
+
+        static AssetMesh BuildHouse(int v)
+        {
+            var b = NewBuilder(HouseRemap(v));
+            int log = b.Col(Log), logDark = b.Col(LogDark), roof = b.Col(new Color(0.55f, 0.30f, 0.20f)), roofDark = b.Col(new Color(0.45f, 0.24f, 0.16f));
+            int stone = b.Col(Stone), stoneDark = b.Col(StoneDark), door = b.Col(Door), win = b.Col(WindowGlow, 0.2f, 1.6f);
+            b.Box(new Vector3(0f, -0.05f, 0f), new Vector3(4.6f, 0.5f, 3.8f), stoneDark, stone);
+            for (int i = 0; i < 6; i++)
+            {
+                float y = 0.35f + i * 0.36f;
+                int c = (i & 1) == 0 ? log : logDark;
+                b.Beam(new Vector3(-2.15f, y, 1.75f), new Vector3(2.15f, y, 1.75f), 0.19f, 6, c);
+                b.Beam(new Vector3(-2.15f, y, -1.75f), new Vector3(2.15f, y, -1.75f), 0.19f, 6, c);
+                b.Beam(new Vector3(-2.0f, y + 0.18f, -1.9f), new Vector3(-2.0f, y + 0.18f, 1.9f), 0.19f, 6, c);
+                b.Beam(new Vector3(2.0f, y + 0.18f, -1.9f), new Vector3(2.0f, y + 0.18f, 1.9f), 0.19f, 6, c);
+            }
+            b.Box(new Vector3(0f, 1.3f, 0f), new Vector3(3.9f, 2.2f, 3.4f), logDark);
+            // Gable roof: two slanted slabs + triangular gables
+            float ry = 2.55f, ridge = 4.1f, over = 2.5f, half = 2.3f;
+            Vector3 inside = new Vector3(0f, 3f, 0f);
+            b.Quad(new Vector3(-over, ry, -half - 0.3f), new Vector3(over, ry, -half - 0.3f), new Vector3(over, ridge, 0f), new Vector3(-over, ridge, 0f), roof, inside);
+            b.Quad(new Vector3(-over, ry, half + 0.3f), new Vector3(over, ry, half + 0.3f), new Vector3(over, ridge, 0f), new Vector3(-over, ridge, 0f), roofDark, inside);
+            b.Quad(new Vector3(-over, ry - 0.18f, -half - 0.3f), new Vector3(over, ry - 0.18f, -half - 0.3f), new Vector3(over, ry, -half - 0.3f), new Vector3(-over, ry, -half - 0.3f), roofDark, inside);
+            b.Quad(new Vector3(-over, ry - 0.18f, half + 0.3f), new Vector3(over, ry - 0.18f, half + 0.3f), new Vector3(over, ry, half + 0.3f), new Vector3(-over, ry, half + 0.3f), roofDark, inside);
+            b.Tri(new Vector3(-2.1f, ry, -1.9f), new Vector3(-2.1f, ry, 1.9f), new Vector3(-2.1f, ridge - 0.1f, 0f), logDark, inside);
+            b.Tri(new Vector3(2.1f, ry, -1.9f), new Vector3(2.1f, ry, 1.9f), new Vector3(2.1f, ridge - 0.1f, 0f), logDark, inside);
+            b.Box(new Vector3(1.3f, 3.7f, -0.9f), new Vector3(0.6f, 1.6f, 0.6f), stone, stoneDark);
+            b.Box(new Vector3(0f, 0.95f, 1.98f), new Vector3(0.9f, 1.5f, 0.12f), door);
+            b.Box(new Vector3(-1.2f, 1.45f, 1.98f), new Vector3(0.55f, 0.5f, 0.1f), win);
+            b.Box(new Vector3(1.2f, 1.45f, 1.98f), new Vector3(0.55f, 0.5f, 0.1f), win);
+            b.Box(new Vector3(2.12f, 1.45f, 0f), new Vector3(0.1f, 0.5f, 0.6f), win);
+            HouseExtras(b, v);
+            return b.Build("House" + v);
+        }
+
+        public static AssetMesh Storehouse() => Cached("store", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int log = b.Col(Log), logDark = b.Col(LogDark), plank = b.Col(Plank), roof = b.Col(Thatch), roofDark = b.Col(ThatchDark);
+            int barrel = b.Col(new Color(0.50f, 0.33f, 0.18f)), hoop = b.Col(new Color(0.30f, 0.30f, 0.32f), 0.4f), sack = b.Col(new Color(0.85f, 0.76f, 0.56f));
+            for (int x = -1; x <= 1; x += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    b.Beam(new Vector3(x * 2f, -0.2f, z * 1.5f), new Vector3(x * 2f, 0.7f, z * 1.5f), 0.15f, 6, logDark);
+            b.Box(new Vector3(0f, 0.75f, 0f), new Vector3(4.6f, 0.2f, 3.6f), plank);
+            b.Box(new Vector3(0f, 1.75f, -0.2f), new Vector3(4.0f, 1.8f, 2.6f), log, logDark);
+            Vector3 inside = new Vector3(0f, 3f, 0f);
+            b.Quad(new Vector3(-2.4f, 2.6f, -1.9f), new Vector3(2.4f, 2.6f, -1.9f), new Vector3(2.4f, 3.7f, -0.2f), new Vector3(-2.4f, 3.7f, -0.2f), roof, inside);
+            b.Quad(new Vector3(-2.4f, 2.6f, 1.5f), new Vector3(2.4f, 2.6f, 1.5f), new Vector3(2.4f, 3.7f, -0.2f), new Vector3(-2.4f, 3.7f, -0.2f), roofDark, inside);
+            b.Tri(new Vector3(-2.0f, 2.65f, -1.5f), new Vector3(-2.0f, 2.65f, 1.1f), new Vector3(-2.0f, 3.6f, -0.2f), logDark, inside);
+            b.Tri(new Vector3(2.0f, 2.65f, -1.5f), new Vector3(2.0f, 2.65f, 1.1f), new Vector3(2.0f, 3.6f, -0.2f), logDark, inside);
+            b.Box(new Vector3(0f, 1.5f, 1.12f), new Vector3(1.2f, 1.3f, 0.1f), b.Col(Door));
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 p = new Vector3(-1.6f + i * 0.7f, 0.85f, 1.45f);
+                b.Cylinder(p, 0.28f, 0.3f, 0.75f, 8, barrel, barrel);
+                b.Cylinder(p + Vector3.up * 0.15f, 0.31f, 0.31f, 0.06f, 8, hoop);
+                b.Cylinder(p + Vector3.up * 0.55f, 0.31f, 0.31f, 0.06f, 8, hoop);
+            }
+            b.Blob(new Vector3(1.5f, 1.05f, 1.4f), new Vector3(0.35f, 0.3f, 0.3f), 1, 0.15f, 3, sack);
+            b.Blob(new Vector3(1.0f, 1.0f, 1.5f), new Vector3(0.3f, 0.26f, 0.28f), 1, 0.15f, 4, sack);
+            return b.Build("Storehouse");
+        });
+
+        /// <summary>Stakes, a rope ring and a log pile marking a building site.</summary>
+        public static AssetMesh ConstructionSite(float radius) => Cached("site" + Mathf.RoundToInt(radius * 10f), () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int stake = b.Col(LogDark), rope = b.Col(new Color(0.85f, 0.78f, 0.55f)), log = b.Col(Log), dirt = b.Col(new Color(0.50f, 0.40f, 0.28f));
+            b.Cylinder(new Vector3(0f, -0.25f, 0f), radius + 0.2f, radius + 0.1f, 0.3f, 14, dirt);
+            const int n = 8;
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * Mathf.PI * 2f / n, a2 = (i + 1) * Mathf.PI * 2f / n;
+                Vector3 p = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius;
+                Vector3 q = new Vector3(Mathf.Cos(a2), 0f, Mathf.Sin(a2)) * radius;
+                b.Beam(p, p + Vector3.up * 0.9f, 0.06f, 4, stake);
+                b.Beam(p + Vector3.up * 0.75f, q + Vector3.up * 0.75f, 0.025f, 3, rope);
+            }
+            for (int i = 0; i < 4; i++)
+                b.Beam(new Vector3(-radius * 0.9f, 0.15f + (i % 2) * 0.25f, 0.4f + i * 0.26f), new Vector3(-radius * 0.9f + 1.5f, 0.15f + (i % 2) * 0.25f, 0.4f + i * 0.26f), 0.13f, 6, log);
+            return b.Build("ConstructionSite");
+        });
+
+        public static AssetMesh CampfireBase() => Cached("campfire", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int stone = b.Col(Stone), stoneDark = b.Col(StoneDark), log = b.Col(LogDark), ash = b.Col(new Color(0.18f, 0.16f, 0.15f));
+            int ember = b.Col(new Color(1f, 0.35f, 0.08f), 0.2f, 2.5f);
+            for (int i = 0; i < 9; i++)
+            {
+                float a = i * Mathf.PI * 2f / 9f;
+                b.Blob(new Vector3(Mathf.Cos(a) * 0.85f, 0.1f, Mathf.Sin(a) * 0.85f), new Vector3(0.24f, 0.18f, 0.22f), 0, 0.25f, 700 + i, (i & 1) == 0 ? stone : stoneDark, -1, 0f, -0.4f);
+            }
+            b.Cylinder(new Vector3(0f, -0.05f, 0f), 0.7f, 0.65f, 0.08f, 10, ash);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * Mathf.PI * 0.5f + 0.3f;
+                b.Beam(new Vector3(Mathf.Cos(a) * 0.6f, 0.05f, Mathf.Sin(a) * 0.6f), new Vector3(0f, 0.55f, 0f), 0.08f, 5, log);
+            }
+            for (int i = 0; i < 6; i++) b.Octa(new Vector3(Mathf.Cos(i) * 0.3f, 0.06f, Mathf.Sin(i * 1.3f) * 0.3f), 0.07f, ember);
+            // log benches around the fire
+            for (int i = 0; i < 3; i++)
+            {
+                float a = i * Mathf.PI * 2f / 3f + 0.5f;
+                Vector3 c = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 2.4f;
+                Vector3 t = new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a)) * 0.8f;
+                b.Beam(c - t + Vector3.up * 0.2f, c + t + Vector3.up * 0.2f, 0.2f, 7, b.Col(Log));
+            }
+            return b.Build("Campfire");
+        });
+
+        public static AssetMesh Flame() => Cached("flame", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int outer = b.Col(new Color(1f, 0.45f, 0.08f), 0f, 3.2f), inner = b.Col(new Color(1f, 0.85f, 0.35f), 0f, 4f);
+            b.Cylinder(Vector3.zero, 0.42f, 0f, 1.1f, 6, outer, outer, 0.2f, new System.Random(3));
+            b.Cylinder(new Vector3(0.12f, 0f, 0.05f), 0.26f, 0f, 0.8f, 5, inner, inner, 0.2f, new System.Random(4));
+            b.Cylinder(new Vector3(-0.15f, 0f, -0.1f), 0.22f, 0f, 0.7f, 5, outer, outer, 0.2f, new System.Random(5));
+            return b.Build("Flame");
+        });
+
+        public static AssetMesh FoodBasket() => Cached("basket", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int weave = b.Col(new Color(0.72f, 0.55f, 0.32f)), dark = b.Col(new Color(0.58f, 0.43f, 0.25f)), berry = b.Col(BerryRed, 0.5f);
+            b.Cylinder(Vector3.zero, 0.45f, 0.6f, 0.55f, 10, weave, dark, 0f, null, dark);
+            for (int i = 0; i < 10; i++) b.Octa(new Vector3(Mathf.Cos(i * 2.1f) * 0.32f, 0.58f + (i % 3) * 0.05f, Mathf.Sin(i * 2.1f) * 0.32f), 0.09f, berry);
+            return b.Build("FoodBasket");
+        });
+
+        public static AssetMesh LogPiece() => Cached("log", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            b.Beam(new Vector3(-0.8f, 0f, 0f), new Vector3(0.8f, 0f, 0f), 0.16f, 7, b.Col(Log));
+            return b.Build("Log");
+        });
+
+        public static AssetMesh FishingDock() => Cached("dock", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int plank = b.Col(Plank), post = b.Col(LogDark), rope = b.Col(new Color(0.85f, 0.78f, 0.55f));
+            for (int i = 0; i < 6; i++) b.Box(new Vector3(-1.1f + i * 0.44f, 0.3f, 0f), new Vector3(0.4f, 0.08f, 1.1f), (i & 1) == 0 ? plank : post);
+            b.Beam(new Vector3(1.2f, -0.6f, 0.55f), new Vector3(1.2f, 0.9f, 0.55f), 0.09f, 5, post);
+            b.Beam(new Vector3(1.2f, -0.6f, -0.55f), new Vector3(1.2f, 0.9f, -0.55f), 0.09f, 5, post);
+            b.Beam(new Vector3(-0.3f, 0.35f, 0.4f), new Vector3(1.8f, 1.6f, 0.8f), 0.03f, 4, post);
+            b.Beam(new Vector3(1.8f, 1.6f, 0.8f), new Vector3(1.9f, -0.2f, 0.8f), 0.008f, 3, rope);
+            return b.Build("Dock");
+        });
+
+        public static AssetMesh FishProp() => Cached("fish", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int silver = b.Col(new Color(0.70f, 0.76f, 0.82f), 0.7f), fin = b.Col(new Color(0.55f, 0.62f, 0.70f), 0.5f);
+            b.Blob(new Vector3(0f, 0.1f, 0f), new Vector3(0.32f, 0.1f, 0.12f), 1, 0f, 1, silver);
+            b.Tri(new Vector3(-0.3f, 0.1f, 0f), new Vector3(-0.48f, 0.22f, 0f), new Vector3(-0.48f, -0.02f, 0f), fin, new Vector3(0f, 0.1f, 0.05f));
+            b.Tri(new Vector3(-0.3f, 0.1f, 0f), new Vector3(-0.48f, -0.02f, 0f), new Vector3(-0.48f, 0.22f, 0f), fin, new Vector3(0f, 0.1f, -0.05f));
+            return b.Build("Fish");
+        });
+
+        public static AssetMesh WaterSpring() => Cached("spring", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int stone = b.Col(Stone), dark = b.Col(StoneDark), water = b.Col(new Color(0.35f, 0.65f, 0.95f), 0.9f);
+            for (int i = 0; i < 7; i++)
+            {
+                float a = i * Mathf.PI * 2f / 7f;
+                b.Blob(new Vector3(Mathf.Cos(a) * 0.75f, 0.05f, Mathf.Sin(a) * 0.75f), new Vector3(0.25f, 0.2f, 0.22f), 0, 0.3f, 800 + i, (i & 1) == 0 ? stone : dark, -1, 0f, -0.4f);
+            }
+            b.Cylinder(new Vector3(0f, 0f, 0f), 0.6f, 0.6f, 0.06f, 10, water);
+            return b.Build("Spring");
+        });
+
+        public static AssetMesh Den() => Cached("den", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int dark = b.Col(new Color(0.26f, 0.24f, 0.23f)), darker = b.Col(new Color(0.16f, 0.15f, 0.15f)), bone = b.Col(new Color(0.93f, 0.91f, 0.84f));
+            b.Blob(new Vector3(0f, 0.6f, -0.3f), new Vector3(3.0f, 1.9f, 2.4f), 1, 0.25f, 901, dark, darker, 0.4f, -0.3f);
+            b.Blob(new Vector3(0f, 0.5f, 1.6f), new Vector3(1.0f, 0.9f, 0.5f), 0, 0.1f, 902, darker);
+            for (int i = 0; i < 7; i++)
+            {
+                float a = i * Mathf.PI * 2f / 7f;
+                b.Blob(new Vector3(Mathf.Cos(a) * 3.2f, 0.25f, Mathf.Sin(a) * 3.0f), new Vector3(0.8f, 0.55f, 0.7f), 0, 0.3f, 910 + i, dark, darker, 0.5f, -0.4f);
+            }
+            for (int i = 0; i < 4; i++)
+                b.Beam(new Vector3(-1.2f + i * 0.8f, 0.06f, 2.3f), new Vector3(-0.9f + i * 0.8f, 0.06f, 2.8f), 0.05f, 4, bone);
+            return b.Build("Den");
+        });
+
+        public static AssetMesh CarryLogs() => Cached("carrylogs", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int log = b.Col(Log);
+            for (int i = 0; i < 3; i++) b.Beam(new Vector3(-0.35f, i * 0.12f, (i - 1) * 0.12f), new Vector3(0.35f, i * 0.12f, (i - 1) * 0.12f), 0.07f, 6, log);
+            return b.Build("CarryLogs");
+        });
+
+        public static AssetMesh CarryBasket() => Cached("carrybasket", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int weave = b.Col(new Color(0.72f, 0.55f, 0.32f)), berry = b.Col(BerryRed, 0.5f);
+            b.Cylinder(Vector3.zero, 0.16f, 0.2f, 0.2f, 8, weave);
+            for (int i = 0; i < 5; i++) b.Octa(new Vector3(Mathf.Cos(i * 1.3f) * 0.1f, 0.21f, Mathf.Sin(i * 1.3f) * 0.1f), 0.05f, berry);
+            return b.Build("CarryBasket");
+        });
+
+        /// <summary>Zig-zag emissive bolt from (0,0,0) up to (0,height,0).</summary>
+        public static AssetMesh Lightning(int seed, float height)
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            var rng = new System.Random(seed);
+            int col = b.Col(new Color(0.75f, 0.85f, 1f), 0f, 6f);
+            Vector3 p = Vector3.zero;
+            int steps = 9;
+            for (int i = 0; i < steps; i++)
+            {
+                Vector3 q = new Vector3(((float)rng.NextDouble() - 0.5f) * 3f, height * (i + 1) / steps, ((float)rng.NextDouble() - 0.5f) * 3f);
+                if (i == steps - 1) q = new Vector3(0f, height, 0f);
+                b.Beam(p, q, 0.12f, 4, col);
+                p = q;
+            }
+            return b.Build("Lightning");
+        }
+
+        /// <summary>Open-ended cylinder used with the glow material for divine light beams.</summary>
+        public static Mesh BeamMesh() => Cached("beam", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            b.Cylinder(Vector3.zero, 1f, 1f, 1f, 16, b.Col(Color.white));
+            return b.Build("Beam");
+        }).Mesh;
+    }
+}

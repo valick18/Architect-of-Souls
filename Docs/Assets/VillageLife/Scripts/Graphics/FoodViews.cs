@@ -1,0 +1,401 @@
+using System.Collections.Generic;
+using UnityEngine;
+using VillageLife.Buildings;
+using VillageLife.Core;
+using VillageLife.Economy;
+using VillageLife.Settlements;
+using VillageLife.World;
+
+namespace VillageLife.Graphics
+{
+    /// <summary>
+    /// Stage 18: the plants of a field. Rows of the chosen crop, each plant at the field's growth stage: bare
+    /// furrows while it is ploughed, seeds, sprouts, young plants, ripening and ready crops (golden wheat, rice in
+    /// the paddy, potato flowers, carrot tops, cabbage heads, beet, onions, a meadow of flowers), stubble after
+    /// the harvest. Harvested units remove plants row by row. Colours fade in autumn, nothing green in winter.
+    /// </summary>
+    public sealed class FieldView : MonoBehaviour
+    {
+        BuildingData _b;
+        int _crop = -99, _stage = -1, _shown = -1;
+        float _timer;
+        readonly List<GameObject> _plants = new List<GameObject>();
+        Transform _root;
+
+        public void Init(BuildingData b) { _b = b; }
+
+        void Update()
+        {
+            _timer -= Time.deltaTime;
+            if (_timer > 0f || _b == null) return;
+            _timer = 0.6f;
+            int crop = _b.Crop, stage = _b.CropStage;
+            if (crop != _crop || stage != _stage) Rebuild(crop, stage);
+            // harvested part disappears (the node empties while people carry the crop away)
+            if (stage == 5 && crop != (int)CropKind.Flowers)
+            {
+                var rt = GameRoot.Instance != null && GameRoot.Instance.SettlementSystem != null ? GameRoot.Instance.SettlementSystem.GetRuntime(_b.SettlementId) : null;
+                var n = rt != null ? rt.GetNode(_b.NodeId) : null;
+                float k = n != null && n.MaxAmount > 0f ? Mathf.Clamp01(n.Amount / n.MaxAmount) : 1f;
+                int show = Mathf.CeilToInt(_plants.Count * k);
+                if (show != _shown)
+                {
+                    _shown = show;
+                    for (int i = 0; i < _plants.Count; i++) if (_plants[i] != null) _plants[i].SetActive(i < show);
+                }
+            }
+        }
+
+        void Rebuild(int crop, int stage)
+        {
+            _crop = crop; _stage = stage; _shown = -1;
+            if (_root != null) Destroy(_root.gameObject);
+            _plants.Clear();
+            _root = new GameObject("Crops").transform;
+            _root.SetParent(transform, false);
+            if (crop < 0 || stage == 0) return;
+            var kind = (CropKind)Mathf.Clamp(crop, 0, CropInfo.Count - 1);
+            if (stage >= 6)
+            {
+                // stubble: short dry stalks
+                var stub = CropPlantOrNull(CropKind.Wheat, 2, 0);
+                for (int i = 0; i < 24 && stub != null; i++)
+                    _plants.Add(stub.Spawn("Stubble", _root, Pos(i, 24), Quaternion.Euler(0f, i * 37f, 0f), new Vector3(1f, 0.35f, 1f), false));
+                return;
+            }
+            int s = Mathf.Clamp(stage, 1, 5);
+            int rows = kind == CropKind.Cabbage ? 5 : 6, perRow = kind == CropKind.Cabbage ? 8 : kind == CropKind.Wheat || kind == CropKind.Rice || kind == CropKind.Flowers ? 13 : 10;
+            for (int r = 0; r < rows; r++)
+                for (int i = 0; i < perRow; i++)
+                {
+                    var mesh = CropPlantOrNull(kind, s, (r + i) % 3);
+                    if (mesh == null) continue;
+                    float x = -3.2f + i * (6.4f / (perRow - 1));
+                    float z = -3.0f + r * (6.0f / (rows - 1));
+                    float y = kind == CropKind.Rice ? 0.14f : 0.16f;
+                    _plants.Add(mesh.Spawn("Plant", _root, new Vector3(x + Mathf.Sin(i * 7.1f + r) * 0.08f, y, z), Quaternion.Euler(0f, (i * 53 + r * 17) % 360, 0f), Vector3.one * (0.9f + ((i + r) % 4) * 0.06f), false));
+                }
+        }
+
+        static AssetMesh CropPlantOrNull(CropKind c, int stage, int v)
+        {
+            try { return AssetLibrary.CropPlant(c, stage, v); } catch { return null; }
+        }
+
+        static Vector3 Pos(int i, int n) => new Vector3(-3.2f + (i % 6) * 1.28f, 0.16f, -3f + (i / 6) * 2f);
+    }
+
+    /// <summary>
+    /// Stage 18: life of the food workshops: windmill sails turn while it grinds, bakery and smokehouse chimneys
+    /// smoke while they work, and bees fly out of the apiary's hives to the flower fields and back.
+    /// </summary>
+    public sealed class WorkshopFx : MonoBehaviour
+    {
+        BuildingData _b;
+        Transform _sails;
+        float _spin, _smokeTimer, _beeTimer;
+        Vector3 _chimney;
+        readonly List<Bee> _bees = new List<Bee>();
+        static Material _beeMat;
+
+        sealed class Bee
+        {
+            public Transform T;
+            public Vector3 Home, Target;
+            public float T01, Speed, Phase;
+            public bool Out;
+        }
+
+        public void Init(BuildingData b, Transform model)
+        {
+            _b = b;
+            switch (b.Type)
+            {
+                case BuildingType.Windmill:
+                    _sails = AssetLibrary.WindmillSails().Spawn("Sails", model, new Vector3(0f, 5.2f, 1.75f), Quaternion.identity, Vector3.one).transform;
+                    break;
+                case BuildingType.Watermill:   // Stage 21: the wheel at the side turns with the water
+                    _sails = AssetLibrary.WaterWheel().Spawn("Wheel", model, new Vector3(2.55f, 1.3f, 0f), Quaternion.Euler(0f, 90f, 0f), Vector3.one).transform;
+                    break;
+                case BuildingType.Bakery: _chimney = new Vector3(1.4f, 4.6f, -0.6f); break;
+                case BuildingType.Smokehouse: _chimney = new Vector3(0f, 3.4f, 0f); break;
+                case BuildingType.Dairy: _chimney = Vector3.zero; break;
+            }
+        }
+
+        void Update()
+        {
+            if (_b == null) return;
+            float dt = Time.deltaTime;
+            bool working = _b.Producing && _b.Usable && !_b.Burned;
+            if (_sails != null)
+            {
+                _spin = Mathf.MoveTowards(_spin, working ? 70f : 6f, dt * 25f);
+                _sails.Rotate(0f, 0f, _spin * dt, Space.Self);
+            }
+            if (_chimney != Vector3.zero && working)
+            {
+                _smokeTimer -= dt;
+                if (_smokeTimer <= 0f)
+                {
+                    _smokeTimer = 0.7f;
+                    GestureFx.Dust(transform.TransformPoint(_chimney), transform.up);
+                }
+            }
+            if (_b.Type == BuildingType.Apiary) UpdateBees(dt, working);
+        }
+
+        void UpdateBees(float dt, bool working)
+        {
+            if (_beeMat == null) _beeMat = MaterialFactory.GetLit(new Color(0.95f, 0.75f, 0.15f), 0.2f, 1.5f);
+            int want = working ? 14 : 3;
+            _beeTimer -= dt;
+            if (_bees.Count < want && _beeTimer <= 0f)
+            {
+                _beeTimer = 0.3f;
+                var t = PrimitiveFactory.Create("Bee", PrimitiveType.Sphere, transform, Vector3.zero, new Vector3(0.09f, 0.07f, 0.13f), _beeMat).transform;
+                var mr = t.GetComponent<MeshRenderer>();
+                if (mr != null) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var home = AssetLibrary.HivePos(_bees.Count % 6) + new Vector3(0f, 0.6f, 0.35f);
+                _bees.Add(new Bee { T = t, Home = home, Target = FlowerTarget(), T01 = Random.value, Speed = 0.25f + Random.value * 0.2f, Phase = Random.value * 10f, Out = true });
+            }
+            for (int i = 0; i < _bees.Count; i++)
+            {
+                var b = _bees[i];
+                if (b.T == null) continue;
+                b.T01 += dt * b.Speed * (b.Out ? 1f : 1.2f);
+                if (b.T01 >= 1f) { b.T01 = 0f; b.Out = !b.Out; if (b.Out) b.Target = FlowerTarget(); }
+                Vector3 a = b.Out ? b.Home : b.Target, c = b.Out ? b.Target : b.Home;
+                Vector3 p = Vector3.Lerp(a, c, Mathf.SmoothStep(0f, 1f, b.T01));
+                p += new Vector3(Mathf.Sin(Time.time * 9f + b.Phase) * 0.25f, Mathf.Sin(b.T01 * Mathf.PI) * 1.6f + Mathf.Sin(Time.time * 13f + b.Phase) * 0.12f, Mathf.Cos(Time.time * 7f + b.Phase) * 0.25f);
+                Vector3 prev = b.T.localPosition;
+                b.T.localPosition = p;
+                if ((p - prev).sqrMagnitude > 1e-6f) b.T.localRotation = Quaternion.LookRotation(p - prev, Vector3.up);
+            }
+            if (!working && _bees.Count > want)
+            {
+                var last = _bees[_bees.Count - 1];
+                if (last.T != null) Destroy(last.T.gameObject);
+                _bees.RemoveAt(_bees.Count - 1);
+            }
+        }
+
+        /// <summary>A flower field of the village within reach (local space), or a spot in the meadow around the apiary.</summary>
+        Vector3 FlowerTarget()
+        {
+            var root = GameRoot.Instance;
+            var s = root != null && root.SettlementSystem != null ? root.SettlementSystem.GetSettlement(_b.SettlementId) : null;
+            if (s != null && root.World != null)
+            {
+                var options = new List<Vector3>();
+                foreach (var f in s.Buildings)
+                    if (f != null && f.Type == BuildingType.Farm && f.Crop == (int)CropKind.Flowers && f.CropStage >= 3)
+                    {
+                        root.World.TryGetGround(f.Position, out var g, out _);
+                        Vector3 local = transform.InverseTransformPoint(g);
+                        if (local.magnitude < 45f) options.Add(local + new Vector3(Random.Range(-3f, 3f), 0.6f, Random.Range(-3f, 3f)));
+                    }
+                if (options.Count > 0) return options[Random.Range(0, options.Count)];
+            }
+            float a = Random.value * Mathf.PI * 2f, r = Random.Range(4f, 10f);
+            return new Vector3(Mathf.Cos(a) * r, 0.5f, Mathf.Sin(a) * r);
+        }
+    }
+
+    /// <summary>
+    /// Stage 18: the storehouse shows what it holds. In front of it and under its porch stand sacks of grain and
+    /// flour, crates of potatoes, carrots, cabbage, beet, onions and fruit, baskets of berries and eggs, loaves,
+    /// cheese wheels, churns, smoked meat and fish, jars of honey and jam: one stack per few units, up to six of a
+    /// kind, so a full store looks full and an empty one looks empty.
+    /// </summary>
+    public sealed class StoreGoodsView : MonoBehaviour
+    {
+        SettlementData _s;
+        float _timer;
+        readonly int[] _shown = new int[FoodInfo.Count];
+        readonly List<GameObject>[] _props = new List<GameObject>[FoodInfo.Count];
+        public const float UnitsPerStack = 6f;
+
+        public void Init(SettlementData s)
+        {
+            _s = s;
+            for (int i = 0; i < _shown.Length; i++) _shown[i] = -1;
+        }
+
+        void Update()
+        {
+            _timer -= Time.deltaTime;
+            if (_timer > 0f || _s == null) return;
+            _timer = 1f;
+            for (int i = 0; i < FoodInfo.Count; i++)
+            {
+                int n = Mathf.Clamp(Mathf.CeilToInt(_s.Stock.GetFood((FoodKind)i) / UnitsPerStack), 0, 6);
+                if (n == _shown[i]) continue;
+                _shown[i] = n;
+                if (_props[i] == null) _props[i] = new List<GameObject>();
+                var list = _props[i];
+                while (list.Count < n)
+                {
+                    int k = list.Count;
+                    list.Add(AssetLibrary.FoodProp((FoodKind)i).Spawn("Food_" + (FoodKind)i, transform, Slot(i, k), Quaternion.Euler(0f, (i * 41 + k * 67) % 360, 0f), Vector3.one, false));
+                }
+                for (int k = 0; k < list.Count; k++) if (list[k] != null) list[k].SetActive(k < n);
+            }
+        }
+
+        /// <summary>Each kind has its own little place: a row of stacks in front of the store (and on the porch).</summary>
+        static Vector3 Slot(int kind, int k)
+        {
+            int col = kind % 6, row = kind / 6;
+            float x = -2.4f + col * 0.95f + (k % 2) * 0.42f;
+            float z = 2.3f + row * 0.85f + (k / 2) * 0.28f;
+            return new Vector3(x, 0.02f + (k / 4) * 0.3f, z);
+        }
+    }
+
+    /// <summary>
+    /// Stage 18: wild birds. Now and then a small flock (sparrows, crows, white storks, gulls by the water) flies
+    /// over the village near the camera, flapping and gliding, changing course; some birds land on a roof, a tree
+    /// or the ground for a while and fly off again. At most two flocks at once, nothing when the camera is far.
+    /// </summary>
+    public sealed class BirdSystem : MonoBehaviour
+    {
+        sealed class Bird
+        {
+            public Transform T, WingL, WingR;
+            public Vector3 Pos, Vel, Land;
+            public float Flap, LandTimer, Size;
+            public bool Glider, Landed, Landing;
+        }
+
+        sealed class Flock { public List<Bird> Birds = new List<Bird>(); public float Life; }
+
+        readonly List<Flock> _flocks = new List<Flock>();
+        float _next = 8f;
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            var root = GameRoot.Instance;
+            if (root == null || root.World == null || root.CameraRig == null || root.Clock == null || root.Clock.State.IsPaused) { Step(dt * 0f); return; }
+            _next -= dt;
+            if (_next <= 0f)
+            {
+                _next = Random.Range(18f, 45f);
+                if (_flocks.Count < 2) Spawn(root);
+            }
+            Step(dt);
+        }
+
+        void Spawn(GameRoot root)
+        {
+            var planet = root.World;
+            Vector3 focus = root.CameraRig.FocusDirection;
+            var near = root.SettlementSystem != null ? root.SettlementSystem.NearestSettlement(focus, 120f) : null;
+            if (near == null) return;
+            planet.TryGetGround(near.Center, out var center, out _);
+            Vector3 up = near.Center.normalized;
+            SphericalMath.TangentBasis(up, out var t1, out var t2);
+            float a = Random.value * Mathf.PI * 2f;
+            Vector3 dir = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
+            bool water = ShoreUtil.NearestWater(planet.Data, near.Center, 40f, out _, out _);
+            int kind = water && Random.value < 0.4f ? 3 : Random.Range(0, 3);   // 0 sparrow, 1 crow, 2 stork, 3 gull
+            int count = kind == 2 ? Random.Range(1, 4) : kind == 1 ? Random.Range(2, 6) : Random.Range(3, 8);
+            var flock = new Flock { Life = 70f };
+            Vector3 start = center - dir * 70f + up * Random.Range(14f, 24f);
+            for (int i = 0; i < count; i++) flock.Birds.Add(MakeBird(kind, start + (t1 * Random.Range(-3f, 3f) + t2 * Random.Range(-3f, 3f) + up * Random.Range(-1f, 1f)), dir * (kind == 2 ? 6f : 9f)));
+            _flocks.Add(flock);
+        }
+
+        Bird MakeBird(int kind, Vector3 pos, Vector3 vel)
+        {
+            Color body = kind == 0 ? new Color(0.55f, 0.42f, 0.3f) : kind == 1 ? new Color(0.1f, 0.1f, 0.12f) : new Color(0.95f, 0.95f, 0.93f);
+            Color wing = kind == 2 ? new Color(0.12f, 0.12f, 0.12f) : kind == 3 ? new Color(0.75f, 0.78f, 0.82f) : body * 0.85f;
+            float size = kind == 0 ? 0.35f : kind == 1 ? 0.6f : kind == 2 ? 1.1f : 0.75f;
+            var go = new GameObject("Bird");
+            go.transform.SetParent(transform, false);
+            var bm = MaterialFactory.Get(body);
+            var wm = MaterialFactory.Get(wing);
+            Part(go.transform, PrimitiveType.Sphere, new Vector3(0f, 0f, 0f), new Vector3(0.35f, 0.3f, 0.9f) * size, bm);
+            Part(go.transform, PrimitiveType.Sphere, new Vector3(0f, 0.1f, 0.42f) * size, Vector3.one * 0.28f * size, bm);
+            Part(go.transform, PrimitiveType.Cube, new Vector3(0f, 0.08f, 0.62f) * size, new Vector3(0.06f, 0.05f, kind == 2 ? 0.4f : 0.16f) * size, MaterialFactory.Get(kind == 2 ? new Color(0.9f, 0.3f, 0.15f) : new Color(0.9f, 0.7f, 0.2f)));
+            Part(go.transform, PrimitiveType.Cube, new Vector3(0f, 0f, -0.5f) * size, new Vector3(0.3f, 0.03f, 0.3f) * size, wm);
+            var wl = new GameObject("WingL").transform; wl.SetParent(go.transform, false);
+            var wr = new GameObject("WingR").transform; wr.SetParent(go.transform, false);
+            Part(wl, PrimitiveType.Cube, new Vector3(-0.45f, 0f, 0f) * size, new Vector3(0.9f, 0.03f, 0.4f) * size, wm);
+            Part(wr, PrimitiveType.Cube, new Vector3(0.45f, 0f, 0f) * size, new Vector3(0.9f, 0.03f, 0.4f) * size, wm);
+            go.transform.position = pos;
+            return new Bird { T = go.transform, WingL = wl, WingR = wr, Pos = pos, Vel = vel, Flap = Random.value * 6f, Size = size, Glider = kind >= 2 };
+        }
+
+        static void Part(Transform parent, PrimitiveType t, Vector3 pos, Vector3 scale, Material m)
+        {
+            var p = PrimitiveFactory.Create("Part", t, parent, pos, scale, m);
+            var mr = p.GetComponent<MeshRenderer>();
+            if (mr != null) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        void Step(float dt)
+        {
+            var planet = Planet.Instance;
+            if (planet == null || dt <= 0f) return;
+            for (int f = _flocks.Count - 1; f >= 0; f--)
+            {
+                var flock = _flocks[f];
+                flock.Life -= dt;
+                bool alive = false;
+                Vector3 centre = Vector3.zero;
+                foreach (var b in flock.Birds) centre += b.Pos;
+                centre /= Mathf.Max(1, flock.Birds.Count);
+                foreach (var b in flock.Birds)
+                {
+                    if (b.T == null) continue;
+                    alive = true;
+                    Vector3 up = (b.Pos - planet.Center).normalized;
+                    if (b.Landed)
+                    {
+                        b.LandTimer -= dt;
+                        b.WingL.localRotation = b.WingR.localRotation = Quaternion.identity;
+                        if (b.LandTimer <= 0f) { b.Landed = false; b.Vel = (b.Vel.sqrMagnitude > 0.1f ? b.Vel.normalized : Vector3.Cross(up, Vector3.right)) * 7f + up * 4f; }
+                        continue;
+                    }
+                    if (b.Landing)
+                    {
+                        Vector3 to = b.Land - b.Pos;
+                        b.Vel = Vector3.Lerp(b.Vel, to.normalized * Mathf.Min(6f, to.magnitude * 2f), dt * 2f);
+                        if (to.magnitude < 0.3f) { b.Landing = false; b.Landed = true; b.LandTimer = Random.Range(4f, 12f); b.Pos = b.Land; }
+                    }
+                    else
+                    {
+                        // cohesion, a lazy wander, keep height above ground
+                        b.Vel += (centre - b.Pos) * 0.05f * dt;
+                        b.Vel = Quaternion.AngleAxis(Mathf.Sin(Time.time * 0.3f + b.Flap) * 25f * dt, up) * b.Vel;
+                        planet.TryGetGround((b.Pos - planet.Center).normalized, out var g, out _);
+                        float h = Vector3.Dot(b.Pos - g, up);
+                        b.Vel += up * (Mathf.Clamp(16f - h, -4f, 4f) * 0.3f * dt);
+                        b.Vel -= up * Vector3.Dot(b.Vel, up) * 0.4f * dt;
+                        if (flock.Life < 45f && flock.Life > 20f && !b.Glider && Random.value < dt * 0.04f)
+                        {
+                            planet.TryGetGround((b.Pos - planet.Center).normalized, out var land, out _);
+                            b.Land = land + up * 0.15f;
+                            b.Landing = true;
+                        }
+                    }
+                    b.Pos += b.Vel * dt;
+                    b.T.position = b.Pos;
+                    if (b.Vel.sqrMagnitude > 0.01f) b.T.rotation = Quaternion.LookRotation(b.Vel, up);
+                    b.Flap += dt * (b.Glider ? 5f : 14f);
+                    float glide = b.Glider ? Mathf.Max(0f, Mathf.Sin(b.Flap * 0.3f)) : 1f;
+                    float ang = Mathf.Sin(b.Flap) * 45f * glide;
+                    b.WingL.localRotation = Quaternion.Euler(0f, 0f, ang);
+                    b.WingR.localRotation = Quaternion.Euler(0f, 0f, -ang);
+                }
+                if (!alive || flock.Life <= 0f)
+                {
+                    foreach (var b in flock.Birds) if (b.T != null) Destroy(b.T.gameObject);
+                    _flocks.RemoveAt(f);
+                }
+            }
+        }
+    }
+}

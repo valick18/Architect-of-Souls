@@ -148,7 +148,7 @@ namespace VillageLife.Settlements
             for (int i = 0; i < _villagerList.Count; i++)
             {
                 var v = _villagerList[i];
-                if (!v.Alive || v.Carried) continue;
+                if (!v.Alive || v.Carried || v.InArms) continue;   // Stage 29: the carrier, not the baby in her arms
                 float d = WrathDist(v.Position, dir);
                 if (d < best) { best = d; victim = v; }
             }
@@ -244,7 +244,7 @@ namespace VillageLife.Settlements
             for (int i = 0; i < _villagerList.Count; i++)
             {
                 var pv = _villagerList[i];
-                if (!pv.Alive || pv.BurnMinutes > 0f) continue;
+                if (!pv.Alive || pv.BurnMinutes > 0f || pv.InArms) continue;   // Stage 29
                 float d = WrathDist(pv.Position, dir);
                 if (d < pd) { pd = d; person = pv; }
             }

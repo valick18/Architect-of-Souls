@@ -870,11 +870,7 @@ namespace VillageLife.God
         {
             message = null;
             var data = _planet.Data;
-            if (data.Edits != null && data.Edits.Count >= PlanetEdits.MaxEdits)
-            {
-                message = "Планета втомилася від змін: більше змінювати її не можна";
-                return false;
-            }
+            // Stage 29: no cap on the number of changes any more (they are merged per area, TerrainTileStore)
             // Stage 19: as before, the ground under a settlement (its houses, fields and fire) may not be moved;
             // around it everything works and the trees, rocks and dens stay on the new ground.
             dir.Normalize();
@@ -993,7 +989,6 @@ namespace VillageLife.God
             }
             if (pts.Count < 4) { message = "Звідси воді нікуди текти"; return false; }
             if (data.Edits == null) data.Edits = new List<TerrainEdit>();
-            if (data.Edits.Count + pts.Count * 2 + 2 > PlanetEdits.MaxEdits) { message = "Планета втомилася від змін: більше змінювати її не можна"; return false; }
             Vector3 sum = Vector3.zero;
             for (int i = 0; i < pts.Count; i++)
             {
@@ -1033,7 +1028,6 @@ namespace VillageLife.God
             bool height = kind == TerrainEdit.KindHeight || kind == TerrainEdit.KindFlatten;
             if (height && !CanReshapeGround(dir, radius, out message)) return false;
             if (data.Edits == null) data.Edits = new List<TerrainEdit>();
-            if (data.Edits.Count >= PlanetEdits.MaxEdits) { message = "Планета втомилася від змін: більше змінювати її не можна"; return false; }
 
             float before = MeasureTerrain(kind == TerrainEdit.KindFlatten ? TerrainEdit.KindHeight : kind, dir);
             bool wasWater = data.IsWater(dir);

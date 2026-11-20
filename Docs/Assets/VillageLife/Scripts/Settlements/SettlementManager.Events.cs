@@ -1,0 +1,403 @@
+using System;
+using UnityEngine;
+using VillageLife.Buildings;
+using VillageLife.Core;
+using VillageLife.Economy;
+using VillageLife.Technologies;
+using VillageLife.Villagers;
+using VillageLife.World;
+
+namespace VillageLife.Settlements
+{
+    /// <summary>
+    /// Research and technologies, illness and healing, exploration discoveries, random events (wolves, travellers,
+    /// omens, epidemics), festivals, the god's matchmaking, and the buildings unlocked by technologies.
+    /// </summary>
+    public sealed partial class SettlementManager
+    {
+        /// <summary>Faith the god gains from events (ruins, omens, festivals). GodPowers subscribes.</summary>
+        public event Action<float> FaithGained;
+
+        // ---------- research ----------
+
+        void HourlyResearch(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            float bonus = TechTree.ResearchBonus(s);
+            foreach (var v in rt.Residents)
+                if (v.AgeYears >= 16f) s.ResearchPoints += 0.05f * (0.5f + v.Traits.Intelligence) * bonus;
+            var current = s.Researching >= 0 ? TechTree.Get((TechId)s.Researching) : null;
+            if (current == null || TechTree.Has(s, current.Id))
+            {
+                current = CouncilResearch(s) ?? TechTree.Cheapest(s);
+                s.Researching = current != null ? (int)current.Id : -1;
+                s.PlayerResearch = false;
+            }
+            if (current == null || s.ResearchPoints < current.Cost) return;
+            s.ResearchPoints -= current.Cost;
+            s.Techs.Add((int)current.Id);
+            s.Researching = -1;
+            Notifications.Post("«" + s.Name + "» відкрило технологію: " + current.Name + ". " + current.Description);
+            s.PlayerResearch = false;
+            var next = CouncilResearch(s) ?? TechTree.Cheapest(s);
+            if (next != null) s.Researching = (int)next.Id;
+        }
+
+        public void SetResearch(SettlementData s, TechId id)
+        {
+            if (TechTree.Available(s, id)) { s.Researching = (int)id; s.PlayerResearch = true; }
+        }
+
+        public bool Enlighten(Vector3 dir, out string message)
+        {
+            var rt = RuntimeNear(dir, 120f, out message);
+            if (rt == null) return false;
+            rt.Data.ResearchPoints += 30f;
+            message = "Осяяння: мудреці «" + rt.Data.Name + "» отримали 30 знань";
+            return true;
+        }
+
+        // ---------- health ----------
+
+        void HourlyHealth(SettlementRuntime rt)
+        {
+            float med = TechTree.MedicineFactor(rt.Data);
+            foreach (var v in rt.Residents)
+            {
+                if (!v.Sick) continue;
+                v.SickHours += 1f;
+                v.Health -= 2.2f * med;
+                v.SetNeed(NeedType.Rest, v.Need(NeedType.Rest) - 4f);
+                if (v.Health <= 0f) { _brain.Kill(v, rt, "хвороби"); continue; }
+                if (_rng.NextDouble() < 0.03f / med || v.SickHours > 72f)
+                {
+                    v.Sick = false;
+                    v.SickHours = 0f;
+                    Notifications.Post("«" + rt.Data.Name + "»: " + v.FirstName + (v.Gender == Gender.Female ? " одужала" : " одужав"));
+                }
+            }
+        }
+
+        void MakeSick(SettlementRuntime rt, VillagerData v)
+        {
+            if (v.Sick || !v.Alive) return;
+            v.Sick = true;
+            v.SickHours = 0f;
+            Notifications.Post("«" + rt.Data.Name + "»: " + v.FirstName + (v.Gender == Gender.Female ? " захворіла" : " захворів") +
+                               ". Допоможе цілитель або сила «Зцілення».");
+        }
+
+        // ---------- daily events ----------
+
+        void DailyEvents(SettlementRuntime rt, Season season)
+        {
+            var s = rt.Data;
+            DailyTechEffects(rt, season);
+            double sickChance = 0.015 * TechTree.MedicineFactor(s) * (season == Season.Winter ? 2.0 : 1.0);
+            foreach (var v in rt.Residents) if (_rng.NextDouble() < sickChance) MakeSick(rt, v);
+
+            if (_rng.NextDouble() > 0.4) return;
+            int roll = _rng.Next(5);
+            if (roll == 0 && s.Dangers.Count > 0 && rt.Population > 0)
+            {
+                if (_rng.NextDouble() > TechTree.DefenseFactor(s))
+                {
+                    Notifications.Post("«" + s.Name + "»: вартові помітили вовків біля села й відігнали їх");
+                    return;
+                }
+                var victim = rt.Residents[_rng.Next(rt.Residents.Count)];
+                if (victim.AgeYears < 12f) return;
+                victim.Health = Mathf.Max(5f, victim.Health - 35f);
+                victim.SetNeed(NeedType.Safety, 0f);
+                Notifications.Post("«" + s.Name + "»: вовки напали на " + victim.FirstName + "! Вдарте блискавкою в лігво, щоб прогнати їх.");
+            }
+            else if (roll == 1 && rt.Population >= 3 && rt.Population < 40)
+            {
+                var sp = SpeciesRegistry.Get(s.SpeciesId);
+                Gender g = _rng.NextDouble() < 0.5 ? Gender.Male : Gender.Female;
+                var v = _factory.Create(s.Id, sp.Id, g, 18f + (float)_rng.NextDouble() * 14f, FindLandNear(s.Center, s.Radius * 1.5f));
+                AddVillager(v, rt);
+                Notifications.Post("«" + s.Name + "»: до поселення прийш" + (g == Gender.Female ? "ла мандрівниця " : "ов мандрівник ") + v.FullName);
+            }
+            else if (roll == 2)
+            {
+                foreach (var v in rt.Residents) v.Happiness = Mathf.Min(100f, v.Happiness + 15f);
+                FaithGained?.Invoke(10f);
+                Notifications.Post("«" + s.Name + "»: над селом пролетіли журавлі. Люди вважають це добрим знаком (+10 віри).");
+            }
+            else if (roll == 3 && rt.Population >= 6)
+            {
+                int n = 0;
+                foreach (var v in rt.Residents) if (_rng.NextDouble() < 0.25) { MakeSick(rt, v); n++; }
+                if (n > 1) Notifications.Post("«" + s.Name + "»: почалася пошесть! Хворих: " + n);
+            }
+            else if (roll == 4 && season != Season.Winter)
+            {
+                SpawnBushes(rt, SphericalMath.RandomNearby(s.Center, s.Radius * 2f / _planet.Data.Radius, _rng), 3);
+                Notifications.Post("«" + s.Name + "»: біля села виросли нові ягідні кущі");
+            }
+        }
+
+        int SpawnBushes(SettlementRuntime rt, Vector3 around, int count)
+        {
+            var rng = new System.Random(_rng.Next());
+            int planted = 0;
+            for (int i = 0; i < count * 5 && planted < count; i++)
+            {
+                Vector3 d = SphericalMath.RandomNearby(around, 9f / _planet.Data.Radius, rng);
+                if (_planet.Data.IsWater(d) || rt.NearestNode(d, 2.5f) != null) continue;
+                WorldDecorator.SpawnBerryBush(_natureRoots[rt.Data.Id], _planet, d, rng, CreateNode(rt, ResourceType.Berries, d, 8f, 5f));
+                planted++;
+            }
+            return planted;
+        }
+
+        // ---------- exploration ----------
+
+        void OnExplored(SettlementRuntime rt, VillagerData v, Vector3 at)
+        {
+            var s = rt.Data;
+            s.ExploredCount++;
+            double roll = _rng.NextDouble();
+            string who = v.FirstName + (v.Gender == Gender.Female ? " знайшла" : " знайшов");
+            if (roll < 0.3)
+            {
+                int n = SpawnBushes(rt, at, 3);
+                if (n > 0) { s.Discoveries++; Notifications.Post("«" + s.Name + "»: " + who + " ягідну галявину (" + n + " кущі)"); }
+            }
+            else if (roll < 0.45)
+            {
+                s.Discoveries++;
+                s.ResearchPoints += 25f;
+                FaithGained?.Invoke(15f);
+                Notifications.Post("«" + s.Name + "»: " + who + " стародавні руїни! +25 знань, +15 віри");
+            }
+            else if (roll < 0.6)
+            {
+                s.Discoveries++;
+                s.Stock.Wood += 6f;
+                s.Stock.Berries += 4f;
+                Notifications.Post("«" + s.Name + "»: " + who + " покинутий табір і принесли трохи деревини та їжі");
+            }
+            else if (roll < 0.68 && s.Dangers.Count < 3)
+            {
+                var z = new DangerZone { Id = _nextDangerId++, Name = "Вовче лігво", Center = at, Radius = 11f };
+                if (SphericalMath.ArcDistance(at, s.Center, _planet.Data.Radius) > 50f)
+                {
+                    s.Dangers.Add(z);
+                    _dangerObjects[z.Id] = WorldDecorator.CreateDen(_roots[s.Id].transform, _planet, at, new System.Random(z.Id));
+                    v.SetNeed(NeedType.Safety, 10f);
+                    Notifications.Post("«" + s.Name + "»: " + who + " вовче лігво. Обережно!");
+                }
+            }
+            else v.Happiness = Mathf.Min(100f, v.Happiness + 5f);
+        }
+
+        // ---------- festivals and matchmaking ----------
+
+        public bool StartFestival(Vector3 dir, out string message)
+        {
+            var rt = RuntimeNear(dir, 120f, out message);
+            if (rt == null) return false;
+            rt.Data.FestivalMinutesLeft = 150f;
+            message = "У «" + rt.Data.Name + "» почалося свято! Люди збираються біля вогнища.";
+            FaithGained?.Invoke(5f);
+            return true;
+        }
+
+        /// <summary>The god finds a partner for a single adult: the best liked possible partner in the village.</summary>
+        public bool Matchmake(VillagerData v, out string message)
+        {
+            message = null;
+            var rt = GetRuntime(v.SettlementId);
+            var sp = SpeciesRegistry.Get(v.SpeciesId);
+            if (rt == null) return false;
+            if (v.IsMarried) { message = v.FirstName + " вже має пару"; return false; }
+            if (sp.StageOf(v.AgeYears) < LifeStage.Adult) { message = v.FirstName + " ще замолоде для сім'ї"; return false; }
+            VillagerData best = null;
+            float bestScore = float.MinValue;
+            foreach (var o in rt.Residents)
+            {
+                if (o == v || !SocialUtil.CanCourt(v, o) || sp.StageOf(o.AgeYears) < LifeStage.Adult) continue;
+                float score = SocialUtil.ValueOf(v, o.Id) - Mathf.Abs(o.AgeYears - v.AgeYears) * 0.5f;
+                if (score > bestScore) { bestScore = score; best = o; }
+            }
+            if (best == null) { message = "У поселенні немає вільної пари для " + v.FirstName + ". Створіть людину протилежної статі поруч."; return false; }
+            SocialUtil.Change(v, best, 40f);
+            Marry(rt, v, best, false);
+            message = "Бог поєднав долі: " + v.FirstName + " і " + best.FirstName + " тепер сім'я";
+            return true;
+        }
+
+        public bool HealOne(VillagerData v)
+        {
+            if (v == null || !v.Alive) return false;
+            v.Sick = false;
+            v.SickHours = 0f;
+            v.Health = 100f;
+            v.SetNeed(NeedType.Food, v.Need(NeedType.Food) + 40f);
+            v.SetNeed(NeedType.Water, v.Need(NeedType.Water) + 40f);
+            v.SetNeed(NeedType.Rest, 100f);
+            return true;
+        }
+
+        // ---------- technology effects ----------
+
+        /// <summary>
+        /// Daily effects of technologies: food spoilage (slower with pottery and a granary), clothes from the
+        /// weavers (happiness, uses wool), irrigated farm fields.
+        /// </summary>
+        void DailyTechEffects(SettlementRuntime rt, Season season)
+        {
+            var s = rt.Data;
+            var st = s.Stock;
+            float decay = TechTree.FoodDecayFactor(s) * (season == Season.Summer ? 1.5f : season == Season.Winter ? 0.5f : 1f);
+            float spoiled = 0f;
+            spoiled += Spoil(ref st.Berries, 0.03f * decay);
+            spoiled += Spoil(ref st.Fish, 0.06f * decay);
+            spoiled += Spoil(ref st.Meat, 0.05f * decay);
+            spoiled += Spoil(ref st.Milk, 0.12f * decay);
+            if (spoiled >= 3f && rt.Population > 0 && _rng.NextDouble() < 0.15)
+                Notifications.Post("«" + s.Name + "»: зіпсувалося " + spoiled.ToString("0") + " од. їжі" +
+                                   (TechTree.Has(s, TechId.Pottery) ? "" : ". Гончарство й комора збережуть запаси довше."));
+
+            if (TechTree.Has(s, TechId.Weaving) && rt.Population > 0)
+            {
+                float woolUse = Mathf.Min(st.Wool, Mathf.Max(1f, rt.Population * 0.1f));
+                bool hasWool = woolUse >= 1f;
+                if (hasWool) st.Wool -= woolUse;
+                float joy = TechTree.ClothingHappiness(s, hasWool);
+                foreach (var v in rt.Residents) v.Happiness = Mathf.Min(100f, v.Happiness + joy);
+            }
+
+            // Stage 13: a tavern cheers people up and brings them together, a shrine strengthens the faith
+            if (rt.Population > 0 && TechTree.HasBuilding(s, BuildingType.Tavern))
+                foreach (var v in rt.Residents)
+                {
+                    v.Happiness = Mathf.Min(100f, v.Happiness + 2.5f);
+                    v.SetNeed(NeedType.Social, Mathf.Min(100f, v.Need(NeedType.Social) + 15f));
+                }
+            if (rt.Population > 0 && TechTree.HasBuilding(s, BuildingType.Shrine))
+            {
+                foreach (var v in rt.Residents) v.Happiness = Mathf.Min(100f, v.Happiness + 1f);
+                FaithSink?.Invoke(0.5f + rt.Population * 0.05f);
+            }
+
+            RefreshFarmNodes(rt);
+        }
+
+        /// <summary>Removes a share of a stock above a small untouched reserve; returns the spoiled amount.</summary>
+        static float Spoil(ref float amount, float share)
+        {
+            const float reserve = 4f;
+            if (amount <= reserve) return 0f;
+            float loss = (amount - reserve) * Mathf.Clamp01(share);
+            amount -= loss;
+            return loss;
+        }
+
+        /// <summary>Irrigation makes fields regrow faster and hold more food (applied daily, so shared techs work too).</summary>
+        void RefreshFarmNodes(SettlementRuntime rt)
+        {
+            float k = TechTree.FarmYieldFactor(rt.Data);
+            foreach (var b in rt.Data.Buildings)
+            {
+                if (b.Type != BuildingType.Farm || b.NodeId < 0 || b.Crop >= 0) continue;   // Stage 18: crop fields grow by their own cycle
+                var n = rt.GetNode(b.NodeId);
+                if (n == null) continue;
+                n.RegenPerDay = FarmRegen * k;
+                n.MaxAmount = FarmAmount * (k > 1f ? 1.35f : 1f);
+            }
+        }
+
+        const float FarmAmount = 30f, FarmRegen = 18f;
+
+        // ---------- technology buildings ----------
+
+        bool TryPlanTechBuilding(SettlementRuntime rt, int pop)
+        {
+            var s = rt.Data;
+            int farms = 0, wells = 0, pens = 0, towers = 0, shops = 0, granaries = 0, shrines = 0, smithies = 0, taverns = 0, barns = 0;
+            foreach (var b in s.Buildings)
+            {
+                switch (b.Type)
+                {
+                    case BuildingType.Farm: farms++; break;
+                    case BuildingType.Well: wells++; break;
+                    case BuildingType.Pen: pens++; break;
+                    case BuildingType.Watchtower: towers++; break;
+                    case BuildingType.Workshop: shops++; break;
+                    case BuildingType.Granary: granaries++; break;
+                    case BuildingType.Shrine: shrines++; break;
+                    case BuildingType.Smithy: smithies++; break;
+                    case BuildingType.Tavern: taverns++; break;
+                    case BuildingType.Barn: barns++; break;
+                }
+            }
+            BuildingType? type = null;
+            if (TechTree.Has(s, TechId.Wells) && wells == 0 && (!s.HasWater || pop >= 8)) type = BuildingType.Well;
+            else if (TechTree.Has(s, TechId.Farming) && pop >= 5 && farms < 1 + pop / 10) type = BuildingType.Farm;
+            else if (pens == 0 && BuildingCatalog.Unlocked(BuildingType.Pen, s) && (TechTree.Has(s, TechId.Herding) || TameAnimals(s.Id) > 0))
+                type = BuildingType.Pen;
+            else if (towers == 0 && pop >= 4 && BuildingCatalog.Unlocked(BuildingType.Watchtower, s) && s.Dangers.Count > 0)
+                type = BuildingType.Watchtower;
+            else if (granaries == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Granary, s)) type = BuildingType.Granary;
+            else if (shops == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Workshop, s)) type = BuildingType.Workshop;
+            // Stage 13: more kinds of buildings, and more (bigger) pens when the herd grows
+            else if (shrines == 0 && pop >= 6) type = BuildingType.Shrine;
+            else if (smithies == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Smithy, s)) type = BuildingType.Smithy;
+            else if (taverns == 0 && pop >= 10 && BuildingCatalog.Unlocked(BuildingType.Tavern, s)) type = BuildingType.Tavern;
+            else if (barns == 0 && BuildingCatalog.Unlocked(BuildingType.Barn, s) && TameAnimals(s.Id) >= 6) type = BuildingType.Barn;
+            else if (pens > 0 && pens < 4 && BuildingCatalog.Unlocked(BuildingType.Pen, s) &&
+                     (TameAnimals(s.Id) > pens * 10 || (VillageLife.Animals.AnimalManager.Instance != null && VillageLife.Animals.AnimalManager.Instance.TameKinds(s.Id) > pens)))
+                type = BuildingType.Pen;   // Stage 14: a pen for every kind of animal
+            if (!type.HasValue) type = PlanFoodBuilding(rt, pop);   // Stage 18: stores, mills, bakeries...
+            if (!type.HasValue) return false;
+            var spot = FindBuildingSpot(rt, type.Value);
+            if (!spot.HasValue) return false;
+            PlaceBuilding(rt, type.Value, spot.Value, false);
+            return true;
+        }
+
+        /// <summary>Number of living tame animals owned by the settlement (0 when the animal system is absent).</summary>
+        static int TameAnimals(int settlementId)
+        {
+            var am = VillageLife.Animals.AnimalManager.Instance;
+            if (am == null || am.Animals == null) return 0;
+            int n = 0;
+            foreach (var a in am.Animals) if (a != null && a.Alive && a.Tame && a.OwnerSettlementId == settlementId) n++;
+            return n;
+        }
+
+        void OnTechBuildingCompleted(SettlementRuntime rt, BuildingData b)
+        {
+            if (b.NodeId >= 0) return;
+            if (b.Type == BuildingType.Farm)
+            {
+                b.NodeId = CreateNode(rt, ResourceType.Berries, b.Position, FarmAmount, FarmRegen).Id;
+                RefreshFarmNodes(rt);
+            }
+            else if (b.Type == BuildingType.Well)
+            {
+                b.NodeId = CreateNode(rt, ResourceType.Water, b.DoorPosition, 0f, 0f).Id;
+                rt.Data.HasWater = true;
+            }
+            else if (b.Type == BuildingType.Watchtower)
+                Notifications.Post("«" + rt.Data.Name + "»: з вартової вежі видно хижаків здалеку, напади стануть рідшими");
+            else if (b.Type == BuildingType.Workshop)
+                Notifications.Post("«" + rt.Data.Name + "»: у майстерні кращі знаряддя, уся робота +10%");
+            else if (b.Type == BuildingType.Granary)
+                Notifications.Post("«" + rt.Data.Name + "»: у коморі їжа псується значно повільніше");
+            else if (b.Type == BuildingType.Pen)
+                Notifications.Post("«" + rt.Data.Name + "»: загін для худоби готовий, приручені тварини мають дім");
+            else if (b.Type == BuildingType.Shrine)
+                Notifications.Post("«" + rt.Data.Name + "»: зведено святилище Творця: молитви тут дають більше віри", b.Position);
+            else if (b.Type == BuildingType.Smithy)
+                Notifications.Post("«" + rt.Data.Name + "»: у кузні кують знаряддя, уся робота +8%", b.Position);
+            else if (b.Type == BuildingType.Tavern)
+                Notifications.Post("«" + rt.Data.Name + "»: відкрилася корчма, люди вечорами збираються разом", b.Position);
+            else if (b.Type == BuildingType.Barn)
+                Notifications.Post("«" + rt.Data.Name + "»: збудовано хлів, на пасовищі вміщується більше худоби", b.Position);
+        }
+    }
+}

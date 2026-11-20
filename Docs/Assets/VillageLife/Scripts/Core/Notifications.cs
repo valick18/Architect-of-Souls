@@ -1,0 +1,58 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VillageLife.Core
+{
+    /// <summary>
+    /// Global event log: on-screen toasts plus a persistent settlement history. Stage 12: every entry may carry a
+    /// place (explicit, or found by Locator in the text: a settlement «name», a person, a body) so a click on the
+    /// toast or the journal line flies the camera to the event.
+    /// </summary>
+    public static class Notifications
+    {
+        public struct Entry
+        {
+            public string Text;
+            public int Day;
+            public float RealTime;
+            public bool HasWhere;
+            public Vector3 Where;      // unit direction on the planet
+            public int VillagerId;     // -1 when the event is not about a living person
+        }
+
+        /// <summary>Finds the place a text talks about (installed by SettlementManager).</summary>
+        public delegate bool LocateFn(string text, out Vector3 where, out int villagerId);
+        public static LocateFn Locator;
+
+        static readonly List<Entry> History = new List<Entry>();
+        public static SimulationTime Time;
+        public static event Action<Entry> Posted;
+        public static IReadOnlyList<Entry> All => History;
+
+        public static void Post(string text) => Post(text, Vector3.zero);
+
+        /// <summary>Posts with an explicit place (zero vector: let the Locator find it).</summary>
+        public static void Post(string text, Vector3 where)
+        {
+            var e = new Entry { Text = text, Day = Time != null ? Time.Day : 0, RealTime = UnityEngine.Time.unscaledTime, VillagerId = -1 };
+            if (where.sqrMagnitude > 0.25f) { e.HasWhere = true; e.Where = where.normalized; }
+            if (Locator != null)
+            {
+                try
+                {
+                    if (Locator(text, out var w, out int id))
+                    {
+                        if (!e.HasWhere) { e.HasWhere = true; e.Where = w; }
+                        e.VillagerId = id;
+                    }
+                }
+                catch (Exception ex) { Debug.LogWarning("[VillageLife] Notification locator failed: " + ex.Message); }
+            }
+            History.Add(e);
+            if (History.Count > 1000) History.RemoveAt(0);
+            Posted?.Invoke(e);
+            Debug.Log("[VillageLife] " + text);
+        }
+    }
+}

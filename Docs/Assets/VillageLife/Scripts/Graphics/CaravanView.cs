@@ -1,0 +1,173 @@
+using UnityEngine;
+using VillageLife.Core;
+using VillageLife.Settlements;
+using VillageLife.World;
+
+namespace VillageLife.Graphics
+{
+    /// <summary>
+    /// Visual of a trade caravan: a wooden cart on two wheels with sacks of goods, the sender's banner, and two
+    /// porters. Reads the plain Caravan data the SettlementManager ticks (no simulation here) and interpolates
+    /// between simulation ticks. No colliders: it never blocks picking or ground raycasts.
+    /// </summary>
+    public sealed class CaravanView : MonoBehaviour
+    {
+        static AssetMesh _cartMesh, _porterMesh;
+
+        Caravan _data;
+        Planet _planet;
+        SimulationClock _clock;
+        Transform _model, _front, _rear;
+        float _walkPhase;
+
+        public Caravan Data => _data;
+
+        public void Init(Caravan data, Planet planet, SimulationClock clock)
+        {
+            _data = data;
+            _planet = planet;
+            _clock = clock;
+            _model = new GameObject("Model").transform;
+            _model.SetParent(transform, false);
+            CartMesh().Spawn("Cart", _model);
+            _front = PorterMesh().Spawn("Porter", _model, new Vector3(0f, 0f, 1.55f), Quaternion.identity, Vector3.one).transform;
+            _rear = PorterMesh().Spawn("Porter", _model, new Vector3(0.75f, 0f, -0.9f), Quaternion.identity, Vector3.one).transform;
+            PrimitiveFactory.Create("Banner", PrimitiveType.Cube, _model, new Vector3(0f, 1.95f, -0.86f),
+                                    new Vector3(0.03f, 0.3f, 0.44f), MaterialFactory.Get(data.Banner));
+            Place(1f, true);
+        }
+
+        // Stage 21: cargo props on the cart bed, shown as they are loaded / unloaded
+        readonly System.Collections.Generic.List<GameObject> _cargo = new System.Collections.Generic.List<GameObject>();
+        int _cargoKind = -2, _shownCargo = -1;
+        static readonly Vector3[] CargoSlots =
+        {
+            new Vector3(-0.22f, 0.78f, 0.45f), new Vector3(0.22f, 0.78f, 0.45f), new Vector3(-0.22f, 0.78f, 0f),
+            new Vector3(0.22f, 0.78f, 0f), new Vector3(-0.22f, 0.78f, -0.45f), new Vector3(0.22f, 0.78f, -0.45f)
+        };
+
+        void Update()
+        {
+            if (_data == null || _planet == null) return;
+            Place(_clock != null ? _clock.State.TickAlpha : 1f, false);
+            UpdateCargo();
+        }
+
+        void UpdateCargo()
+        {
+            var goods = _data.Goods;
+            int kind = -1;
+            float best = 0.5f;
+            for (int i = 0; i < Economy.FoodInfo.Count; i++) { float q = goods.GetFood((Economy.FoodKind)i); if (q > best) { best = q; kind = i; } }
+            bool wood = kind < 0 && goods.Wood >= 0.5f;
+            if (kind != _cargoKind)
+            {
+                foreach (var g in _cargo) if (g != null) Destroy(g);
+                _cargo.Clear();
+                _cargoKind = kind;
+                _shownCargo = -1;
+                var mesh = kind >= 0 ? AssetLibrary.FoodProp((Economy.FoodKind)kind) : wood ? AssetLibrary.LogPiece() : null;
+                if (mesh != null)
+                    for (int i = 0; i < CargoSlots.Length; i++)
+                        _cargo.Add(mesh.Spawn("Cargo", _model, CargoSlots[i], Quaternion.Euler(0f, i * 31f, 0f), Vector3.one * 0.75f, false));
+            }
+            float t = _data.LoadMinutes > 0f ? 1f - _data.LoadMinutes / Caravan.LoadTime : 1f;
+            // at home: load 0 -> 6; at the partner (return leg): unload the goods, then load the payment
+            float full = !_data.Returning ? t : Mathf.Abs(1f - 2f * t);
+            bool hasGoods = kind >= 0 || wood || goods.Money >= 1f;
+            int n = hasGoods ? Mathf.RoundToInt(full * _cargo.Count) : 0;
+            if (n != _shownCargo)
+            {
+                _shownCargo = n;
+                for (int i = 0; i < _cargo.Count; i++) if (_cargo[i] != null) _cargo[i].SetActive(i < n);
+            }
+            if (_data.LoadMinutes > 0f && _front != null)   // the porters bend to lift the goods
+            {
+                float bend = Mathf.Max(0f, Mathf.Sin(Time.time * 3f)) * 28f;
+                _front.localRotation = Quaternion.Euler(bend, 0f, 0f);
+                _rear.localRotation = Quaternion.Euler(bend, 0f, 0f);
+            }
+        }
+
+        void Place(float alpha, bool snap)
+        {
+            Vector3 dir = Vector3.Slerp(_data.PreviousPosition, _data.Position, alpha);
+            if (dir.sqrMagnitude < 1e-6f) dir = _data.Position;
+            dir.Normalize();
+            _planet.TryGetGround(dir, out var ground, out _);
+            Vector3 forward = SphericalMath.ProjectTangent(_data.End - dir, dir, transform.forward);
+            var rot = Quaternion.LookRotation(forward, dir);
+            if (snap) transform.SetPositionAndRotation(ground, rot);
+            else transform.SetPositionAndRotation(ground, Quaternion.Slerp(transform.rotation, rot, Mathf.Clamp01(Time.deltaTime * 6f)));
+
+            bool moving = (_data.Position - _data.PreviousPosition).sqrMagnitude > 1e-12f;
+            if (moving) _walkPhase += Time.deltaTime * 7f;
+            float bob = moving ? Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.04f : 0f;
+            _model.localPosition = new Vector3(0f, bob, 0f);
+            float sway = moving ? Mathf.Sin(_walkPhase) * 4f : 0f;
+            _front.localRotation = Quaternion.Euler(0f, 0f, sway);
+            _rear.localRotation = Quaternion.Euler(0f, 0f, -sway);
+        }
+
+        // ---------- models (built once, shared) ----------
+
+        static AssetMesh CartMesh()
+        {
+            if (_cartMesh != null && _cartMesh.Mesh != null) return _cartMesh;
+            var b = new MeshBuilder();
+            int wood = b.Col(new Color(0.55f, 0.38f, 0.22f));
+            int plank = b.Col(new Color(0.66f, 0.48f, 0.29f));
+            int dark = b.Col(AssetLibrary.BarkDark);
+            int sack = b.Col(new Color(0.83f, 0.74f, 0.55f));
+            int sackDark = b.Col(new Color(0.72f, 0.62f, 0.44f));
+
+            // Box body: floor, two sides, front and back boards.
+            b.Box(new Vector3(0f, 0.72f, 0f), new Vector3(1.0f, 0.12f, 1.5f), wood, plank);
+            b.Box(new Vector3(0.47f, 0.95f, 0f), new Vector3(0.07f, 0.36f, 1.5f), wood, plank);
+            b.Box(new Vector3(-0.47f, 0.95f, 0f), new Vector3(0.07f, 0.36f, 1.5f), wood, plank);
+            b.Box(new Vector3(0f, 0.95f, 0.72f), new Vector3(1.0f, 0.36f, 0.07f), wood, plank);
+            b.Box(new Vector3(0f, 0.95f, -0.72f), new Vector3(1.0f, 0.36f, 0.07f), wood, plank);
+
+            // Stage 21: the goods are separate props (what the caravan really carries), loaded one by one
+
+            // Two wheels on an axle (cylinders turned onto the X axis).
+            for (int side = -1; side <= 1; side += 2)
+            {
+                b.SetTRS(new Vector3(0.6f * side, 0.42f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+                b.Cylinder(new Vector3(0f, -0.06f, 0f), 0.42f, 0.42f, 0.12f, 9, dark, wood);
+                b.Cylinder(new Vector3(0f, -0.1f, 0f), 0.09f, 0.09f, 0.2f, 6, wood);
+                b.ResetTransform();
+            }
+            b.Beam(new Vector3(-0.62f, 0.42f, 0f), new Vector3(0.62f, 0.42f, 0f), 0.05f, 5, dark);
+
+            // Shafts the front porter holds, and the banner pole.
+            b.Beam(new Vector3(0.3f, 0.72f, 0.7f), new Vector3(0.3f, 0.84f, 1.75f), 0.04f, 5, wood);
+            b.Beam(new Vector3(-0.3f, 0.72f, 0.7f), new Vector3(-0.3f, 0.84f, 1.75f), 0.04f, 5, wood);
+            b.Beam(new Vector3(0f, 0.8f, -0.62f), new Vector3(0f, 2.15f, -0.62f), 0.03f, 5, dark);
+            _cartMesh = b.Build("Caravan_Cart");
+            return _cartMesh;
+        }
+
+        static AssetMesh PorterMesh()
+        {
+            if (_porterMesh != null && _porterMesh.Mesh != null) return _porterMesh;
+            var b = new MeshBuilder();
+            int skin = b.Col(new Color(0.87f, 0.68f, 0.52f));
+            int tunic = b.Col(new Color(0.47f, 0.37f, 0.25f));
+            int pants = b.Col(new Color(0.30f, 0.26f, 0.22f));
+            int hair = b.Col(new Color(0.25f, 0.17f, 0.10f));
+            b.Cylinder(new Vector3(-0.1f, 0f, 0f), 0.075f, 0.09f, 0.72f, 6, pants);
+            b.Cylinder(new Vector3(0.1f, 0f, 0f), 0.075f, 0.09f, 0.72f, 6, pants);
+            b.Cylinder(new Vector3(0f, 0.7f, 0f), 0.22f, 0.25f, 0.66f, 8, tunic);
+            b.Cylinder(new Vector3(0f, 1.34f, 0f), 0.07f, 0.065f, 0.12f, 6, skin);
+            b.Blob(new Vector3(0f, 1.6f, 0f), new Vector3(0.17f, 0.19f, 0.17f), 1, 0.02f, 5, skin);
+            b.Blob(new Vector3(0f, 1.7f, -0.03f), new Vector3(0.18f, 0.1f, 0.18f), 1, 0.05f, 6, hair);
+            b.Beam(new Vector3(0.26f, 1.25f, 0f), new Vector3(0.3f, 0.86f, -0.04f), 0.06f, 5, tunic);
+            b.Beam(new Vector3(-0.26f, 1.25f, 0f), new Vector3(-0.3f, 0.86f, -0.04f), 0.06f, 5, tunic);
+            b.Octa(new Vector3(0.3f, 0.82f, -0.05f), 0.07f, skin);
+            b.Octa(new Vector3(-0.3f, 0.82f, -0.05f), 0.07f, skin);
+            _porterMesh = b.Build("Caravan_Porter");
+            return _porterMesh;
+        }
+    }
+}
