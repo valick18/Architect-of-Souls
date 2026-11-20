@@ -41,7 +41,9 @@ namespace VillageLife.Settlements
             if (SphericalMath.ArcDistance(from, b.Position, R) < FieldHalf * 0.95f) return true;   // inside: let it out
             if (SphericalMath.ArcDistance(dest, b.Position, R) >= FieldHalf) return false;          // the goal is not in the field
             if (v == null) return true;
-            return (b.NodeId >= 0 && v.TargetNodeId == b.NodeId) || b.WorkerId == v.Id || v.TargetBuildingId == b.Id || v.Action == ActionType.MoveOrder;
+            // Stage 30 (bug report: eaters and drinkers stuck for hours by a field): a goal that really lies in the field
+            // (a meal, water, sleep, work) is reached; only strolls, play and talk keep out
+            return v.Action != ActionType.Wander && v.Action != ActionType.Play && v.Action != ActionType.Socialize && v.Action != ActionType.Celebrate;
         }
 
         /// <summary>Stage 30: walkers moved by the funeral code (bearers, mourners, the digger) keep off the fields too.</summary>

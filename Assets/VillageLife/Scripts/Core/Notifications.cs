@@ -33,8 +33,18 @@ namespace VillageLife.Core
         public static void Post(string text) => Post(text, Vector3.zero);
 
         /// <summary>Posts with an explicit place (zero vector: let the Locator find it).</summary>
+        static string _last30;
+        static float _lastAt30 = -100f;
+        static int _repeat30;
+
         public static void Post(string text, Vector3 where)
         {
+            // Stage 30: a flood of the very same message (a loop somewhere) is posted once in 20 s, the rest only counted
+            if (text == _last30 && UnityEngine.Time.unscaledTime - _lastAt30 < 20f) { _repeat30++; return; }
+            if (_repeat30 > 0 && _last30 != null) Debug.Log("[VillageLife] (повторилося ще " + _repeat30 + " разів) " + _last30);
+            _last30 = text;
+            _lastAt30 = UnityEngine.Time.unscaledTime;
+            _repeat30 = 0;
             var e = new Entry { Text = text, Day = Time != null ? Time.Day : 0, RealTime = UnityEngine.Time.unscaledTime, VillagerId = -1 };
             if (where.sqrMagnitude > 0.25f) { e.HasWhere = true; e.Where = where.normalized; }
             if (Locator != null)

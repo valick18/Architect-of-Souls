@@ -43,6 +43,8 @@ namespace VillageLife.UI
         readonly List<string> _suspicions = new List<string>();
         int _errors, _exceptions, _warnings;
         float _flushTimer = 2f, _snapTimer = 15f, _checkTimer = 5f, _hitchTimer;
+        int _hitches, _unfocusedFrames;
+        float _worstHitch;
         bool _dialog, _busy, _suspendedByMe;
         string _note = "";
         GUIStyle _area;
@@ -161,7 +163,21 @@ namespace VillageLife.UI
             if (t != null) _gameTime = "день " + t.Day + " " + Mathf.FloorToInt(t.HourOfDay).ToString("00", Inv) + ":" + Mathf.FloorToInt(t.HourOfDay % 1f * 60f).ToString("00", Inv);
             float dt = Time.unscaledDeltaTime;
             _hitchTimer -= dt;
-            if (dt > 0.25f && _hitchTimer <= 0f && Time.frameCount > 300) { _hitchTimer = 10f; Write("ПРОДУКТИВНІСТЬ", "довгий кадр " + Mathf.RoundToInt(dt * 1000f) + " мс"); }
+            // a frame after the window was in the background is not a hitch (the game stood still meanwhile)
+            if (!Application.isFocused) _unfocusedFrames = 3; else if (_unfocusedFrames > 0) _unfocusedFrames--;
+            if (dt > 0.25f && _unfocusedFrames == 0 && Time.frameCount > 300)
+            {
+                _hitches++;
+                _worstHitch = Mathf.Max(_worstHitch, dt);
+                if (_hitchTimer <= 0f)
+                {
+                    _hitchTimer = 10f;
+                    var smh = Sm;
+                    Write("ПРОДУКТИВНІСТЬ", "довгий кадр " + Mathf.RoundToInt(dt * 1000f) + " мс; людей " + (smh != null ? smh.TotalPopulation : 0) +
+                                       ", висота камери " + (root != null && root.CameraRig != null ? root.CameraRig.Altitude.ToString("0", Inv) : "-") +
+                                       ", швидкість " + (t != null ? t.SpeedIndex.ToString(Inv) : "-"));
+                }
+            }
             if (!_dialog && !InputService.TypingText && F8()) OpenDialog();
             _flushTimer -= dt;
             if (_flushTimer <= 0f) { _flushTimer = 2f; lock (_lock) { try { _log?.Flush(); } catch (Exception) { } } }
@@ -183,6 +199,8 @@ namespace VillageLife.UI
             if (sm == null) return;
             foreach (var line in SettlementLines(sm)) Write("СТАН", line);
             Write("СТАН", GlobalLine(sm));
+            _hitches = 0;
+            _worstHitch = 0f;
         }
 
         string GlobalLine(SettlementManager sm)
@@ -194,7 +212,9 @@ namespace VillageLife.UI
                    ", віра " + (root != null && root.Powers != null ? Mathf.RoundToInt(root.Powers.Faith) + "/" + Mathf.RoundToInt(root.Powers.FaithCapacity) : "-") +
                    ", пайків голодним " + VillagerBrain.EmergencyMeals30 + ", підозр " + _suspicions.Count +
                    ", помилок " + _errors + ", винятків " + _exceptions + ", FPS " + Mathf.RoundToInt(1f / Mathf.Max(0.001f, Time.smoothDeltaTime)) +
-                   ", Mono " + (GC.GetTotalMemory(false) / (1024 * 1024)) + " МБ, швидкість " + (root != null && root.Clock != null ? root.Clock.State.SpeedIndex.ToString(Inv) : "-");
+                   ", Mono " + (GC.GetTotalMemory(false) / (1024 * 1024)) + " МБ, швидкість " + (root != null && root.Clock != null ? root.Clock.State.SpeedIndex.ToString(Inv) : "-") +
+                   ", довгих кадрів " + _hitches + (_hitches > 0 ? " (найдовший " + Mathf.RoundToInt(_worstHitch * 1000f) + " мс)" : "") +
+                   ", висота камери " + (root != null && root.CameraRig != null ? root.CameraRig.Altitude.ToString("0", Inv) : "-");
         }
 
         IEnumerable<string> SettlementLines(SettlementManager sm)
@@ -289,6 +309,8 @@ namespace VillageLife.UI
             foreach (var s in sm.Settlements)
             {
                 if (s == null || s.Corpses == null) continue;
+                var rtc = sm.GetRuntime(s.Id);
+                if (rtc == null || rtc.Population == 0) continue;   // a dead-out village: nobody is left to bury them
                 foreach (var c in s.Corpses)
                     if (c != null && c.Found && now - c.DiedAt > 1440.0 && _corpseReported.Add(c.VillagerId))
                         Suspect("тіло не поховане добу: " + c.Name + " у «" + s.Name + "», етап " + c.Phase + ", носій " + c.CarrierId + ", гробар " + c.DiggerId +

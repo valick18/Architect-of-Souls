@@ -53,6 +53,20 @@ namespace VillageLife.Settlements
             }
         }
 
+        /// <summary>
+        /// Stage 30 (bug report): a new home was always laid out as a hut and later rebuilt into a wooden and then a stone
+        /// house (146 rebuilds in the report). A new home is now built at once as the best house the village knows:
+        /// a stone house with masonry (10 stone are taken, as for the upgrade), a wooden house with construction.
+        /// </summary>
+        int HomeLevel30(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            int pop = rt.Population;
+            if (Technologies.TechTree.Has(s, Technologies.TechId.Masonry) && pop >= 10 && s.Stock.Stone >= 10f) { s.Stock.Stone -= 10f; return 3; }
+            if (Technologies.TechTree.Has(s, Technologies.TechId.Construction) && pop >= 6) return 2;
+            return 1;
+        }
+
         /// <summary>Starts the next level of a building (respects technologies) and fixes its wood cost (wheel: -20%).</summary>
         public bool StartUpgrade(SettlementRuntime rt, BuildingData b)
         {
@@ -144,6 +158,7 @@ namespace VillageLife.Settlements
                 CostFactor = Technologies.TechTree.BuildCostFactor(rt.Data),
                 DoorPosition = SphericalMath.MoveTowards(dir, rt.Camp, (foot + 0.9f) / _planet.Data.Radius)
             };
+            if (type == BuildingType.Hut) b.TargetLevel = HomeLevel30(rt);   // Stage 30: no hut first and a rebuild later
             rt.AddBuilding(b);
             if (rt.Data.OnWater && _planet.Data.IsWaterRaw(dir)) BuildWalkways(rt.Data);   // Stage 24: its deck first, then the house on it
             var go = new GameObject("Building_" + b.Id);

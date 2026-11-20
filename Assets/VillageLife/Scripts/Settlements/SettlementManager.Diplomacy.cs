@@ -90,7 +90,7 @@ namespace VillageLife.Settlements
         public const float TechShareChance = 0.3f;
         public const int MigrationIntervalDays = 3;
         /// <summary>Stage 30: from this size a village may send young people to found a new one.</summary>
-        public const int ColonyPopulation30 = 36;
+        public const int ColonyPopulation30 = 24;   // bug report: 36 was reached only on day 87
         public const float MigrationMinDistance = 80f;
         public const float MigrationMaxDistance = 160f;
 
@@ -659,7 +659,7 @@ namespace VillageLife.Settlements
             if (!crowded)
             {
                 if (pop < ColonyPopulation30 || day - s.FoundedDay < 10) return;
-                float chance = Mathf.Clamp((pop - ColonyPopulation30 + 8) / 160f, 0.05f, 0.35f) + (rt.Stock.Food / pop < 2f ? 0.15f : 0f);
+                float chance = Mathf.Clamp((pop - ColonyPopulation30 + 8) / 110f, 0.08f, 0.45f) + (rt.Stock.Food / pop < 2f ? 0.15f : 0f);
                 if (_rng.NextDouble() > chance) return;
             }
             var sp = SpeciesRegistry.Get(s.SpeciesId);

@@ -263,9 +263,21 @@ namespace VillageLife.Settlements
                 float ang = (frac * 2f - 1f) * spread + k * 37f * (k % 2 == 0 ? 1f : -1f);
                 Vector3 dir = Quaternion.AngleAxis(ang, up) * outward;
                 Vector3 p = SphericalMath.Rotate(center, dir.normalized, r / R);
-                if (!_planet.IsWater(p) && (store == null || SphericalMath.ArcDistance(p, store.Position, R) > BuildingCatalog.Footprint(BuildingType.Storehouse) + 0.6f)) return p;
+                if (!_planet.IsWater(p) && (store == null || SphericalMath.ArcDistance(p, store.Position, R) > BuildingCatalog.Footprint(BuildingType.Storehouse) + 0.6f) && !Blocked30(p, R)) return p;
             }
             return center;
+        }
+
+        /// <summary>Stage 30: a point inside a field or a building (an eating spot there could not be reached).</summary>
+        bool Blocked30(Vector3 p, float R)
+        {
+            foreach (var b in Data.Buildings)
+            {
+                if (b == null) continue;
+                float d = SphericalMath.ArcDistance(p, b.Position, R);
+                if (b.Type == BuildingType.Farm ? d < 4.3f : d < BuildingCatalog.Footprint(b.Type) * 0.75f) return true;
+            }
+            return false;
         }
 
         public Vector3 SleepSpot(VillagerData v)

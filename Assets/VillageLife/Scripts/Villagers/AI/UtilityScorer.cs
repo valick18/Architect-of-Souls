@@ -600,7 +600,8 @@ namespace VillageLife.Villagers.AI
                 var school = c.FindSchool(v.Position, c.Radius * 2.5f);
                 if (school != null) { ch.BuildingId = school.Id; ch.Target = AroundPoint(school.DoorPosition, 1.3f, v.Id + 7); ch.Score = s; return ch; }
             }
-            ch.Target = AroundPoint(c.Camp, 2.6f + (v.Id % 3) * 0.5f, v.Id + 31);
+            // Stage 30: grown-ups study at home (or in a ring round the camp), not all at the campfire
+            ch.Target = v.HomeBuildingId >= 0 ? AroundPoint(c.SleepSpot(v), 1.6f, v.Id + 31) : AroundPoint(c.Camp, 3.2f + (v.Id % 5) * 1.1f, v.Id + 31);
             ch.Score = s;
             return ch;
         }
@@ -618,7 +619,7 @@ namespace VillageLife.Villagers.AI
             var school = c.FindSchool(v.Position, c.Radius * 2.5f);
             if (school == null || c.DangerAt(school.Position) > 0f) return ch;
             ch.BuildingId = school.Id;
-            ch.Target = AroundPoint(school.DoorPosition, 0.7f + (v.Id % 4) * 0.45f, v.Id + 53);
+            ch.Target = AroundPoint(school.DoorPosition, 1.0f + (v.Id % 6) * 0.7f, v.Id + 53);   // Stage 30: the whole yard, not 2 units of it
             ch.Score = stage == LifeStage.Child ? 0.58f + 0.2f * v.Traits.Curiosity : 0.36f + 0.2f * v.Traits.Intelligence;
             if (stage == LifeStage.Teen && v.Profession != Profession.None) ch.Score *= 0.6f;
             return ch;

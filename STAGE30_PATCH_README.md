@@ -420,8 +420,43 @@
 - **«Ви — Творець цієї планети».** У підказці перших кроків тепер є кнопка ✕. Закрита підказка більше не з'являється (пам'ятається в PlayerPrefs).
 - **Виправлено помилку компіляції** з попередньої версії: у `UniversePanel.Finish` рядок журналу містив справжній перенос рядка всередині тексту в лапках.
 
+## 28. Виправлення за звітом про помилку `report_20261120_211120` («Витоки», день 98, 137 людей, FPS 13–19)
+Що показав звіт (`session.log`, 15 882 рядки, `villagers.csv`):
+- **5800 повідомлень «сім'я … оселилася у власній хаті»**, до 160 за секунду.
+  - Причина: сім'я, яка мала дві хати, переїжджала між ними при кожному розподілі житла. Це давало пригальмування на 1,2–1,5 с (кожне повідомлення писалося в Debug.Log).
+  - Тепер сім'я тримає одну хату, ту, де живе глава родини. Інша звільняється для тих, кому немає де жити (у звіті 27 бездомних). За моделлю за 50 розподілів було 199 переїздів, тепер 1.
+  - Запобіжник: однакове сповіщення протягом 20 с показується один раз із лічильником повторів (`Notifications.Post`).
+- **У всіх 137 людей не було жодної справи.**
+  - Причина: справи давав лише гравець у картці жителя. Тому вільний час йшов на розмови, навчання й прогулянки біля вогнища.
+  - Тепер щодня громада сама доручає справу дорослим без неї (`SettlementManager.Professions30.cs`), за потребами та відкритими технологіями:
+    - їжа 22–42 % (збирачі, рибалки, мисливці);
+    - деревина 14–22 %;
+    - також каменярі, будівельники (до 2 на будову), пастухи, знахарі, мудреці та розвідник.
+  - Старі беруться лише за легку роботу. Близько 20 % дорослих лишаються вільними для дому й дітей.
+  - Справу, яку вибрав гравець, гра не змінює (нове поле `VillagerData.ProfessionAuto30`). Справи від громади змінюються повільно, не більше чверті дорослих на день.
+- **Тиснява під час навчання** (до 25 людей в одній клітинці, дія Study).
+  - Учні ставали в межах 2 од. від дверей школи, тепер розходяться по всьому двору, до 4,5 од.
+  - Дорослі та старі тепер вчаться вдома, а не всі біля вогнища.
+- **Нові хати одразу за рівнем технологій.**
+  - У звіті 146 разів зводилася хатина, а потім її перебудовували.
+  - Тепер новий дім одразу будується кам'яним (Мулярство, 10+ людей, 10 каменю) або дерев'яним (Будівництво) (`PlaceBuilding`, `HomeLevel30`).
+- **Ті, хто їсть і п'є, застрягали на години** (підозри «застряг: Eat/Drink», 3 смерті від спраги, 58 аварійних пайків).
+  - Місце для їжі не може бути на полі чи в будівлі (`SettlementRuntime.Blocked30`).
+  - До цілі в полі (їжа, вода, сон, робота) тепер можна дійти. Заборонене лише гуляти, гратися й спілкуватися полем, а іти навпростець через поле до місця поруч так само не можна.
+- **Переселення.**
+  - У звіті село мало 35–37 людей аж до 87-го дня, тож поріг 36 майже не спрацьовував.
+  - Тепер нове село засновують уже від 24 людей, з шансом 8–45 % кожні 3 дні.
+- **Діагностика.**
+  - Довгі кадри після того, як вікно гри було у фоні, більше не записуються. Кадри на 32–111 с на старті звіту були саме такими.
+  - До запису про довгий кадр додано кількість людей, висоту камери й швидкість гри. У щохвилинному стані тепер є число довгих кадрів і найдовший з них.
+  - Тіла в селі, де нікого не лишилося («Вишневе»), більше не вважаються підозрою.
+- **Не визначено за звітом:**
+  - чому «Вишневе» (15 людей) вимерло від голоду на 9–10 день при 3–4 одиницях їжі на складі;
+  - що саме дає низький FPS поза пригальмуваннями.
+  Для цього потрібен запис F4 (CSV) та новий звіт F8 відразу після старту нового села.
+
 ## Файли
-- **Нові:** `Settlements/SettlementManager.Stage30.cs`, `Settlements/SettlementManager.Knowledge30.cs`, `Settlements/SettlementManager.Village30.cs`, `UI/Toolkit/TextInputFocus.cs`, `Graphics/CaravanView.cs`, `Graphics/CelestialBodies.cs`, `World/DayNightCycle.cs`, `World/Planet.cs`, `World/PlanetData.cs`, `UI/MainMenuPanel.cs`, `UI/SaveMenuPanel.cs`, `Villagers/VillagerData.cs`, `Settlements/SettlementManager.Save.cs`, `Settlements/SettlementRuntime.cs`, `Villagers/AI/IVillageContext.cs`, `Villagers/AI/UtilityScorer.cs`, `Villagers/AI/VillagerBrain.cs`, `Settlements/SettlementManager.Campaign.cs`, `Settlements/SettlementManager.Funeral.cs`, `God/AimTarget.cs`, `World/WildNature.cs`, `UI/RaceStudio3D.cs`, `Core/PerfProbe.cs`, `UI/PerfOverlay.cs`, `UI/UniversePanel.cs`, `World/Universe30.cs`, `Settlements/SettlementManager.Caravan30.cs`, `Settlements/SettlementManager.Warband30.cs`, `UI/DiagnosticsRecorder.cs`, `Buildings/BuildingView.cs`, `Settlements/SettlementManager.Crowd.cs`, `Settlements/SettlementManager.Migration.cs`, `Settlements/SettlementManager.Diplomacy.cs`, `Settlements/SettlementManager.Food.cs`, `God/GodPowers.cs`, `UI/GodPanel.cs`, `UI/PowerLocks.cs`, `Settlements/SettlementManager.God.cs`, `UI/ThoughtBubbles.cs`, `UI/ThoughtBubbles.Situational.cs`, `God/Prayers.cs`, `World/MoonBodies30.cs`, `Graphics/EnvironmentFx.cs`, `Graphics/CelestialBodies.cs`, `UI/HudPanel.cs`, `Shaders/VL_Atmosphere.shader`, `Docs/Docs/model_checks_stage30.py`, `Docs/Docs/model_checks_stage30_world.py`, `Docs/Docs/model_checks_stage30_village.py`, `Docs/Docs/model_checks_stage30_planet.py`, `Docs/Docs/model_checks_stage30_tree.py`, `Docs/Docs/model_checks_stage30_eating.py`, `Docs/Docs/model_checks_stage30_warbands.py`, `Docs/Docs/model_checks_stage30_funerals.py`, `Docs/Docs/model_checks_stage30_mechanics.py`.
+- **Нові:** `Settlements/SettlementManager.Stage30.cs`, `Settlements/SettlementManager.Knowledge30.cs`, `Settlements/SettlementManager.Village30.cs`, `UI/Toolkit/TextInputFocus.cs`, `Graphics/CaravanView.cs`, `Graphics/CelestialBodies.cs`, `World/DayNightCycle.cs`, `World/Planet.cs`, `World/PlanetData.cs`, `UI/MainMenuPanel.cs`, `UI/SaveMenuPanel.cs`, `Villagers/VillagerData.cs`, `Settlements/SettlementManager.Save.cs`, `Settlements/SettlementRuntime.cs`, `Villagers/AI/IVillageContext.cs`, `Villagers/AI/UtilityScorer.cs`, `Villagers/AI/VillagerBrain.cs`, `Settlements/SettlementManager.Campaign.cs`, `Settlements/SettlementManager.Funeral.cs`, `God/AimTarget.cs`, `World/WildNature.cs`, `UI/RaceStudio3D.cs`, `Core/PerfProbe.cs`, `UI/PerfOverlay.cs`, `UI/UniversePanel.cs`, `World/Universe30.cs`, `Settlements/SettlementManager.Caravan30.cs`, `Settlements/SettlementManager.Warband30.cs`, `UI/DiagnosticsRecorder.cs`, `Buildings/BuildingView.cs`, `Settlements/SettlementManager.Crowd.cs`, `Settlements/SettlementManager.Migration.cs`, `Settlements/SettlementManager.Diplomacy.cs`, `Settlements/SettlementManager.Food.cs`, `God/GodPowers.cs`, `UI/GodPanel.cs`, `UI/PowerLocks.cs`, `Settlements/SettlementManager.God.cs`, `UI/ThoughtBubbles.cs`, `UI/ThoughtBubbles.Situational.cs`, `God/Prayers.cs`, `World/MoonBodies30.cs`, `Graphics/EnvironmentFx.cs`, `Graphics/CelestialBodies.cs`, `UI/HudPanel.cs`, `Shaders/VL_Atmosphere.shader`, `Settlements/SettlementManager.Professions30.cs`, `Settlements/SettlementManager.Family.cs`, `Settlements/SettlementManager.Build.cs`, `Settlements/SettlementManager.Society.cs`, `Settlements/SettlementRuntime.cs`, `Core/Notifications.cs`, `Villagers/VillagerData.cs`, `Villagers/AI/UtilityScorer.cs`, `Docs/Docs/model_checks_stage30.py`, `Docs/Docs/model_checks_stage30_world.py`, `Docs/Docs/model_checks_stage30_village.py`, `Docs/Docs/model_checks_stage30_planet.py`, `Docs/Docs/model_checks_stage30_tree.py`, `Docs/Docs/model_checks_stage30_eating.py`, `Docs/Docs/model_checks_stage30_warbands.py`, `Docs/Docs/model_checks_stage30_funerals.py`, `Docs/Docs/model_checks_stage30_mechanics.py`.
 - **Змінені:**
   - `Settlements/{SettlementManager, .Abandoned, .Save, .Build, .Events, .God, .Stage17, .Plaza, .Diplomacy, .Cemetery26, .Stage27, SettlementData}.cs`;
   - `Core/InputService.cs`, `UI/Toolkit/UiToolkitRoot.cs`, `Interaction/InteractionController.cs`;

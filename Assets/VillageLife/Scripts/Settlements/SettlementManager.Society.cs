@@ -366,6 +366,7 @@ namespace VillageLife.Settlements
             TryAdopt(rt);
             TryCoup(rt);
             TryMigrate(rt);   // Stage 24: families may move to another village of their own will
+            AutoProfessions30(rt);   // Stage 30: every grown-up has a trade
         }
 
         void TryAdopt(SettlementRuntime rt)

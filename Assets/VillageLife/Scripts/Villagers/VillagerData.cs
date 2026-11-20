@@ -63,6 +63,8 @@ namespace VillageLife.Villagers
 
         // Work and skills
         public Profession Profession;
+        /// <summary>Stage 30: the trade was given by the village (true) or chosen by the player (false).</summary>
+        public bool ProfessionAuto30;
         public PlayerTask Task = new PlayerTask();
         public float[] SkillXp = new float[SkillInfo.Count];
         public int WorkUnitsDone;

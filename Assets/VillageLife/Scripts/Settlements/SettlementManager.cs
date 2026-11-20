@@ -300,6 +300,7 @@ namespace VillageLife.Settlements
 
         public void SetProfession(VillagerData v, Profession p)
         {
+            v.ProfessionAuto30 = false;   // Stage 30: the player's choice is kept; the village does not change it
             if (v.Profession == p) return;
             v.Profession = p;
             AddHistory(v, _clock.State.Day, "нова справа: " + Jobs.ProfessionCatalog.GetName(p).ToLowerInvariant());   // Stage 18

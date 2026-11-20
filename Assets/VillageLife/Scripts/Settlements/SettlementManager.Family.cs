@@ -107,6 +107,23 @@ namespace VillageLife.Settlements
                 var owner = rt.GetVillager(home.OwnerFamilyId);
                 if (home.OwnerFamilyId >= 0 && (owner == null || !owner.Alive) && home.Usable) home.OwnerFamilyId = PickOwner(rt, home);
             }
+            // Stage 30 (bug report, «Витоки» day 98): a family that owned TWO homes moved back and forth between them on
+            // every call (5800 «оселилася у власній хаті» messages, up to 160 a second, frame hitches). Now a family keeps one
+            // home: the one its head lives in (else the first); any other home of it is freed for a family in need.
+            var primary30 = new Dictionary<int, BuildingData>();
+            foreach (var home in s.Buildings)
+            {
+                if (home.Type != BuildingType.Hut || !home.Usable || home.OwnerFamilyId < 0) continue;
+                var h0 = HeadOf(rt, rt.GetVillager(home.OwnerFamilyId));
+                if (h0 == null) continue;
+                if (!primary30.TryGetValue(h0.Id, out var first) || (h0.HomeBuildingId == home.Id && first.Id != h0.HomeBuildingId)) primary30[h0.Id] = home;
+            }
+            foreach (var home in s.Buildings)
+            {
+                if (home.Type != BuildingType.Hut || !home.Usable || home.OwnerFamilyId < 0) continue;
+                var h0 = HeadOf(rt, rt.GetVillager(home.OwnerFamilyId));
+                if (h0 != null && primary30.TryGetValue(h0.Id, out var keep) && keep != home) home.OwnerFamilyId = -1;   // a second home: freed
+            }
             // 2. a finished home of a family: the family moves in
             foreach (var home in s.Buildings)
             {
@@ -121,6 +138,7 @@ namespace VillageLife.Settlements
                     if (home.Residents.Count >= Cap) break;
                     var cur = rt.GetBuilding(m.HomeBuildingId);
                     if (cur != null && cur.Usable && OwnsHome(rt, m, cur) && cur.OwnerFamilyId == m.Id) continue;   // keeps a home of his own
+                    if (cur != null && cur.Usable && cur.OwnerFamilyId == head.Id) continue;   // Stage 30: already in a home of this family
                     MoveHome(rt, m, home.Id);
                     movedIn = true;
                 }
