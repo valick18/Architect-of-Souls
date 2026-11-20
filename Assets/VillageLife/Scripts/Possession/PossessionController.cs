@@ -342,6 +342,7 @@ namespace VillageLife.Possession
             _swimMoving = Deep(next);
             next.Normalize();
             v.Position = v.PreviousPosition = v.Destination = next;
+            CarryBabies28(v, next);   // Stage 28: the baby in her sling goes along (also while the simulation is paused)
             v.Phase = ActionPhase.Moving;
             v.Action = ActionType.Wander;
             v.HasLookAt = false;
@@ -349,6 +350,18 @@ namespace VillageLife.Possession
             _workTimer = 0f;
             if (run) v.SetNeed(NeedType.Rest, v.Need(NeedType.Rest) - dt * 0.25f);
             return true;
+        }
+
+        /// <summary>Stage 28: babies carried by the possessed person stay with her at every step.</summary>
+        void CarryBabies28(VillagerData carrier, Vector3 at)
+        {
+            var all = _settlements.Villagers;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var b = all[i];
+                if (b == null || b == carrier || !b.Alive || b.CarrierId != carrier.Id) continue;
+                b.Position = b.PreviousPosition = b.Destination = at;
+            }
         }
 
         void LateUpdate()
@@ -547,7 +560,7 @@ namespace VillageLife.Possession
             for (int i = 0; i < all.Count; i++)
             {
                 var o = all[i];
-                if (o == v || o == null || !o.Alive || o.Carried) continue;
+                if (o == v || o == null || !o.Alive || o.Carried || o.CarrierId == v.Id) continue;   // Stage 28: not her own baby in the sling
                 float d = SphericalMath.ArcDistance(pos, o.Position, R);
                 if (prevKind == TargetKind.Villager && o == prevOther) d -= TargetStick;
                 if (d < InteractRange && d < best) { best = d; _kind = TargetKind.Villager; _other = o; _targetDir = o.Position; }

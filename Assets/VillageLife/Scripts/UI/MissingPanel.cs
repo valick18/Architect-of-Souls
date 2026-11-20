@@ -383,6 +383,9 @@ namespace VillageLife.UI
             var show = UiToolkitRoot.Button("Показати місце", null, () => Focus(m.Position));
             show.style.height = 24;
             actions.Add(show);
+            var tree = UiToolkitRoot.Button("Родинне дерево", null, () => FamilyTreePanel.Open(m.VillagerId));   // Stage 28
+            tree.style.height = 24;
+            actions.Add(tree);
             _scroll.Add(actions);
 
             Section("Поселення");

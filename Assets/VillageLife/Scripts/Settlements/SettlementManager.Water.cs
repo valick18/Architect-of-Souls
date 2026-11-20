@@ -38,7 +38,7 @@ namespace VillageLife.Settlements
 
         public static bool AllowedOnWater(BuildingType t) =>
             t != BuildingType.Farm && t != BuildingType.Pen && t != BuildingType.Well && t != BuildingType.Windmill &&
-            t != BuildingType.Apiary && t != BuildingType.Barn;
+            t != BuildingType.Apiary && t != BuildingType.Barn && t != BuildingType.Garden;   // Stage 27: gardens grow on land
 
         /// <summary>Re-registers the decks and piers of a settlement and rebuilds their models.</summary>
         void BuildWalkways(SettlementData s)

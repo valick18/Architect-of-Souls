@@ -317,6 +317,7 @@ namespace VillageLife.Settlements
         {
             if (rt == null || a == null) return;
             if (b == null) b = GetVillager(a.SpouseId);
+            if (b != null) GenealogyBook.EndUnion(a.Id, b.Id, _clock.State.Day, "розлучення");   // Stage 28
             a.SpouseId = -1;
             a.ExSpouseId = b != null ? b.Id : -1;
             if (b != null && b.SpouseId == a.Id) { b.SpouseId = -1; b.ExSpouseId = a.Id; }
@@ -571,7 +572,7 @@ namespace VillageLife.Settlements
                 message = "Кохання з " + o.FirstName + " міцнішає";
                 return true;
             }
-            if (o.Gender == v.Gender || SocialUtil.Related(v, o)) { LastAvatarRomance = RomanceResult.Kin; message = o.FirstName + " сприймає вас як " + (SocialUtil.Related(v, o) ? "рідню" : "друга"); SocialUtil.Change(v, o, 3f); return true; }
+            if (o.Gender == v.Gender) { LastAvatarRomance = RomanceResult.Kin; message = o.FirstName + " сприймає вас як друга"; SocialUtil.Change(v, o, 3f); return true; }   // Stage 28: kinship does not forbid love
             float charm = 6f + (v.Traits != null ? v.Traits.Sociability * 6f : 3f);
             SocialUtil.Change(v, o, charm);
             float rel = SocialUtil.ValueOf(v, o.Id);

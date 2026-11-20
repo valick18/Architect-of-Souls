@@ -136,6 +136,7 @@ namespace VillageLife.UI
                 case GodPower.BuildTavern: return "tavern";
                 case GodPower.BuildBarn: return "barn";
                 case GodPower.Flatten: return "flatten";
+                case GodPower.Plateau: return "flatten";   // Stage 28
                 case GodPower.BuildMill: return "windmill";
                 case GodPower.BuildBakery: return "bakery";
                 case GodPower.BuildDairy: return "dairy";

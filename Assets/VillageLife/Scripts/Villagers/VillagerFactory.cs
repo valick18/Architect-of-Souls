@@ -45,9 +45,12 @@ namespace VillageLife.Villagers
         }
 
         /// <summary>A newborn: family name from the father, looks and personality inherited from both parents.</summary>
-        public VillagerData CreateChild(VillagerData mother, VillagerData father, Vector3 position, int day)
+        public VillagerData CreateChild(VillagerData mother, VillagerData father, Vector3 position, int day) => CreateChild(mother, father, position, day, null);
+
+        /// <summary>Stage 28: forced = the sex of the child (a tiny village that lacks boys or girls), null = by chance.</summary>
+        public VillagerData CreateChild(VillagerData mother, VillagerData father, Vector3 position, int day, Gender? forced)
         {
-            Gender g = _rng.NextDouble() < 0.5 ? Gender.Male : Gender.Female;
+            Gender g = forced ?? (_rng.NextDouble() < 0.5 ? Gender.Male : Gender.Female);
             string first = _names.NextFirstName(g, father.FamilyName);
             var v = new VillagerData
             {

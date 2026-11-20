@@ -140,7 +140,7 @@ namespace VillageLife.Settlements
         {
             message = null;
             if (!CanBePaired(a) || !CanBePaired(b)) { message = "Звести можна лише самотніх дорослих людей (не в полоні)"; return false; }
-            if (a == b || !SocialUtil.CanCourt(a, b)) { message = a.FirstName + " і " + b.FirstName + " не можуть стати парою (та сама стать або близькі родичі)"; return false; }
+            if (a == b || !SocialUtil.GodMayPair(a, b)) { message = a.FirstName + " і " + b.FirstName + " не можуть стати парою (та сама стать, у шлюбі або ще діти)"; return false; }   // Stage 28: relatives always may
             var man = a.Gender == Gender.Male ? a : b;
             var woman = man == a ? b : a;
             var manRt = GetRuntime(man.SettlementId);
@@ -160,7 +160,8 @@ namespace VillageLife.Settlements
             if (man.SpouseId != woman.Id) { message = "Цей шлюб неможливий"; return false; }
             man.Happiness = Mathf.Min(100f, man.Happiness + 10f);
             woman.Happiness = Mathf.Min(100f, woman.Happiness + 10f);
-            message = "Бог звів долі: " + man.FullName + " і " + woman.FirstName + " закохалися й створили сім'ю " + man.FamilyName + "." + moved;
+            message = "Бог звів долі: " + man.FullName + " і " + woman.FirstName + " закохалися й створили сім'ю " + man.FamilyName + "." + moved +
+                      (SocialUtil.Related(man, woman) ? " Вони рідні, але на те воля бога." : "");
             return true;
         }
 

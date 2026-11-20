@@ -156,6 +156,7 @@ namespace VillageLife.Settlements
         SettlementRuntime CreateSettlement(Vector3 dir, string name, SpeciesDefinition species)
         {
             dir.Normalize();
+            float levelRadius = LevelFoundingSite28(dir, out float levelHeight);   // Stage 28: level building ground first
             var s = new SettlementData
             {
                 Id = _nextSettlementId++,
@@ -163,6 +164,8 @@ namespace VillageLife.Settlements
                 SpeciesId = species.Id,
                 Center = dir,
                 FoundedDay = _clock.State.Day,
+                LevelRadius = levelRadius,
+                LevelHeight = levelHeight,
                 Banner = Color.HSVToRGB((float)_rng.NextDouble(), 0.65f, 0.95f)
             };
             _names.ReservePlace(s.Name);
@@ -245,6 +248,7 @@ namespace VillageLife.Settlements
             view.Init(v, _planet, _clock, SpeciesRegistry.Get(v.SpeciesId));
             _views[v.Id] = view;
             go.AddComponent<VillagerSounds>().Init(view);
+            RegisterPerson28(v, rt);   // Stage 28: the family tree knows everybody who appears
         }
 
         // ---------- player commands ----------
@@ -398,6 +402,7 @@ namespace VillageLife.Settlements
                 DailyNeighbourWeddings(time.Day);   // Fix pack 5: lonely singles marry into friendly neighbour villages
                 DailyAbandoned(time.Day);  // Stage 14: plundered, resettled or vanishing empty villages
                 DailyStage27(time.Day);    // Stage 27: garden trees grow, statues for valour
+                DailyGenealogy28(time.Day);   // Stage 28: unions in the family tree
             }
         }
 
@@ -440,6 +445,7 @@ namespace VillageLife.Settlements
             foreach (var pair in _pendingDeaths)
             {
                 var v = pair.Key;
+                GenealogyBook.Died(v, _clock.State.Day, pair.Value);   // Stage 28: before the spouse is widowed
                 AudioManager.PlayAt(AudioManager.Sfx.Death, _planet.ApproxSurfacePoint(v.Position));
                 var rt = GetRuntime(v.SettlementId);
                 if (rt != null)

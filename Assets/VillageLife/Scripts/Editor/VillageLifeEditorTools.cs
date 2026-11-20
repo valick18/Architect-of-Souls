@@ -217,7 +217,11 @@ public static class VillageLifeEditorTools
         var child = factory.CreateChild(villagers[1], villagers[0], site, 3);
         Check("Family: child inherits family name and parents", child.FamilyName == villagers[0].FamilyName && child.MotherId == villagers[1].Id &&
               child.FatherId == villagers[0].Id && child.Generation == 2);
-        Check("Family: siblings cannot court", !SocialUtil.CanCourt(child, factory.CreateChild(villagers[1], villagers[0], site, 3)) );
+        var sibling = factory.CreateChild(villagers[1], villagers[0], site, 3, child.Gender == Gender.Male ? Gender.Female : Gender.Male);
+        child.AgeYears = 20f; sibling.AgeYears = 19f;   // grown-up brother and sister
+        Check("Family: grown-up siblings may court (stage 28: kinship is no ban, only a preference)", SocialUtil.CanCourt(child, sibling));
+        Check("Family: the god may pair grown-up siblings", SocialUtil.GodMayPair(child, sibling));
+        child.AgeYears = 0f; sibling.AgeYears = 0f;
 
         string json = JsonUtility.ToJson(villagers[0]);
         var back = JsonUtility.FromJson<VillagerData>(json);
@@ -225,6 +229,49 @@ public static class VillageLifeEditorTools
               Mathf.Approximately(back.Traits.Curiosity, villagers[0].Traits.Curiosity) && back.Position == villagers[0].Position);
         var sback = JsonUtility.FromJson<SettlementData>(JsonUtility.ToJson(data));
         Check("Save: settlement + buildings JSON round trip", sback.Buildings.Count == 1 && sback.Buildings[0].Level == hut.Level);
+
+        // ---- Stage 28: families without a kinship ban, the genealogy, the plateau profile
+        var bro = new VillagerData { Id = 9001, FirstName = "Брат", Gender = Gender.Male, AgeYears = 20f, MotherId = 9100, FatherId = 9101 };
+        var sis = new VillagerData { Id = 9002, FirstName = "Сестра", Gender = Gender.Female, AgeYears = 19f, MotherId = 9100, FatherId = 9101 };
+        Check("Family: brother and sister may court (kinship is no ban)", SocialUtil.CanCourt(bro, sis));
+        Check("Family: the god may always pair a brother and a sister", SocialUtil.GodMayPair(bro, sis) && SocialUtil.GodMayPair(sis, bro));
+        Check("Family: still no courtship of the same sex / a child", !SocialUtil.CanCourt(bro, new VillagerData { Id = 9003, Gender = Gender.Male, AgeYears = 20f }) &&
+              !SocialUtil.CanCourt(bro, new VillagerData { Id = 9004, Gender = Gender.Female, AgeYears = 12f }));
+        GenealogyBook.Clear();
+        var mum = new VillagerData { Id = 9100, FirstName = "Мати", Gender = Gender.Female, AgeYears = 40f };
+        var dad = new VillagerData { Id = 9101, FirstName = "Батько", Gender = Gender.Male, AgeYears = 42f };
+        GenealogyBook.Register(mum, 1, "Тест");
+        GenealogyBook.Register(dad, 1, "Тест");
+        GenealogyBook.BeginUnion(9100, 9101, 1, true);
+        GenealogyBook.Register(bro, 20, "Тест");
+        GenealogyBook.Register(sis, 21, "Тест");
+        GenealogyBook.BeginUnion(9001, 9002, 40, true);
+        var grand = new VillagerData { Id = 9005, FirstName = "Онук", Gender = Gender.Male, AgeYears = 1f, MotherId = 9002, FatherId = 9001, Generation = 3 };
+        GenealogyBook.Register(grand, 45, "Тест");
+        Check("Genealogy: brother and sister found from the parents", GenealogyBook.Siblings(9001).Contains(9002) && GenealogyBook.Siblings(9001).Count == 1);
+        Check("Genealogy: grandparents two generations up", GenealogyBook.Ancestors(9005, 2).Contains(9100) && GenealogyBook.Ancestors(9005, 2).Contains(9101));
+        Check("Genealogy: relation names", GenealogyBook.RelationName(9005, 9100) == "бабуся" && GenealogyBook.RelationName(9001, 9002) == "дружина",
+              GenealogyBook.RelationName(9005, 9100) + " / " + GenealogyBook.RelationName(9001, 9002));
+        Check("Genealogy: children of a union", GenealogyBook.ChildrenWith(9001, 9002).Contains(9005));
+        GenealogyBook.Register(bro, 50, "Тест");   // registering again must not duplicate
+        Check("Genealogy: no duplicate unions or children", GenealogyBook.Unions(9001).Count == 1 && GenealogyBook.Children(9100).Count == 2);
+        GenealogyBook.Died(mum, 60, "старості");
+        Check("Genealogy: death ends the union of both", GenealogyBook.Get(9101).Partners[0].ToDay == 60 && !GenealogyBook.Get(9100).Alive);
+        var gsave = new VillageLife.Saving.SaveGame { Genealogy = GenealogyBook.Capture() };
+        var gback = JsonUtility.FromJson<VillageLife.Saving.SaveGame>(JsonUtility.ToJson(gsave));
+        GenealogyBook.Restore(gback.Genealogy);
+        Check("Genealogy: survives save and load", GenealogyBook.Count == 5 && GenealogyBook.Ancestors(9005, 2).Count == 2 && GenealogyBook.Get(9100).DiedDay == 60);
+        GenealogyBook.Clear();
+        var plat = TerrainShaper.Plateau(Vector3.up, 10f, 10f, 5f);
+        float pr = 1000f;
+        System.Func<float, float> wAt = d => plat.PlateauWeight(Quaternion.AngleAxis(d / pr * Mathf.Rad2Deg, Vector3.right) * Vector3.up, pr);
+        bool mono = true;
+        float prev = 1f, maxStep = 0f;
+        for (float d = 0f; d <= 21f; d += 0.5f) { float w = wAt(d); if (w > prev + 1e-4f) mono = false; maxStep = Mathf.Max(maxStep, prev - w); prev = w; }
+        Check("Plateau: flat inside, smooth slope, natural ground outside", Mathf.Approximately(wAt(0f), 1f) && wAt(9.5f) > 0.99f && wAt(20.5f) < 0.001f && mono && maxStep < 0.1f,
+              "w(9.5)=" + wAt(9.5f).ToString("0.000") + " w(15)=" + wAt(15f).ToString("0.000") + " step " + maxStep.ToString("0.000"));
+        var old = new TerrainEdit(TerrainEdit.KindFlatten, Vector3.up, 20f, 0f);
+        Check("Plateau: old flatten edits keep their 55% flat top", old.PlateauWeight(Quaternion.AngleAxis(10.5f / pr * Mathf.Rad2Deg, Vector3.right) * Vector3.up, pr) > 0.99f);
 
         Object.DestroyImmediate(settings);
         Object.DestroyImmediate(human);

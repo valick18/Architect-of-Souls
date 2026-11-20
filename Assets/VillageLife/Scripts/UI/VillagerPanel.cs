@@ -493,6 +493,10 @@ namespace VillageLife.UI
         void BuildFamily(VisualElement p)
         {
             Header(p, "Родина", ScrollWidth);
+            var tree = UiToolkitRoot.Button("Родинне дерево", null, () => { var who = Current(); if (who != null) FamilyTreePanel.Open(who.Id); });   // Stage 28
+            tree.style.alignSelf = Align.FlexStart;
+            tree.style.marginBottom = 4;
+            p.Add(tree);
             _spouse = Text(p, 13, SmallColor, false, ScrollWidth);
             _parents = Text(p, 13, SmallColor, false, ScrollWidth);
             _kids = Text(p, 13, SmallColor, false, ScrollWidth);

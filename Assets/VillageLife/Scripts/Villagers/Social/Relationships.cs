@@ -60,13 +60,32 @@ namespace VillageLife.Villagers
             Get(b, a.Id, true).Meetings++;
         }
 
-        /// <summary>Unmarried adults of opposite gender who are not close relatives.</summary>
+        /// <summary>
+        /// Unmarried adults of opposite gender. Stage 28: kinship no longer forbids a couple (brothers and sisters of the
+        /// first families must be able to marry, or a village founded by two people could never grow): the family tree
+        /// is only the history of the people. Courtship still prefers somebody outside the family when there is anyone
+        /// (SettlementManager.BestSweetheart: KinPreference).
+        /// </summary>
         public static bool CanCourt(VillagerData a, VillagerData b)
         {
+            if (a == null || b == null || a == b) return false;
             if (a.Gender == b.Gender || a.IsMarried || b.IsMarried) return false;
             if (a.IsCaptive || b.IsCaptive) return false;   // prisoners of war are never courted
             if (a.AgeYears < 16f || b.AgeYears < 16f) return false;
-            return !Related(a, b);
+            return true;
+        }
+
+        /// <summary>
+        /// Stage 28: may the GOD make these two a couple («Звести пару», «Знайти пару», a prayer for a partner, a person
+        /// created next to a single one)? Two unmarried free adults of opposite sex — kinship is never asked: when the god
+        /// steps in, a brother and a sister (or any relatives) always may become a family, whatever courtship prefers.
+        /// </summary>
+        public static bool GodMayPair(VillagerData a, VillagerData b)
+        {
+            if (a == null || b == null || a == b) return false;
+            if (a.Gender == b.Gender || a.IsMarried || b.IsMarried) return false;
+            if (a.IsCaptive || b.IsCaptive) return false;
+            return a.AgeYears >= 16f && b.AgeYears >= 16f;
         }
 
         public static bool Related(VillagerData a, VillagerData b)

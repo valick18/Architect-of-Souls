@@ -64,6 +64,9 @@ namespace VillageLife.Possession
                 {
                     var o = all[i];
                     if (o == me || o == null || !o.Alive || o.Carried) continue;
+                    // Stage 28: a baby in a sling rides on its carrier (its position IS the carrier's): it is never an obstacle.
+                    // It was: the mother pushed against her own baby, Push saw distance 0 and froze her on the spot.
+                    if (o.CarrierId >= 0) continue;
                     Push(ref p, from, o.Position, BodyRadius + 0.3f, R);
                 }
                 var list = _settlements.Settlements;
@@ -104,11 +107,7 @@ namespace VillageLife.Possession
         {
             float d = SphericalMath.ArcDistance(p, center, R);
             if (d >= min || d > 30f) return;
-            if (d < 1e-4f)
-            {
-                p = from; // standing exactly on it: do not move
-                return;
-            }
+            if (d < 1e-4f) return;   // Stage 28: exactly on it (a carried thing, a body overlapping): no push, never a freeze
             Vector3 t = SphericalMath.ProjectTangent(p - center, center, from - center);
             p = SphericalMath.Rotate(center.normalized, t, min / R);
         }

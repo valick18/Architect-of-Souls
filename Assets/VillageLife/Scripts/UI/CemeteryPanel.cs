@@ -396,6 +396,13 @@ namespace VillageLife.UI
                     if (g != null) Raise(sm, s, g, cost); else RaiseBody(sm, s, c, cost);
                 }));
             }
+            if (v != null)
+            {
+                int treeId = v.Id;
+                var tree = UiToolkitRoot.Button("Родинне дерево", null, () => FamilyTreePanel.Open(treeId));   // Stage 28
+                tree.style.height = 24;
+                actions.Add(tree);
+            }
             _scroll.Add(actions);
             if (v == null) return;
 

@@ -33,7 +33,9 @@ namespace VillageLife.God
         // Fix pack 6B (appended at the end)
         BuildSchool,
         // Stage 27
-        BuildGarden
+        BuildGarden,
+        // Stage 28: the brush that widens level ground
+        Plateau
     }
 
     /// <summary>Powers aimed at one selected villager (villager panel).</summary>
@@ -56,7 +58,8 @@ namespace VillageLife.God
             GodPower.BuildMill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildApiary, GodPower.BuildPantry,
             GodPower.River, GodPower.BuildWatermill, GodPower.BuildWinery,
             GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Demolish, GodPower.BuildSchool,   // Fix pack 6 (Fix pack 6B: BuildSchool)
-            GodPower.BuildGarden   // Stage 27
+            GodPower.BuildGarden,   // Stage 27
+            GodPower.Plateau        // Stage 28
         };
 
         /// <summary>Tab captions of the god panel; Tabs[i] holds the powers of TabNames[i].</summary>
@@ -70,7 +73,7 @@ namespace VillageLife.God
             new[] { GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildFarm, GodPower.BuildWell, GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Forest, GodPower.Demolish },   // Fix pack 6: Demolish
             new[]
             {
-                GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor, GodPower.Lightning,
+                GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.Plateau, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor, GodPower.Lightning,
                 GodPower.Warm, GodPower.Cool, GodPower.Fertile
             },
             new[]
@@ -166,6 +169,7 @@ namespace VillageLife.God
                 case GodPower.Fertile: return "Зволожити землю";
                 case GodPower.Meteor: return "Метеорит";
                 case GodPower.Flatten: return "Вирівняти землю";
+                case GodPower.Plateau: return "Розширити плато";   // Stage 28
                 case GodPower.BuildMill: return "Вітряк";
                 case GodPower.BuildBakery: return "Пекарня";
                 case GodPower.BuildDairy: return "Сироварня";
@@ -242,6 +246,7 @@ namespace VillageLife.God
                 case GodPower.BuildWinery: return "Виноробня: з винограду роблять вино — дороге на торгах, люди радіють на святах.";
                 case GodPower.BuildGarden: return "Сад: огорожена ділянка, де люди висаджують фруктові дерева — яблуні, груші, вишні, сливи й горіхи. Саджанці ростуть кілька днів, потім щороку дають урожай (потрібне садівництво).";   // Stage 27
                 case GodPower.BuildSchool: return "Школа: удень діти вчаться грамоти й ремесел — село швидше пізнає нове, а діти виростають умілішими. Учитель-науковець робить уроки кращими (потрібна писемність).";   // Fix pack 6B
+                case GodPower.Plateau: return "Розширити плато: натисніть на рівну землю (площу села, верхівку пагорба) і ведіть затиснутою ЛКМ — земля під пензлем стає рівною на тій самій висоті з пологим схилом по краях. Так верхівка пагорба перетворюється на велике плато. Радіус, ширину схилу й висоту задає віконце інструмента. Під будинками земля не зрушить. ≈1–4 віри за мазок.";   // Stage 28
                 case GodPower.Flatten: return "Вирівняти землю в колі до середньої висоти: рівне місце для будинків і полів. На мілині виросте рівний суходіл.";
                 case GodPower.Warm: return "Зробити клімат великої округи теплішим: сніги тануть, тундра стає рівниною.";
                 case GodPower.Cool: return "Зробити клімат великої округи холоднішим: пустелі прохолоднішають, з'являються сніги.";
@@ -317,6 +322,7 @@ namespace VillageLife.God
                 case GodPower.Fertile: return 20f;
                 case GodPower.Meteor: return 30f;
                 case GodPower.Flatten: return 15f;
+                case GodPower.Plateau: return 2f;   // Stage 28: per imprint of the brush (charged by StampPlateau)
                 case GodPower.StrikePerson: return 15f;
                 case GodPower.MeteorStrike: return 40f;
                 case GodPower.Fire: return 15f;
@@ -351,6 +357,7 @@ namespace VillageLife.God
                 case GodPower.River: return 4f;
                 case GodPower.Mountain: return 20f;
                 case GodPower.Flatten: return 15f;
+                case GodPower.Plateau: return PlateauTool.Radius + PlateauTool.Slope;   // Stage 28
                 case GodPower.Meteor: return 9f;
                 case GodPower.Warm:
                 case GodPower.Cool: return 60f;
@@ -406,7 +413,7 @@ namespace VillageLife.God
     /// The god's will. Faith is the god's power resource: it regenerates over time and grows with the number of
     /// believers. Each power has a cost; creating people is cheap so the player can always start life.
     /// </summary>
-    public sealed class GodPowers : MonoBehaviour
+    public sealed partial class GodPowers : MonoBehaviour
     {
         SettlementManager _settlements;
         Planet _planet;
@@ -617,6 +624,7 @@ namespace VillageLife.God
                 case GodPower.Flatten:
                     ok = ReshapePlanet(p, dir, out message);
                     break;
+                case GodPower.Plateau: return PlateauClick(dir, out message);   // Stage 28: charges every imprint itself
                 case GodPower.River: ok = CarveRiver(dir, out message); break;   // Stage 21
                 case GodPower.Meteor:   // Stage 19: no crater: everything it falls on is gone
                 {
@@ -731,10 +739,10 @@ namespace VillageLife.God
                 message = "Обрано: " + a.FullName + ". Тепер клацніть біля того, з ким бог зведе " + (a.Gender == Gender.Female ? "її" : "його") + " (ПКМ або Esc — скасувати)";
                 return false;
             }
-            var b = _settlements.PersonNear(dir, PersonPickRadius, o => o != first && SettlementManager.CanBePaired(o) && SocialUtil.CanCourt(first, o));
+            var b = _settlements.PersonNear(dir, PersonPickRadius, o => o != first && SettlementManager.CanBePaired(o) && SocialUtil.GodMayPair(first, o));   // Stage 28: relatives too
             if (b == null)
             {
-                message = "Поруч немає пари для " + first.FirstName + ": потрібна самотня доросла людина протилежної статі, не родич";
+                message = "Поруч немає пари для " + first.FirstName + ": потрібна самотня доросла людина протилежної статі (брат чи сестра теж можуть)";
                 return false;
             }
             if (!_settlements.GodPair(first, b, out message)) return false;

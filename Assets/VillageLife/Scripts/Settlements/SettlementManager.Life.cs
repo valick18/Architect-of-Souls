@@ -71,6 +71,7 @@ namespace VillageLife.Settlements
             if (man.Gender == Gender.Female) { var t = man; man = woman; woman = t; }
             man.SpouseId = woman.Id;
             woman.SpouseId = man.Id;
+            GenealogyBook.BeginUnion(man.Id, woman.Id, _clock.State.Day, true);   // Stage 28
             AddHistory(man, _clock.State.Day, "одружився з " + woman.FirstName);   // Stage 18: life story
             AddHistory(woman, _clock.State.Day, "вийшла заміж за " + man.FirstName);
             woman.FamilyName = man.FamilyName;
@@ -125,6 +126,30 @@ namespace VillageLife.Settlements
             return true;
         }
 
+        /// <summary>Stage 28: below this many people a village is "tiny": births are not held back by full houses.</summary>
+        const int SmallVillage28 = 8;
+
+        /// <summary>
+        /// Stage 28: in a village of fewer than 12 people where the young (under the fertile age, unmarried) are all of one
+        /// sex, the next child is of the other sex — otherwise a village founded by one couple could die out by chance
+        /// (five sons and no daughter). Null = by chance.
+        /// </summary>
+        Gender? NeededSex28(SettlementRuntime rt)
+        {
+            if (rt.Population >= 12) return null;
+            int boys = 0, girls = 0;
+            foreach (var o in rt.Residents)
+            {
+                if (o == null || !o.Alive || o.IsMarried) continue;
+                var sp = SpeciesRegistry.Get(o.SpeciesId);
+                if (o.AgeYears > sp.FertileMaxAge) continue;
+                if (o.Gender == Gender.Male) boys++; else girls++;
+            }
+            if (boys >= girls + 2) return Gender.Female;
+            if (girls >= boys + 2) return Gender.Male;
+            return null;
+        }
+
         /// <summary>Fix pack 6: the limits of every conception (moved out of TryConceive unchanged): an adult of fertile age,
         /// not pregnant, rested after the last birth, not a prisoner, room in her home, no baby of hers still nursing.</summary>
         bool CanBearChild(SettlementRuntime rt, VillagerData wife, SpeciesDefinition sp)
@@ -132,7 +157,9 @@ namespace VillageLife.Settlements
             if (wife.Pregnant || wife.BirthCooldownYears > 0f || wife.IsCaptive) return false;   // never a prisoner
             if (wife.AgeYears < sp.AdultAge || wife.AgeYears > sp.FertileMaxAge) return false;
             var wifeHome = rt.GetBuilding(wife.HomeBuildingId);
-            if (wifeHome != null && wifeHome.Residents.Count >= BuildingCatalog.HouseCapacity) return false;   // Stage 23: no room for a baby
+            // Stage 23: no room for a baby. Stage 28: a tiny village (under 8 people) is never stopped by a full house: the
+            // first family of two would otherwise have three children at most until the eldest moved out
+            if (wifeHome != null && wifeHome.Residents.Count >= BuildingCatalog.HouseCapacity && rt.Population >= SmallVillage28) return false;
             foreach (var o in rt.Residents) if (o.Alive && IsParentOf(wife, o) && SpeciesRegistry.Get(o.SpeciesId).IsInfant(o.AgeYears)) return false;   // still nursing
             return true;
         }
@@ -168,7 +195,7 @@ namespace VillageLife.Settlements
                 m.Pregnant = false;
                 m.PregnancyYears = 0f;
                 m.BirthCooldownYears = sp.BirthCooldownYears * BirthCooldownFactor;   // Fix pack 5: 1.5 -> 1.0 year
-                var child = _factory.CreateChild(m, father, m.Position, _clock.State.Day);
+                var child = _factory.CreateChild(m, father, m.Position, _clock.State.Day, NeededSex28(rt));   // Stage 28: a tiny village never runs out of brides or grooms
                 if (father == m)
                 {
                     child.FatherId = m.PregnancyFatherId;   // Fix pack 6: was the mother's own id (-1: the god's blessing; else a dead father)
@@ -196,6 +223,8 @@ namespace VillageLife.Settlements
 
         /// <summary>Fix pack 5: biggest age gap of a couple that finds itself (the god's matchmaking keeps no limit).</summary>
         const float CourtAgeGap = 15f;
+        /// <summary>Stage 28: how much less a close relative is courted when somebody else is there too (score points).</summary>
+        const float KinPreference = 25f;
         /// <summary>Fix pack 5: base chance per game hour that a single and the one he / she likes most go to meet.</summary>
         const double CourtshipPerHour = 0.12;
         /// <summary>Fix pack 5: a wedding with a friendly neighbour village: the farthest camp and the chance per day.</summary>
@@ -247,6 +276,7 @@ namespace VillageLife.Settlements
                 float like = SocialUtil.ValueOf(v, o.Id);
                 if (like <= -20f || SocialUtil.ValueOf(o, v.Id) <= -20f) continue;
                 float score = like - gap * 0.8f - SphericalMath.ArcDistance(v.Position, o.Position, R) * 0.05f;
+                if (SocialUtil.Related(v, o)) score -= KinPreference;   // Stage 28: a preference, never a ban
                 if (score > bestScore) { bestScore = score; best = o; }
             }
             return best;

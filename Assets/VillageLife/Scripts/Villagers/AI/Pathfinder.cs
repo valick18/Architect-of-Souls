@@ -227,13 +227,16 @@ namespace VillageLife.Villagers.AI
                 for (int y = 0; y < h; y += 1)
                     for (int x = 0; x < w; x += 1)
                     {
-                        if (_blocked[y * w + x] || (x & 1) == 1 || (y & 1) == 1) continue;   // every 2x2 block sampled once (cheap), the block is filled
+                        if (_blocked[y * w + x] || (x & 1) == 1 || (y & 1) == 1) continue;   // every 2x2 block sampled once (cheap)
                         if (IsWater(ToDir(min + new Vector2((x + 0.5f) * Cell, (y + 0.5f) * Cell))))
                         {
+                            // Stage 28: near water every cell of the block is tested on its own: a narrow footbridge or the edge of
+                            // a deck (2 units wide) used to fall into a blocked block, so the houses of a village on stilts and its
+                            // pier could not be reached
                             _blocked[y * w + x] = true; any = true;
-                            if (x + 1 < w) _blocked[y * w + x + 1] = true;
-                            if (y + 1 < h) _blocked[(y + 1) * w + x] = true;
-                            if (x + 1 < w && y + 1 < h) _blocked[(y + 1) * w + x + 1] = true;
+                            if (x + 1 < w && IsWater(ToDir(min + new Vector2((x + 1.5f) * Cell, (y + 0.5f) * Cell)))) _blocked[y * w + x + 1] = true;
+                            if (y + 1 < h && IsWater(ToDir(min + new Vector2((x + 0.5f) * Cell, (y + 1.5f) * Cell)))) _blocked[(y + 1) * w + x] = true;
+                            if (x + 1 < w && y + 1 < h && IsWater(ToDir(min + new Vector2((x + 1.5f) * Cell, (y + 1.5f) * Cell)))) _blocked[(y + 1) * w + x + 1] = true;
                         }
                     }
             int sx = Mathf.Clamp((int)((a.x - min.x) / Cell), 0, w - 1), sy = Mathf.Clamp((int)((a.y - min.y) / Cell), 0, h - 1);

@@ -138,6 +138,7 @@ namespace VillageLife.Settlements
                 VanishedDay = _clock.State.Day, Position = c.Position, Json = c.Json
             };
             s.Missing.Add(m);
+            GenealogyBook.MarkVanished(c.VillagerId);   // Stage 28
             if (_planet.TryGetGround(c.Position, out var g, out _)) GestureFx.Dust(g, c.Position.normalized);
             RemoveCorpse(s, c);
             Notifications.Post("Останки " + c.Name + " зникли без сліду. " + (c.Female ? "Її" : "Його") + " внесено до списку зниклих (Вікна → «Зниклі люди»)", c.Position);
@@ -675,6 +676,7 @@ namespace VillageLife.Settlements
 
         void RestoreStage27()
         {
+            BootstrapGenealogy28();   // Stage 28: the dead of old saves enter the family tree
             foreach (var s in _settlements)
             {
                 if (s == null) continue;

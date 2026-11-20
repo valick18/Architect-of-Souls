@@ -151,6 +151,9 @@ namespace VillageLife.Settlements
         public List<MissingRecord> Missing = new List<MissingRecord>();
         /// <summary>Stage 27: memorial statues of the heroes of the village (great discoveries, defence of the village).</summary>
         public List<StatueRecord> Statues = new List<StatueRecord>();
+        /// <summary>Stage 28: the level building ground made when the village was founded (radius 0 = none / an old save).</summary>
+        public float LevelRadius, LevelHeight;
+        public int LevelGrownDay = -1;
         public bool HasPasture;
         public Vector3 Pasture;
         /// <summary>Stage 24: a village on stilts over the water (decks, piers to the shore) and the shore its pier reaches.</summary>

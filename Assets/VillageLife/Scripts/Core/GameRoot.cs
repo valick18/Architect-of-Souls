@@ -102,6 +102,7 @@ namespace VillageLife.Core
             // Stage 8: diplomacy, wars, council and society
             SettlementSystem.FaithSink = Powers.AddFaith;
             gameObject.AddComponent<DiplomacyPanel>().Init(SettlementSystem, Powers, CameraRig);
+            gameObject.AddComponent<PlateauPanel>();   // Stage 28: the window and the brush rings of «Розширити плато»
 
             // The planet starts empty: the player is the creator. The camera flies from orbit to a fertile region.
             var rng = new System.Random(settings.Seed);

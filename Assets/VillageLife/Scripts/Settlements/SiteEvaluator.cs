@@ -24,10 +24,14 @@ namespace VillageLife.Settlements
             dir.Normalize();
             var r = new SiteReport { Center = p.Sample(dir) };
             r.TemperatureNow = r.Center.TemperatureC + p.SeasonalOffset(dir, yearProgress);
+            bool stilts = false;
             if (r.Center.IsWater)
             {
-                r.Verdict = "Вода: заснувати поселення неможливо";
-                return r;
+                // Stage 28: shallow water near a shore takes a village on stilts (SettlementManager.Water); deep water does not
+                float depth = p.WaterDepth(dir);
+                if (depth > SettlementManager.MaxStiltDepth) { r.Verdict = "Тут надто глибоко: село на палях можна ставити на мілині до " + SettlementManager.MaxStiltDepth.ToString("0") + " од."; return r; }
+                if (!ShoreWithin(p, dir, SettlementManager.MaxShoreDistance)) { r.Verdict = "Далеко від берега: село на палях ставлять біля суходолу"; return r; }
+                stilts = true;
             }
             r.Valid = true;
             SphericalMath.TangentBasis(dir, out var t1, out var t2);
@@ -56,7 +60,21 @@ namespace VillageLife.Settlements
             r.Score = 100f * (0.3f * r.Comfort + 0.25f * r.Water + 0.25f * r.Food + 0.2f * r.Fertility) * (1f - 0.5f * r.Hazard);
             r.Verdict = r.Score >= 70f ? "Чудове місце" : r.Score >= 50f ? "Придатне місце" :
                         r.Score >= 30f ? "Складні умови" : "Дуже суворі умови";
+            if (stilts) r.Verdict = "Село на палях над мілиною (поміст, причал до берега). " + r.Verdict;
             return r;
+        }
+
+        /// <summary>Stage 28: dry land within maxDistance of a point in the water.</summary>
+        static bool ShoreWithin(PlanetData p, Vector3 dir, float maxDistance)
+        {
+            SphericalMath.TangentBasis(dir, out var t1, out var t2);
+            for (float r = 2f; r <= maxDistance; r += 2f)
+                for (int k = 0; k < 24; k++)
+                {
+                    float a = k * Mathf.PI * 2f / 24f;
+                    if (!p.IsWaterRaw(SphericalMath.Rotate(dir, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / p.Radius))) return true;
+                }
+            return false;
         }
 
         /// <summary>Random search for the best-scoring land site.</summary>

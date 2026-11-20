@@ -106,6 +106,18 @@ namespace VillageLife.Interaction
             bool overUi = UiBlocker.IsPointerOverUi;
             UpdateHover(pos, overUi);
 
+            // Stage 28: «Розширити плато» paints with the left button held (no camera drag while the brush is active)
+            if (Mode == InteractionMode.GodPower && ActivePower == GodPower.Plateau && _god != null)
+            {
+                if (InputService.LeftPressed && !overUi && GroundUnder(pos, out var g0)) _god.PlateauBegin(_planet.DirectionOf(g0));
+                else if (_god.PlateauStroking && InputService.LeftHeld && GroundUnder(pos, out var g1)) _god.PlateauDrag(_planet.DirectionOf(g1));
+                if (_god.PlateauStroking && !InputService.LeftHeld) _god.PlateauEnd();
+                _pressing = false;
+                _dragging = false;
+                if (InputService.RightPressed && !overUi) RightClick(pos);
+                return;
+            }
+
             if (InputService.LeftPressed && !overUi)
             {
                 _pressing = true;

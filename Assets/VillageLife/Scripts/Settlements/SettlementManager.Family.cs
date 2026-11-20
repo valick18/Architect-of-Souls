@@ -185,6 +185,7 @@ namespace VillageLife.Settlements
             }
             if (best == null) return;
             var spot = FindBuildingSpot(rt, BuildingType.Hut);
+            if (!spot.HasValue && WidenLevelGround28(rt)) spot = FindBuildingSpot(rt, BuildingType.Hut);   // Stage 28: more level ground for the family
             if (!spot.HasValue) return;
             var hut = PlaceBuilding(rt, BuildingType.Hut, spot.Value, false);
             hut.OwnerFamilyId = best.Id;

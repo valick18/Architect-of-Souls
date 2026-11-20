@@ -57,6 +57,9 @@ namespace VillageLife.Saving
         // Stage 27: the races the god created and their attitudes to each other. Missing in older files: humans only.
         public List<RaceRecord> Races = new List<RaceRecord>();
         public List<RaceRelation> RaceRelations = new List<RaceRelation>();
+
+        // Stage 28: the genealogy of the planet (everybody who ever lived). Missing in older files: rebuilt from the living and the graves.
+        public List<PersonRecord> Genealogy = new List<PersonRecord>();
     }
 
     /// <summary>Only the small header fields of a save file (JsonUtility ignores the big lists).</summary>

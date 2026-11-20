@@ -19,8 +19,14 @@ namespace VillageLife.Settlements
         {
             dir.Normalize();
             message = null;
-            if (_planet.Data.IsWater(dir)) { message = "Людину не можна створити у воді"; return null; }
             var near = NearestSettlement(dir, JoinDistance);
+            if (_planet.Data.IsWater(dir))
+            {
+                // Stage 28: next to a village the person appears on its dry ground (or its deck); far from villages a shallow
+                // shore water takes a new village on stilts; deep water stays forbidden
+                if (near != null) dir = FindLandNear(near.Center, 6f);
+                else if (!WaterSiteOk(dir, out string why)) { message = why ?? "Людину не можна створити у воді"; return null; }
+            }
             SettlementRuntime rt;
             bool founded = false;
             if (near != null) rt = GetRuntime(near.Id);
@@ -39,7 +45,7 @@ namespace VillageLife.Settlements
             float best = 40f;
             foreach (var o in rt.Residents)
             {
-                if (o == v || !SocialUtil.CanCourt(v, o) || SpeciesRegistry.Get(o.SpeciesId).StageOf(o.AgeYears) < LifeStage.Adult) continue;
+                if (o == v || !SocialUtil.GodMayPair(v, o) || SpeciesRegistry.Get(o.SpeciesId).StageOf(o.AgeYears) < LifeStage.Adult) continue;   // Stage 28
                 float d = SphericalMath.ArcDistance(o.Position, dir, _planet.Data.Radius);
                 if (d < best) { best = d; partner = o; }
             }

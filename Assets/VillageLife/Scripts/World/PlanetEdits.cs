@@ -26,6 +26,9 @@ namespace VillageLife.World
         public Vector3 Center;     // unit direction on the planet
         public float Radius;       // world units
         public float Amount;       // value added at the centre
+        /// <summary>Stage 28: flatten edits only — the share of the radius that is perfectly flat (0 = the old 55%); the
+        /// rest is a smooth slope down to the natural ground. A wider slope (smaller share) for big height differences.</summary>
+        public float Inner;
 
         // Cached evaluation data (not saved). Call Invalidate() after changing Center / Radius in place.
         [NonSerialized] bool _ready;
@@ -44,7 +47,7 @@ namespace VillageLife.World
             Amount = amount;
         }
 
-        public TerrainEdit Clone() => new TerrainEdit(Kind, Center, Radius, Amount);
+        public TerrainEdit Clone() => new TerrainEdit(Kind, Center, Radius, Amount) { Inner = Inner };
 
         public void Invalidate() => _ready = false;
 
@@ -74,7 +77,8 @@ namespace VillageLife.World
             if (w <= 0f) return 0f;
             float q = 1f - Mathf.Sqrt(w);           // (d / R)^2
             float t = Mathf.Sqrt(Mathf.Max(0f, q)); // d / R
-            float x = Mathf.Clamp01((1f - t) / 0.45f);
+            float inner = Inner > 0.05f && Inner < 0.97f ? Inner : 0.55f;   // Stage 28: an adjustable flat share
+            float x = Mathf.Clamp01((1f - t) / (1f - inner));
             return x * x * (3f - 2f * x);
         }
 

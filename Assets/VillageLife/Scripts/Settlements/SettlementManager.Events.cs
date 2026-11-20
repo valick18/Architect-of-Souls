@@ -220,7 +220,7 @@ namespace VillageLife.Settlements
             float bestScore = float.MinValue;
             foreach (var o in rt.Residents)
             {
-                if (o == v || !SocialUtil.CanCourt(v, o) || sp.StageOf(o.AgeYears) < LifeStage.Adult) continue;
+                if (o == v || !SocialUtil.GodMayPair(v, o) || sp.StageOf(o.AgeYears) < LifeStage.Adult) continue;   // Stage 28: the god may pair relatives
                 float score = SocialUtil.ValueOf(v, o.Id) - Mathf.Abs(o.AgeYears - v.AgeYears) * 0.5f;
                 if (score > bestScore) { bestScore = score; best = o; }
             }
@@ -359,6 +359,7 @@ namespace VillageLife.Settlements
             if (!type.HasValue) type = PlanFoodBuilding(rt, pop);   // Stage 18: stores, mills, bakeries...
             if (!type.HasValue) return false;
             var spot = FindBuildingSpot(rt, type.Value);
+            if (!spot.HasValue && WidenLevelGround28(rt)) spot = FindBuildingSpot(rt, type.Value);   // Stage 28: more level ground
             if (!spot.HasValue) return false;
             PlaceBuilding(rt, type.Value, spot.Value, false);
             return true;
