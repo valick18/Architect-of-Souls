@@ -31,7 +31,7 @@ namespace VillageLife.Audio
         const float WorkSoundsPerSecond = 6f;
         const float AmbientSharpness = 1.5f;
 
-        static readonly float[] SfxGain = { 0.8f, 0.7f, 0.5f, 0.65f, 0.9f, 1f, 0.7f, 0.6f, 0.5f };
+        static readonly float[] SfxGain = { 0.8f, 0.7f, 0.5f, 0.65f, 0.9f, 1f, 0.7f, 0.6f, 0.5f, 0.75f, 0.7f, 0.8f, 0.65f };
         static readonly float[] SfxMinInterval = { 0.05f, 0.05f, 0.08f, 0.2f, 0.08f, 0.15f, 0.15f, 0.15f, 0.03f, 0.25f, 0.12f, 0.5f, 0.3f };
 
         PlanetCamera _camera;
@@ -252,12 +252,14 @@ namespace VillageLife.Audio
 
         void PlayOn(AudioSource src, Sfx s, float volume)
         {
-            var clip = _sfx[(int)s];
+            int idx = (int)s;
+            var clip = (idx >= 0 && idx < _sfx.Length) ? _sfx[idx] : null;
             if (src == null || clip == null) return;
             src.Stop();
             src.clip = clip;
             src.pitch = Random.Range(0.92f, 1.08f);
-            src.volume = Mathf.Clamp01(volume * SfxGain[(int)s]);
+            float gain = (idx >= 0 && idx < SfxGain.Length) ? SfxGain[idx] : 0.7f;
+            src.volume = Mathf.Clamp01(volume * gain);
             src.Play();
         }
 
@@ -265,7 +267,9 @@ namespace VillageLife.Audio
         {
             float now = Time.unscaledTime;
             int i = (int)s;
-            if (now - _lastPlay[i] < SfxMinInterval[i]) return false;
+            if (i < 0 || i >= _lastPlay.Length) return true;
+            float minInterval = (i < SfxMinInterval.Length) ? SfxMinInterval[i] : 0.1f;
+            if (now - _lastPlay[i] < minInterval) return false;
             if (s == Sfx.Chop || s == Sfx.Hammer || s == Sfx.Gather)
             {
                 _workTokens = Mathf.Min(WorkSoundsPerSecond, _workTokens + (now - _workTokenTime) * WorkSoundsPerSecond);

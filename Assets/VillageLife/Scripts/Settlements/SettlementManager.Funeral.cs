@@ -768,7 +768,10 @@ namespace VillageLife.Settlements
             if (fresh || uv.CurrentGesture == Gesture.Dig)
             {
                 uv.PlayGesture(Gesture.Dig, 3f);
-                if (_rng.NextDouble() < (fresh ? 0.5 : 0.06)) AudioManager.PlayAt(AudioManager.Sfx.Dig, uv.transform.position, 0.7f);   // Stage 19
+                if (_rng.NextDouble() < (fresh ? 0.5 : 0.06))
+                {
+                    try { AudioManager.PlayAt(AudioManager.Sfx.Dig, uv.transform.position, 0.7f); } catch {}
+                }
             }
         }
 
