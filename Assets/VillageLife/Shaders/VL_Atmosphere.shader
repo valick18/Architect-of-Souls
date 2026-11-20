@@ -8,6 +8,8 @@ Shader "VillageLife/Atmosphere"
         _SunsetColor("Sunset Color", Color) = (1.0, 0.48, 0.22, 1)
         _Power("Rim Power", Float) = 2.6
         _Intensity("Intensity", Float) = 1.3
+        _Night("Night Glow", Float) = 0.28
+        _NightColor("Night Color", Color) = (0.22, 0.35, 0.75, 1)
     }
     SubShader
     {
@@ -31,6 +33,8 @@ Shader "VillageLife/Atmosphere"
                 half4 _SunsetColor;
                 float _Power;
                 float _Intensity;
+                float _Night;
+                half4 _NightColor;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
@@ -55,7 +59,8 @@ Shader "VillageLife/Atmosphere"
                 float sd = dot(n, light.direction);
                 float day = saturate(sd + 0.3);
                 float terminator = pow(saturate(1.0 - abs(sd) * 3.0), 2.0);
-                half3 c = (_Color.rgb * day + _SunsetColor.rgb * terminator * 0.6) * rim * _Intensity;
+                // Stage 30: a faint blue halo also on the night side (the atmosphere vanished there)
+                half3 c = (_Color.rgb * day + _SunsetColor.rgb * terminator * 0.6 + _NightColor.rgb * _Night * (1.0 - day)) * rim * _Intensity;
                 return half4(c, 1);
             }
             ENDHLSL

@@ -35,7 +35,9 @@ namespace VillageLife.God
         // Stage 27
         BuildGarden,
         // Stage 28: the brush that widens level ground
-        Plateau
+        Plateau,
+        // Stage 30 (appended): a gift of stone, and the one «Дари» button that offers food, wood or stone
+        StoneGift, Gift30
     }
 
     /// <summary>Powers aimed at one selected villager (villager panel).</summary>
@@ -59,7 +61,8 @@ namespace VillageLife.God
             GodPower.River, GodPower.BuildWatermill, GodPower.BuildWinery,
             GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Demolish, GodPower.BuildSchool,   // Fix pack 6 (Fix pack 6B: BuildSchool)
             GodPower.BuildGarden,   // Stage 27
-            GodPower.Plateau        // Stage 28
+            GodPower.Plateau,       // Stage 28
+            GodPower.StoneGift, GodPower.Gift30   // Stage 30
         };
 
         /// <summary>Tab captions of the god panel; Tabs[i] holds the powers of TabNames[i].</summary>
@@ -69,7 +72,7 @@ namespace VillageLife.God
         {
             // Fix pack 6: love and marriage by the god's will (Matchmaker, BlessMarriage, Divorce)
             new[] { GodPower.CreateMan, GodPower.CreateWoman, GodPower.Fertility, GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Grow, GodPower.Heal, GodPower.Festival, GodPower.Resurrect },
-            new[] { GodPower.FoodGift, GodPower.WoodGift, GodPower.Harvest, GodPower.Rain, GodPower.Inspire, GodPower.Enlighten },
+            new[] { GodPower.Gift30, GodPower.Harvest, GodPower.Rain, GodPower.Inspire, GodPower.Enlighten },   // Stage 30: food / wood / stone in one
             new[] { GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildFarm, GodPower.BuildWell, GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Forest, GodPower.Demolish },   // Fix pack 6: Demolish
             new[]
             {
@@ -137,6 +140,8 @@ namespace VillageLife.God
                 case GodPower.CreateWoman: return "Жінка";
                 case GodPower.FoodGift: return "Дар їжі";
                 case GodPower.WoodGift: return "Дар деревини";
+                case GodPower.StoneGift: return "Дар каменю";
+                case GodPower.Gift30: return "Дари";
                 case GodPower.Harvest: return "Врожай";
                 case GodPower.Rain: return "Дощ";
                 case GodPower.Heal: return "Зцілення";
@@ -208,6 +213,8 @@ namespace VillageLife.God
                 case GodPower.CreateWoman: return "Створити дорослу жінку. Поруч із самотнім чоловіком вона стане його парою, і вони почнуть сім'ю.";
                 case GodPower.FoodGift: return "Наповнити запаси поселення їжею.";
                 case GodPower.WoodGift: return "Подарувати поселенню 15 деревини для будівництва.";
+                case GodPower.StoneGift: return "Подарувати поселенню 12 каменю для кам'яних будівель, фундаментів і знарядь.";
+                case GodPower.Gift30: return "Оберіть, що подарувати поселенню: їжу, деревину чи камінь.";
                 case GodPower.Harvest: return "Відновити ягоди й дерева навколо точки та виростити нові кущі.";
                 case GodPower.Rain: return "Дощ втамовує спрагу і пришвидшує відновлення природи.";
                 case GodPower.Heal: return "Зцілити всіх у колі: здоров'я, сили, ситість.";
@@ -279,6 +286,8 @@ namespace VillageLife.God
                 case GodPower.CreateWoman: return 10f;
                 case GodPower.FoodGift: return 15f;
                 case GodPower.WoodGift: return 12f;
+                case GodPower.StoneGift: return 14f;
+                case GodPower.Gift30: return 12f;   // the cheapest of the three (the chosen one is paid)
                 case GodPower.Harvest: return 20f;
                 case GodPower.Rain: return 12f;
                 case GodPower.Heal: return 12f;
@@ -597,6 +606,7 @@ namespace VillageLife.God
                     break;
                 case GodPower.FoodGift: ok = _settlements.GiftFood(dir, out message); break;
                 case GodPower.WoodGift: ok = _settlements.GiftWood(dir, out message); break;
+                case GodPower.StoneGift: ok = _settlements.GiftStone30(dir, out message); break;   // Stage 30
                 case GodPower.Harvest: ok = _settlements.BlessHarvest(dir, r, out message); break;
                 case GodPower.Rain: ok = _settlements.SendRain(dir, out message); break;
                 case GodPower.Resurrect: ok = _settlements.ResurrectNear(dir, 14f, out message); break;

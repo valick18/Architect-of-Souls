@@ -39,8 +39,12 @@ namespace VillageLife.World
         public static WildNature Instance { get; private set; }
 
         const int N = 24;
-        const float NearDist = 160f, MidDist = 300f, FarDist = 450f, EvictDist = 800f;
-        const int BigCandidates = 56, SmallCandidates = 46, MaxCached = 1200;
+        const float NearDist = 160f, MidDist = 300f, FarDist = 450f;
+        // Stage 30 (owner): from orbit the planet looked bare except round the villages (their nature is real objects,
+        // seen from any height, while the wild nature ended 450 units from the camera). Now a sparse layer of the wild
+        // forests (about one tree in seven) is drawn out to the horizon from any height, so the whole planet looks grown.
+        const float OrbitDist = 3200f, EvictDist = 3600f;
+        const int BigCandidates = 56, SmallCandidates = 46, MaxCached = 4200;
         const double GenBudgetMs = 2.5;
 
         sealed class Proto { public AssetMesh[] Parts; public bool Small, Tree, Foliage; }
@@ -411,7 +415,6 @@ namespace VillageLife.World
             Vector3 camPos = cam.transform.position, c = _planet.Center;
             float R = _planet.Data.Radius;
             DrawnInstances = 0;
-            if ((camPos - c).magnitude - R > FarDist) return;   // from orbit the terrain colours carry the biomes
             int step = SeasonSystem.CurrentStep;
             if (step != _seasonStep) { _seasonStep = step; _seasonMats.Clear(); }
             WatchSettlements();
@@ -426,14 +429,14 @@ namespace VillageLife.World
                 float cellR = _cellAng[id] * R;
                 Vector3 toCam = camPos - sp;
                 float dist = toCam.magnitude;
-                if (dist > FarDist + cellR) continue;
+                if (dist > OrbitDist + cellR) continue;
                 if (Vector3.Dot(toCam, dir) < -cellR) continue;   // beyond the horizon
                 _cells.TryGetValue(id, out var cell);
                 if (cell == null || cell.Dirty) _queue.Add(new KeyValuePair<float, int>(dist, id));
                 if (cell == null) continue;
                 cell.LastSeen = _frame;
                 if (cell.HasBounds && !GeometryUtility.TestPlanesAABB(_planes, cell.Bounds)) continue;
-                int level = dist < NearDist + cellR * 0.5f ? 0 : dist < MidDist + cellR * 0.5f ? 1 : 2;
+                int level = dist < NearDist + cellR * 0.5f ? 0 : dist < MidDist + cellR * 0.5f ? 1 : dist < FarDist + cellR * 0.5f ? 2 : 3;
                 AddToBatches(cell, level);
             }
             GenerateQueued();
@@ -449,6 +452,7 @@ namespace VillageLife.World
                 var p = _protos[items[i].Proto];
                 if (p.Small && level > 0) continue;
                 if (level == 2 && (!p.Tree || items[i].Rank > 0.5f)) continue;
+                if (level == 3 && (!p.Tree || items[i].Rank > 0.15f)) continue;   // Stage 30: the far / orbit layer
                 bool shadows = level == 0 && !p.Small;
                 for (int part = 0; part < p.Parts.Length; part++)
                 {

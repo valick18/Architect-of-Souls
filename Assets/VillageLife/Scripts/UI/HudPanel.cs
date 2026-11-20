@@ -382,9 +382,11 @@ namespace VillageLife.UI
         void DrawFirstSteps(float w, float h)
         {
             if (_settlements.TotalPopulation > 0 || _interaction.Mode == InteractionMode.CreateLife) return;
+            if (PlayerPrefs.GetInt("VL_FirstStepsClosed30", 0) == 1) return;   // Stage 30: closed by the player
             var r = new Rect(w * 0.5f - 330f, 70f, 660f, 92f);
             GUI.Box(r, GUIContent.none, UiStyles.Panel);
-            GUI.Label(new Rect(r.x + 16f, r.y + 10f, r.width - 32f, 26f), "Ви — Творець цієї планети", UiStyles.Title);
+            if (GUI.Button(new Rect(r.xMax - 30f, r.y + 6f, 24f, 22f), "✕", UiStyles.Button)) { PlayerPrefs.SetInt("VL_FirstStepsClosed30", 1); PlayerPrefs.Save(); return; }
+            GUI.Label(new Rect(r.x + 16f, r.y + 10f, r.width - 56f, 26f), "Ви — Творець цієї планети", UiStyles.Title);
             GUI.Label(new Rect(r.x + 16f, r.y + 40f, r.width - 32f, 50f),
                 "Оберіть «Чоловік» на панелі внизу й клацніть на зеленій землі біля води. Потім оберіть «Жінка» і клацніть поруч: вони стануть парою й почнуть власне життя.",
                 UiStyles.Small);

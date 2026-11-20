@@ -72,6 +72,7 @@ namespace VillageLife.Core
             gameObject.AddComponent<EnvironmentFx>().Init(World, CameraRig, DayNight, SettlementSystem);
             gameObject.AddComponent<SeasonSystem>().Init(Clock, World, SettlementSystem);   // Stage 12: visible seasons
             gameObject.AddComponent<WildNature>().Init(World, CameraRig, SettlementSystem);   // Stage 30: nature over the whole planet
+            new GameObject("Moons").AddComponent<MoonBodies30>().Init(World, Clock);           // Stage 30: the moons as real bodies
             gameObject.AddComponent<PerfOverlay>();   // Stage 30: F3 performance overlay, F4 CSV log
             gameObject.AddComponent<AudioManager>().Init(CameraRig, DayNight, SettlementSystem);
 

@@ -90,6 +90,16 @@ namespace VillageLife.Settlements
             return true;
         }
 
+        /// <summary>Stage 30: the god's gift of stone (12), like the gift of wood.</summary>
+        public bool GiftStone30(Vector3 dir, out string message)
+        {
+            var rt = RuntimeNear(dir, 90f, out message);
+            if (rt == null) return false;
+            rt.Stock.Stone += 12f;
+            message = "«" + rt.Data.Name + "» отримало 12 каменю";
+            return true;
+        }
+
         public bool BlessHarvest(Vector3 dir, float radius, out string message)
         {
             var rt = RuntimeNear(dir, 90f, out message);

@@ -368,8 +368,60 @@
   - село з 159 людей за 60 днів засновує приблизно 7 сіл замість 0;
   - хто йде до хати біля поля, йде в обхід, а збирач врожаю заходить у поле.
 
+## 26. Природа видна на всій планеті з будь-якої висоти; «Дари» (їжа, деревина, камінь); слова людей за знаннями (запит власника)
+- **Природа по всій планеті, навіть із орбіти** (`World/WildNature`).
+  - Доповнення до розділу 12. Дика природа малювалася лише до 450 од. від камери, а природу сіл видно з будь-якої висоти. Тому з орбіти густо виглядали тільки місця життя.
+  - Тепер до самого горизонту, з будь-якої висоти, малюється рідший шар лісів (приблизно кожне сьоме дерево). Уся планета виглядає зарослою, без залежності від того, де є люди.
+  - У пам'яті поміщається до 4200 ділянок (приблизно 8 МБ). Генерація йде від ближніх ділянок до далеких, не більше 2,5 мс на кадр. З орбіти ліс з'являється за кілька секунд, без пригальмовувань.
+  - Далекі дерева без тіней. Витрати на них видно в панелі F3 («WildNature мс/кадр»).
+- **«Дари»** (вкладка «Допомога»).
+  - Замість двох кнопок «Дар їжі» і «Дар деревини» тепер одна кнопка «Дари». Натиснення відкриває вибір:
+    - «Дар їжі», 15 віри;
+    - «Дар деревини», 12 віри;
+    - новий «Дар каменю», 14 віри, 12 каменю.
+  - Після вибору потрібно клацнути по селу, як і раніше.
+  - Молитви та контекстне меню працюють як було. Значення сил додано в кінець списку, тож збереження сумісні.
+- **Люди не говорять про те, чого ще не знають.** Я переглянув усі фрази думок і розмов (`ThoughtBubbles`, `ThoughtBubbles.Situational`, `Prayers`) і залежними від знань зробив такі:
+  - «Весна! Пора сіяти» і «Дощ — добре для полів» — лише зі Землеробством. Без нього люди кажуть «Весна! Усе оживає» і «Дощ напоїть ягідники».
+  - «Буде кам'яний дім» — лише з Мулярством. Без нього «Згодиться в господарстві».
+  - «Буде юшка!» — лише з Кулінарією. Без неї «Буде вечеря!».
+  - «точать мечі» — лише якщо ворог знає бронзу чи залізо. Інакше він «готує списи» (з Полюванням) або «готує дручки».
+  - Дитяча мрія «буду мисливцем» — лише з Полюванням. Інакше «рибалкою» (з Рибальством) або «збирачем».
+  - Молитва «дай нам хліба» стала «дай нам їжі насущної», бо хліб потребує Хлібопечення.
+  - Решта фраз уже прив'язана до того, що справді є в селі: будівлі, сади, статуї, війни, хвороби, знахідки.
+
+## 27. Новий вступ та створення Всесвіту, зорі неба, справжні супутники, атмосфера вночі (запит власника)
+Розділ написано за вашими п'ятьма знімками.
+- **Вступ із передісторією** (`UI/UniversePanel`, переписано).
+  - Шість підписів замість трьох, по 6,5 с кожен (раніше близько 3 с). Текст плавно з'являється й зникає.
+  - Клік або Пробіл показує наступний підпис, «Пропустити» веде одразу до галактики.
+  - Сюжет: нічого → думка Творця (точка світла) → спалах Великого вибуху → розліт і охолодження матерії → зорі п'яти кольорів → спіральна галактика.
+- **Більше зір, різних кольорів.**
+  - Галактика: 2600 зір чотирьох рукавів із ядром, 1500 зір тла, що мерехтять, і 28 туманностей.
+  - П'ять кольорів зір: блакитні, білі, жовті, помаранчеві, червоні.
+  - Усе малюється м'якими круглими точками за один прохід GL. Якщо шейдер недоступний, гра малює текстурами IMGUI.
+- **Зорю тепер обирають прямо в галактиці**, вікна з картками більше немає.
+  - На рукавах пульсують п'ять зір усіх п'яти видів, у своїх кольорах і розмірах. Наведення мишею показує назву.
+  - Клік обирає зорю: вона більшає й отримує ореол. Знизу з'являється вікно з її кліматом, світлом, температурою і кнопкою «Далі: створити планету».
+  - «← Інша зоря» повертає до галактики.
+  - Під час створення світу інші вікна гри приховані. Це прибирає синю «вкладку» вгорі екрана на знімках.
+- **Зорі на небі в грі** (`EnvironmentFx.BuildStars`).
+  - На знімку планети зорі були білими квадратами: квадрати малювалися без круглого згасання.
+  - Тепер замість 1400 квадратів 4200 круглих зір п'яти кольорів і різних розмірів, 3 % з них яскраві. Третина зір скупчена в смузі галактики з м'яким сяйвом.
+- **Супутники тепер справжні тіла** (`World/MoonBodies30.cs`).
+  - Раніше супутник був маленьким диском у небі (1,5°), і з орбіти його не було видно.
+  - Тепер від одного до трьох супутників літають навколо планети на відстані 2,0, 2,6 і 3,2 її радіусу. Вони сірий, рудуватий і блакитний, завбільшки 0,16, 0,11 і 0,08 радіуса.
+  - Орбіти нахилені, повне коло триває 8, 13 і 21 ігровий день. Сонце освітлює їх з одного боку, тож є фази.
+  - їх видно з орбіти й із землі, а вибір «Супутники: 0–3» одразу видно на планеті.
+  - Старий диск у небі більше не малюється, а місячне світло вночі лишається. У старих збереженнях один супутник.
+- **Атмосфера на темному боці** (`Shaders/VL_Atmosphere.shader`).
+  - Раніше ореол світився лише на денному боці й на вході в тінь.
+  - Тепер на нічному боці є слабкий синій ореол (нові властивості `_Night` = 0,28 та `_NightColor`), і край планети видно з усіх боків.
+- **«Ви — Творець цієї планети».** У підказці перших кроків тепер є кнопка ✕. Закрита підказка більше не з'являється (пам'ятається в PlayerPrefs).
+- **Виправлено помилку компіляції** з попередньої версії: у `UniversePanel.Finish` рядок журналу містив справжній перенос рядка всередині тексту в лапках.
+
 ## Файли
-- **Нові:** `Settlements/SettlementManager.Stage30.cs`, `Settlements/SettlementManager.Knowledge30.cs`, `Settlements/SettlementManager.Village30.cs`, `UI/Toolkit/TextInputFocus.cs`, `Graphics/CaravanView.cs`, `Graphics/CelestialBodies.cs`, `World/DayNightCycle.cs`, `World/Planet.cs`, `World/PlanetData.cs`, `UI/MainMenuPanel.cs`, `UI/SaveMenuPanel.cs`, `Villagers/VillagerData.cs`, `Settlements/SettlementManager.Save.cs`, `Settlements/SettlementRuntime.cs`, `Villagers/AI/IVillageContext.cs`, `Villagers/AI/UtilityScorer.cs`, `Villagers/AI/VillagerBrain.cs`, `Settlements/SettlementManager.Campaign.cs`, `Settlements/SettlementManager.Funeral.cs`, `God/AimTarget.cs`, `World/WildNature.cs`, `UI/RaceStudio3D.cs`, `Core/PerfProbe.cs`, `UI/PerfOverlay.cs`, `UI/UniversePanel.cs`, `World/Universe30.cs`, `Settlements/SettlementManager.Caravan30.cs`, `Settlements/SettlementManager.Warband30.cs`, `UI/DiagnosticsRecorder.cs`, `Buildings/BuildingView.cs`, `Settlements/SettlementManager.Crowd.cs`, `Settlements/SettlementManager.Migration.cs`, `Settlements/SettlementManager.Diplomacy.cs`, `Settlements/SettlementManager.Food.cs`, `Docs/Docs/model_checks_stage30.py`, `Docs/Docs/model_checks_stage30_world.py`, `Docs/Docs/model_checks_stage30_village.py`, `Docs/Docs/model_checks_stage30_planet.py`, `Docs/Docs/model_checks_stage30_tree.py`, `Docs/Docs/model_checks_stage30_eating.py`, `Docs/Docs/model_checks_stage30_warbands.py`, `Docs/Docs/model_checks_stage30_funerals.py`, `Docs/Docs/model_checks_stage30_mechanics.py`.
+- **Нові:** `Settlements/SettlementManager.Stage30.cs`, `Settlements/SettlementManager.Knowledge30.cs`, `Settlements/SettlementManager.Village30.cs`, `UI/Toolkit/TextInputFocus.cs`, `Graphics/CaravanView.cs`, `Graphics/CelestialBodies.cs`, `World/DayNightCycle.cs`, `World/Planet.cs`, `World/PlanetData.cs`, `UI/MainMenuPanel.cs`, `UI/SaveMenuPanel.cs`, `Villagers/VillagerData.cs`, `Settlements/SettlementManager.Save.cs`, `Settlements/SettlementRuntime.cs`, `Villagers/AI/IVillageContext.cs`, `Villagers/AI/UtilityScorer.cs`, `Villagers/AI/VillagerBrain.cs`, `Settlements/SettlementManager.Campaign.cs`, `Settlements/SettlementManager.Funeral.cs`, `God/AimTarget.cs`, `World/WildNature.cs`, `UI/RaceStudio3D.cs`, `Core/PerfProbe.cs`, `UI/PerfOverlay.cs`, `UI/UniversePanel.cs`, `World/Universe30.cs`, `Settlements/SettlementManager.Caravan30.cs`, `Settlements/SettlementManager.Warband30.cs`, `UI/DiagnosticsRecorder.cs`, `Buildings/BuildingView.cs`, `Settlements/SettlementManager.Crowd.cs`, `Settlements/SettlementManager.Migration.cs`, `Settlements/SettlementManager.Diplomacy.cs`, `Settlements/SettlementManager.Food.cs`, `God/GodPowers.cs`, `UI/GodPanel.cs`, `UI/PowerLocks.cs`, `Settlements/SettlementManager.God.cs`, `UI/ThoughtBubbles.cs`, `UI/ThoughtBubbles.Situational.cs`, `God/Prayers.cs`, `World/MoonBodies30.cs`, `Graphics/EnvironmentFx.cs`, `Graphics/CelestialBodies.cs`, `UI/HudPanel.cs`, `Shaders/VL_Atmosphere.shader`, `Docs/Docs/model_checks_stage30.py`, `Docs/Docs/model_checks_stage30_world.py`, `Docs/Docs/model_checks_stage30_village.py`, `Docs/Docs/model_checks_stage30_planet.py`, `Docs/Docs/model_checks_stage30_tree.py`, `Docs/Docs/model_checks_stage30_eating.py`, `Docs/Docs/model_checks_stage30_warbands.py`, `Docs/Docs/model_checks_stage30_funerals.py`, `Docs/Docs/model_checks_stage30_mechanics.py`.
 - **Змінені:**
   - `Settlements/{SettlementManager, .Abandoned, .Save, .Build, .Events, .God, .Stage17, .Plaza, .Diplomacy, .Cemetery26, .Stage27, SettlementData}.cs`;
   - `Core/InputService.cs`, `UI/Toolkit/UiToolkitRoot.cs`, `Interaction/InteractionController.cs`;
@@ -427,6 +479,19 @@
    - Хатина з тином і будинок з парканом або баштою на схилі: під двором є насип, нічого не висить.
    - Ніхто, крім збирачів, не йде через поле, у тому числі похоронна процесія.
    - Село з понад 40 людьми за кілька днів засновує нове, і туди переїжджають молоді. У журналі F8 це події «заснувала нове поселення» і «переїжджає».
+
+26. Перевірити таке:
+   - З орбіти ліси видно по всій планеті, не лише біля сіл. FPS з орбіти тримається (F3).
+   - «Дари» → «Дар каменю» → клік по селу: на складі +12 каменю.
+   - У селі без Землеробства весною ніхто не каже «пора сіяти».
+
+27. Нова гра:
+   - шість підписів передісторії, спалах, різнокольорова галактика;
+   - клік по зорі відкриває її опис, потім «Створити планету»;
+   - супутники кружляють біля планети;
+   - зорі круглі й різнокольорові;
+   - на темному боці видно ореол;
+   - підказку «Ви — Творець…» можна закрити.
 
 ## Що далі
 - **Етап 5:** оптимізація за даними F4 або Profiler.

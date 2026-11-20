@@ -198,6 +198,9 @@ namespace VillageLife.UI
         static readonly string[] Fish = { "Клює!", "Ну ж бо, рибко...", "Буде юшка!" };
         static readonly string[] Wood = { "Тук-тук!", "Ще одне дерево...", "Деревина для хат" };
         static readonly string[] StoneWork = { "Камінь до каменю...", "Важкий камінь!", "Буде кам'яний дім" };
+        // Stage 30: the same work before the village knows masonry / cooking (people never speak of what they do not know)
+        static readonly string[] StoneWorkEarly30 = { "Камінь до каменю...", "Важкий камінь!", "Згодиться в господарстві" };
+        static readonly string[] FishEarly30 = { "Клює!", "Ну ж бо, рибко...", "Буде вечеря!" };
         static readonly string[] Deliver = { "Несу до запасів", "Важкувато...", "Ще трохи!" };
         static readonly string[] Build = { "Будуємо дім!", "Ще кілька колод...", "Стіни ростуть!" };
         static readonly string[] Eat = { "Смачно!", "Ммм, ситно", "Дякую за їжу!" };
@@ -384,8 +387,8 @@ namespace VillageLife.UI
             {
                 case ActionType.Work:
                     if (v.Delivering) return Pick(Deliver, v, slot);
-                    return v.WorkType == ResourceType.Fish ? Pick(Fish, v, slot) : v.WorkType == ResourceType.Wood ? Pick(Wood, v, slot) :
-                           v.WorkType == ResourceType.Stone ? Pick(StoneWork, v, slot) : GatherThought(v, rt, slot);   // Stage 27
+                    return v.WorkType == ResourceType.Fish ? Pick(Knows30(rt?.Data, VillageLife.Technologies.TechId.Cooking) ? Fish : FishEarly30, v, slot) : v.WorkType == ResourceType.Wood ? Pick(Wood, v, slot) :
+                           v.WorkType == ResourceType.Stone ? Pick(Knows30(rt?.Data, VillageLife.Technologies.TechId.Masonry) ? StoneWork : StoneWorkEarly30, v, slot) : GatherThought(v, rt, slot);   // Stage 27 (Stage 30: by what is known)
                 case ActionType.Build: return BuildThought(v, rt, slot);
                 case ActionType.Eat: return Pick(Eat, v, slot);
                 case ActionType.Drink: return Pick(Drink, v, slot);

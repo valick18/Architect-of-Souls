@@ -97,6 +97,7 @@ namespace VillageLife.UI
             _info.style.borderTopLeftRadius = _info.style.borderTopRightRadius = _info.style.borderBottomLeftRadius = _info.style.borderBottomRightRadius = 5;
             _info.style.display = DisplayStyle.None;
             _host.Add(_info);
+            BuildGifts30();   // Stage 30: the choice of the gift (food / wood / stone)
 
             // tabs, with the window's ✕ just right of them
             var tabsRow = UiToolkitRoot.Row();
@@ -269,9 +270,46 @@ namespace VillageLife.UI
             return l;
         }
 
+        // ------------------------------------------------------------------ Stage 30: one «Дари» button, three gifts
+
+        VisualElement _gifts30;
+
+        void BuildGifts30()
+        {
+            _gifts30 = Box();
+            _gifts30.style.flexDirection = FlexDirection.Row;
+            _gifts30.style.marginBottom = 4;
+            _gifts30.style.paddingLeft = _gifts30.style.paddingRight = 6;
+            _gifts30.style.paddingTop = _gifts30.style.paddingBottom = 4;
+            _gifts30.style.display = DisplayStyle.None;
+            _gifts30.Add(UiToolkitRoot.Label("Що подарувати?", 13, PowerText));
+            foreach (var g in new[] { GodPower.FoodGift, GodPower.WoodGift, GodPower.StoneGift })
+            {
+                var gift = g;
+                var b = new Button(() => { _gifts30.style.display = DisplayStyle.None; OnPower(gift); });
+                b.text = GodPowerInfo.Name(gift) + " (" + Mathf.RoundToInt(GodPowerInfo.Cost(gift)) + " віри)";
+                b.style.marginLeft = 6;
+                b.style.height = 26;
+                b.RegisterCallback<MouseEnterEvent>(_ => _hovered = gift);
+                b.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == gift) _hovered = GodPower.None; });
+                _gifts30.Add(b);
+            }
+            var close = new Button(() => _gifts30.style.display = DisplayStyle.None) { text = "✕" };
+            close.style.marginLeft = 6;
+            close.style.height = 26;
+            _gifts30.Add(close);
+            _host.Add(_gifts30);
+        }
+
         void OnPower(GodPower p)
         {
             if (_interaction == null) return;
+            if (p == GodPower.Gift30)   // Stage 30: open (or close) the choice; the chosen gift is the power that is used
+            {
+                if (_gifts30 != null) _gifts30.style.display = _gifts30.style.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None;
+                AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                return;
+            }
             var god = _interaction.God;
             bool active = _interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == p;
             bool afford = god != null && god.CanAfford(p);

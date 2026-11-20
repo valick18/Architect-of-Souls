@@ -116,30 +116,59 @@ namespace VillageLife.Graphics
             mr.receiveShadows = false;
         }
 
+        /// <summary>
+        /// The sky. Stage 30 (owner): 1400 square white-yellow quads became 4200 round stars of five colours (blue giants,
+        /// white, yellow, orange and red stars) of different sizes, a few bright ones among them, and the soft band of a
+        /// galaxy across the sky. The quads were drawn as squares (no round fade): they now use the round particle fade.
+        /// </summary>
         void BuildStars()
         {
-            _starMat = MaterialFactory.NewGlow(Color.white, 1.6f, false, true);
+            _starMat = MaterialFactory.NewGlow(Color.white, 1.6f, false, true, 1);
             if (_starMat == null) return;
             var rng = new System.Random(77);
             var verts = new List<Vector3>();
             var cols = new List<Color>();
+            var uvs = new List<Vector2>();
             var tris = new List<int>();
-            for (int i = 0; i < 1400; i++)
+            Color[] kinds = { new Color(0.62f, 0.75f, 1f), new Color(0.95f, 0.96f, 1f), new Color(1f, 0.95f, 0.78f), new Color(1f, 0.8f, 0.55f), new Color(1f, 0.6f, 0.5f) };
+            float[] weights = { 0.12f, 0.28f, 0.28f, 0.18f, 0.14f };
+            Vector3 bandAxis = new Vector3(0.3f, 0.9f, 0.2f).normalized;
+            void Star(Vector3 d, float s, Color c)
             {
-                Vector3 d = SphericalMath.RandomDirection(rng);
                 SphericalMath.TangentBasis(d, out var t1, out var t2);
-                float s = 0.0016f + (float)rng.NextDouble() * 0.0032f;
                 int b = verts.Count;
                 verts.Add(d + (-t1 - t2) * s); verts.Add(d + (t1 - t2) * s); verts.Add(d + (t1 + t2) * s); verts.Add(d + (-t1 + t2) * s);
-                float tint = (float)rng.NextDouble();
-                Color c = Color.Lerp(new Color(0.75f, 0.82f, 1f), new Color(1f, 0.9f, 0.75f), tint) * (0.5f + (float)rng.NextDouble() * 0.5f);
-                c.a = 1f;
+                uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(1f, 0f)); uvs.Add(new Vector2(1f, 1f)); uvs.Add(new Vector2(0f, 1f));
                 for (int k = 0; k < 4; k++) cols.Add(c);
                 tris.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
             }
+            for (int i = 0; i < 4200; i++)
+            {
+                Vector3 d = SphericalMath.RandomDirection(rng);
+                if (i % 3 == 0)   // a third of them crowd into the band of the galaxy
+                {
+                    d = Vector3.ProjectOnPlane(d, bandAxis).normalized + bandAxis * (float)(rng.NextDouble() - 0.5) * 0.25f;
+                    d.Normalize();
+                }
+                float r = (float)rng.NextDouble(), acc = 0f;
+                int kind = 2;
+                for (int k = 0; k < weights.Length; k++) { acc += weights[k]; if (r <= acc) { kind = k; break; } }
+                bool bright = rng.NextDouble() < 0.03;
+                float s = bright ? 0.008f + (float)rng.NextDouble() * 0.005f : 0.0025f + (float)System.Math.Pow(rng.NextDouble(), 3) * 0.004f;
+                Color c = kinds[kind] * (bright ? 1.2f : 0.45f + (float)rng.NextDouble() * 0.55f);
+                c.a = 1f;
+                Star(d, s, c);
+            }
+            for (int i = 0; i < 90; i++)   // the soft glow of the band
+            {
+                Vector3 d = Vector3.ProjectOnPlane(SphericalMath.RandomDirection(rng), bandAxis).normalized;
+                Star(d, 0.05f + (float)rng.NextDouble() * 0.05f, new Color(0.55f, 0.55f, 0.75f, 1f) * 0.07f);
+            }
             var mesh = new Mesh { name = "Stars" };
+            if (verts.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(verts);
             mesh.SetColors(cols);
+            mesh.SetUVs(0, uvs);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);

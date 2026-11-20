@@ -112,15 +112,15 @@ namespace VillageLife.Graphics
             _moonHalo.localScale = Vector3.one * Size(dist, MoonDeg * 3.2f);
             // Stage 30 (task part 1.5): no moon, one, or up to three, as chosen when the world was created
             int moons = Universe30.Moons;
-            bool m1 = moons >= 1;
+            bool m1 = moons >= 1 && !VillageLife.World.MoonBodies30.Active;   // Stage 30: the real moons circle the planet
             if (_moon.gameObject.activeSelf != m1) { _moon.gameObject.SetActive(m1); _moonHalo.gameObject.SetActive(m1); }
-            ExtraMoons30(camPos, moonDir, dist, moons);
+            ExtraMoons30(camPos, moonDir, dist, VillageLife.World.MoonBodies30.Active ? 0 : moons);
 
             // moonlight: only while the focus is in the night and the moon is above its horizon
             float moonUp = MathUtil.SmoothRange(-0.05f, 0.25f, Vector3.Dot(_camera.FocusDirection.normalized, moonDir));
             float night = _dayNight.Night01;
             _moonLight.transform.rotation = Quaternion.LookRotation(-moonDir);
-            _moonLight.intensity = (m1 ? 1f : 0f) * night * moonUp * (1f - space) * (0.25f + 0.45f * DayNightCycle.NightBrightness);
+            _moonLight.intensity = (moons >= 1 ? 1f : 0f) * night * moonUp * (1f - space) * (0.25f + 0.45f * DayNightCycle.NightBrightness);
         }
 
         static Color Tint30(Color c)

@@ -80,7 +80,7 @@ namespace VillageLife.UI
                 if (!BuildingCatalog.Unlocked(bt.Value, s))
                     return "Заблоковано: у «" + s.Name + "» ще не відкрито потрібну технологію — " + BuildingCatalog.UnlockHint(bt.Value) + ". Дослідіть її у вікні технологій (T).";
             }
-            if ((p == GodPower.Festival || p == GodPower.FoodGift || p == GodPower.WoodGift || p == GodPower.Enlighten ||
+            if ((p == GodPower.Festival || p == GodPower.FoodGift || p == GodPower.WoodGift || p == GodPower.StoneGift || p == GodPower.Gift30 || p == GodPower.Enlighten ||
                  p == GodPower.Matchmaker || p == GodPower.BlessMarriage || p == GodPower.Divorce || p == GodPower.Demolish) && s == null)   // Fix pack 6
                 return "Поруч немає поселення: спершу створіть людей і наблизьте камеру до села.";
             return null;
@@ -94,6 +94,8 @@ namespace VillageLife.UI
                 case GodPower.CreateWoman: return "woman";
                 case GodPower.FoodGift: return "food";
                 case GodPower.WoodGift: return "wood";
+                case GodPower.StoneGift: return "res_stone";
+                case GodPower.Gift30: return "food";
                 case GodPower.Harvest: return "harvest";
                 case GodPower.Rain: return "rain";
                 case GodPower.Heal: return "heal";

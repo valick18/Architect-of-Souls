@@ -20,6 +20,14 @@ namespace VillageLife.UI
     /// </summary>
     public sealed partial class ThoughtBubbles
     {
+        /// <summary>Stage 30: people talk only about what their village already knows.</summary>
+        static bool Knows30(SettlementData s, VillageLife.Technologies.TechId t) => s != null && VillageLife.Technologies.TechTree.Has(s, t);
+
+        /// <summary>Stage 30: the weapons the other village can really have.</summary>
+        static string Weapons30(SettlementData e) =>
+            Knows30(e, VillageLife.Technologies.TechId.Bronze) || Knows30(e, VillageLife.Technologies.TechId.Iron) ? "мечі" :
+            Knows30(e, VillageLife.Technologies.TechId.Hunting) ? "списи" : "дручки";
+
         readonly List<string> _lines = new List<string>();
 
         string Of(VillagerData v, int slot)
@@ -153,7 +161,7 @@ namespace VillageLife.UI
             if (s.IsRaining)
             {
                 _lines.Add("Знову дощ...");
-                _lines.Add(v.Profession == VillageLife.Jobs.Profession.Gatherer ? "Після дощу підуть гриби!" : "Дощ — добре для полів");
+                _lines.Add(v.Profession == VillageLife.Jobs.Profession.Gatherer ? "Після дощу підуть гриби!" : Knows30(s, VillageLife.Technologies.TechId.Farming) ? "Дощ — добре для полів" : "Дощ напоїть ягідники");
                 if (Grumpy(v)) _lines.Add("Наскрізь промок" + G(v, "", "ла") + "!");
                 return Of(v, slot);
             }
@@ -173,7 +181,7 @@ namespace VillageLife.UI
                     if (child) _lines.Add("Сніг! Зліпимо бабу?");
                     break;
                 case Season.Spring:
-                    _lines.Add("Весна! Пора сіяти");
+                    _lines.Add(Knows30(s, VillageLife.Technologies.TechId.Farming) ? "Весна! Пора сіяти" : "Весна! Усе оживає");
                     _lines.Add("Пташки повернулися");
                     if (HasGarden(rt)) _lines.Add("Наші яблуні зацвітають!");
                     break;
@@ -200,7 +208,7 @@ namespace VillageLife.UI
             {
                 _lines.Add("Мамо, дивись!");
                 _lines.Add("А чому небо синє?");
-                _lines.Add("Коли виросту, буду " + (v.Gender == Gender.Female ? "знахаркою" : "мисливцем") + "!");
+                _lines.Add("Коли виросту, буду " + (v.Gender == Gender.Female ? "знахаркою" : Knows30(s, VillageLife.Technologies.TechId.Hunting) ? "мисливцем" : Knows30(s, VillageLife.Technologies.TechId.Fishing) ? "рибалкою" : "збирачем") + "!");
             }
             if (Kind(v)) _lines.Add("Усім гарного дня!");
             if (Grumpy(v)) _lines.Add("Хто там знову галасує?");
@@ -259,7 +267,7 @@ namespace VillageLife.UI
                 if (_settlements.AtWarAny(s) && s.Wars != null && s.Wars.Count > 0)
                 {
                     var e = _settlements.GetSettlement(s.Wars[0].EnemyId);
-                    if (e != null) _lines.Add("Чув" + G(v, "", "ла") + ", що «" + e.Name + "» знову точать мечі?");
+                    if (e != null) _lines.Add("Чув" + G(v, "", "ла") + ", що «" + e.Name + "» знову готують " + Weapons30(e) + "?");
                 }
                 if (rt.Stock.Food < rt.Population * 3f) _lines.Add("Як ділитимемо їжу, " + n + "?");
                 if (s.Statues != null && s.Statues.Count > 0) { var st = s.Statues[s.Statues.Count - 1]; _lines.Add("Бачив" + G(v, "", "ла") + " статую " + st.Name + "?"); }
