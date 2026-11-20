@@ -26,10 +26,38 @@ namespace VillageLife.Settlements
         /// <summary>Stage 24: half size of a field with its fence (AssetLibrary.Farm / FarmPlot: 3.8).</summary>
         const float FieldHalf = 3.9f;
 
-        bool GoingIntoField(BuildingData b, Vector3 from, Vector3 dest)
+        bool GoingIntoField(BuildingData b, Vector3 from, Vector3 dest) => GoingIntoField30(null, b, from, dest);
+
+        /// <summary>
+        /// Stage 30: who may step into a field. Cause of "people walk straight through the fields": everybody whose goal
+        /// lay within 1.15 field sizes of the centre (a ring OUTSIDE the fence too: the house or the path next to it) or
+        /// who stood within 1.05 of it was let in, and then crossed the whole field. Now only a walker already inside the
+        /// fence (to get out), the people working this field (its harvest, its worker) and the god's orders go in;
+        /// everybody else walks round it (the path finder plans round its fence).
+        /// </summary>
+        bool GoingIntoField30(VillagerData v, BuildingData b, Vector3 from, Vector3 dest)
         {
             float R = _planet.Data.Radius;
-            return SphericalMath.ArcDistance(dest, b.Position, R) < FieldHalf * 1.15f || SphericalMath.ArcDistance(from, b.Position, R) < FieldHalf * 1.05f;
+            if (SphericalMath.ArcDistance(from, b.Position, R) < FieldHalf * 0.95f) return true;   // inside: let it out
+            if (SphericalMath.ArcDistance(dest, b.Position, R) >= FieldHalf) return false;          // the goal is not in the field
+            if (v == null) return true;
+            return (b.NodeId >= 0 && v.TargetNodeId == b.NodeId) || b.WorkerId == v.Id || v.TargetBuildingId == b.Id || v.Action == ActionType.MoveOrder;
+        }
+
+        /// <summary>Stage 30: walkers moved by the funeral code (bearers, mourners, the digger) keep off the fields too.</summary>
+        Vector3 OffFields30(VillagerData u, Vector3 next, Vector3 target)
+        {
+            var rt = GetRuntime(u.SettlementId);
+            if (rt == null || rt.Data.Detail != SimulationDetail.Full) return next;
+            float R = _planet.Data.Radius;
+            foreach (var b in rt.Data.Buildings)
+            {
+                if (b == null || b.Type != BuildingType.Farm) continue;
+                if (SphericalMath.ArcDistance(u.Position, b.Position, R) < FieldHalf * 0.95f) continue;   // already in: out the short way
+                if (SphericalMath.ArcDistance(target, b.Position, R) < FieldHalf) continue;
+                next = CrowdAvoidance.OutOfSquare(next, u.Position, b.Position, DoorOf(b, rt), FieldHalf - 0.2f, R);
+            }
+            return next;
         }
 
         sealed class FenceCache { public int Frame = -1; public readonly List<Pathfinder.Obstacle> List = new List<Pathfinder.Obstacle>(); }
@@ -133,7 +161,7 @@ namespace VillageLife.Settlements
                 if (b.Type == BuildingType.Farm)
                 {
                     // Stage 24: nobody walks across a field; the one who works it goes in
-                    if (!GoingIntoField(b, from, dest)) list.Add(new Pathfinder.Obstacle { Dir = b.Position, Half = FieldHalf, Axis = DoorOf(b, rt) });
+                    if (!GoingIntoField30(v, b, from, dest)) list.Add(new Pathfinder.Obstacle { Dir = b.Position, Half = FieldHalf, Axis = DoorOf(b, rt) });
                     continue;
                 }
                 float r = BuildingCatalog.Footprint(b.Type) * 0.7f;
@@ -196,7 +224,7 @@ namespace VillageLife.Settlements
                 if (b == null || b.Type == BuildingType.Pen) continue;
                 if (b.Type == BuildingType.Farm)
                 {
-                    if (!GoingIntoField(b, from, dest)) p = CrowdAvoidance.OutOfSquare(p, from, b.Position, DoorOf(b, rt), FieldHalf - 0.2f, R);   // Stage 24
+                    if (!GoingIntoField30(v, b, from, dest)) p = CrowdAvoidance.OutOfSquare(p, from, b.Position, DoorOf(b, rt), FieldHalf - 0.2f, R);   // Stage 24
                     continue;
                 }
                 float r = BuildingCatalog.Footprint(b.Type) * 0.62f;

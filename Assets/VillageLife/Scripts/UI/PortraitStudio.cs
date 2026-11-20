@@ -43,14 +43,14 @@ namespace VillageLife.UI
             return _instance.Request(v);
         }
 
-        static string KeyOf(VillagerData v)
+        internal static string KeyOf(VillagerData v)   // Stage 30: shared with RaceStudio3D
         {
             var sp = SpeciesRegistry.Get(v.SpeciesId);
             var stage = sp.StageOf(v.AgeYears);
             var a = v.Appearance;
             Color32 sk = a != null ? a.Skin : new Color32(), hr = a != null ? a.Hair : new Color32(), cl = a != null ? a.Clothes : new Color32();
             return (int)stage + "_" + v.Profession + "_" + (v.Sick ? 1 : 0) + "_" + sk.r + sk.g + "_" + hr.r + hr.g + hr.b + "_" + cl.r + cl.g + "_" + (a != null ? a.HairStyle : 0) +
-                   (a != null ? "_" + a.Ears + a.Horns + a.Tail + a.EyeColor + "_" + a.HairCut + a.Beard + "_" + Mathf.RoundToInt(a.HeadScale * 100f) + "_" + Mathf.RoundToInt(a.Height * 100f) : "");   // Stage 27
+                   (a != null ? "_" + a.Ears + a.Horns + a.Tail + a.EyeColor + "_" + a.HairCut + a.Beard + "_" + Mathf.RoundToInt(a.HeadScale * 100f) + "_" + Mathf.RoundToInt(a.Height * 100f) : "") + "_b" + Mathf.RoundToInt(sp.BodyScale * 100f);   // Stage 27 (Stage 30: + the size of the race, so a changed race is photographed again)
         }
 
         Texture Request(VillagerData v)
@@ -111,8 +111,21 @@ namespace VillageLife.UI
             SetLayer(_model.transform);
             Vector3 head = _rig != null && _rig.Joints[CharacterRig.JHead] != null ? _rig.Joints[CharacterRig.JHead].position : _model.transform.position + Vector3.up * 1.6f;
             head += Vector3.up * 0.06f;
-            _cam.transform.position = head + _model.transform.forward * 0.95f + Vector3.up * 0.02f;
-            _cam.transform.LookAt(head - Vector3.up * 0.05f, Vector3.up);
+            // Stage 30: the races of the god are 0.6x .. 1.5x tall with heads up to 1.3x and horns; the camera stood at a
+            // fixed 0.95 from the head, so their faces were cut off (big races) or lost in the frame (small ones).
+            // Now the distance follows the real size of the figure and its head, and tall horns / hair stay inside.
+            bool any = false;
+            Bounds all = default;
+            foreach (var rd in _model.GetComponentsInChildren<Renderer>(true)) { if (!any) { all = rd.bounds; any = true; } else all.Encapsulate(rd.bounds); }
+            float k = any ? Mathf.Lerp(1f, Mathf.Clamp(all.size.y / 1.75f, 0.35f, 2.2f), 0.75f) : 1f;
+            float headScale = v.Appearance != null ? Mathf.Clamp(v.Appearance.HeadScale, 0.6f, 1.6f) : 1f;
+            float above = any ? all.max.y - head.y : 0f;   // hair, horns
+            Vector3 aim = head;
+            if (above > 0.32f * k) aim += Vector3.up * Mathf.Min(above - 0.25f * k, 0.6f * k) * 0.45f;
+            float dist = 0.95f * k * Mathf.Lerp(1f, headScale, 0.8f) * (above > 0.4f * k ? 1.2f : 1f);
+            _cam.farClipPlane = Mathf.Max(6f, dist * 4f);
+            _cam.transform.position = aim + _model.transform.forward * dist + Vector3.up * 0.02f * k;
+            _cam.transform.LookAt(aim - Vector3.up * 0.05f * k, Vector3.up);
             if (!_shots.TryGetValue(v.Id, out var shot)) { shot = new Shot(); _shots[v.Id] = shot; Trim(); }
             if (shot.Tex == null) { shot.Tex = new RenderTexture(Size, Size, 16) { name = "Portrait_" + v.Id, antiAliasing = 2 }; shot.Tex.Create(); }
             _cam.targetTexture = shot.Tex;

@@ -184,7 +184,7 @@ namespace VillageLife.Villagers.AI
                     var food = targetId >= 0 ? c.GetNode(targetId) : null;
                     if (food == null && c.Stock.Food >= 1f)
                     {
-                        ch.Target = AroundPoint(c.StockPoint(v.Position), 1.8f + (v.Id % 4) * 0.6f, v.Id);
+                        ch.Target = c.EatSpot30(v);   // Stage 30: in front of the store door, never inside the store
                         return true;
                     }
                     if (food == null)

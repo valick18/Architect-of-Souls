@@ -245,7 +245,16 @@ namespace VillageLife.Settlements
                 float score = CropInfo.Climate(c, sample.TemperatureC, sample.Moisture);
                 if (!CropInfo.CanSow(c, season)) score *= 0.35f;
                 if (c == CropKind.Rice && !water) score *= 0.2f;
-                if (c == CropKind.Flowers) score = apiary && count[i] == 0 ? score * 2.2f : count[i] == 0 && rt.Population >= 8 ? score * 0.5f : 0.05f;
+                if (c == CropKind.Flowers)
+                {
+                    // Stage 30: flower fields were almost never sown: without an apiary the first one scored half of a
+                    // poor food crop and any further one 0.05, so a village that knew «Квітникарство» grew none.
+                    // Now a village of 6+ keeps one flower field (and one more for every 6 fields), more eagerly with bees.
+                    int fields = 0;
+                    foreach (var bb in s.Buildings) if (bb != null && bb.Type == BuildingType.Farm) fields++;
+                    int want = rt.Population >= 6 ? 1 + fields / 6 : 0;
+                    score = count[i] < want ? score * (apiary ? 2.6f : 1.8f) : 0.05f;
+                }
                 else
                 {
                     var product = CropInfo.Product(c);

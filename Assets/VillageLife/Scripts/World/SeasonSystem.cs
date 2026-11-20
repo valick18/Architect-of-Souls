@@ -49,6 +49,7 @@ namespace VillageLife.World
 
         void Update()
         {
+            using var perf = new PerfScope(PerfProbe.Seasons);   // Stage 30: profiling
             if (_clock == null || _planet == null) return;
             var t = _clock.State;
             if (!_seasonInit) { _lastSeason = t.Season; _seasonInit = true; }

@@ -26,13 +26,12 @@ namespace VillageLife.Villagers
             return r;
         }
 
+        public static float ValueOf(VillagerData v, VillagerData other) => other == null ? 0f : ValueOf(v, other.Id);
         public static float ValueOf(VillagerData v, int otherId)
         {
             var r = Get(v, otherId, false);
             return r != null ? r.Value : 0f;
         }
-
-        public static float ValueOf(VillagerData v, VillagerData other) => other == null ? 0f : ValueOf(v, other.Id);
 
         /// <summary>One conversation step. Friendly pairs bond, two aggressive villagers may quarrel.</summary>
         public static void Interact(VillagerData a, VillagerData b, float minutes, System.Random rng)

@@ -28,22 +28,23 @@ namespace VillageLife.Villagers
         public double SkeletonAt;
         /// <summary>Stage 27: the village knows about this body (it lies in the village or somebody came across it).</summary>
         public bool Found;
-        [NonSerialized] public int CarrierId = -1;
-        [NonSerialized] public int Phase;          // 0 waiting / undertaker walking, 1 carried, 2 being buried
-        [NonSerialized] public float PhaseMinutes;
-        [NonSerialized] public List<int> Mourners;
+        // Stage 30: the state of a funeral under way is saved (it started again from nothing after a reload)
+        public int CarrierId = -1;
+        public int Phase;          // 0 waiting / undertaker walking, 1 carried, 2 being buried
+        public float PhaseMinutes;
+        public List<int> Mourners;
         /// <summary>Stage 13: the grave plot reserved for this body (cemetery index and slot inside it).</summary>
-        [NonSerialized] public int Yard, Slot;
-        [NonSerialized] public bool HasPlot;
+        public int Yard, Slot;
+        public bool HasPlot;
         /// <summary>Stage 14: the second pallbearer (-1 = none), the god's body carries it, the village was called.</summary>
-        [NonSerialized] public int HelperId = -1;
+        public int HelperId = -1;
         [NonSerialized] public bool ByGod;
         /// <summary>Stage 16: the other pallbearers (front right, back left, back right) and the way the coffin faces.</summary>
-        [NonSerialized] public List<int> Helpers;
-        [NonSerialized] public Vector3 Fwd;
+        public List<int> Helpers;
+        public Vector3 Fwd;
         /// <summary>Stage 17: the gravedigger who digs the grave before the procession comes (-1 = none) and how long he has dug.</summary>
-        [NonSerialized] public int DiggerId = -1;
-        [NonSerialized] public float DugMinutes;
+        public int DiggerId = -1;
+        public float DugMinutes;
     }
 
     /// <summary>Stage 12: a grave in the settlement's cemetery.</summary>
@@ -143,6 +144,8 @@ namespace VillageLife.Villagers
 
         /// <summary>Stage 14: front and back pallbearers (back may be null: one person carries the coffin on a shoulder).</summary>
         public void SetCarriers(Transform front, Transform back) { _carrier = front; _carrier2 = back; }
+        /// <summary>Stage 30: the coffin rides on somebody's shoulder (after a reload the bearer's view may come later).</summary>
+        public bool HasCarrier30 => _carrier != null;
 
         public bool HasCoffin => _coffin != null;
 

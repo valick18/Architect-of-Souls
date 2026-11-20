@@ -106,6 +106,15 @@ namespace VillageLife.Villagers.AI
             }
             bool finished = Execute(v, c, sp, minutes);
             if (finished) Finish(v, c);
+            // Stage 30, safety net: a villager about to die of hunger inside its own village while the store is full gets
+            // a ration where it stands (the family brings food). It should no longer happen; when it does, it is counted
+            // in EmergencyMeals30 (shown in the F3 overlay) so a new cause of starving can be found.
+            if (v.Need(NeedType.Food) < NeedInfo.Critical * 0.4f && c.Stock.Food >= 1f &&
+                SphericalMath.ArcDistance(v.Position, c.Camp, _planet.Radius) < c.Radius * 1.5f && c.Stock.TakeFood(out var ration))
+            {
+                AddFood(v, ration, c.FoodBonus);
+                EmergencyMeals30++;
+            }
             v.DecisionCounter++;
             if (finished || v.DecisionCounter >= DecisionInterval)
             {
@@ -294,6 +303,9 @@ namespace VillageLife.Villagers.AI
             v != null && (v.Need(NeedType.Food) < NeedInfo.Critical || v.Need(NeedType.Water) < NeedInfo.Critical);
 
         /// <summary>Fix pack 3: eating or drinking (or on the way to it): nobody should call the villager away now.</summary>
+        /// <summary>Stage 30: rations handed to starving villagers by the safety net (since the game started).</summary>
+        public static int EmergencyMeals30;
+
         public static bool IsTendingNeeds(VillagerData v) => v != null && (v.Action == ActionType.Eat || v.Action == ActionType.Drink);
 
         /// <summary>Fix pack 3: reason to refuse a new order while food or water is critical (eating and drinking are fine), or null.</summary>
@@ -592,9 +604,16 @@ namespace VillageLife.Villagers.AI
                 {
                     // Fix pack 6B: a drinker stopped at the water edge (or by the crowd at the spring) drinks where it stands
                     if (v.Action == ActionType.Drink && NearDrinkingWater6B(v, c)) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; return false; }
+                    // Stage 30: an eater held up by the crowd (or a wall) next to the store eats where it stands
+                    if (v.Action == ActionType.Eat && NearStock30(v, c)) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; return false; }
                     return true;
                 }
-                if (r == MoveResult.Moving) return false;
+                if (r == MoveResult.Moving)
+                {
+                    // Stage 30: a hungry walker already at the store does not have to fight its way to its exact spot
+                    if (v.Action == ActionType.Eat && v.Need(NeedType.Food) < UrgentFood && NearStock30(v, c, 2.5f)) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; }
+                    return false;
+                }
                 v.Phase = ActionPhase.Performing;
                 v.ActionMinutes = 0f;
                 return OnArrive(v, c);
@@ -674,6 +693,14 @@ namespace VillageLife.Villagers.AI
             Pathfinder.Forget(v.Id);   // level 1 and up: a fresh route (through the gate)
             Pathfinder.Stuck?.Invoke(v, w.Level);
             return w.Level >= StuckGiveUp;
+        }
+
+        /// <summary>Stage 30: an eater from the stock (no food node) within reach of the store door / the campfire stock.</summary>
+        bool NearStock30(VillagerData v, IVillageContext c, float reach = 5.5f)
+        {
+            if (v.TargetNodeId >= 0 && c.GetNode(v.TargetNodeId) != null) return false;   // eats from a bush or the fish, not from the store
+            if (c.Stock.Food < 1f) return false;
+            return SphericalMath.ArcDistance(v.Position, c.StockPoint(v.Position), _planet.Radius) < reach;
         }
 
         /// <summary>Fix pack 6B: close enough to the village water (its spring / well, or any water edge) to drink.</summary>

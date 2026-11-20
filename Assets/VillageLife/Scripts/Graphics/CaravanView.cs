@@ -2,6 +2,7 @@ using UnityEngine;
 using VillageLife.Core;
 using VillageLife.Settlements;
 using VillageLife.World;
+using VillageLife.Villagers;
 
 namespace VillageLife.Graphics
 {
@@ -30,8 +31,11 @@ namespace VillageLife.Graphics
             _model = new GameObject("Model").transform;
             _model.SetParent(transform, false);
             CartMesh().Spawn("Cart", _model);
-            _front = PorterMesh().Spawn("Porter", _model, new Vector3(0f, 0f, 1.55f), Quaternion.identity, Vector3.one).transform;
-            _rear = PorterMesh().Spawn("Porter", _model, new Vector3(0.75f, 0f, -0.9f), Quaternion.identity, Vector3.one).transform;
+            // Stage 30: the people of the village who really travel with this caravan, in their own look and clothes
+            _front = Person30(0, new Vector3(0f, 0f, 1.55f));
+            _rear = Person30(1, new Vector3(0.75f, 0f, -0.9f));
+            if (_front == null) _front = PorterMesh().Spawn("Porter", _model, new Vector3(0f, 0f, 1.55f), Quaternion.identity, Vector3.one).transform;   // data from before Stage 30
+            if (_rear == null) { _rear = new GameObject("NoSecondPorter").transform; _rear.SetParent(_model, false); }
             PrimitiveFactory.Create("Banner", PrimitiveType.Cube, _model, new Vector3(0f, 1.95f, -0.86f),
                                     new Vector3(0.03f, 0.3f, 0.44f), MaterialFactory.Get(data.Banner));
             Place(1f, true);
@@ -107,6 +111,64 @@ namespace VillageLife.Graphics
             float sway = moving ? Mathf.Sin(_walkPhase) * 4f : 0f;
             _front.localRotation = Quaternion.Euler(0f, 0f, sway);
             _rear.localRotation = Quaternion.Euler(0f, 0f, -sway);
+            Walk30(moving);
+        }
+
+        // ---------- Stage 30: the caravan's people ----------
+
+        readonly System.Collections.Generic.List<CharacterRig> _rigs30 = new System.Collections.Generic.List<CharacterRig>();
+        readonly System.Collections.Generic.List<Quaternion[]> _rest30 = new System.Collections.Generic.List<Quaternion[]>();
+        static readonly int[] Swing30 =
+        {
+            CharacterRig.JUpperLegL, CharacterRig.JUpperLegR, CharacterRig.JUpperArmL, CharacterRig.JUpperArmR,
+            CharacterRig.JLowerLegL, CharacterRig.JLowerLegR
+        };
+
+        /// <summary>The model of the index-th villager who goes with the caravan (null: nobody).</summary>
+        Transform Person30(int index, Vector3 local)
+        {
+            if (_data.Escorts30 == null || index >= _data.Escorts30.Count) return null;
+            var sm = GameRoot.Instance != null ? GameRoot.Instance.SettlementSystem : null;
+            var v = sm != null ? sm.GetVillager(_data.Escorts30[index]) : null;
+            if (v == null || !v.Alive) return null;
+            var holder = new GameObject("Escort_" + v.Id).transform;
+            holder.SetParent(_model, false);
+            holder.localPosition = local;
+            holder.localRotation = Quaternion.identity;
+            var sp = SpeciesRegistry.Get(v.SpeciesId);
+            CharacterRig rig;
+            try { rig = CharacterBuilder.Build(holder, v, sp.StageOf(v.AgeYears), sp); }
+            catch (System.Exception e) { Debug.LogException(e); Destroy(holder.gameObject); return null; }
+            if (rig == null) return holder;
+            var rest = new Quaternion[Swing30.Length];
+            for (int j = 0; j < Swing30.Length; j++) rest[j] = rig.Joints[Swing30[j]] != null ? rig.Joints[Swing30[j]].localRotation : Quaternion.identity;
+            _rigs30.Add(rig);
+            _rest30.Add(rest);
+            return holder;
+        }
+
+        void Walk30(bool moving)
+        {
+            float s = moving ? Mathf.Sin(_walkPhase) : 0f;
+            for (int r = 0; r < _rigs30.Count; r++)
+            {
+                var rig = _rigs30[r];
+                var rest = _rest30[r];
+                if (rig == null) continue;
+                float ph = r == 0 ? s : -s;
+                for (int j = 0; j < Swing30.Length; j++)
+                {
+                    var jt = rig.Joints[Swing30[j]];
+                    if (jt == null) continue;
+                    float a = j == 0 ? 28f * ph : j == 1 ? -28f * ph : j == 2 ? -22f * ph : j == 3 ? 22f * ph : j == 4 ? Mathf.Max(0f, -ph) * 30f : Mathf.Max(0f, ph) * 30f;
+                    jt.localRotation = rest[j] * Quaternion.Euler(a, 0f, 0f);
+                }
+            }
+        }
+
+        void OnDestroy()
+        {
+            foreach (var r in _rigs30) if (r != null) r.DestroyMeshes();
         }
 
         // ---------- models (built once, shared) ----------

@@ -86,6 +86,7 @@ namespace VillageLife.Settlements
         /// <summary>Called from ProcessDeaths before the living view is destroyed.</summary>
         void SpawnCorpse(VillagerData v, string cause)
         {
+            DiagnosticsRecorder.Death(v, cause);   // Stage 30: every death goes into the session log
             if (TakeVaporized(v.Id)) return;   // Stage 19: nothing is left of those the meteor hit
             var rt = GetRuntime(v.SettlementId);
             if (rt == null) return;   // Stage 26: the body is kept even when the village is not drawn (it was lost before)
@@ -586,6 +587,7 @@ namespace VillageLife.Settlements
                         case 1:
                         {
                             if (!c.HasPlot && !ReservePlot(rt, c)) { if (cv != null) cv.PutDown(); ReleaseUndertaker(c); break; }
+                            if (cv != null && !cv.HasCarrier30) { var cuv = GetView(u.Id); if (cuv != null) { cv.MakeCoffin(); cv.SetCarriers(cuv.transform, null); } }   // Stage 30: after a reload
                             Vector3 grave = PlotDirection(s, c);
                             bool ready = true;   // the procession starts when every bearer holds his corner
                             for (int h = 0; h < BearerCount(c); h++)
@@ -768,10 +770,7 @@ namespace VillageLife.Settlements
             if (fresh || uv.CurrentGesture == Gesture.Dig)
             {
                 uv.PlayGesture(Gesture.Dig, 3f);
-                if (_rng.NextDouble() < (fresh ? 0.5 : 0.06))
-                {
-                    try { AudioManager.PlayAt(AudioManager.Sfx.Dig, uv.transform.position, 0.7f); } catch {}
-                }
+                if (_rng.NextDouble() < (fresh ? 0.5 : 0.06)) { try { AudioManager.PlayAt(AudioManager.Sfx.Dig, uv.transform.position, 0.7f); } catch {} }   // Stage 19
             }
         }
 
@@ -786,6 +785,7 @@ namespace VillageLife.Settlements
             Vector3 aim = GateWaypoint(u, target);
             float da = SphericalMath.ArcDistance(u.Position, aim, R);
             Vector3 next = SphericalMath.MoveTowards(u.Position, aim, Mathf.Min(units, da) / R);
+            next = OffFields30(u, next, target);   // Stage 30: round the fields, not across them
             if (_planet.Data.IsWater(next)) return true;   // cannot get closer
             u.PreviousPosition = u.Position;
             u.Position = next;
@@ -1199,6 +1199,57 @@ namespace VillageLife.Settlements
 
         // ---------------------------------------------------------------- save / clear
 
+        // ---------------------------------------------------------------- Stage 30: funerals across a reload
+
+        bool AbleForFuneral30(SettlementRuntime rt, int id, out VillagerData v)
+        {
+            v = id > 0 ? GetVillager(id) : null;
+            return v != null && v.Alive && v.SettlementId == rt.Data.Id && v.CampaignId == 0 && v.CaravanId30 == 0 && !v.IsCaptive;
+        }
+
+        /// <summary>Gives the saved bearers, helpers, gravedigger and mourners of this body their roles back; false = start anew.</summary>
+        bool ResumeFuneral30(SettlementRuntime rt, CorpseRecord c)
+        {
+            if (c.DiggerId >= 0) { if (AbleForFuneral30(rt, c.DiggerId, out var d)) d.Undertaker = true; else c.DiggerId = -1; }
+            if (c.DiggerId < 0 && c.DugMinutes < 0f) c.DugMinutes = 0f;
+            if (c.CarrierId < 0)   // nobody carried it yet: the body waits (a grave may already be dug)
+            {
+                c.Phase = 0;
+                c.HelperId = -1;
+                c.Helpers = null;
+                c.Mourners = null;
+                return true;
+            }
+            if (!AbleForFuneral30(rt, c.CarrierId, out var u)) { c.CarrierId = -1; return false; }
+            u.Undertaker = true;
+            if (c.HelperId >= 0) { if (AbleForFuneral30(rt, c.HelperId, out var h)) h.Undertaker = true; else c.HelperId = -1; }
+            if (c.Helpers != null)
+                for (int k = c.Helpers.Count - 1; k >= 0; k--)
+                {
+                    if (AbleForFuneral30(rt, c.Helpers[k], out var h) && h.Id != u.Id) h.Undertaker = true;
+                    else c.Helpers.RemoveAt(k);
+                }
+            if (c.Mourners != null)
+                for (int k = c.Mourners.Count - 1; k >= 0; k--)
+                {
+                    var o = GetVillager(c.Mourners[k]);
+                    if (o != null && o.Alive && o.SettlementId == rt.Data.Id && !o.Undertaker) { o.MourningFor = c.VillagerId; o.HoldUntil = 0; }
+                    else c.Mourners.RemoveAt(k);
+                }
+            if (c.Phase < 0 || c.Phase > 2) c.Phase = 0;
+            if (c.Phase >= 1 && !c.HasPlot && !ReservePlot(rt, c)) return false;
+            return true;
+        }
+
+        /// <summary>The coffin as it was: on the bearer's shoulders (phase 1) or set down by the grave (phase 2).</summary>
+        void CoffinAfterLoad30(CorpseRecord c)
+        {
+            if (!_corpseViews.TryGetValue(c.VillagerId, out var cv) || cv == null || c.Phase < 1) return;
+            cv.MakeCoffin();
+            if (c.Phase == 1) { var uv = GetView(c.CarrierId); cv.SetCarriers(uv != null ? uv.transform : null, null); }
+            else cv.PutDown();
+        }
+
         void ClearFunerals()
         {
             _corpseViews.Clear();
@@ -1218,16 +1269,24 @@ namespace VillageLife.Settlements
                 {
                     var c = s.Corpses[i];
                     if (c == null || string.IsNullOrEmpty(c.Json) || _villagers.ContainsKey(c.VillagerId)) { s.Corpses.RemoveAt(i); continue; }
-                    c.CarrierId = -1;
-                    c.HelperId = -1;
-                    c.Helpers = null;
                     c.ByGod = false;
-                    c.Phase = 0;
-                    c.PhaseMinutes = 0f;
+                    // Stage 30: a funeral under way goes on (bearers, digger, mourners, the dug grave); when its people are
+                    // gone (or the save is older) it starts again from the waiting body, as before
+                    bool resumed = ResumeFuneral30(rt, c);
+                    if (!resumed)
+                    {
+                        c.CarrierId = -1;
+                        c.HelperId = -1;
+                        c.Helpers = null;
+                        c.Phase = 0;
+                        c.PhaseMinutes = 0f;
+                        c.Mourners = null;
+                    }
                     VillagerData data = null;
                     try { data = JsonUtility.FromJson<VillagerData>(c.Json); } catch { data = null; }
                     if (data == null) { s.Corpses.RemoveAt(i); continue; }
                     SpawnCorpseView(c, data, false);
+                    if (resumed) CoffinAfterLoad30(c);
                 }
                 if (s.HasCemetery) EnsureCemetery(rt);   // Stage 26: also the cemetery of a village that is gone
             }

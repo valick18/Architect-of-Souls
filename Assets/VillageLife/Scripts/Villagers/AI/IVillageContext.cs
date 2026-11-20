@@ -31,6 +31,8 @@ namespace VillageLife.Villagers.AI
         BuildingData FindBuildSite(VillagerData v);
         /// <summary>Nearest place where goods are stored (campfire stockpile or a finished storehouse).</summary>
         Vector3 StockPoint(Vector3 from);
+        /// <summary>Stage 30: where this villager stands to eat from the stock: in front of the store door (never inside it).</summary>
+        Vector3 EatSpot30(VillagerData v);
         /// <summary>Personal sleeping place: own home door, or a spot on the ring around the campfire.</summary>
         Vector3 SleepSpot(VillagerData v);
         bool IsFestival { get; }

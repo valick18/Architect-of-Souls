@@ -20,7 +20,7 @@ namespace VillageLife.UI
     public sealed class RacePanel : MonoBehaviour
     {
         public static RacePanel Instance { get; private set; }
-        const float WinWidth = 720f;
+        const float WinWidth = 860f;   // Stage 30: room for the full-body preview
         const float ListWidth = 170f;
         const float EdWidth = WinWidth - ListWidth - 28f - 30f;
 
@@ -34,6 +34,14 @@ namespace VillageLife.UI
         Label _status;
         VillagerData _previewData;
         bool _suspendedByMe;
+        // Stage 30 (task part 13): categories of the editor and the 3D studio
+        int _tab, _cat = -1, _studioVersion;
+        VisualElement[] _cats;
+        Button[] _tabButtons;
+        const float PreviewW = 250f, PreviewH = 340f;
+        static readonly string[] TabNames30 = { "Загальні", "Голова й обличчя", "Тіло й пропорції", "Зовнішність", "Особливості народу" };
+        static readonly string[] TabTitles30 = { "Загальні параметри", "Голова та обличчя", "Тіло та пропорції", "Зовнішність", "Особливості народу" };
+        VisualElement Target => _cats != null && _cat >= 0 && _cat < _cats.Length && _cats[_cat] != null ? _cats[_cat] : (VisualElement)_edScroll;
 
         static readonly Color[] SkinPalette =
         {
@@ -100,12 +108,14 @@ namespace VillageLife.UI
                     var r = RaceBook.Get(_selected);
                     if (r != null) RaceBook.Register(r);
                     RefreshPreview();
+                    _studioVersion++;   // Stage 30: the 3D model is rebuilt with the new look
                 }
             }
             if (_preview != null && _previewData != null)
             {
-                var photo = PortraitStudio.Get(_previewData);
-                if (photo != null && _preview.image != photo) { _preview.scaleMode = ScaleMode.ScaleAndCrop; _preview.image = photo; }
+                // Stage 30 (task part 13): a full-body 3D model in its own studio (was a face photo)
+                var tex = RaceStudio3D.Show(_previewData, _studioVersion);
+                if (tex != null && _preview.image != tex) { _preview.scaleMode = ScaleMode.ScaleToFit; _preview.image = tex; }
             }
         }
 
@@ -195,6 +205,8 @@ namespace VillageLife.UI
         {
             float keep = _edScroll.scrollOffset.y;
             _edScroll.Clear();
+            _cats = null;
+            _cat = -1;
             var r = RaceBook.Get(_selected);
             if (r == null) _selected = RaceBook.HumanId;
             if (r == null)
@@ -210,12 +222,7 @@ namespace VillageLife.UI
             // name and the preview of the first pair
             var top = UiToolkitRoot.Row();
             top.style.alignItems = Align.FlexStart;
-            _preview = new Image { scaleMode = ScaleMode.ScaleToFit };
-            _preview.style.width = 112;
-            _preview.style.height = 112;
-            _preview.style.flexShrink = 0;
-            _preview.style.marginRight = 10;
-            top.Add(_preview);
+            top.Add(BuildPreview30());   // Stage 30: the full-body 3D preview with its camera controls
             var col = new VisualElement();
             col.style.flexGrow = 1;
             col.style.flexShrink = 1;
@@ -235,8 +242,10 @@ namespace VillageLife.UI
             top.Add(col);
             _edScroll.Add(top);
             RefreshPreview();
+            BuildTabs30();   // Stage 30 (task part 13): the settings in five categories (none removed)
 
             var a = _female ? r.Female : r.Male;
+            _cat = 0;
             Header(_female ? "Перша жінка народу" : "Перший чоловік народу");
             var names = UiToolkitRoot.Row();
             var nameCol = new VisualElement(); nameCol.style.width = EdWidth * 0.5f - 6f;
@@ -247,22 +256,30 @@ namespace VillageLife.UI
             famCol.Add(Field(r.FamilyName, 24, v => r.FamilyName = v));
             names.Add(nameCol);
             names.Add(famCol);
-            _edScroll.Add(names);
+            Target.Add(names);
 
+            _cat = 3;
             Swatches("Шкіра", SkinPalette, () => a.Skin, c => { a.Skin = c; if (!_female) r.Female.Skin = Color.Lerp(r.Female.Skin, c, 0.85f); });
+            _cat = 1;
             Swatches("Волосся", HairPalette, () => a.Hair, c => a.Hair = c);
+            _cat = 3;
             Swatches("Одяг", ClothPalette, () => a.Clothes, c => a.Clothes = c);
             Swatches("Штани / спідниця", ClothPalette, () => a.Pants, c => a.Pants = Color.Lerp(c, Color.black, 0.35f));
+            _cat = 1;
             Choice("Зачіска", Appearance.HairCutNames, () => a.HairCut, i => a.HairCut = i);
             if (!_female) Choice("Борода", Appearance.BeardNames, () => a.Beard, i => a.Beard = i);
             Choice("Очі", Appearance.EyeNames, () => a.EyeColor, i => a.EyeColor = i);
             Choice("Вуха", Appearance.EarNames, () => a.Ears, i => a.Ears = i);
+            _cat = 4;
             Choice("Роги", Appearance.HornNames, () => a.Horns, i => a.Horns = i);
             if (a.Horns > 0) Swatches("Колір рогів", HornPalette, () => a.HornColor, c => a.HornColor = c);
             Choice("Хвіст", Appearance.TailNames, () => a.Tail, i => a.Tail = i);
+            _cat = 2;
             SliderRow("Зріст", 0.75f, 1.3f, a.Height, v => a.Height = v, v => Mathf.RoundToInt(v * 100f) + "%");
             SliderRow("Статура", 0.8f, 1.25f, a.Build, v => a.Build = v, v => v < 0.92f ? "худорлява" : v > 1.1f ? "кремезна" : "звичайна");
+            _cat = 1;
             SliderRow("Голова", 0.8f, 1.3f, a.HeadScale, v => a.HeadSize = v, v => Mathf.RoundToInt(v * 100f) + "%");
+            _cat = 4;
             var copy = UiToolkitRoot.Button(_female ? "Взяти риси чоловіка (вуха, роги, хвіст, очі)" : "Передати ці риси жінці", null, () =>
             {
                 var from = r.Male;
@@ -273,10 +290,12 @@ namespace VillageLife.UI
             });
             copy.style.alignSelf = Align.FlexStart;
             copy.style.marginTop = 4;
-            _edScroll.Add(copy);
+            Target.Add(copy);
 
-            Header("Тіло й життя народу");
+            _cat = 2;
             SliderRow("Розмір тіла", 0.6f, 1.5f, r.BodyScale, v => r.BodyScale = v, v => Mathf.RoundToInt(v * 100f) + "%");
+            _cat = 0;
+            Header("Тіло й життя народу");
             SliderRow("Тривалість життя", 30f, 300f, r.LifespanYears, v => r.LifespanYears = v, v => Mathf.RoundToInt(v) + " р.");
             SliderRow("Швидкість ходи", 0.4f, 1.6f, r.WalkSpeed, v => r.WalkSpeed = v, v => (v / 0.8f).ToString("0.00") + "×");
             SliderRow("Навчання", 0.3f, 3f, r.LearningRate, v => r.LearningRate = v, v => v.ToString("0.0") + "×");
@@ -284,6 +303,7 @@ namespace VillageLife.UI
             SliderRow("Спека до", 15f, 50f, r.MaxComfortTemp, v => r.MaxComfortTemp = v, v => Mathf.RoundToInt(v) + " °C");
             SliderRow("Схожість", 0f, 1f, 1f - r.Variation, v => r.Variation = 1f - v, v => v > 0.85f ? "усі як одна родина" : v > 0.55f ? "дуже схожі" : v > 0.3f ? "схожі" : "різноманітні");
 
+            _cat = 4;
             Header("Вдача народу");
             for (int i = 0; i < PersonalityTraits.Count; i++)
             {
@@ -291,6 +311,7 @@ namespace VillageLife.UI
                 SliderRow(PersonalityTraits.Names[i], 0f, 1f, r.Traits[i], v => r.Traits[t] = v, v => Mathf.RoundToInt(v * 100f) + "");
             }
 
+            _cat = 0;
             Relations(r.Id);
 
             Header("Дії");
@@ -308,7 +329,7 @@ namespace VillageLife.UI
             acts.Add(pick);
             var del = UiToolkitRoot.Button("Видалити народ", null, () => Delete(r));
             acts.Add(del);
-            _edScroll.Add(acts);
+            Target.Add(acts);
             _edScroll.schedule.Execute(() => _edScroll.scrollOffset = new Vector2(0f, keep));
         }
 
@@ -374,24 +395,123 @@ namespace VillageLife.UI
         void MarkDirty()
         {
             _dirtyApply = true;
-            _applyTimer = 0.4f;
+            _applyTimer = 0.15f;   // Stage 30: the preview follows every change almost at once
         }
 
         // ---------------------------------------------------------------- controls
+
+        VisualElement BuildPreview30()
+        {
+            var col = new VisualElement();
+            col.style.flexShrink = 0;
+            col.style.marginRight = 10;
+            col.style.width = PreviewW;
+            var img = new Image { scaleMode = ScaleMode.ScaleToFit };
+            img.style.width = PreviewW;
+            img.style.height = PreviewH;
+            img.style.backgroundColor = new Color(0.16f, 0.2f, 0.27f, 1f);
+            img.style.borderTopLeftRadius = img.style.borderTopRightRadius = img.style.borderBottomLeftRadius = img.style.borderBottomRightRadius = 6;
+            bool drag = false;
+            Vector2 last = Vector2.zero;
+            img.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button != 0) return;
+                drag = true;
+                last = e.position;
+                img.CapturePointer(e.pointerId);
+                e.StopPropagation();
+            });
+            img.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (!drag) return;
+                Vector2 p = e.position;
+                Vector2 d = p - last;
+                last = p;
+                RaceStudio3D.Orbit(d.x * 0.6f, d.y * 0.3f);
+                e.StopPropagation();
+            });
+            img.RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (!drag) return;
+                drag = false;
+                if (img.HasPointerCapture(e.pointerId)) img.ReleasePointer(e.pointerId);
+                e.StopPropagation();
+            });
+            img.RegisterCallback<WheelEvent>(e => { RaceStudio3D.Zoom(e.delta.y < 0f ? 1.12f : 1f / 1.12f); e.StopPropagation(); });
+            _preview = img;
+            col.Add(img);
+            var views = UiToolkitRoot.Row();
+            views.style.marginTop = 4;
+            views.Add(UiToolkitRoot.Button("Спереду", null, () => RaceStudio3D.SetView(0f)));
+            views.Add(UiToolkitRoot.Button("Збоку", null, () => RaceStudio3D.SetView(90f)));
+            views.Add(UiToolkitRoot.Button("Ззаду", null, () => RaceStudio3D.SetView(180f)));
+            col.Add(views);
+            var zoom = UiToolkitRoot.Row();
+            zoom.style.marginTop = 2;
+            zoom.Add(UiToolkitRoot.Button("−", null, () => RaceStudio3D.Zoom(1f / 1.2f)));
+            zoom.Add(UiToolkitRoot.Button("+", null, () => RaceStudio3D.Zoom(1.2f)));
+            zoom.Add(UiToolkitRoot.Button("Скинути вигляд", null, RaceStudio3D.ResetView));
+            col.Add(zoom);
+            var hint = UiToolkitRoot.Label("Тягніть мишкою, щоб обертати; колесо — наближення", 11, UiToolkitRoot.TextDim);
+            hint.style.width = PreviewW;
+            col.Add(hint);
+            return col;
+        }
+
+        void BuildTabs30()
+        {
+            var bar = UiToolkitRoot.Row();
+            bar.style.flexWrap = Wrap.Wrap;
+            bar.style.marginTop = 8;
+            _tabButtons = new Button[TabNames30.Length];
+            _cats = new VisualElement[TabNames30.Length];
+            for (int i = 0; i < TabNames30.Length; i++)
+            {
+                int k = i;
+                var b = UiToolkitRoot.Button(TabNames30[i], null, () => { _tab = k; ApplyTab30(); });
+                b.style.marginBottom = 3;
+                _tabButtons[i] = b;
+                bar.Add(b);
+            }
+            _edScroll.Add(bar);
+            for (int i = 0; i < _cats.Length; i++)
+            {
+                var c = new VisualElement();
+                c.style.flexDirection = FlexDirection.Column;
+                c.style.flexShrink = 0;
+                var title = UiToolkitRoot.Label(TabTitles30[i], 15, UiToolkitRoot.Accent, true);
+                title.style.marginTop = 6;
+                c.Add(title);
+                _cats[i] = c;
+                _edScroll.Add(c);
+            }
+            _cat = 0;
+            ApplyTab30();
+        }
+
+        void ApplyTab30()
+        {
+            if (_cats == null) return;
+            for (int i = 0; i < _cats.Length; i++)
+            {
+                if (_cats[i] != null) _cats[i].style.display = i == _tab ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_tabButtons != null && _tabButtons[i] != null) UiToolkitRoot.SetOn(_tabButtons[i], i == _tab);
+            }
+        }
 
         void Header(string text)
         {
             var l = UiToolkitRoot.Label(text, 15, UiToolkitRoot.Accent, true);
             l.style.marginTop = 10;
             l.style.marginBottom = 2;
-            _edScroll.Add(l);
+            Target.Add(l);
         }
 
         void Note(string text)
         {
             var l = UiToolkitRoot.Label(text, 12, UiToolkitRoot.TextDim);
             l.style.width = EdWidth - 20f;
-            _edScroll.Add(l);
+            Target.Add(l);
         }
 
         static Label SmallLabel(string text) => UiToolkitRoot.Label(text, 12, UiToolkitRoot.TextDim);
@@ -436,7 +556,7 @@ namespace VillageLife.UI
                 buttons.Add(b);
                 row.Add(b);
             }
-            _edScroll.Add(row);
+            Target.Add(row);
         }
 
         static bool Close(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) + Mathf.Abs(a.a - b.a) * (b.a < 0.05f ? 1f : 0f) < 0.06f;
@@ -476,7 +596,7 @@ namespace VillageLife.UI
                 row.Add(b);
             }
             wrap.Add(row);
-            _edScroll.Add(wrap);
+            Target.Add(wrap);
         }
 
         void SliderRow(string label, float lo, float hi, float value, System.Action<float> set, System.Func<float, string> show, bool applies = true)
@@ -502,7 +622,7 @@ namespace VillageLife.UI
             });
             row.Add(s);
             row.Add(val);
-            _edScroll.Add(row);
+            Target.Add(row);
         }
     }
 }

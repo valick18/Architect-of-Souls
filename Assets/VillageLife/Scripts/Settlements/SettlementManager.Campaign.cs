@@ -74,7 +74,7 @@ namespace VillageLife.Settlements
             {
                 if (!v.Alive || v.IsCaptive) continue;
                 if (!IsChild(v)) adults++;
-                if (!MayFight(v, false, false, false) || v.Sick || v.Health < 50f || v.Possessed || v.Carried || v.Brawling || v.CampaignId != 0 || v.Traits == null) continue;
+                if (!MayFight(v, false, false, false) || v.Sick || v.Health < 50f || v.Possessed || v.Carried || v.Brawling || v.CampaignId != 0 || v.CaravanId30 != 0 || v.Traits == null) continue;   // Stage 30: not those away with a caravan
                 if (CarriesBaby(v)) continue;   // Stage 24: a mother with a baby stays at home
                 if (SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Elder) continue;
                 fighters.Add(v);
@@ -207,7 +207,7 @@ namespace VillageLife.Settlements
             int want = wb.Members.Count + 2;
             var pool = new List<VillagerData>();
             foreach (var v in def.Residents)
-                if (MayFight(v, false, true, false) && !v.Possessed && !v.Carried && !v.Brawling && v.CampaignId == 0 && v.Traits != null && v.Health > 25f && !CarriesBaby(v)) pool.Add(v);   // war draft
+                if (MayFight(v, false, true, false) && !v.Possessed && !v.Carried && !v.Brawling && v.CampaignId == 0 && v.CaravanId30 == 0 && v.Traits != null && v.Health > 25f && !CarriesBaby(v)) pool.Add(v);   // war draft
             pool.Sort((a, b) => b.Traits.Bravery.CompareTo(a.Traits.Bravery));
             for (int i = 0; i < pool.Count && wb.Defenders.Count < want; i++)
             {

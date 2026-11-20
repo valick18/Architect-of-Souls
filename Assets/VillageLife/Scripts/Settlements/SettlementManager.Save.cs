@@ -32,7 +32,7 @@ namespace VillageLife.Settlements
             {
                 Version = SaveGame.CurrentVersion,
                 SavedAtUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
-                Seed = _seed,
+                Seed = _planet != null && _planet.Settings != null ? _planet.Settings.Seed : _seed,   // Stage 30: the seed of this world
                 TotalMinutes = time.TotalMinutes,
                 TickCount = time.TickCount,
                 SpeedIndex = time.SpeedIndex,
@@ -58,6 +58,10 @@ namespace VillageLife.Settlements
                 if (v != null && v.Alive) save.Villagers.Add(v); // dying this tick: not saved
             }
             save.Population = save.Villagers.Count;
+            save.Caravans30 = new List<Caravan>(_caravans);
+            save.Warbands30 = CaptureWarbands30();   // Stage 30: war parties on the road / in battle
+            save.Star30 = Universe30.Star;     // Stage 30: the star and the moons of this world
+            save.Moons30 = Universe30.Moons;   // Stage 30: the caravans on the road (with their people)
             for (int r = 0; r < _runtimes.Count; r++)
             {
                 var nodes = _runtimes[r].Nodes;
@@ -118,8 +122,11 @@ namespace VillageLife.Settlements
         public void Restore(SaveGame save)
         {
             if (save == null) throw new ArgumentNullException("save");
-            if (save.Seed != 0 && save.Seed != _seed)
-                Debug.LogWarning("[VillageLife] Save was made on planet seed " + save.Seed + ", current planet seed is " + _seed + ". Terrain may not match.");
+            // Stage 30: the planet and the star the save was made with (every new world has its own; older saves: as before)
+            bool climate = Universe30.Set(_planet != null ? _planet.Settings : null, save.Star30 >= 0 ? save.Star30 : 0, save.Moons30 >= 0 ? save.Moons30 : 1);
+            if (save.Seed != 0 && _planet != null && _planet.Settings != null && save.Seed != _planet.Settings.Seed) { _planet.Reseed30(save.Seed); climate = false; }
+            else if (climate && _planet != null) _planet.Recolor30();
+            if (save.Seed != 0) _seed = save.Seed;
 
             ClearAll();
             RaceBook.Restore(save.Races, save.RaceRelations);   // Stage 27: before any villager is built

@@ -335,6 +335,7 @@ namespace VillageLife.Settlements
 
         void OnTick(float minutes)
         {
+            using var perf = new PerfScope(PerfProbe.Simulation);   // Stage 30: profiling
             var time = _clock.State;
             _lodTick++;
             for (int r = 0; r < _runtimes.Count; r++)
@@ -348,7 +349,11 @@ namespace VillageLife.Settlements
                 float step = VillagerStepMinutes(rt.Data, minutes);
                 if (step > 0f)
                     for (int i = 0; i < rt.Residents.Count; i++)
-                        _brain.Tick(rt.Residents[i], rt, SpeciesRegistry.Get(rt.Residents[i].SpeciesId), step);
+                    {
+                        var who = rt.Residents[i];
+                        if (who.CaravanId30 != 0) continue;   // Stage 30: away with a caravan (walks with the carts)
+                        _brain.Tick(who, rt, SpeciesRegistry.Get(who.SpeciesId), step);
+                    }
                 CheckBirths(rt);
             }
             ProcessDeaths();
@@ -489,7 +494,7 @@ namespace VillageLife.Settlements
 
         void Update()
         {
-            ProcessTerrainChanges29();   // Stage 29
+            using (new PerfScope(PerfProbe.Terrain)) ProcessTerrainChanges29();   // Stage 29 (Stage 30: profiled)
             if (_camera == null) return;
             Vector3 camPos = _camera.transform.position;
             for (int i = 0; i < _settlements.Count; i++)

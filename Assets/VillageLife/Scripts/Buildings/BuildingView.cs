@@ -44,6 +44,21 @@ namespace VillageLife.Buildings
         Vector3 _up;
         Quaternion _rot;
         float _minH, _maxH;     // ground heights along the up axis (from the planet centre)
+        // Stage 30: the yard of a home (fence, bench, barrel, the corner tower) reaches beyond the foundation; on a slope
+        // it hung in the air on the downhill side. The yard ground is sampled too and an earth bank fills under it.
+        GameObject _yard30;
+        float _yardMinH;
+
+        bool YardOf30(int level, out float yx, out float yz, out bool round)
+        {
+            yx = yz = 0f; round = false;
+            if (Data == null || Data.Type != BuildingType.Hut) return false;
+            int v = Mathf.Abs(Data.Id * 7 + 3) % AssetLibrary.HouseVariants;   // the same variant as the model
+            if (level <= 1) { yx = yz = 2.85f; round = true; return true; }
+            if (v == 2) { yx = 3.6f; yz = 3.35f; return true; }
+            yx = 2.6f; yz = 2.95f;
+            return true;
+        }
         bool _refit;
 
         // Stage 18: crops on the field, goods in the store, sails / smoke / bees on workshops
@@ -206,6 +221,21 @@ namespace VillageLife.Buildings
                 Sample(Mathf.Cos(a) * hx * 0.5f, Mathf.Sin(a) * hz * 0.5f);
             }
 
+            // Stage 30: the yard: its lowest ground decides how deep the earth bank under it goes (the house keeps its height)
+            _yardMinH = _minH;
+            if (YardOf30(level, out float yx, out float yz, out bool yRound))
+            {
+                float keepMin = _minH, keepMax = _maxH;
+                for (int i = 0; i < 16; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 16f;
+                    Sample(Mathf.Cos(a) * yx, Mathf.Sin(a) * yz);
+                }
+                if (!yRound) { Sample(yx, yz); Sample(-yx, yz); Sample(yx, -yz); Sample(-yx, -yz); }
+                _yardMinH = _minH;
+                _minH = keepMin;
+                _maxH = keepMax;
+            }
             transform.SetPositionAndRotation(center + _up * (_maxH + TopOffset), _rot);
             RebuildFoundation(level);
             if (_site != null) Destroy(_site);
@@ -221,6 +251,13 @@ namespace VillageLife.Buildings
             FoundationOf(Data.Type, level, out float hx, out float hz, out bool round, out bool earth);
             if (_plinth != null) Destroy(_plinth);
             _plinth = AssetLibrary.Plinth(hx, hz, Depth, round, earth).Spawn("Foundation", transform);
+            if (_yard30 != null) Destroy(_yard30);
+            _yard30 = null;
+            if (YardOf30(level, out float yx, out float yz, out bool yRound) && _maxH - _yardMinH > 0.12f)   // flat ground: no bank
+            {
+                _yard30 = AssetLibrary.Plinth(yx, yz, (_maxH - _yardMinH) + TopOffset + BottomExtra, yRound, true).Spawn("YardBank30", transform);
+                _yard30.transform.localPosition = new Vector3(0f, -0.05f, 0f);   // just under the house's own foundation
+            }
         }
 
         AssetMesh ModelFor(int level)

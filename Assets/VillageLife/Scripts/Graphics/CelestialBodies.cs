@@ -83,15 +83,15 @@ namespace VillageLife.Graphics
             float pulse = 1f + 0.04f * Mathf.Sin(t * 1.7f) + 0.025f * Mathf.Sin(t * 4.3f);
 
             _core.position = sunPos;
-            _core.localScale = Vector3.one * Size(dist, CoreDeg);
+            _core.localScale = Vector3.one * Size(dist, CoreDeg * Universe30.Current.Size);
             _corona.position = sunPos;
-            _corona.localScale = Vector3.one * Size(dist, CoronaDeg) * pulse;
+            _corona.localScale = Vector3.one * Size(dist, CoronaDeg * Universe30.Current.Size) * pulse;
             _halo.position = sunPos;
-            _halo.localScale = Vector3.one * Size(dist, HaloDeg) * (1f + horizon * 0.35f);
+            _halo.localScale = Vector3.one * Size(dist, HaloDeg * Universe30.Current.Size) * (1f + horizon * 0.35f);
             Vector3 toCam = (camPos - sunPos).normalized;
             Quaternion face = Quaternion.LookRotation(-toCam, cam.transform.up);
             float spin = t * 3f;
-            float spikeLen = Size(dist, SpikeDeg) * pulse, spikeW = Size(dist, CoreDeg) * 0.22f;
+            float spikeLen = Size(dist, SpikeDeg * Universe30.Current.Size) * pulse, spikeW = Size(dist, CoreDeg * Universe30.Current.Size) * 0.22f;
             _spikeA.position = sunPos;
             _spikeA.rotation = face * Quaternion.Euler(0f, 0f, spin);
             _spikeA.localScale = new Vector3(spikeLen, spikeW, spikeW);
@@ -99,9 +99,9 @@ namespace VillageLife.Graphics
             _spikeB.rotation = face * Quaternion.Euler(0f, 0f, spin + 90f);
             _spikeB.localScale = new Vector3(spikeLen * 0.75f, spikeW, spikeW);
 
-            if (_coreMat != null) _coreMat.SetColor("_BaseColor", Color.Lerp(new Color(1f, 0.97f, 0.88f, 1f), new Color(1f, 0.72f, 0.42f, 1f), horizon));
-            if (_coronaMat != null) _coronaMat.SetColor("_BaseColor", Color.Lerp(new Color(1f, 0.82f, 0.45f, 0.85f), new Color(1f, 0.5f, 0.25f, 0.9f), horizon));
-            if (_haloMat != null) _haloMat.SetColor("_BaseColor", Color.Lerp(new Color(1f, 0.7f, 0.35f, 0.35f), new Color(1f, 0.42f, 0.2f, 0.5f), horizon));
+            if (_coreMat != null) _coreMat.SetColor("_BaseColor", Tint30(Color.Lerp(new Color(1f, 0.97f, 0.88f, 1f), new Color(1f, 0.72f, 0.42f, 1f), horizon)));
+            if (_coronaMat != null) _coronaMat.SetColor("_BaseColor", Tint30(Color.Lerp(new Color(1f, 0.82f, 0.45f, 0.85f), new Color(1f, 0.5f, 0.25f, 0.9f), horizon)));
+            if (_haloMat != null) _haloMat.SetColor("_BaseColor", Tint30(Color.Lerp(new Color(1f, 0.7f, 0.35f, 0.35f), new Color(1f, 0.42f, 0.2f, 0.5f), horizon)));
 
             // ---- the moon ----
             Vector3 moonDir = _dayNight.MoonDirection.normalized;
@@ -110,12 +110,46 @@ namespace VillageLife.Graphics
             _moon.localScale = Vector3.one * Size(dist, MoonDeg);
             _moonHalo.position = moonPos;
             _moonHalo.localScale = Vector3.one * Size(dist, MoonDeg * 3.2f);
+            // Stage 30 (task part 1.5): no moon, one, or up to three, as chosen when the world was created
+            int moons = Universe30.Moons;
+            bool m1 = moons >= 1;
+            if (_moon.gameObject.activeSelf != m1) { _moon.gameObject.SetActive(m1); _moonHalo.gameObject.SetActive(m1); }
+            ExtraMoons30(camPos, moonDir, dist, moons);
 
             // moonlight: only while the focus is in the night and the moon is above its horizon
             float moonUp = MathUtil.SmoothRange(-0.05f, 0.25f, Vector3.Dot(_camera.FocusDirection.normalized, moonDir));
             float night = _dayNight.Night01;
             _moonLight.transform.rotation = Quaternion.LookRotation(-moonDir);
-            _moonLight.intensity = night * moonUp * (1f - space) * (0.25f + 0.45f * DayNightCycle.NightBrightness);
+            _moonLight.intensity = (m1 ? 1f : 0f) * night * moonUp * (1f - space) * (0.25f + 0.45f * DayNightCycle.NightBrightness);
+        }
+
+        static Color Tint30(Color c)
+        {
+            var t = Universe30.Current.Core;
+            return new Color(c.r * t.r, c.g * t.g, c.b * t.b, c.a);
+        }
+
+        readonly Transform[] _extra30 = new Transform[2];
+
+        void ExtraMoons30(Vector3 camPos, Vector3 moonDir, float dist, int moons)
+        {
+            for (int i = 0; i < _extra30.Length; i++)
+            {
+                bool on = moons >= i + 2;
+                if (_extra30[i] == null)
+                {
+                    if (!on) continue;
+                    var go = Instantiate(_moon.gameObject, _moon.parent);
+                    go.name = "Moon" + (i + 2);
+                    _extra30[i] = go.transform;
+                }
+                if (_extra30[i].gameObject.activeSelf != on) _extra30[i].gameObject.SetActive(on);
+                if (!on) continue;
+                Vector3 d = (Quaternion.AngleAxis(i == 0 ? 63f : -118f, Vector3.up) * moonDir).normalized;
+                _extra30[i].position = camPos + d * dist * 0.97f;
+                _extra30[i].localScale = Vector3.one * Size(dist, MoonDeg * (i == 0 ? 0.6f : 0.42f));
+                _extra30[i].rotation = _moon.rotation;
+            }
         }
 
         void OnDestroy()

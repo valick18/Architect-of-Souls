@@ -51,7 +51,7 @@ namespace VillageLife.Settlements
             float R = _planet.Data.Radius;
             VillagerData who = null;
             SettlementRuntime best = null;
-            float bestScore = 1.05f;
+            float bestScore = 0f;   // Stage 30: the bar depends on the target (see below)
             string why = null;
             float food = rt.Stock.Food / Mathf.Max(1, rt.Population);
             foreach (var v in rt.Residents)
@@ -60,7 +60,9 @@ namespace VillageLife.Settlements
                 var spouse = rt.GetVillager(v.SpouseId);
                 bool homeless = rt.GetBuilding(v.HomeBuildingId) == null && !HasFamilyProject(rt, v);
                 float push = Mathf.Clamp01((55f - v.Happiness) / 55f) + (homeless ? 0.25f : 0f) + (food < 1f ? 0.25f : 0f) + (v.Misdeeds >= 4 ? 0.2f : 0f);
-                if (push < 0.2f) continue;   // content people stay
+                // Stage 30: young grown-ups go to a young village gladly (they used to need to be unhappy first)
+                bool young = IsYoungAdult(v, SpeciesRegistry.Get(v.SpeciesId));
+                if (push < 0.2f && !young) continue;   // content people stay
                 foreach (var o in _runtimes)
                 {
                     if (o == rt || o.Population == 0 || o.Data.Erased) continue;
@@ -72,12 +74,16 @@ namespace VillageLife.Settlements
                     float ofood = o.Stock.Food / Mathf.Max(1, o.Population);
                     float pull = kin * 0.45f + (free > 0 ? 0.35f : 0f) + (ofood > food + 1f ? 0.2f : 0f) + (o.Data.Morale - rt.Data.Morale) / 150f +
                                  Mathf.Clamp(RelationBetween(rt.Data, o.Data), -50f, 50f) / 250f - d / 700f;
+                    // Stage 30: a young village (under 15 people; a daughter of this one or of the same people) draws settlers
+                    bool colony = o.Population < 15 && (o.Data.MotherSettlementId == rt.Data.Id || o.Data.SpeciesId == rt.Data.SpeciesId) && young;
+                    if (colony) pull += 0.35f + (rt.Population > rt.Data.Beds ? 0.15f : 0f);
                     float score = push + pull + (float)_rng.NextDouble() * 0.15f;
-                    if (score <= bestScore) continue;
+                    if (score <= (colony ? 0.5f : 1.05f) || score <= bestScore) continue;
+                    if (!colony && push < 0.2f) continue;   // content people move only to a young village
                     bestScore = score;
                     who = v;
                     best = o;
-                    why = kin > 0 ? "до рідних" : free > 0 ? "там є вільна хата" : ofood > food + 1f ? "там ситніше" : homeless ? "тут немає де жити" : "там живуть щасливіше";
+                    why = colony && kin == 0 ? "допомогти молодому селу" : kin > 0 ? "до рідних" : free > 0 ? "там є вільна хата" : ofood > food + 1f ? "там ситніше" : homeless ? "тут немає де жити" : "там живуть щасливіше";
                 }
             }
             if (who == null || best == null || _rng.NextDouble() > 0.5) return;

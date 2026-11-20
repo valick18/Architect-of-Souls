@@ -14,10 +14,11 @@ using VillageLife.World;
 namespace VillageLife.Settlements
 {
     /// <summary>
-    /// A trade caravan in flight (runtime only: caravans on the road are not saved). Plain data, ticked by the
+    /// A trade caravan in flight (Stage 30: saved with the game, and its people are real villagers of the home village). Plain data, ticked by the
     /// SettlementManager whether rendered or not; a CaravanView only visualises it. Goes from its home campfire to
     /// the partner along the great circle, hands over the cargo, then walks back with the payment.
     /// </summary>
+    [System.Serializable]   // Stage 30: caravans on the road are saved
     public sealed class Caravan
     {
         public int Id;
@@ -40,6 +41,8 @@ namespace VillageLife.Settlements
         public int LivestockHead30;
         public float LivestockValue30;
         public string LivestockText30;
+        /// <summary>Stage 30: the villagers who go with the carts (away from the village until the caravan is back).</summary>
+        public List<int> Escorts30 = new List<int>();
 
         public float Progress01 => Distance > 0.001f ? Mathf.Clamp01(Travelled / Distance) : 1f;
         public Stockpile Goods => Returning ? Payment : Cargo;
@@ -86,6 +89,8 @@ namespace VillageLife.Settlements
         public const float QuarrelRelation = -50f;
         public const float TechShareChance = 0.3f;
         public const int MigrationIntervalDays = 3;
+        /// <summary>Stage 30: from this size a village may send young people to found a new one.</summary>
+        public const int ColonyPopulation30 = 36;
         public const float MigrationMinDistance = 80f;
         public const float MigrationMaxDistance = 160f;
 
@@ -383,6 +388,7 @@ namespace VillageLife.Settlements
                 HomeRt = from,
                 PartnerRt = to
             };
+            if (!AssignEscorts30(c, from, CaravanEscorts30)) { AddGoods(from.Stock, cargo); return false; }   // Stage 30: nobody can go
             StartLeg(c, from.Camp, to.Camp);
             _caravans.Add(c); // announced on arrival (one toast per trade)
             return true;
@@ -463,6 +469,7 @@ namespace VillageLife.Settlements
             {
                 var c = _caravans[i];
                 if (!CaravanValid(c)) { RemoveCaravanAt(i); continue; }
+                MoveEscorts30(c);   // Stage 30: the people walk with the carts
                 c.PreviousPosition = c.Position;
                 if (c.LoadMinutes > 0f) { c.LoadMinutes -= minutes; continue; }   // Stage 21: loading
                 c.Travelled += CaravanSpeed * minutes;
@@ -583,6 +590,7 @@ namespace VillageLife.Settlements
         void RemoveCaravanAt(int index)
         {
             var c = _caravans[index];
+            ReleaseEscorts30(c);   // Stage 30: the people are back home
             _caravans.RemoveAt(index);
             if (_caravanViews.TryGetValue(c.Id, out var view))
             {
@@ -640,10 +648,20 @@ namespace VillageLife.Settlements
             int pop = rt.Population;
             // Stage 26: no size limit: a village is never split because it is big (was: more than 60 people). A group leaves
             // only when the village is badly overcrowded AND there is no room left to build a home inside its borders.
-            if (pop < 6 || pop <= s.Beds + 6) return;
-            if (FindBuildingSpot(rt, BuildingType.Hut).HasValue) return;
+            if (pop < 6) return;
             if (day - s.LastMigrationDay < MigrationIntervalDays) return;
             s.LastMigrationDay = day; // also when nobody leaves: try again in 3 days
+            // Stage 30: new villages. A group used to leave only when the village was overcrowded (people > beds + 6) AND no
+            // hut could be built anywhere inside it, which practically never happens: a village of 159 never founded one.
+            // Now a grown village sends young people out to found a new one now and then (the chance grows with its size,
+            // from 36 people, more when food per head is short); the overcrowded case always does, as before.
+            bool crowded = pop > s.Beds + 6 && !FindBuildingSpot(rt, BuildingType.Hut).HasValue;
+            if (!crowded)
+            {
+                if (pop < ColonyPopulation30 || day - s.FoundedDay < 10) return;
+                float chance = Mathf.Clamp((pop - ColonyPopulation30 + 8) / 160f, 0.05f, 0.35f) + (rt.Stock.Food / pop < 2f ? 0.15f : 0f);
+                if (_rng.NextDouble() > chance) return;
+            }
             var sp = SpeciesRegistry.Get(s.SpeciesId);
             _migrants.Clear();
             if (!PickMigrants(rt, sp, _migrants)) { _migrants.Clear(); return; }
@@ -687,7 +705,7 @@ namespace VillageLife.Settlements
         bool PickMigrants(SettlementRuntime rt, SpeciesDefinition sp, List<VillagerData> result)
         {
             var residents = rt.Residents;
-            int target = 2 + _rng.Next(3);
+            int target = 2 + _rng.Next(3) + Mathf.Min(4, rt.Population / 40);   // Stage 30: a big village sends a bigger group
             VillagerData man = null, woman = null;
             float best = float.MinValue;
             // 1) a married couple with no small children

@@ -16,6 +16,7 @@ namespace VillageLife.UI.Toolkit
     public static class TextInputFocus
     {
         static VisualElement _hooked;
+        static float _fitTimer;
 
         /// <summary>The text field that has the keyboard focus, or null.</summary>
         public static TextField Focused()
@@ -62,6 +63,8 @@ namespace VillageLife.UI.Toolkit
                 root.RegisterCallback<NavigationSubmitEvent>(OnNavigationSubmit, TrickleDown.TrickleDown);
                 _hooked = root;
             }
+            _fitTimer -= Time.unscaledDeltaTime;
+            if (_fitTimer <= 0f) { _fitTimer = 1f; root.Query<TextField>().ForEach(Fit); }   // Stage 30 (task part 14)
             var f = Focused();
             if (f == null) return;
             if (!IsShown(f)) { f.Blur(); return; }
@@ -78,6 +81,44 @@ namespace VillageLife.UI.Toolkit
             var fc = ve != null && ve.panel != null ? ve.panel.focusController : null;
             if (fc != null) fc.IgnoreEvent(e);
             e.StopImmediatePropagation();
+        }
+
+        /// <summary>
+        /// Stage 30 (task part 14): one rule for every text field of every window (fixed here, not field by field).
+        /// Cause: the fields were sized by hand in each window: some had a small fixed width, others flex-basis 0 with
+        /// min-width 0, so in a crowded row they shrank to a few letters and the name could not be read. Now a field is at
+        /// least 150 units wide (200 for multi-line), grows into the free room of a row, stretches across a column,
+        /// keeps its text on one line and scrolls it horizontally while typing (single-line) or wraps it (multi-line);
+        /// the input box clips the text instead of drawing it over neighbouring buttons. Applied once per field.
+        /// </summary>
+        static void Fit(TextField f)
+        {
+            if (f == null || f.ClassListContains("vl-fit30")) return;
+            f.AddToClassList("vl-fit30");
+            float min = f.multiline ? 200f : 150f;
+            var parent = f.parent;
+            bool inRow = parent != null && parent.resolvedStyle.flexDirection == FlexDirection.Row;
+            bool widthSet = f.style.width.keyword == StyleKeyword.Undefined;
+            if (inRow) { if (f.style.flexGrow.keyword != StyleKeyword.Undefined) f.style.flexGrow = 1f; }
+            else if (!widthSet) f.style.alignSelf = Align.Stretch;
+            if (widthSet && f.style.width.value.unit == LengthUnit.Pixel && f.style.width.value.value < min) f.style.width = min;
+            f.style.minWidth = min;
+            f.style.maxWidth = StyleKeyword.None;
+            if (f.multiline)
+            {
+                f.style.whiteSpace = WhiteSpace.Normal;
+                f.style.height = StyleKeyword.Auto;
+                f.style.minHeight = 48f;
+            }
+            else f.style.whiteSpace = WhiteSpace.NoWrap;
+            var input = f.Q(className: "unity-base-text-field__input") ?? f.Q(className: "unity-text-field__input");
+            if (input != null)
+            {
+                input.style.overflow = Overflow.Hidden;
+                input.style.flexGrow = 1f;
+                input.style.minWidth = 0f;
+                if (f.multiline) input.style.whiteSpace = WhiteSpace.Normal;
+            }
         }
 
         static bool PointerOver(VisualElement e)

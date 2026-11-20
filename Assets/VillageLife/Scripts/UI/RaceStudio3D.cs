@@ -1,0 +1,187 @@
+using UnityEngine;
+using VillageLife.Graphics;
+using VillageLife.Villagers;
+
+namespace VillageLife.UI
+{
+    /// <summary>
+    /// Stage 30 (task part 13): the full-body 3D preview of the race editor. The same model the game builds for a person
+    /// (CharacterBuilder) stands in its own studio far below the planet, on its own layer, lit by its own lamps, and its
+    /// own camera draws it into a texture every frame while the editor is open (never while it is closed). The camera
+    /// frames the whole figure from its real bounds (head, horns, feet and tail always inside), orbits with the mouse,
+    /// shows the front, the side and the back, zooms towards the face and resets; it never touches the planet camera.
+    /// The model is rebuilt whenever the race or the first man / woman changes.
+    /// </summary>
+    public sealed class RaceStudio3D : MonoBehaviour
+    {
+        const int Layer = 30;
+        const int TexW = 500, TexH = 680;
+        static readonly Vector3 StudioPos = new Vector3(0f, -9500f, 40f);
+        static RaceStudio3D _instance;
+
+        Camera _cam;
+        Transform _stage;
+        GameObject _model;
+        CharacterRig _rig;
+        RenderTexture _tex;
+        string _key;
+        float _lastShown = -10f;
+        Bounds _bounds;
+        float _yaw, _pitch = 6f, _zoom = 1f;
+
+        static RaceStudio3D Ensure()
+        {
+            if (_instance != null) return _instance;
+            var go = new GameObject("RaceStudio3D");
+            DontDestroyOnLoad(go);
+            _instance = go.AddComponent<RaceStudio3D>();
+            return _instance;
+        }
+
+        /// <summary>The live picture of this person (call every frame the preview is visible).</summary>
+        public static Texture Show(VillagerData v, int version)
+        {
+            if (v == null) return null;
+            var s = Ensure();
+            s.Present(v, version);
+            return s._tex;
+        }
+
+        public static void Orbit(float dYaw, float dPitch)
+        {
+            var s = _instance;
+            if (s == null) return;
+            s._yaw = Mathf.Repeat(s._yaw + dYaw, 360f);
+            s._pitch = Mathf.Clamp(s._pitch + dPitch, -20f, 60f);
+        }
+
+        public static void Zoom(float k)
+        {
+            var s = _instance;
+            if (s != null) s._zoom = Mathf.Clamp(s._zoom * k, 0.6f, 3.5f);
+        }
+
+        /// <summary>0 = from the front, 90 = from the side, 180 = from the back.</summary>
+        public static void SetView(float yaw)
+        {
+            var s = _instance;
+            if (s == null) return;
+            s._yaw = yaw;
+            s._pitch = 6f;
+        }
+
+        public static void ResetView()
+        {
+            var s = _instance;
+            if (s == null) return;
+            s._yaw = 0f;
+            s._pitch = 6f;
+            s._zoom = 1f;
+        }
+
+        void Present(VillagerData v, int version)
+        {
+            _lastShown = Time.unscaledTime;
+            EnsureStudio();
+            string key = PortraitStudio.KeyOf(v) + "#" + version;
+            if (key != _key || _model == null) Rebuild(v, key);
+        }
+
+        void EnsureStudio()
+        {
+            if (_cam != null) return;
+            _stage = new GameObject("Stage").transform;
+            _stage.SetParent(transform, false);
+            _stage.position = StudioPos;
+            _tex = new RenderTexture(TexW, TexH, 16) { name = "RacePreview", antiAliasing = 2 };
+            _tex.Create();
+            var camGo = new GameObject("RaceStudioCamera");
+            camGo.transform.SetParent(transform, false);
+            _cam = camGo.AddComponent<Camera>();
+            _cam.enabled = false;
+            _cam.cullingMask = 1 << Layer;
+            _cam.clearFlags = CameraClearFlags.SolidColor;
+            _cam.backgroundColor = new Color(0.16f, 0.2f, 0.27f, 1f);
+            _cam.fieldOfView = 30f;
+            _cam.nearClipPlane = 0.05f;
+            _cam.farClipPlane = 40f;
+            _cam.allowHDR = false;
+            _cam.allowMSAA = true;
+            _cam.depth = -49f;
+            _cam.targetTexture = _tex;
+            var main = Camera.main;
+            if (main != null) main.cullingMask &= ~(1 << Layer);   // the studio never shows in the game view
+            Lamp("Key", new Vector3(1.6f, 2.8f, 2.4f), 2.4f, new Color(1f, 0.96f, 0.9f));
+            Lamp("Fill", new Vector3(-2.0f, 1.6f, 2.0f), 1.1f, new Color(0.8f, 0.86f, 1f));
+            Lamp("Rim", new Vector3(0f, 2.4f, -2.4f), 0.9f, new Color(1f, 0.9f, 0.8f));
+        }
+
+        void Lamp(string name, Vector3 at, float intensity, Color c)
+        {
+            var l = new GameObject("RaceStudio" + name).AddComponent<Light>();
+            l.transform.SetParent(_stage, false);
+            l.transform.localPosition = at;
+            l.type = LightType.Point;
+            l.range = 9f;
+            l.intensity = intensity;
+            l.color = c;
+        }
+
+        void Rebuild(VillagerData v, string key)
+        {
+            if (_rig != null) _rig.DestroyMeshes();
+            if (_model != null) Destroy(_model);
+            _rig = null;
+            var sp = SpeciesRegistry.Get(v.SpeciesId);
+            var stage = sp.StageOf(v.AgeYears);
+            _model = new GameObject("RaceModel");
+            _model.transform.SetParent(_stage, false);
+            _model.transform.localPosition = Vector3.zero;
+            _model.transform.localRotation = Quaternion.identity;
+            try { _rig = CharacterBuilder.Build(_model.transform, v, stage, sp); }
+            catch (System.Exception e) { Debug.LogException(e); Destroy(_model); _model = null; return; }
+            SetLayer(_model.transform);
+            // the whole figure: head to feet, horns and tail included
+            bool any = false;
+            _bounds = new Bounds(_model.transform.position + Vector3.up * 0.9f, new Vector3(0.6f, 1.8f, 0.6f));
+            foreach (var r in _model.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!any) { _bounds = r.bounds; any = true; }
+                else _bounds.Encapsulate(r.bounds);
+            }
+            _key = key;
+        }
+
+        void LateUpdate()
+        {
+            if (_cam == null) return;
+            bool on = _model != null && Time.unscaledTime - _lastShown < 0.5f;
+            if (_cam.enabled != on) _cam.enabled = on;
+            if (!on) return;
+            float half = _cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
+            float aspect = (float)TexW / TexH;
+            float h = Mathf.Max(0.3f, _bounds.size.y), w = Mathf.Max(0.3f, Mathf.Max(_bounds.size.x, _bounds.size.z));
+            float dist = Mathf.Max(h * 0.5f / Mathf.Tan(half), w * 0.5f / (Mathf.Tan(half) * aspect)) * 1.15f + w * 0.5f;
+            dist /= _zoom;
+            Vector3 target = _bounds.center;
+            if (_zoom > 1.01f)   // zooming in goes towards the face
+                target = Vector3.Lerp(target, new Vector3(target.x, _bounds.max.y - h * 0.12f, target.z), Mathf.InverseLerp(1f, 3.5f, _zoom));
+            Vector3 dir = _model.transform.rotation * (Quaternion.Euler(-_pitch, _yaw, 0f) * Vector3.forward);
+            _cam.transform.position = target + dir * dist;
+            _cam.transform.LookAt(target, Vector3.up);
+        }
+
+        static void SetLayer(Transform t)
+        {
+            t.gameObject.layer = Layer;
+            for (int i = 0; i < t.childCount; i++) SetLayer(t.GetChild(i));
+        }
+
+        void OnDestroy()
+        {
+            if (_rig != null) _rig.DestroyMeshes();
+            if (_tex != null) _tex.Release();
+            if (_instance == this) _instance = null;
+        }
+    }
+}

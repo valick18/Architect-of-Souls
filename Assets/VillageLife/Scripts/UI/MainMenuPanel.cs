@@ -34,7 +34,7 @@ namespace VillageLife.UI
         public bool IsOpen => _open;
 
         /// <summary>Stage 13: while the main menu is open every other window, label and HUD stays hidden.</summary>
-        public static bool IsBlocking => Instance != null && Instance._open;
+        public static bool IsBlocking => Instance != null && Instance._open || UniversePanel.Active;   // Stage 30: also while the universe is created
 
         public void Init(GameRoot root)
         {
@@ -105,8 +105,12 @@ namespace VillageLife.UI
                     break;
                 case Op.NewGame:
                     Close(true);
-                    if (_root != null && _root.SettlementSystem != null && _root.SettlementSystem.Settlements.Count > 0) GameSession.NewGame();
-                    Notifications.Post("Новий світ. Створіть чоловіка й жінку (панель внизу, клавіші M і N).");
+                    if (UniversePanel.Instance != null) UniversePanel.Instance.Begin();   // Stage 30: the creation of the universe
+                    else
+                    {
+                        if (_root != null && _root.SettlementSystem != null && _root.SettlementSystem.Settlements.Count > 0) GameSession.NewGame();
+                        Notifications.Post("Новий світ. Створіть чоловіка й жінку (панель внизу, клавіші M і N).");
+                    }
                     break;
                 case Op.Saves:
                     Close(false);

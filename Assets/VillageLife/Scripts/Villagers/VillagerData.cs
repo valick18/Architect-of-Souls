@@ -119,6 +119,8 @@ namespace VillageLife.Villagers
         /// <summary>Warband id while on a war campaign (negative: defending against that warband, 0 = none).
         /// The SettlementManager moves the villager, the brain only updates its needs.</summary>
         [NonSerialized] public int CampaignId;
+        /// <summary>Stage 30: id of the trade caravan this person travels with (0 = at home). Saved.</summary>
+        public int CaravanId30;
         /// <summary>Stage 12: carrying a body to the cemetery / burying it (SettlementManager.Funeral moves it).</summary>
         /// <summary>Stage 18: FoodKind of the crop carried from a field (-1 = the plain CarryType).</summary>
         [NonSerialized] public int CarryCrop = -1;

@@ -217,6 +217,57 @@ namespace VillageLife.Settlements
             return best;
         }
 
+        /// <summary>
+        /// Stage 30: the place to eat from the stock. Cause of "they crowd at one point and starve beside a full store": the
+        /// eaters were sent to a ring of 1.8..3.6 around the store DOOR, chosen by their id (always the same point); the door
+        /// is only 0.9 outside the wall, so about half of the ring lay inside the storehouse. Those walkers could never
+        /// arrive (walls block), gave up after a while, chose to eat again, got the very same point and stood pressing on
+        /// the wall until they starved, while deliverers and other eaters crowded the same door. Now the spots fan out in
+        /// front of the door (a half circle facing away from the store, wider for a bigger village) and change every half
+        /// hour, and the brain eats as soon as the walker is close to the store (VillagerBrain.NearStock30).
+        /// </summary>
+        public Vector3 EatSpot30(VillagerData v)
+        {
+            float R = _planet.Radius;
+            int seed = v.Id * 7 + (int)(Now / 30.0);
+            int rings = Mathf.Clamp(1 + Population / 14, 2, 10);
+            float r = 1.4f + (seed % rings) * 0.8f;
+            BuildingData store = null;
+            float bestDist = float.MaxValue;
+            foreach (var b in Data.Buildings)
+            {
+                if (b == null || b.Type != BuildingType.Storehouse || !b.Usable || b.Burned) continue;
+                Vector3 door = b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition : b.Position;
+                float d = SphericalMath.ArcDistance(v.Position, door, R);
+                if (d < bestDist) { bestDist = d; store = b; }
+            }
+            Vector3 center, outward;
+            float spread;
+            if (store != null)
+            {
+                center = store.DoorPosition.sqrMagnitude > 0.5f ? store.DoorPosition : store.Position;
+                outward = SphericalMath.ProjectTangent(center - store.Position, center.normalized, Vector3.forward);
+                spread = 75f;   // a half circle in front of the door
+            }
+            else
+            {
+                center = Camp;
+                SphericalMath.TangentBasis(Camp, out outward, out _);
+                spread = 180f;  // the whole ring round the campfire
+                r += 0.4f;
+            }
+            Vector3 up = center.normalized;
+            float frac = ((seed * 0.6180339f) % 1f + 1f) % 1f;
+            for (int k = 0; k < 6; k++)
+            {
+                float ang = (frac * 2f - 1f) * spread + k * 37f * (k % 2 == 0 ? 1f : -1f);
+                Vector3 dir = Quaternion.AngleAxis(ang, up) * outward;
+                Vector3 p = SphericalMath.Rotate(center, dir.normalized, r / R);
+                if (!_planet.IsWater(p) && (store == null || SphericalMath.ArcDistance(p, store.Position, R) > BuildingCatalog.Footprint(BuildingType.Storehouse) + 0.6f)) return p;
+            }
+            return center;
+        }
+
         public Vector3 SleepSpot(VillagerData v)
         {
             var home = GetBuilding(v.HomeBuildingId);

@@ -40,6 +40,7 @@ namespace VillageLife.Core
         {
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
+            gameObject.AddComponent<DiagnosticsRecorder>();   // Stage 30: the black box first, so the start is logged too
 
             var settings = ScriptableObject.CreateInstance<PlanetSettings>();
             var human = SpeciesDefinition.CreateHuman();
@@ -71,6 +72,7 @@ namespace VillageLife.Core
             gameObject.AddComponent<EnvironmentFx>().Init(World, CameraRig, DayNight, SettlementSystem);
             gameObject.AddComponent<SeasonSystem>().Init(Clock, World, SettlementSystem);   // Stage 12: visible seasons
             gameObject.AddComponent<WildNature>().Init(World, CameraRig, SettlementSystem);   // Stage 30: nature over the whole planet
+            gameObject.AddComponent<PerfOverlay>();   // Stage 30: F3 performance overlay, F4 CSV log
             gameObject.AddComponent<AudioManager>().Init(CameraRig, DayNight, SettlementSystem);
 
             gameObject.AddComponent<HudPanel>().Init(Clock, SettlementSystem, CameraRig, Interaction);
@@ -81,6 +83,7 @@ namespace VillageLife.Core
             gameObject.AddComponent<TechPanel>().Init(SettlementSystem, CameraRig);
             gameObject.AddComponent<JournalPanel>().Init();
             gameObject.AddComponent<MainMenuPanel>().Init(this);   // Stage 12: the main menu at startup
+            gameObject.AddComponent<UniversePanel>().Init(this);   // Stage 30: the creation of the universe («Новий світ»)
             gameObject.AddComponent<SaveMenuPanel>().Init(this);
             gameObject.AddComponent<SettingsPanel>().Init();
             gameObject.AddComponent<WorldMapOverlay>().Init(SettlementSystem, CameraRig);

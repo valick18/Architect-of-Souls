@@ -44,6 +44,23 @@ namespace VillageLife.World
         /// <summary>Regenerates every chunk (after loading a save / starting a new game).</summary>
         public static void RebuildAll(Planet planet) => PlanetBuilder.RebuildAll(planet);
 
+        /// <summary>Stage 30 (task part 1): a new planet from a new seed: no edits, every chunk rebuilt, everybody told.</summary>
+        public void Reseed30(int seed)
+        {
+            if (Data == null) return;
+            Data.Reseed30(seed);
+            ReplaceTerrainEdits(null);
+            PlanetBuilder.RebuildAll(this);
+            RaiseTerrainChanged(Vector3.up, float.PositiveInfinity);
+        }
+
+        /// <summary>Stage 30: the climate changed (another star): the biome colours are drawn again.</summary>
+        public void Recolor30()
+        {
+            PlanetBuilder.RebuildAll(this);
+            RaiseTerrainChanged(Vector3.up, float.PositiveInfinity);
+        }
+
         /// <summary>Adds one terrain edit and rebuilds the affected regions.</summary>
         public void AddTerrainEdit(TerrainEdit edit)
         {

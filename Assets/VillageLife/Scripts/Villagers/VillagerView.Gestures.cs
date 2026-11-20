@@ -1,6 +1,6 @@
+using VillageLife.Graphics;
 using UnityEngine;
 using VillageLife.Core;
-using VillageLife.Graphics;
 using VillageLife.World;
 
 namespace VillageLife.Villagers

@@ -83,8 +83,8 @@ namespace VillageLife.World
             RenderSettings.ambientEquatorColor = Color.Lerp(eqAmb, spaceAmb, space);
             RenderSettings.ambientGroundColor = Color.Lerp(groundAmb, spaceAmb * 0.6f, space);
             RenderSettings.ambientLight = RenderSettings.ambientSkyColor;
-            _sun.color = Color.Lerp(new Color(1f, 0.55f, 0.35f), new Color(1f, 0.96f, 0.9f), MathUtil.SmoothRange(0f, 0.35f, elev));
-            _sun.intensity = Mathf.Lerp(1.35f, Mathf.Lerp(0.05f, 1.35f, MathUtil.SmoothRange(-0.08f, 0.15f, elev)), 1f - space);
+            _sun.color = Color.Lerp(new Color(1f, 0.55f, 0.35f), new Color(1f, 0.96f, 0.9f), MathUtil.SmoothRange(0f, 0.35f, elev)) * Universe30.Current.Light;   // Stage 30: the chosen star
+            _sun.intensity = Mathf.Lerp(1.35f, Mathf.Lerp(0.05f, 1.35f, MathUtil.SmoothRange(-0.08f, 0.15f, elev)), 1f - space) * Universe30.Current.Intensity;
         }
     }
 }

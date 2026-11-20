@@ -211,7 +211,8 @@ namespace VillageLife.World
         {
             var data = _planet.Data;
             float R = data.Radius;
-            var rng = new System.Random(Hash(_seed + 7, id));
+            int seed = _planet.Settings != null ? _planet.Settings.Seed : _seed;   // a new world has a new seed
+            var rng = new System.Random(Hash(seed + 7, id));
             var items = new List<Inst>(64);
             int f = id / (N * N), i = (id / N) % N, j = id % N;
             float u0 = -1f + 2f * i / N, v0 = -1f + 2f * j / N, du = 2f / N;
@@ -403,6 +404,7 @@ namespace VillageLife.World
 
         void LateUpdate()
         {
+            using var perf = new VillageLife.Core.PerfScope(VillageLife.Core.PerfProbe.Nature);
             if (_planet == null || _planet.Data == null || _camera == null || _camera.Cam == null) return;
             _frame++;
             var cam = _camera.Cam;

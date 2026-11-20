@@ -33,6 +33,12 @@ namespace VillageLife.Saving
         public float FaithCap;
         /// <summary>Stage 30: places where meteors burnt the wild nature (null in older saves).</summary>
         public List<VillageLife.World.WildClearing30> WildClearings;
+        /// <summary>Stage 30: trade caravans on the road (null in older saves).</summary>
+        public List<Caravan> Caravans30;
+        /// <summary>Stage 30: war campaigns under way (null in older saves).</summary>
+        public List<WarbandRecord30> Warbands30;
+        /// <summary>Stage 30: the star (Universe30.Stars) and the number of moons; -1 in older saves (yellow dwarf, one moon).</summary>
+        public int Star30 = -1, Moons30 = -1;
 
         // Id counters
         public int NextSettlementId = 1;

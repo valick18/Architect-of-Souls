@@ -183,6 +183,34 @@ namespace VillageLife.UI
                     else Notifications.Post("Не вдалося виконати автозбереження");
                 }
             }
+            // Stage 30: also every 4 real minutes, so closing the game never loses much
+            _realSave30 -= Time.unscaledDeltaTime;
+            if (_realSave30 <= 0f) { _realSave30 = 240f; if (!_open) SaveOnExit30(false); }
+        }
+
+        // ---------------------------------------------------------------- Stage 30: the game is kept when it is closed
+
+        float _realSave30 = 240f, _lastExitSave30 = -999f;
+
+        void OnApplicationQuit() => SaveOnExit30(true);
+
+        void OnApplicationPause(bool paused) { if (paused) SaveOnExit30(true); }
+
+        void OnApplicationFocus(bool focus) { if (!focus) SaveOnExit30(false); }
+
+        /// <summary>
+        /// Writes the autosave (slot 0) when the game is closed, minimised or every few minutes, so «Продовжити»
+        /// after a restart continues exactly where the player left (caravans, wild nature, the chosen star and planet included).
+        /// Never while the world is being created, and never an untouched start world over a real save.
+        /// </summary>
+        void SaveOnExit30(bool force)
+        {
+            if (_root == null || _root.SettlementSystem == null || !GameSession.IsReady || UniversePanel.Active) return;
+            if (!GameSession.Live30 && _root.SettlementSystem.Settlements.Count == 0) return;
+            if (!force && Time.unscaledTime - _lastExitSave30 < 30f) return;
+            _lastExitSave30 = Time.unscaledTime;
+            try { GameSession.SaveTo(SaveSystem.AutoSaveSlot); }
+            catch (System.Exception e) { Debug.LogException(e); }
         }
 
         void QuickSave()
@@ -232,7 +260,7 @@ namespace VillageLife.UI
                     _confirmNewGame = true;
                     break;
                 case Op.ConfirmNewGame:
-                    GameSession.NewGame();
+                    if (UniversePanel.Instance != null) UniversePanel.Instance.Begin(); else GameSession.NewGame();   // Stage 30
                     Close(false);
                     break;
                 case Op.CancelNewGame:

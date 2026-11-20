@@ -51,10 +51,14 @@ namespace VillageLife.Saving
         {
             try
             {
+                var sw = System.Diagnostics.Stopwatch.StartNew();   // Stage 30: profiling
                 var save = Capture();
                 if (save == null) return false;
                 if (speedIndexOverride >= 0) save.SpeedIndex = Mathf.Clamp(speedIndexOverride, 0, SimulationTime.SpeedSteps.Length - 1);
-                return SaveSystem.Save(slot, save);
+                bool ok = SaveSystem.Save(slot, save);
+                PerfProbe.LastSaveMs = sw.Elapsed.TotalMilliseconds;
+                VillageLife.UI.DiagnosticsRecorder.Event("ЗБЕРЕЖЕННЯ", "слот " + slot + (ok ? " записано" : " НЕ записано") + " за " + Mathf.RoundToInt((float)PerfProbe.LastSaveMs) + " мс, людей " + save.Villagers.Count + ", поселень " + save.Settlements.Count);
+                return ok;
             }
             catch (Exception e)
             {
@@ -66,13 +70,18 @@ namespace VillageLife.Saving
         public static bool LoadFrom(int slot)
         {
             if (!IsReady) return false;
+            var sw = System.Diagnostics.Stopwatch.StartNew();   // Stage 30: profiling
             var save = SaveSystem.Load(slot);
             if (save == null)
             {
                 Notifications.Post("Не вдалося завантажити збереження (слот " + slot + ")");
                 return false;
             }
-            return Apply(save);
+            bool applied = Apply(save);
+            if (applied) Live30 = true;
+            PerfProbe.LastLoadMs = sw.Elapsed.TotalMilliseconds;
+            VillageLife.UI.DiagnosticsRecorder.Event("ЗАВАНТАЖЕННЯ", "слот " + slot + (applied ? " відкрито" : " НЕ відкрито") + " за " + Mathf.RoundToInt((float)PerfProbe.LastLoadMs) + " мс, людей " + save.Villagers.Count + ", день " + save.Day);
+            return applied;
         }
 
         /// <summary>Replaces the running world with a snapshot.</summary>
@@ -102,6 +111,8 @@ namespace VillageLife.Saving
             }
             RestoreAnimals(save);
             VillageLife.World.WildNature.Instance?.RestoreClearings(save.WildClearings);   // Stage 30
+            root.SettlementSystem.RestoreCaravans30(save.Caravans30);                     // Stage 30: caravans and their people
+            root.SettlementSystem.RestoreWarbands30(save.Warbands30);                     // Stage 30: war campaigns
             time.SetSpeedIndex(save.SpeedIndex);
             root.Powers.SetFaithCap(save.FaithCap);   // Stage 30: before the faith (after the world: it is recomputed from it)
             root.Powers.SetFaith(save.Faith);
@@ -112,9 +123,13 @@ namespace VillageLife.Saving
             return true;
         }
 
+        /// <summary>Stage 30: a game was started or loaded in this session (only then is it saved when the game is closed).</summary>
+        public static bool Live30;
+
         public static void NewGame()
         {
             if (!IsReady) return;
+            Live30 = true;
             var root = GameRoot.Instance;
             var time = root.Clock.State;
             ResetInteraction(root);

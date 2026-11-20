@@ -81,6 +81,7 @@ namespace VillageLife.Settlements
             if (buyer == null) return 0;
             int n = Mathf.Min(animals.Count, buyerRoom);
             var c = new Caravan { Id = _nextCaravanId++, FromId = s.Id, ToId = buyer.Data.Id, Banner = s.Banner, HomeRt = from, PartnerRt = buyer };
+            if (!AssignEscorts30(c, from, CaravanEscorts30)) return 0;   // nobody can drive the herd: kept (or slaughtered)
             var kinds = new Dictionary<string, int>();
             for (int i = 0; i < n; i++)
             {

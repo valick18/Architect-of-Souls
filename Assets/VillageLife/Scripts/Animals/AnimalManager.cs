@@ -544,6 +544,7 @@ namespace VillageLife.Animals
 
         void OnTick(float minutes)
         {
+            using var perf = new PerfScope(PerfProbe.Animals);   // Stage 30: profiling
             _tick++;
             var time = _clock.State;
             for (int i = 0; i < _areaList.Count; i++)

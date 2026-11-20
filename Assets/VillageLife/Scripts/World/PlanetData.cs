@@ -24,7 +24,7 @@ namespace VillageLife.World
     public sealed class PlanetData
     {
         readonly PlanetSettings _s;
-        readonly Vector3 _offset;
+        Vector3 _offset;   // Stage 30: not readonly (a new world gets a new seed)
 
         public PlanetData(PlanetSettings settings)
         {
@@ -34,6 +34,14 @@ namespace VillageLife.World
         }
 
         public PlanetSettings Settings => _s;
+
+        /// <summary>Stage 30 (task part 1): the same object becomes a new planet (everything holding it keeps working).</summary>
+        public void Reseed30(int seed)
+        {
+            _s.Seed = seed;
+            var rng = new System.Random(seed);
+            _offset = new Vector3((float)rng.NextDouble() * 100f, (float)rng.NextDouble() * 100f, (float)rng.NextDouble() * 100f);
+        }
         public float Radius => _s.Radius;
 
         /// <summary>
