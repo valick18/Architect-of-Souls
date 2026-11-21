@@ -84,7 +84,7 @@ namespace VillageLife.Settlements
         /// between 450 and 700 units it starts from 1, so nothing jumps when the real village is switched on or off.</summary>
         static float FarBoost38(float dist)
         {
-            float wild = dist < 380f ? 1f : dist < 700f ? Mathf.Clamp(1f + (dist - 380f) / 160f, 1f, 3f) : Mathf.Clamp(dist / 233f, 3f, 9f);
+            float wild = Mathf.Clamp(dist / 430f, 1f, 3.4f);   // Stage 39: the same growth as the canopy (WildNature.CanopyBoost39)
             return Mathf.Lerp(1f, wild, Mathf.Clamp01((dist - FullDetailDistance) / (700f - FullDetailDistance)));
         }
 

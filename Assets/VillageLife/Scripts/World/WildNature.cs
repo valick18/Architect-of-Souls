@@ -34,7 +34,7 @@ namespace VillageLife.World
     /// settlements regenerate only the cells they touch (the old objects stay drawn until the new ones are ready).
     /// Wild objects are scenery: villagers use the resource nodes of their own surroundings, as before.
     /// </summary>
-    public sealed class WildNature : MonoBehaviour
+    public sealed partial class WildNature : MonoBehaviour
     {
         public static WildNature Instance { get; private set; }
 
@@ -98,6 +98,7 @@ namespace VillageLife.World
             _seed = planet != null && planet.Settings != null ? planet.Settings.Seed : 1;
             BuildCells();
             BuildProtos();
+            InitCanopy39();   // Stage 39: dense groves over the whole planet
             if (_planet != null) _planet.TerrainChanged += OnTerrainChanged;
             if (_settlements != null) _settlements.SettlementFounded += OnFounded;
             GameSession.SessionChanged += InvalidateAll;
@@ -360,7 +361,7 @@ namespace VillageLife.World
 
         // ------------------------------------------------------------------ invalidation and clearings
 
-        void OnTerrainChanged(Vector3 center, float radius) => InvalidateAround(center, radius + 2f);
+        void OnTerrainChanged(Vector3 center, float radius) { _surfStamp39++; InvalidateAround(center, radius + 2f); }   // Stage 39: the mesh heights changed
 
         void OnFounded(SettlementData s)
         {
@@ -373,6 +374,7 @@ namespace VillageLife.World
         {
             foreach (var c in _cells.Values) c.Dirty = true;
             _knownRadius.Clear();
+            CanopyInvalidateAll39();   // Stage 39
         }
 
         public void InvalidateAround(Vector3 dir, float radius)
@@ -380,6 +382,7 @@ namespace VillageLife.World
             if (_planet == null || _planet.Data == null) return;
             if (float.IsInfinity(radius) || float.IsNaN(radius)) { InvalidateAll(); return; }
             dir.Normalize();
+            CanopyInvalidateAround39(dir, radius);   // Stage 39
             float a = radius / _planet.Data.Radius;
             foreach (var kv in _cells)
                 if (Vector3.Angle(_cellDir[kv.Key], dir) * Mathf.Deg2Rad <= a + _cellAng[kv.Key]) kv.Value.Dirty = true;
@@ -438,6 +441,7 @@ namespace VillageLife.World
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             foreach (var l in _batches.Values) l.Clear();
             _queue.Clear();
+            CanopyBeginFrame39();
             float orbitDist = Mathf.Max(OrbitDist, R * 3.5f);   // Stage 36: the whole visible side of the planet, whatever its size
             for (int id = 0; id < _cellDir.Length; id++)
             {
@@ -448,6 +452,10 @@ namespace VillageLife.World
                 float dist = toCam.magnitude;
                 if (dist > orbitDist + cellR) continue;
                 if (Vector3.Dot(toCam, dir) < -cellR) continue;   // beyond the horizon
+                CanopyVisit39(id, dist, cellR);   // Stage 39: the canopy covers every distance
+                // Stage 39: the detailed single trees, grass and pebbles only near the camera; beyond, the canopy carries the
+                // planet (the old far / orbit layers placed every tree with 4 raycasts and rescaled it every frame: slow)
+                if (dist > NearLimit39 + cellR) continue;
                 _cells.TryGetValue(id, out var cell);
                 if (cell == null || cell.Dirty || (cell.Approx36 && dist < MidDist && (_frame + id) % 30 == 0)) _queue.Add(new KeyValuePair<float, int>(dist, id));
                 if (cell == null) continue;
@@ -457,6 +465,7 @@ namespace VillageLife.World
                 AddToBatches(cell, level, dist);
             }
             GenerateQueued();
+            GenerateCanopy39();   // Stage 39
             Draw();
             if (_frame % 120 == 0) Evict(camPos);
         }

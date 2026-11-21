@@ -438,7 +438,7 @@ namespace VillageLife.UI
             var sm = Sm;
             sb.AppendLine();
             sb.AppendLine("== Стан світу ==");
-            if (VillageLife.World.WildNature.Instance != null) sb.AppendLine("дика природа: клітинок " + VillageLife.World.WildNature.Instance.CachedCells + " (на розрахунковій поверхні " + VillageLife.World.WildNature.Instance.ApproxCells37 + "), намальовано об'єктів " + VillageLife.World.WildNature.Instance.DrawnInstances);   // Stage 37
+            if (VillageLife.World.WildNature.Instance != null) sb.AppendLine("дика природа: клітинок " + VillageLife.World.WildNature.Instance.CachedCells + " (на розрахунковій поверхні " + VillageLife.World.WildNature.Instance.ApproxCells37 + "), намальовано об'єктів " + VillageLife.World.WildNature.Instance.DrawnInstances + "; крони (етап 39): клітинок " + VillageLife.World.WildNature.Instance.CanopyCells39 + ", намальовано " + VillageLife.World.WildNature.Instance.CanopyDrawn39 + ", густота " + VillageLife.World.WildNature.CanopyDensity39.ToString("0.0", Inv));   // Stage 37, 39
             if (sm != null) sb.AppendLine("далекі поселення (етап 38): намальовано " + sm.FarSettlementsDrawn38 + ", частин " + sm.FarPartsDrawn38);
             if (sm != null) { sb.AppendLine(GlobalLine(sm)); foreach (var l in SettlementLines(sm)) sb.AppendLine(l); }
             sb.AppendLine();
