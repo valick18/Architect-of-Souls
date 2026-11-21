@@ -99,14 +99,14 @@ namespace VillageLife.World
             BuildCells();
             BuildProtos();
             InitCanopy39();   // Stage 39: dense groves over the whole planet
-            if (_planet != null) _planet.TerrainChanged += OnTerrainChanged;
+            if (_planet != null) _planet.TerrainChanged += HandleTerrainChanged;
             if (_settlements != null) _settlements.SettlementFounded += OnFounded;
             GameSession.SessionChanged += InvalidateAll;
         }
 
         void OnDestroy()
         {
-            if (_planet != null) _planet.TerrainChanged -= OnTerrainChanged;
+            if (_planet != null) _planet.TerrainChanged -= HandleTerrainChanged;
             if (_settlements != null) _settlements.SettlementFounded -= OnFounded;
             GameSession.SessionChanged -= InvalidateAll;
             if (Instance == this) Instance = null;
@@ -361,7 +361,7 @@ namespace VillageLife.World
 
         // ------------------------------------------------------------------ invalidation and clearings
 
-        void OnTerrainChanged(Vector3 center, float radius) { _surfStamp39++; InvalidateAround(center, radius + 2f); }   // Stage 39: the mesh heights changed
+        void HandleTerrainChanged(Vector3 center, float radius) { _surfStamp39++; InvalidateAround(center, radius + 2f); }   // Stage 39: the mesh heights changed
 
         void OnFounded(SettlementData s)
         {

@@ -51,10 +51,15 @@ public static class VillageLifeEditorTools
         var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (existing != null)
         {
-            if (existing.shader != shader) { existing.shader = shader; EditorUtility.SetDirty(existing); }
+            bool dirty = false;
+            if (existing.shader != shader) { existing.shader = shader; dirty = true; }
+            if (name == "VL_Lit" && !existing.enableInstancing) { existing.enableInstancing = true; dirty = true; }
+            if (dirty) EditorUtility.SetDirty(existing);
             return;
         }
-        AssetDatabase.CreateAsset(new Material(shader), path);
+        var created = new Material(shader);
+        if (name == "VL_Lit") created.enableInstancing = true;
+        AssetDatabase.CreateAsset(created, path);
         Debug.Log("[VillageLife] Created " + path + " with shader " + shader.name + (shader.isSupported ? "" : " (NOT SUPPORTED on this GPU)"));
     }
 
