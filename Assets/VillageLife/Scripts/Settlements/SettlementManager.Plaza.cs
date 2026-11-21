@@ -172,6 +172,7 @@ namespace VillageLife.Settlements
                 var n = rt.Nodes[i];
                 if (n == null || n.Type == ResourceType.Water || n.Type == ResourceType.Fish) continue;
                 if (FloraInfo.IsGarden(n.Flora)) continue;   // Stage 30: the plots of a garden are not "built ground" (they were removed an hour after the garden was fenced)
+                if (IsGrovePlot40(s, n.Id)) continue;        // Stone-ringed trees planted beside houses stay on the plaza
                 BuildingData on = null;
                 foreach (var b in s.Buildings)
                 {
@@ -289,6 +290,7 @@ namespace VillageLife.Settlements
                 var n = rt.Nodes[i];
                 if (n == null || n.Type == ResourceType.Water || n.Type == ResourceType.Fish) continue;
                 if (FloraInfo.IsGarden(n.Flora)) continue;   // Stage 30: the plots of a garden are not "built ground" (they were removed an hour after the garden was fenced)
+                if (IsGrovePlot40(s, n.Id)) continue;        // Stone-ringed trees planted beside houses stay on the plaza
                 float dn = SphericalMath.ArcDistance(n.Position, s.Center, R);
                 if (dn < radius + 0.6f || n.Type != ResourceType.Stone && IsPaved(rt, n.Position))
                 {
@@ -313,14 +315,11 @@ namespace VillageLife.Settlements
             Color[] palette;
             switch (level)
             {
-                case 1: palette = new[] { new Color(0.50f, 0.40f, 0.28f), new Color(0.45f, 0.36f, 0.25f), new Color(0.40f, 0.33f, 0.24f) }; break;
-                // Stage 31 (bug report «камяний пол у поселенні потрібно зробити більш красивішим»): the stone levels were two
-                // strongly different greys laid as a big checkerboard (2 rings x 3 segments), which read as dark and light
-                // squares all over the village. Now six close, warm tones: 0 the stone, 1 a warm stone, 2 the kerb and the
-                // ring round the fire, 3 a cool stone, 4 the joints between courses, 5 the accent of the main square.
-                case 2: palette = new[] { new Color(0.62f, 0.59f, 0.54f), new Color(0.60f, 0.55f, 0.48f), new Color(0.40f, 0.37f, 0.34f), new Color(0.56f, 0.56f, 0.55f), new Color(0.50f, 0.47f, 0.43f), new Color(0.66f, 0.60f, 0.52f) }; break;
-                case 3: palette = new[] { new Color(0.72f, 0.68f, 0.62f), new Color(0.70f, 0.63f, 0.55f), new Color(0.42f, 0.39f, 0.36f), new Color(0.65f, 0.64f, 0.62f), new Color(0.58f, 0.54f, 0.49f), new Color(0.74f, 0.66f, 0.56f) }; break;
-                default: palette = new[] { new Color(0.76f, 0.72f, 0.64f), new Color(0.73f, 0.66f, 0.57f), new Color(0.42f, 0.39f, 0.36f), new Color(0.69f, 0.68f, 0.65f), new Color(0.61f, 0.57f, 0.51f), new Color(0.66f, 0.45f, 0.34f) }; break;
+                case 1: palette = new[] { new Color(0.48f, 0.39f, 0.28f), new Color(0.43f, 0.35f, 0.25f), new Color(0.38f, 0.31f, 0.23f) }; break;
+                // Natural hand-laid medieval stone paving: warm limestone, sandstone, cool granite, dark kerb, weathered slate, terracotta accent
+                case 2: palette = new[] { new Color(0.56f, 0.54f, 0.50f), new Color(0.53f, 0.49f, 0.44f), new Color(0.36f, 0.34f, 0.32f), new Color(0.50f, 0.50f, 0.49f), new Color(0.46f, 0.44f, 0.41f), new Color(0.60f, 0.55f, 0.48f) }; break;
+                case 3: palette = new[] { new Color(0.64f, 0.61f, 0.56f), new Color(0.61f, 0.56f, 0.50f), new Color(0.38f, 0.36f, 0.34f), new Color(0.58f, 0.58f, 0.57f), new Color(0.52f, 0.50f, 0.47f), new Color(0.68f, 0.62f, 0.54f) }; break;
+                default: palette = new[] { new Color(0.68f, 0.65f, 0.59f), new Color(0.65f, 0.60f, 0.53f), new Color(0.39f, 0.37f, 0.35f), new Color(0.61f, 0.61f, 0.60f), new Color(0.55f, 0.52f, 0.48f), new Color(0.66f, 0.48f, 0.38f) }; break;
             }
             const float step = 0.8f;
             int rings = Mathf.Max(3, Mathf.CeilToInt(paved / step));
@@ -359,7 +358,7 @@ namespace VillageLife.Settlements
                     Vector3 mid = (dirs[a0] + dirs[a1] + dirs[b0] + dirs[b1]).normalized;
                     if (Unpaved(rt, mid)) continue;   // fields, pens, the pasture, cemeteries, water
                     float rMid = SphericalMath.ArcDistance(mid, s.Center, R);
-                    int m = PaveTone(level, i, j, rings, rMid, radius, s.Id);
+                    int m = PaveTone(level, i, j, rings, segs, rMid, radius, s.Id);
                     var list = subs[Mathf.Clamp(m, 0, subs.Length - 1)];
                     // both windings: the paving is seen from above whatever the tangent frame
                     if (i == 0) { list.Add(0); list.Add(b1); list.Add(b0); list.Add(0); list.Add(b0); list.Add(b1); continue; }
@@ -402,42 +401,51 @@ namespace VillageLife.Settlements
             }
         }
 
-        /// <summary>Stage 31: a natural mix of stones: mostly the stone, some warm, some cool, rarely a darker one.</summary>
-        static int Mottle31(int h, bool dark)
+        /// <summary>Natural hand-laid stone mix (mostly neutral limestone, warm sandstone, cool granite, occasional weathered slate).</summary>
+        static int Mottle31(int h, bool accent)
         {
-            if (dark) return 4;
-            int k = h % 10;
-            return k < 6 ? 0 : k < 8 ? 1 : 3;
+            if (accent) return 4;
+            int k = h % 12;
+            if (k < 4) return 0;
+            if (k < 7) return 1;
+            if (k < 10) return 3;
+            return 4;
         }
 
-        /// <summary>Stage 25: which stone a piece of the paving gets (index into the palette).</summary>
-        static int PaveTone(int level, int ring, int seg, int rings, float r, float square, int seed)
+        /// <summary>Staggered running-bond cobblestone/flagstone pattern (uniform world-size slabs, zero concentric zebra stripes).</summary>
+        static int PaveTone(int level, int ring, int seg, int rings, int segs, float r, float square, int seed)
         {
             bool edge = ring >= rings - 1;
-            int h = PaveHash(ring, seg, seed);
+            // Convert polar (ring, seg) into a staggered running-bond stone block index of ~1.15 units arc length
+            float arcLen = (2f * Mathf.PI * Mathf.Max(0.8f, r)) / Mathf.Max(1, segs);
+            float slabPos = (seg * arcLen) / 1.15f + (ring % 2 == 0 ? 0f : 0.5f);
+            int block = Mathf.FloorToInt(slabPos);
+            int h = PaveHash(ring, block, seed);
             switch (level)
             {
                 case 1:   // trodden earth in patches, darker at the edge
                     if (edge) return 2;
                     return h % 5 == 0 ? 1 : 0;
-                case 2:   // Stage 31: cobbles: mottled close tones, a few darker stones, a dark border
+                case 2:   // rough cobbles: varied natural stone blocks, crisp dark border
                     if (edge) return 2;
-                    return Mottle31(h, h % 13 == 0);
-                case 3:   // Stage 31: dressed stone in courses round the square (a thin joint every third ring), a kerb
+                    return Mottle31(h, h % 11 == 0);
+                case 3:   // dressed stone plaza with kerb around the central square and staggered flagstones outside
                     if (edge) return 2;
-                    if (r < 1.7f) return 2;                          // a stone ring round the fire
-                    if (r < square) return ring % 4 == 0 ? 4 : (h % 4 == 0 ? 5 : 0);   // the square: pale rings with warm stones
-                    return ring % 3 == 0 ? 4 : Mottle31(h, false);
-                default:  // Stage 31: the main square: a soft sun of warm stone, a terracotta border; streets in courses
+                    if (r < 1.6f) return 2;   // stone curb around the fire/center
+                    if (r < square - 0.7f) return (h % 6 == 0) ? 5 : Mottle31(h, false);
+                    if (r < square + 0.15f) return 2;   // clean kerb framing the central square
+                    return Mottle31(h, h % 14 == 0);
+                default:  // grand medieval stone square: central medallion + terracotta trim + staggered cobblestone streets
                     if (edge) return 2;
-                    if (r < 1.7f) return 2;
-                    if (r < square)
+                    if (r < 1.6f) return 2;
+                    if (r < square - 0.8f)
                     {
-                        if (r > square - 1.6f) return (seg / 2) % 2 == 0 ? 5 : 0;   // a border of terracotta and pale stone
-                        return ((seg / 6) % 2 == 0) ? (ring % 4 == 0 ? 4 : 0) : (ring % 4 == 0 ? 4 : 1);   // rays of pale and warm stone
+                        if (r > square - 1.7f) return block % 2 == 0 ? 5 : 0;   // decorative terracotta & limestone border
+                        int sector = Mathf.FloorToInt((seg / (float)segs) * 8f);
+                        return (sector % 2 == 0) ? (h % 5 == 0 ? 1 : 0) : (h % 5 == 0 ? 0 : 1);
                     }
-                    if (r < square + 0.8f) return 2;                  // a dark band round the square
-                    return ring % 3 == 0 ? 4 : Mottle31(h, false);
+                    if (r < square + 0.2f) return 2;   // crisp granite kerb around the main square
+                    return Mottle31(h, h % 14 == 0);
             }
         }
 

@@ -11,35 +11,21 @@ using VillageLife.World;
 namespace VillageLife.Settlements
 {
     /// <summary>
-    /// Stage 40 (owner: «у поселеннях біля хатів люди саджали дерева, бо чим більше поселення розростається тим менше
-    /// дерев; ділянки-зони, де ростуть дерева, обкладені камінням»): GROVES.
-    ///
-    /// Why the trees vanished: every new house, field or yard is laid out over the trees of the village (the builders
-    /// clear them, IsGoodSpot ignores trees) and nothing gave them back except a rare sapling by a house (Stage 34, only
-    /// while the camera watched the village).
-    ///
-    /// Now a village keeps groves: round plots ringed with stones (one per 20 people, up to four, from 6 people on).
-    /// - A grove has seven planting spots (the middle one and six round it, 3.4 units apart, so the crowns do not
-    ///   grow into each other). Each spot is a wood resource node.
-    /// - Empty spots are planted by the villagers one by one (by day, not in winter): a free adult walks there, digs and
-    ///   plants a sapling. A village the camera does not watch plants without the walk.
-    /// - A sapling grows into a full tree in about a week (the usual growth of felled trees).
-    /// - A grown grove tree is felled for wood like any other tree. When its logs are carried away the spot becomes
-    ///   empty again and is replanted: the grove is a renewable wood lot.
-    /// - Nothing is built on a grove (IsGoodSpot), and the grove is placed only on free, dry, fairly level land
-    ///   outside the square, the market, yards and gates.
-    /// - Groves are saved with the settlement (SettlementData.Groves40); the stones and soil pits are one mesh per grove.
+    /// Individual decorative/renewable trees planted one by one beside houses inside a settlement,
+    /// each framed by a neat ring of sculpted garden stones with rich soil inside.
+    /// Never overlaps buildings, other tree rings, markets, pastures, cemeteries, or existing trees.
+    /// Automatically cleans up legacy giant 7-hole circles from older Stage 40 saves.
     /// </summary>
     public sealed partial class SettlementManager
     {
-        public const float GroveRadius40 = 5.2f;
-        const float GroveSpacing40 = 3.4f;
-        const int MaxGroves40 = 4;
+        public const float GroveRadius40 = 1.15f;
+        const float TreeWellMinSpacing40 = 5.2f;
+        const int MaxGroves40 = 16;
 
         sealed class GroveJob40 { public int VillagerId, NodeId, SettlementId; public double Started, LastOrder; }
         readonly List<GroveJob40> _groveJobs40 = new List<GroveJob40>();
         readonly Dictionary<long, GameObject> _groveViews40 = new Dictionary<long, GameObject>();
-        readonly Dictionary<int, int> _groveTriedDay40 = new Dictionary<int, int>();
+        readonly Dictionary<int, int> _groveTriedHour40 = new Dictionary<int, int>();
         int _groveViewFrame40;
 
         static List<Grove40> GrovesOf40(SettlementData s)
@@ -50,17 +36,72 @@ namespace VillageLife.Settlements
 
         static long GroveKey40(int settlementId, int index) => (long)settlementId * 64 + index;
 
-        int GrovesWanted40(SettlementRuntime rt) => rt.Population < 6 ? 0 : Mathf.Min(MaxGroves40, 1 + rt.Population / 20);
+        /// <summary>True if this resource node belongs to a stone-ringed house tree (protected from plaza clearing).</summary>
+        bool IsGrovePlot40(SettlementData s, int nodeId)
+        {
+            if (s == null || s.Groves40 == null) return false;
+            for (int i = 0; i < s.Groves40.Count; i++)
+            {
+                var g = s.Groves40[i];
+                if (g != null && g.Plots != null && g.Plots.Contains(nodeId)) return true;
+            }
+            return false;
+        }
 
-        /// <summary>True when a footprint of this size at d would cover a grove (nothing is built there).</summary>
+        int GrovesWanted40(SettlementRuntime rt)
+        {
+            if (rt == null || rt.Population < 4) return 0;
+            int huts = 0;
+            foreach (var b in rt.Data.Buildings)
+                if (b != null && b.Usable && b.Type == BuildingType.Hut) huts++;
+            if (huts < 2) return 0;
+            return Mathf.Min(MaxGroves40, Mathf.Max(1, huts / 2));
+        }
+
+        /// <summary>True when a footprint of this size at d would cover a stone-ringed house tree.</summary>
         bool GroveBlocks40(SettlementRuntime rt, Vector3 d, float foot)
         {
             var gs = rt.Data.Groves40;
             if (gs == null || gs.Count == 0) return false;
             float R = _planet.Data.Radius;
             foreach (var g in gs)
-                if (g != null && SphericalMath.ArcDistance(d, g.Center, R) < g.Radius + foot + 1.2f) return true;
+                if (g != null && SphericalMath.ArcDistance(d, g.Center, R) < g.Radius + foot + 1.0f) return true;
             return false;
+        }
+
+        /// <summary>Removes legacy giant 7-hole groves (radius > 2.2) from older saves so neat house tree-wells replace them.</summary>
+        void CleanupLegacyGroves40(SettlementRuntime rt)
+        {
+            var s = rt?.Data;
+            if (s == null || s.Groves40 == null || s.Groves40.Count == 0) return;
+            bool removedAny = false;
+            for (int i = s.Groves40.Count - 1; i >= 0; i--)
+            {
+                var g = s.Groves40[i];
+                if (g == null || g.Radius > 2.2f || (g.Plots != null && g.Plots.Count > 1))
+                {
+                    if (g != null && g.Plots != null)
+                    {
+                        foreach (int id in g.Plots)
+                        {
+                            var n = rt.GetNode(id);
+                            if (n != null && n.Felled && n.Growth < 0.2f) rt.RemoveNode(n);
+                        }
+                    }
+                    s.Groves40.RemoveAt(i);
+                    removedAny = true;
+                }
+            }
+            if (removedAny)
+            {
+                // Destroy all old grove views for this settlement; remaining valid ones will respawn cleanly
+                for (int i = 0; i < 32; i++)
+                {
+                    long key = GroveKey40(s.Id, i);
+                    if (_groveViews40.TryGetValue(key, out var go) && go != null) Destroy(go);
+                    _groveViews40.Remove(key);
+                }
+            }
         }
 
         // ------------------------------------------------------------------ hourly
@@ -69,8 +110,9 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             if (s == null || s.Erased || rt.Population == 0) return;
+            CleanupLegacyGroves40(rt);
             var groves = GrovesOf40(s);
-            // a felled grove tree whose logs were carried away: the spot is cleared and waits for a new sapling
+            // a felled tree whose logs were carried away: the stone ring waits for a new sapling
             foreach (var g in groves)
             {
                 if (g == null || g.Plots == null) continue;
@@ -80,10 +122,10 @@ namespace VillageLife.Settlements
                     if (n != null && n.Felled && n.Amount < 1f && n.Growth >= 0f && n.Growth < 0.15f) n.Growth = -1f;
                 }
             }
-            int day = _clock.State.Day;
-            if (groves.Count < GrovesWanted40(rt) && (!_groveTriedDay40.TryGetValue(s.Id, out int tried) || tried != day))
+            int hourKey = (int)(_clock.State.TotalMinutes / 60.0);
+            if (groves.Count < GrovesWanted40(rt) && (!_groveTriedHour40.TryGetValue(s.Id, out int tried) || hourKey - tried >= 4))
             {
-                _groveTriedDay40[s.Id] = day;
+                _groveTriedHour40[s.Id] = hourKey;
                 TryFoundGrove40(rt);
             }
             if (rt.IsNightAt(s.Center) || _clock.State.Season == Season.Winter) return;
@@ -135,8 +177,8 @@ namespace VillageLife.Settlements
             n.Amount = 0f;
             n.Growth = 0.16f;   // a visible sapling at once (ResourceNodeView shows saplings from 0.15)
             if (v == null) return;
-            Karma.Good(v, 1, "посадив(ла) дерево в гаю");
-            AddHistory(v, _clock.State.Day, "посадил" + (v.Gender == Gender.Female ? "а" : "") + " дерево в гаю");
+            Karma.Good(v, 1, "посадив(ла) дерево біля хати");
+            AddHistory(v, _clock.State.Day, "посадил" + (v.Gender == Gender.Female ? "а" : "") + " дерево біля хати");
             if (!seen) return;
             HoldVillager(v, 40f, n.Position);
             VillagerView.Play(v.Id, Gesture.Dig, 3.5f);
@@ -147,7 +189,7 @@ namespace VillageLife.Settlements
         /// <summary>Every tick: a planter who reached the spot plants the sapling.</summary>
         void TickGroves40()
         {
-            if (++_groveViewFrame40 % 240 == 0) EnsureGroveViews40();
+            if (++_groveViewFrame40 % 180 == 0) EnsureGroveViews40();
             if (_groveJobs40.Count == 0) return;
             double now = _clock.State.TotalMinutes;
             float R = _planet.Data.Radius;
@@ -177,76 +219,100 @@ namespace VillageLife.Settlements
             }
         }
 
-        // ------------------------------------------------------------------ founding a grove
+        // ------------------------------------------------------------------ placing a single stone-ringed tree beside a house
 
         bool GroveSpotOk40(SettlementRuntime rt, Vector3 d)
         {
             var data = _planet.Data;
             float R = data.Radius;
             if (data.IsWater(d) || data.IsWaterRaw(d)) return false;
+            if (Walkways.Covers(d, R)) return false;
             float e0 = data.ElevationAt(d);
             SphericalMath.TangentBasis(d, out var t1, out var t2);
-            for (int k = 0; k < 8; k++)
+            for (int k = 0; k < 6; k++)
             {
-                float a = k * Mathf.PI * 0.25f;
-                Vector3 q = SphericalMath.Rotate(d, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), (GroveRadius40 + 0.6f) / R);
+                float a = k * Mathf.PI / 3f;
+                Vector3 q = SphericalMath.Rotate(d, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), (GroveRadius40 + 0.4f) / R);
                 if (data.IsWaterRaw(q)) return false;
-                if (Mathf.Abs(data.ElevationAt(q) - e0) > 1.8f) return false;
+                if (Mathf.Abs(data.ElevationAt(q) - e0) > 1.1f) return false;
             }
-            if (!IsGoodSpot(rt, d, GroveRadius40, BuildingType.Garden)) return false;   // buildings, square, yards, gates, dangers
+            if (!IsGoodSpot(rt, d, GroveRadius40, BuildingType.Garden)) return false;   // clear of buildings, square, yards, gates, market
             var s = rt.Data;
-            if (s.Market34.sqrMagnitude > 0.5f && SphericalMath.ArcDistance(d, s.Market34, R) < GroveRadius40 + 8f) return false;
-            int trees = 0;
+            if (s.Market34.sqrMagnitude > 0.5f && SphericalMath.ArcDistance(d, s.Market34, R) < GroveRadius40 + 7.5f) return false;
+            // keep comfortable spacing between tree wells so crowns never collide
+            var gs = s.Groves40;
+            if (gs != null)
+                foreach (var g in gs)
+                    if (g != null && SphericalMath.ArcDistance(d, g.Center, R) < TreeWellMinSpacing40) return false;
+            // never overlap existing trees, bushes or rocks
             foreach (var n in rt.Nodes)
-                if (n != null && (n.Type == ResourceType.Wood || n.Type == ResourceType.Berries) && SphericalMath.ArcDistance(d, n.Position, R) < GroveRadius40 + 0.5f) trees++;
-            return trees <= 1;   // open ground: the grove gives back trees where there are none
+                if (n != null && SphericalMath.ArcDistance(d, n.Position, R) < 3.2f) return false;
+            return true;
         }
 
         void TryFoundGrove40(SettlementRuntime rt)
         {
             var s = rt.Data;
             float R = _planet.Data.Radius;
-            float inner = Mathf.Max(12f, (s.PlazaLevel > 0 ? PlazaRadius(rt, s.PlazaLevel) : 0f) + GroveRadius40 + 3f);
-            float outer = Mathf.Max(inner + 12f, 9f + BuildRings6B(rt) * 4.5f + 6f);
-            SphericalMath.TangentBasis(rt.Camp, out var t1, out var t2);
-            Vector3? found = null;
-            for (float dist = inner; dist <= outer && !found.HasValue; dist += 4f)
+            var huts = new List<BuildingData>();
+            foreach (var b in s.Buildings)
+                if (b != null && b.Usable && b.Type == BuildingType.Hut) huts.Add(b);
+            if (huts.Count == 0) return;
+
+            // Shuffle houses so trees spread evenly around the settlement
+            for (int i = huts.Count - 1; i > 0; i--)
             {
-                int tries = 10 + Mathf.RoundToInt(dist / 3f);
-                float offset = (float)_rng.NextDouble() * Mathf.PI * 2f;
-                for (int k = 0; k < tries; k++)
+                int j = _rng.Next(i + 1);
+                var tmp = huts[i]; huts[i] = huts[j]; huts[j] = tmp;
+            }
+
+            float hutFoot = BuildingCatalog.Footprint(BuildingType.Hut);
+            Vector3? found = null;
+            for (int hi = 0; hi < huts.Count && !found.HasValue; hi++)
+            {
+                var h = huts[hi];
+                // Skip houses that already have a nearby stone-ringed tree
+                bool hasTree = false;
+                if (s.Groves40 != null)
+                    foreach (var existing in s.Groves40)
+                        if (existing != null && SphericalMath.ArcDistance(h.Position, existing.Center, R) < 7.2f) { hasTree = true; break; }
+                if (hasTree) continue;
+
+                Vector3 hp = h.Position.normalized;
+                SphericalMath.TangentBasis(hp, out var t1, out var t2);
+                float baseAng = (float)_rng.NextDouble() * Mathf.PI * 2f;
+                for (float dist = hutFoot + GroveRadius40 + 2.2f; dist <= hutFoot + GroveRadius40 + 3.8f && !found.HasValue; dist += 0.8f)
                 {
-                    float a = offset + k * Mathf.PI * 2f / tries;
-                    Vector3 d = SphericalMath.Rotate(rt.Camp, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), dist / R);
-                    if (GroveSpotOk40(rt, d)) { found = d; break; }
+                    for (int k = 0; k < 10; k++)
+                    {
+                        float a = baseAng + k * Mathf.PI * 2f / 10f;
+                        Vector3 d = SphericalMath.Rotate(hp, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), dist / R);
+                        if (GroveSpotOk40(rt, d)) { found = d; break; }
+                    }
                 }
             }
             if (!found.HasValue) return;
+
             Vector3 c = found.Value.normalized;
             var g = new Grove40 { Center = c, Radius = GroveRadius40, FoundedDay = _clock.State.Day };
             var nature = NatureOf30(rt);
-            SphericalMath.TangentBasis(c, out var u1, out var u2);
-            for (int k = -1; k < 6; k++)
-            {
-                Vector3 d = k < 0 ? c : SphericalMath.Rotate(c, u1 * Mathf.Cos(k * Mathf.PI / 3f) + u2 * Mathf.Sin(k * Mathf.PI / 3f), GroveSpacing40 / R);
-                if (_planet.Data.IsWater(d)) continue;
-                var n = CreateNode(rt, ResourceType.Wood, d, 0f, 1f);
-                n.MaxAmount = 20f;
-                n.Felled = true;
-                n.Growth = -1f;   // an empty spot: a villager plants it
-                g.Plots.Add(n.Id);
-                var biome = _planet.Data.Sample(d).Biome;
-                if (biome == Biome.Desert || biome == Biome.Beach || biome == Biome.Seabed || biome == Biome.Snow) biome = Biome.Grassland;
-                if (nature != null) WorldDecorator.SpawnTree(nature, _planet, d, new System.Random(n.Id * 31 + 7), n, biome);
-            }
-            if (g.Plots.Count == 0) return;
+            var n = CreateNode(rt, ResourceType.Wood, c, 0f, 1f);
+            n.MaxAmount = 20f;
+            n.Felled = true;
+            n.Growth = -1f;   // an empty stone tree-well: a villager plants a sapling here
+            g.Plots.Add(n.Id);
+            var biome = _planet.Data.Sample(c).Biome;
+            if (biome == Biome.Desert || biome == Biome.Beach || biome == Biome.Seabed || biome == Biome.Snow) biome = Biome.Grassland;
+            if (nature != null) WorldDecorator.SpawnTree(nature, _planet, c, new System.Random(n.Id * 31 + 7), n, biome);
+
             var groves = GrovesOf40(s);
             groves.Add(g);
             SpawnGroveView40(rt, g, groves.Count - 1);
-            Notifications.Post("«" + s.Name + "»: люди обклали камінням ділянку під гай. Тут садитимуть дерева, щоб у селі завжди були дрова", c);
+            if (groves.Count == 1)
+                Notifications.Post("«" + s.Name + "»: мешканці почали викладати камінчиками клумби біля хат і висаджувати дерева", c);
         }
 
-        // ------------------------------------------------------------------ the stones and the soil pits
+        // ------------------------------------------------------------------ decorative stone ring + garden soil
 
         void EnsureGroveViews40()
         {
@@ -255,14 +321,16 @@ namespace VillageLife.Settlements
                 var s = rt?.Data;
                 if (s == null || s.Groves40 == null || s.Groves40.Count == 0) continue;
                 if (s.Erased) { s.Groves40.Clear(); continue; }
+                CleanupLegacyGroves40(rt);
                 for (int i = 0; i < s.Groves40.Count; i++)
                     if (s.Groves40[i] != null && (!_groveViews40.TryGetValue(GroveKey40(s.Id, i), out var go) || go == null))
                         SpawnGroveView40(rt, s.Groves40[i], i);
             }
         }
 
-        static readonly Color GroveStoneA40 = new Color(0.58f, 0.56f, 0.53f), GroveStoneB40 = new Color(0.46f, 0.45f, 0.43f);
-        static readonly Color GroveMoss40 = new Color(0.42f, 0.50f, 0.30f), GroveSoil40 = new Color(0.33f, 0.24f, 0.16f);
+        static readonly Color GroveStoneA40 = new Color(0.64f, 0.61f, 0.56f), GroveStoneB40 = new Color(0.50f, 0.48f, 0.44f);
+        static readonly Color GroveStoneWarm40 = new Color(0.66f, 0.59f, 0.50f);
+        static readonly Color GroveMoss40 = new Color(0.38f, 0.52f, 0.28f), GroveSoil40 = new Color(0.32f, 0.22f, 0.14f);
 
         void SpawnGroveView40(SettlementRuntime rt, Grove40 g, int index)
         {
@@ -272,36 +340,36 @@ namespace VillageLife.Settlements
             if (_groveViews40.TryGetValue(key, out var old) && old != null) Destroy(old);
             float R = _planet.Data.Radius;
             Vector3 c = g.Center.normalized;
-            _planet.TryGetGround(c, out var cg, out _);
+            _planet.TryGetGround(c, out var cg, out var cnrm);
             Quaternion rot = Quaternion.FromToRotation(Vector3.up, c);
             Matrix4x4 toLocal = Matrix4x4.TRS(cg, rot, Vector3.one).inverse;
             var b = new MeshBuilder();
-            int a = b.Col(GroveStoneA40), sb = b.Col(GroveStoneB40), moss = b.Col(GroveMoss40), soil = b.Col(GroveSoil40);
+            int a = b.Col(GroveStoneA40), sb = b.Col(GroveStoneB40), warm = b.Col(GroveStoneWarm40);
+            int moss = b.Col(GroveMoss40), soil = b.Col(GroveSoil40);
             var rng = new System.Random(rt.Data.Id * 7919 + index * 131 + 17);
             SphericalMath.TangentBasis(c, out var t1, out var t2);
-            int count = Mathf.Max(24, Mathf.RoundToInt(2f * Mathf.PI * g.Radius / 0.62f));
+
+            float ringR = Mathf.Clamp(g.Radius * 0.90f, 0.85f, 1.15f);
+            int count = 12;
             for (int k = 0; k < count; k++)
             {
-                float ang = (k + (float)rng.NextDouble() * 0.3f) * Mathf.PI * 2f / count;
-                Vector3 d = SphericalMath.Rotate(c, t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang), g.Radius / R);
+                float ang = (k + ((float)rng.NextDouble() - 0.5f) * 0.18f) * Mathf.PI * 2f / count;
+                Vector3 d = SphericalMath.Rotate(c, t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang), ringR / R);
                 _planet.TryGetGround(d, out var p, out var nrm);
                 Vector3 lp = toLocal.MultiplyPoint3x4(p);
-                Vector3 lup = toLocal.MultiplyVector(Vector3.Slerp(d, nrm, 0.6f)).normalized;
-                float s = 0.26f + (float)rng.NextDouble() * 0.16f;
-                b.SetTRS(lp + lup * (s * 0.12f), Quaternion.FromToRotation(Vector3.up, lup) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), new Vector3(s * 1.25f, s * 0.8f, s));
-                b.Blob(Vector3.zero, Vector3.one, 0, 0.3f, 4000 + k + index * 97, a, sb, 0.45f, -0.45f, k % 3 == 0 ? moss : -1);
+                Vector3 lup = toLocal.MultiplyVector(Vector3.Slerp(d, nrm, 0.5f)).normalized;
+                float s = 0.20f + (float)rng.NextDouble() * 0.08f;
+                int primary = k % 3 == 0 ? warm : a;
+                // Align stone tangentially along the circle so it looks neatly hand-laid
+                Quaternion stoneRot = Quaternion.FromToRotation(Vector3.up, lup) * Quaternion.Euler(0f, -ang * Mathf.Rad2Deg + ((float)rng.NextDouble() - 0.5f) * 18f, 0f);
+                b.SetTRS(lp + lup * (0.06f + s * 0.35f), stoneRot, new Vector3(s * 0.95f, s * 0.78f, s * 1.38f));
+                b.Blob(Vector3.zero, Vector3.one, 0, 0.22f, 4000 + k + index * 97, primary, sb, 0.45f, -0.45f, k % 4 == 0 ? moss : -1);
             }
-            // a dark soil pit under every planting spot
-            foreach (int id in g.Plots)
-            {
-                var n = rt.GetNode(id);
-                if (n == null) continue;
-                _planet.TryGetGround(n.Position, out var p, out var nrm);
-                Vector3 lp = toLocal.MultiplyPoint3x4(p);
-                Vector3 lup = toLocal.MultiplyVector(nrm).normalized;
-                b.SetTRS(lp + lup * 0.015f, Quaternion.FromToRotation(Vector3.up, lup), Vector3.one);
-                b.Cylinder(Vector3.zero, 0.75f, 0.68f, 0.05f, 10, soil);
-            }
+            // Rich dark garden soil neatly filling the inside of the stone ring (raised slightly above paving so no Z-fighting)
+            Vector3 soilUp = toLocal.MultiplyVector(Vector3.Slerp(c, cnrm, 0.5f)).normalized;
+            b.SetTRS(soilUp * 0.075f, Quaternion.FromToRotation(Vector3.up, soilUp), Vector3.one);
+            b.Cylinder(Vector3.zero, ringR * 0.94f, ringR * 0.84f, 0.08f, 12, soil);
+
             b.ResetTransform();
             var asset = b.Build("Grove40");
             var go = new GameObject("Grove40_" + index);
@@ -311,7 +379,7 @@ namespace VillageLife.Settlements
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterials = asset.Materials;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            go.AddComponent<RoadMeshOwner>().Mesh = asset.Mesh;   // the mesh is freed with the object
+            go.AddComponent<RoadMeshOwner>().Mesh = asset.Mesh;
             _groveViews40[key] = go;
         }
 
