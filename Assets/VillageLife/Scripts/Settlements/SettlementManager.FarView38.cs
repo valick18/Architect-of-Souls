@@ -80,13 +80,8 @@ namespace VillageLife.Settlements
         public int FarSettlementsDrawn38 { get; private set; }
         public int FarPartsDrawn38 { get; private set; }
 
-        /// <summary>Same growth with distance as WildNature.AddToBatches (Stage 37), so village and wild nature match;
-        /// between 450 and 700 units it starts from 1, so nothing jumps when the real village is switched on or off.</summary>
-        static float FarBoost38(float dist)
-        {
-            float wild = Mathf.Clamp(dist / 430f, 1f, 3.4f);   // Stage 39: the same growth as the canopy (WildNature.CanopyBoost39)
-            return Mathf.Lerp(1f, wild, Mathf.Clamp01((dist - FullDetailDistance) / (700f - FullDetailDistance)));
-        }
+        /// <summary>True 1x scale at every distance so settlements and trees never enlarge when zooming out.</summary>
+        static float FarBoost38(float dist) => 1f;
 
         /// <summary>Takes the far view of a settlement root (works on an inactive root too).</summary>
         void FarSnapshot38(SettlementData s, GameObject root)

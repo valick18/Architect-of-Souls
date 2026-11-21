@@ -69,33 +69,6 @@ namespace VillageLife.World
             float saved = PlayerPrefs.GetFloat("VL_CanopyDensity39", -1f);
             CanopyDensity39 = saved > 0f ? Mathf.Clamp(saved, 0.4f, 1.6f)
                             : (SystemInfo.graphicsMemorySize > 0 && SystemInfo.graphicsMemorySize < 1500 ? 0.6f : 1f);
-            _canopy39 = new Canopy39[_cellDir.Length];
-            for (int v = 0; v < 4; v++)
-            {
-                _cBroad39[v] = AddProto(false, true, true, BroadClump39(v, false));
-                _cPine39[v] = AddProto(false, true, true, PineClump39(v, false, false));
-            }
-            for (int v = 0; v < 2; v++)
-            {
-                _cSnowPine39[v] = AddProto(false, true, true, PineClump39(v, true, false));
-                _cRock39[v] = AddProto(false, false, false, RockClump39(v, false, false));
-            }
-            _cSand39[0] = AddProto(false, false, false, RockClump39(0, true, false));
-            var lite = new Dictionary<int, int>();
-            for (int v = 0; v < 4; v++)
-            {
-                lite[_cBroad39[v]] = AddProto(false, true, true, BroadClump39(v, true));
-                lite[_cPine39[v]] = AddProto(false, true, true, PineClump39(v, false, true));
-            }
-            for (int v = 0; v < 2; v++)
-            {
-                lite[_cSnowPine39[v]] = AddProto(false, true, true, PineClump39(v, true, true));
-                lite[_cRock39[v]] = AddProto(false, false, false, RockClump39(v, false, true));
-            }
-            lite[_cSand39[0]] = AddProto(false, false, false, RockClump39(0, true, true));
-            _liteOf39 = new int[_protos.Count];
-            for (int i = 0; i < _liteOf39.Length; i++) _liteOf39[i] = i;
-            foreach (var kv in lite) _liteOf39[kv.Key] = kv.Value;
             BuildSurface39();
         }
 

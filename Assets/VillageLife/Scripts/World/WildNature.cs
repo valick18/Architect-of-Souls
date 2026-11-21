@@ -250,7 +250,7 @@ namespace VillageLife.World
                 float scale = p.Tree ? Mathf.Lerp(0.85f, 1.35f, s01) : p.Small ? Mathf.Lerp(0.75f, 1.3f, s01) : Mathf.Lerp(0.6f, 1.4f, s01);
                 tried++;
                 if (!Place(d, p, scale, yaw, R, out var m, out bool noGround)) { if (noGround) failed++; continue; }
-                items.Add(new Inst { Proto = proto, M = m, MFar = p.Tree ? m * Matrix4x4.Scale(new Vector3(OrbitBoost31, OrbitBoost31 * 1.1f, OrbitBoost31)) : m, Rank = rank });
+                items.Add(new Inst { Proto = proto, M = m, MFar = m, Rank = rank });
             }
             if (tried > 4 && failed * 2 > tried) return null;
             var cell = new Cell { Items = items.ToArray(), Approx36 = _approx36 };
@@ -259,7 +259,7 @@ namespace VillageLife.World
             {
                 var b = new Bounds((Vector3)items[0].M.GetColumn(3), Vector3.one);
                 for (int k = 1; k < items.Count; k++) b.Encapsulate((Vector3)items[k].M.GetColumn(3));
-                b.Expand(45f);   // Stage 37: room for the enlarged far trees
+                b.Expand(8f);
                 cell.Bounds = b;
                 cell.HasBounds = true;
             }
@@ -331,13 +331,15 @@ namespace VillageLife.World
         {
             m = Matrix4x4.identity;
             noGround = false;
-            // Stage 36: the real cause of the bare planet: far from the camera the terrain chunks have no colliders yet, so
-            // TryGetGround failed for every object, the cell was «not ready» and retried for ever — nothing was drawn beyond
-            // the land round the camera. Now such a cell is placed on the analytic surface at once and refined (regenerated
-            // on the real ground mesh) when the camera comes near.
-            if (!_planet.TryGetGround(d, out var g, out var nrm)) { g = _planet.ApproxSurfacePoint(d); nrm = d; _approx36 = true; }
             Vector3 c = _planet.Center;
-            float h = (g - c).magnitude;
+            float h;
+            Vector3 nrm;
+            if (!SurfaceHeight39(d, out h, out nrm))
+            {
+                if (!_planet.TryGetGround(d, out var g, out nrm)) { g = _planet.ApproxSurfacePoint(d); nrm = d; _approx36 = true; }
+                h = (g - c).magnitude;
+            }
+            if (h < R) { h = R; nrm = d; }
             if (p.Tree && Vector3.Dot(nrm, d) < 0.82f) return false;   // no tree on a cliff
             if (!p.Small)
             {
@@ -349,8 +351,8 @@ namespace VillageLife.World
                     float a = k * Mathf.PI * 2f / 3f;
                     Vector3 d2 = SphericalMath.Rotate(d, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), fr / R);
                     if (_planet.Data.IsWater(d2)) return false;
-                    if (!_planet.TryGetGround(d2, out var q, out _)) q = _planet.ApproxSurfacePoint(d2);
-                    h = Mathf.Min(h, (q - c).magnitude);
+                    if (!SurfaceHeight39(d2, out float h2, out _)) h2 = _planet.Data.SurfaceRadius(d2);
+                    h = Mathf.Min(h, Mathf.Max(R, h2));
                 }
             }
             Vector3 up = p.Tree ? d : Vector3.Slerp(d, nrm, p.Small ? 0.5f : 0.35f).normalized;
@@ -442,7 +444,7 @@ namespace VillageLife.World
             foreach (var l in _batches.Values) l.Clear();
             _queue.Clear();
             CanopyBeginFrame39();
-            float orbitDist = Mathf.Max(OrbitDist, R * 3.5f);   // Stage 36: the whole visible side of the planet, whatever its size
+            float orbitDist = Mathf.Max(OrbitDist, R * 3.5f);   // the whole visible side of the planet, whatever its size
             for (int id = 0; id < _cellDir.Length; id++)
             {
                 Vector3 dir = _cellDir[id];
@@ -452,10 +454,6 @@ namespace VillageLife.World
                 float dist = toCam.magnitude;
                 if (dist > orbitDist + cellR) continue;
                 if (Vector3.Dot(toCam, dir) < -cellR) continue;   // beyond the horizon
-                CanopyVisit39(id, dist, cellR);   // Stage 39: the canopy covers every distance
-                // Stage 39: the detailed single trees, grass and pebbles only near the camera; beyond, the canopy carries the
-                // planet (the old far / orbit layers placed every tree with 4 raycasts and rescaled it every frame: slow)
-                if (dist > NearLimit39 + cellR) continue;
                 _cells.TryGetValue(id, out var cell);
                 if (cell == null || cell.Dirty || (cell.Approx36 && dist < MidDist && (_frame + id) % 30 == 0)) _queue.Add(new KeyValuePair<float, int>(dist, id));
                 if (cell == null) continue;
@@ -465,7 +463,6 @@ namespace VillageLife.World
                 AddToBatches(cell, level, dist);
             }
             GenerateQueued();
-            GenerateCanopy39();   // Stage 39
             Draw();
             if (_frame % 120 == 0) Evict(camPos);
         }
@@ -477,21 +474,13 @@ namespace VillageLife.World
             {
                 var p = _protos[items[i].Proto];
                 if (p.Small && level > 0) continue;
-                if (level == 2 && (!p.Tree || items[i].Rank > FarRank31)) continue;
-                if (level == 3 && (p.Small || items[i].Rank > (p.Tree ? OrbitRank31 : 0.3f))) continue;   // Stage 37: rocks, bushes and cacti from orbit too   // Stage 30: the far / orbit layer (Stage 31: denser)
                 bool shadows = level == 0 && !p.Small;
-                // Stage 37 (report 20261121_165947, camera 1410 units up: «всерівно деталізації немає планети на відстані»):
-                // the trees were there, but at their real size (3x from orbit) a tree was 2-3 pixels from that height and a
-                // forest read as a plain green patch. Far objects now grow with the distance of their cell: from 1 at 380
-                // units to 3 at 700 and up to 9 from high orbit, so forests show as crowns, mountains as rocks, deserts as cacti.
-                float boost = level == 3 ? Mathf.Clamp(dist / 233f, 3f, 9f) : level == 2 ? Mathf.Clamp(1f + (dist - MidDist) / 160f, 1f, 3f) : 1f;
-                if (!p.Tree) boost = 1f + (boost - 1f) * 0.7f;
-                Matrix4x4 m37 = boost > 1.001f ? items[i].M * Matrix4x4.Scale(new Vector3(boost, boost * 1.05f, boost)) : items[i].M;
+                Matrix4x4 m = items[i].M;
                 for (int part = 0; part < p.Parts.Length; part++)
                 {
                     long key = ((((long)items[i].Proto * 4 + part) * 8 + cell.Band) << 1) | (shadows ? 1L : 0L);
                     if (!_batches.TryGetValue(key, out var list)) { list = new List<Matrix4x4>(256); _batches[key] = list; }
-                    list.Add(m37);   // Stage 31: far trees are drawn bigger
+                    list.Add(m);
                 }
                 DrawnInstances++;
             }
@@ -501,10 +490,11 @@ namespace VillageLife.World
         {
             if (_queue.Count == 0) return;
             _queue.Sort((a, b) => a.Key.CompareTo(b.Key));
+            double budget = _queue.Count > 60 && Time.unscaledDeltaTime < 1f / 50f ? 5.0 : GenBudgetMs;
             _watch.Restart();
             for (int i = 0; i < _queue.Count; i++)
             {
-                if (i > 0 && _watch.Elapsed.TotalMilliseconds > GenBudgetMs) break;
+                if (i > 0 && _watch.Elapsed.TotalMilliseconds > budget) break;
                 int id = _queue[i].Value;
                 var fresh = Generate(id);
                 if (fresh == null) continue;   // ground not ready: the old objects (if any) stay until it is
