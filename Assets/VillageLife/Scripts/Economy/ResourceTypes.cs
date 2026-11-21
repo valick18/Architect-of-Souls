@@ -224,6 +224,28 @@ namespace VillageLife.Economy
             if (Fish >= 1f) { Fish -= 1f; type = ResourceType.Fish; return true; }
             if (Eggs >= 1f) { Eggs -= 1f; type = ResourceType.Berries; return true; }
             if (Berries >= 1f) { Berries -= 1f; type = ResourceType.Berries; return true; }
+            // Fallback: combine fractional remainders (< 1.0 each) so villagers never deadlock at a "full" storehouse
+            if (Food >= 0.5f)
+            {
+                float need = 1f;
+                if (Goods != null)
+                    for (int i = 0; i < Goods.Length && i < FoodInfo.Count && need > 1e-4f; i++)
+                    {
+                        var k = (FoodKind)i;
+                        if (k == FoodKind.Berries || k == FoodKind.Fish || k == FoodKind.Meat || k == FoodKind.Milk || k == FoodKind.Eggs) continue;
+                        if (Goods[i] <= 0f || !FoodInfo.Edible(k)) continue;
+                        float take = Mathf.Min(Goods[i], need);
+                        Goods[i] -= take;
+                        need -= take;
+                    }
+                if (need > 1e-4f && Milk > 0f) { float take = Mathf.Min(Milk, need); Milk -= take; need -= take; }
+                if (need > 1e-4f && Meat > 0f) { float take = Mathf.Min(Meat, need); Meat -= take; need -= take; }
+                if (need > 1e-4f && Fish > 0f) { float take = Mathf.Min(Fish, need); Fish -= take; need -= take; }
+                if (need > 1e-4f && Eggs > 0f) { float take = Mathf.Min(Eggs, need); Eggs -= take; need -= take; }
+                if (need > 1e-4f && Berries > 0f) { float take = Mathf.Min(Berries, need); Berries -= take; need -= take; }
+                type = ResourceType.Berries;
+                return true;
+            }
             type = ResourceType.Berries;
             return false;
         }
