@@ -65,7 +65,8 @@ namespace VillageLife.Animals
             _head = Pivot("HeadPivot", _parts.HeadPivot, _parts.Head);
             _tail = Pivot("TailPivot", _parts.TailPivot, _parts.Tail);
             _legs = new Transform[_parts.LegPivots.Length];
-            for (int i = 0; i < _legs.Length; i++) _legs[i] = Pivot("Leg" + i, _parts.LegPivots[i], _parts.Leg);
+            for (int i = 0; i < _legs.Length; i++)
+                _legs[i] = Pivot("Leg" + i, _parts.LegPivots[i], (!_parts.Bird && i >= 2 && _parts.BackLeg != null) ? _parts.BackLeg : _parts.Leg);
             if (_parts.WingPivots != null)
             {
                 _wings = new Transform[_parts.WingPivots.Length];
