@@ -15,7 +15,7 @@ namespace VillageLife.Core
     public sealed class SimulationClock : MonoBehaviour
     {
         public const float NormalBudgetMs = 12f;
-        public const float FastBudgetMs = 40f;
+        public const float FastBudgetMs = 24f;
         /// <summary>The backlog never holds more than this much real time worth of ticks at the current speed.</summary>
         public const float BacklogSeconds = 0.25f;
         const int MinBacklogTicks = 4;

@@ -77,14 +77,58 @@ namespace VillageLife.Settlements
             if (s.HasPasture && (!_pastureViews.TryGetValue(s.Id, out var pv) || pv == null)) SpawnPasture(s);
             RepairPastureIfDue(s);   // fix pack: a fence broken by a meteor is mended after a day
             EnsureQuarry(rt);   // Stage 14
-            // roads
+            // roads & plaza (deferred during fast-forward so skipping stays silky smooth; rebuilt 1 per frame when done)
             int sig = RoadSignature(rt);
             if (_roadsDirty || !_roadSignature.TryGetValue(s.Id, out var old) || old != sig)
             {
-                _roadSignature[s.Id] = sig;
-                BuildRoads(rt);
+                if (SimulationClock.FastMode)
+                {
+                    _roadsDirty = true;
+                }
+                else
+                {
+                    _roadSignature[s.Id] = sig;
+                    BuildRoads(rt);
+                }
             }
-            if (_roadsDirty && rt == _runtimes[_runtimes.Count - 1]) _roadsDirty = false;
+            if (!SimulationClock.FastMode && _roadsDirty && rt == _runtimes[_runtimes.Count - 1]) _roadsDirty = false;
+        }
+
+        /// <summary>Rebuilds at most one dirty settlement's roads/plaza per frame once fast-forward ends.</summary>
+        void ProcessDeferredRoads()
+        {
+            if (!_roadsDirty || SimulationClock.FastMode || _runtimes.Count == 0) return;
+            for (int i = 0; i < _runtimes.Count; i++)
+            {
+                var rt = _runtimes[i];
+                if (rt == null || rt.Data == null || rt.Data.Erased) continue;
+                int sig = RoadSignature(rt);
+                if (!_roadSignature.TryGetValue(rt.Data.Id, out var old) || old != sig)
+                {
+                    _roadSignature[rt.Data.Id] = sig;
+                    BuildRoads(rt);
+                    ClearGroundDetails(rt);
+                    return;   // one per frame: zero stutter
+                }
+            }
+            _roadsDirty = false;
+        }
+
+        /// <summary>Fast exact ground point on the terrain mesh (~100x faster than Physics.RaycastNonAlloc).</summary>
+        Vector3 FastGroundPoint(Vector3 d)
+        {
+            d.Normalize();
+            float R = _planet.Data.Radius;
+            var wn = WildNature.Instance;
+            if (wn != null && wn.TrySurfaceHeight(d, out float h, out _))
+            {
+                if (h < R) h = R;
+                if (Walkways.TryHeight(d, R, out float deck) && h < R + deck) h = R + deck;
+                if (Walkways.TryPlatformTop31(d, R, out float raised) && h < raised) h = raised;
+                return _planet.Center + d * h;
+            }
+            _planet.TryGetGround(d, out var g, out _);
+            return g;
         }
 
         /// <summary>Stage 14: every village with 4+ people has a stone outcrop to quarry within reach.</summary>
@@ -340,9 +384,9 @@ namespace VillageLife.Settlements
                 float wobble = leg.Long ? 0f : Mathf.Sin(f * 17f + leg.B.x * 40f) * 0.08f;
                 Vector3 l = SphericalMath.Rotate(d, side, (half + wobble) / R);
                 Vector3 r = SphericalMath.Rotate(d, -side, (half - wobble) / R);
-                _planet.TryGetGround(l, out var gl, out _);
-                _planet.TryGetGround(r, out var gr, out _);
-                _planet.TryGetGround(d, out var gc, out _);
+                Vector3 gl = FastGroundPoint(l);
+                Vector3 gr = FastGroundPoint(r);
+                Vector3 gc = FastGroundPoint(d);
                 Vector3 up = d;
                 float lift = 0.07f;
                 // keep the strip above the centre ground too (no sinking on convex slopes)

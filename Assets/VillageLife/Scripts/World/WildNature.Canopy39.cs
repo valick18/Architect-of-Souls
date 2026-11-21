@@ -220,6 +220,12 @@ namespace VillageLife.World
             return dir * _sRad39[f][idx];
         }
 
+        /// <summary>Fast exact height of the rendered terrain mesh (pure math, cached vertices — ~100x faster than physics raycast).</summary>
+        public bool TrySurfaceHeight(Vector3 dir, out float radius, out Vector3 normal)
+        {
+            return SurfaceHeight39(dir.normalized, out radius, out normal);
+        }
+
         /// <summary>Distance from the planet centre to the rendered terrain mesh along dir, and the face normal there.</summary>
         bool SurfaceHeight39(Vector3 d, out float h, out Vector3 nrm)
         {

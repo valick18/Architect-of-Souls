@@ -213,6 +213,7 @@ namespace VillageLife.Settlements
         /// </summary>
         void ClearGroundDetails(SettlementRuntime rt)
         {
+            if (SimulationClock.FastMode) { _roadsDirty = true; return; }
             var s = rt.Data;
             if (!_natureRoots.TryGetValue(s.Id, out var nature) || nature == null) return;
             var gd = nature.GetComponentInChildren<GroundDetails>(true);
@@ -340,7 +341,7 @@ namespace VillageLife.Settlements
             void AddPoint(float r, float a, float extra)
             {
                 Vector3 d = r < 1e-4f ? up : SphericalMath.Rotate(up, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / R);
-                _planet.TryGetGround(d, out var g, out _);
+                Vector3 g = FastGroundPoint(d);
                 verts.Add(g + d * (0.045f + extra));
                 normals.Add(d);
                 dirs.Add(d);

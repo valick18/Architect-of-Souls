@@ -512,6 +512,7 @@ namespace VillageLife.Settlements
         void Update()
         {
             using (new PerfScope(PerfProbe.Terrain)) ProcessTerrainChanges29();   // Stage 29 (Stage 30: profiled)
+            ProcessDeferredRoads();
             if (_camera == null) return;
             Vector3 camPos = _camera.transform.position;
             for (int i = 0; i < _settlements.Count; i++)
