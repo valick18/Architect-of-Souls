@@ -205,17 +205,23 @@ namespace VillageLife.Graphics
                         }
                     break;
                 }
-                case 2:   // slate roof and a round corner tower (Stage 25: outside the eaves, no chimney)
+                case 2:   // slate roof and a small tower on the roof ridge (no chimney)
                 {
                     int stone = b.Col(Stone), roof = b.Col(StoneRoof), win = b.Col(WindowGlow, 0.2f, 1.6f);
-                    // Stage 25: the tower stood inside the house and its cone pierced the roof slope. It now stands
-                    // diagonally outside the back-left corner, clear of the eaves (x -2.6, z -2.35): centre (-3.0, -2.75),
-                    // body r 0.5, cone r 0.5 (0.57 from the eaves corner), joined to the quoins by a low wall under the eaves.
-                    int stoneDark = b.Col(StoneDark);
-                    b.Box(new Vector3(-2.62f, 1.1f, -2.3f), new Vector3(0.75f, 2.0f, 0.75f), stone, stoneDark);
-                    b.Cylinder(new Vector3(-3.0f, 0.05f, -2.75f), 0.52f, 0.46f, 3.6f, 10, stone, stoneDark);
-                    b.Cylinder(new Vector3(-3.0f, 3.62f, -2.75f), 0.5f, 0f, 1.2f, 10, roof);
-                    b.Box(new Vector3(-3.46f, 2.6f, -2.75f), new Vector3(0.1f, 0.4f, 0.22f), win);
+                    int stoneDark = b.Col(StoneDark), timber = b.Col(LogDark);
+                    // Stage 40 (report «частина типу вежі повинна бути десь на криші, а не збоку будинка»): the tower stood
+                    // on the ground beside the back corner (Stage 25) and looked like a separate building. It is now a
+                    // roof turret: a square stone base set astride the ridge (its foot hidden in both roof slopes), an
+                    // octagonal stone drum with a lit window towards the street, a slate cone and a little spire.
+                    const float ridge = 0.25f + 2.4f + 1.7f, tx = -1.25f;   // = StoneHouse ridge height
+                    b.Box(new Vector3(tx, ridge - 0.25f, 0f), new Vector3(0.95f, 1.1f, 0.95f), stone, stoneDark);
+                    b.Box(new Vector3(tx, ridge + 0.32f, 0f), new Vector3(1.05f, 0.08f, 1.05f), stoneDark);
+                    b.Cylinder(new Vector3(tx, ridge + 0.36f, 0f), 0.42f, 0.39f, 1.05f, 8, stone, stoneDark);
+                    b.Box(new Vector3(tx, ridge + 0.85f, 0.4f), new Vector3(0.22f, 0.36f, 0.06f), win);
+                    b.Box(new Vector3(tx + 0.4f, ridge + 0.85f, 0f), new Vector3(0.06f, 0.36f, 0.22f), win);
+                    b.Cylinder(new Vector3(tx, ridge + 1.38f, 0f), 0.6f, 0.58f, 0.06f, 8, stoneDark);
+                    b.Cylinder(new Vector3(tx, ridge + 1.42f, 0f), 0.56f, 0f, 1.05f, 8, roof);
+                    b.Beam(new Vector3(tx, ridge + 2.4f, 0f), new Vector3(tx, ridge + 2.85f, 0f), 0.035f, 4, timber);
                     break;
                 }
                 case 3:   // whitewashed walls, green roof, a bench and a barrel by the door

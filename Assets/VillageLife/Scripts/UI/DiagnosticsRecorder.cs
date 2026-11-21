@@ -379,7 +379,10 @@ namespace VillageLife.UI
             string folder = null;
             try
             {
-                folder = Path.Combine(_dir ?? Application.persistentDataPath, "BugReports", "report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", Inv));
+                // Stage 40 (owner: «щоб баг репорти зберігались в одній папці і не архівувались»): every report is a folder inside
+                // ONE folder «BugReports» next to the game (VillageLife.exe; the project folder in the editor). No zip: the
+                // owner packs the whole folder himself. If that place cannot be written, the old place is used.
+                folder = Path.Combine(ReportsRoot40(), "report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", Inv));
                 Directory.CreateDirectory(folder);
                 try
                 {
@@ -399,15 +402,44 @@ namespace VillageLife.UI
                 catch (Exception e) { Write("ПОМИЛКА", "save.json: " + e.Message); }
                 lock (_lock) { try { _log?.Flush(); } catch (Exception) { } }
                 try { if (_logPath != null) File.Copy(_logPath, Path.Combine(folder, "session.log"), true); } catch (Exception) { }
-                string zip = TryZip(folder);
-                Notifications.Post("Звіт про помилку збережено: " + (zip ?? folder));
-                Application.OpenURL("file:///" + (Path.GetDirectoryName(folder) ?? folder).Replace("\\", "/"));
+                int count = 0;
+                try { count = Directory.GetDirectories(Path.GetDirectoryName(folder) ?? folder, "report_*").Length; } catch (Exception) { }
+                Notifications.Post("Звіт про помилку збережено (" + count + " у папці): " + folder);
+                if (!_folderOpened40)   // Stage 40: the folder opens once per session, not after every report
+                {
+                    _folderOpened40 = true;
+                    Application.OpenURL("file:///" + (Path.GetDirectoryName(folder) ?? folder).Replace("\\", "/"));
+                }
             }
             catch (Exception e) { Debug.LogError("[VillageLife] Bug report failed: " + e); }
             _busy = false;
         }
 
-        /// <summary>report_*.zip next to the folder when System.IO.Compression is available (found at run time).</summary>
+        bool _folderOpened40;
+
+        /// <summary>Stage 40: the one folder that collects every bug report (created when missing).</summary>
+        string ReportsRoot40()
+        {
+            try
+            {
+                string gameDir = Directory.GetParent(Application.dataPath)?.FullName;
+                if (!string.IsNullOrEmpty(gameDir))
+                {
+                    string root = Path.Combine(gameDir, "BugReports");
+                    Directory.CreateDirectory(root);
+                    string probe = Path.Combine(root, ".write_test");
+                    File.WriteAllText(probe, "ok");
+                    File.Delete(probe);
+                    return root;
+                }
+            }
+            catch (Exception) { }
+            string fallback = Path.Combine(_dir ?? Application.persistentDataPath, "BugReports");
+            Directory.CreateDirectory(fallback);
+            return fallback;
+        }
+
+        /// <summary>report_*.zip next to the folder (found at run time). Stage 40: no longer used, reports stay as folders.</summary>
         static string TryZip(string folder)
         {
             try

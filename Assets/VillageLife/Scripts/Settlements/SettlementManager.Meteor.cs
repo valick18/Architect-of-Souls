@@ -331,7 +331,7 @@ namespace VillageLife.Settlements
             {
                 var t = parent.GetChild(i);
                 string n = t.name;
-                if (n == "Roads" || n == "Campfire" || n.StartsWith("Building_") || n == "Villager" || n == "Corpse" || n.StartsWith("Cemetery") || n == "Scorch" || n == "GravePit" || n == "Pasture" || n == "Plaza" || n == "Decks") continue;
+                if (n == "Roads" || n == "Campfire" || n.StartsWith("Building_") || n == "Villager" || n == "Corpse" || n.StartsWith("Cemetery") || n == "Scorch" || n == "GravePit" || n == "Pasture" || n == "Plaza" || n == "Decks" || n.StartsWith("Grove40")) continue;   // Stage 40: the stones of a grove
                 if (t.GetComponent<VillagerView>() != null || t.GetComponent<BuildingView>() != null || t.GetComponent<StockpileView>() != null) continue;
                 // Fix pack 3: bodies (named "Corpse_<id>_<name>": the name test above never matched them), grave pits and
                 // cemeteries are never scenery: a paving or square rebuild destroyed bodies and people carried 'air'
@@ -403,10 +403,50 @@ namespace VillageLife.Settlements
             var go = new GameObject("Scorch");
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = MaterialFactory.Get(new Color(0.12f, 0.1f, 0.09f));
+            // Stage 40 (reports «після метеоритного удару ... залишилось чорне пятно», «залишаються чорні елементи»): the scar
+            // was pitch black (0.12) for four minutes and then vanished at once; at night and on a lit square it read as a
+            // hole in the world. Now it is burnt earth (brown-grey), cools down and fades into the colour of the ground.
+            var groundColor = BiomeInfo.GetColor(_planet.Data.Sample(dir).Biome);
+            var mat = new Material(MaterialFactory.Get(ScorchFade40.Burnt)) { name = "VL_Scorch40" };
+            mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             go.AddComponent<RoadMeshOwner>().Mesh = mesh;   // the mesh is freed with the object
-            Destroy(go, 240f);
+            go.AddComponent<ScorchFade40>().Init(mat, groundColor, 150f);
+        }
+    }
+
+    /// <summary>Stage 40: the meteor scar cools from burnt earth into the colour of the ground, then goes.</summary>
+    public sealed class ScorchFade40 : MonoBehaviour
+    {
+        public static readonly Color Burnt = new Color(0.27f, 0.21f, 0.16f);
+        Material _mat;
+        Color _ground;
+        float _life, _age;
+
+        public void Init(Material mat, Color ground, float seconds)
+        {
+            _mat = mat;
+            _ground = ground * 0.9f;
+            _ground.a = 1f;
+            _life = Mathf.Max(5f, seconds);
+        }
+
+        void Update()
+        {
+            _age += Time.deltaTime;
+            if (_mat != null)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_age / _life - 0.25f) / 0.75f));
+                var c = Color.Lerp(Burnt, _ground, k);
+                if (_mat.HasProperty("_BaseColor")) _mat.SetColor("_BaseColor", c);
+                if (_mat.HasProperty("_Color")) _mat.SetColor("_Color", c);
+            }
+            if (_age >= _life) Destroy(gameObject);
+        }
+
+        void OnDestroy()
+        {
+            if (_mat != null) Destroy(_mat);
         }
     }
 }

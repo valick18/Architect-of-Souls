@@ -154,6 +154,40 @@ namespace VillageLife.Settlements
             return true;
         }
 
+        /// <summary>
+        /// Stage 40 (report «звязки з іншими поселеннями яких уже не має бути»): an erased village stayed in every
+        /// neighbour's contacts, alliances, truces, grievances and tribute, so the world map kept drawing lines to it.
+        /// </summary>
+        void ForgetContacts40(SettlementData gone)
+        {
+            if (gone == null) return;
+            foreach (var o in _settlements)
+            {
+                if (o == null || o == gone) continue;
+                if (o.Contacts != null)
+                    for (int i = o.Contacts.Count - 1; i >= 0; i--)
+                    {
+                        if (o.Contacts[i] != gone.Id) continue;
+                        o.Contacts.RemoveAt(i);
+                        if (o.ContactRelations != null && i < o.ContactRelations.Count) o.ContactRelations.RemoveAt(i);
+                        if (o.ContactQuarrel != null && i < o.ContactQuarrel.Count) o.ContactQuarrel.RemoveAt(i);
+                    }
+                o.Allies?.RemoveAll(id => id == gone.Id);
+                o.Truces?.RemoveAll(t => t == null || t.OtherId == gone.Id);
+                o.Grievances?.RemoveAll(g => g == null || g.OtherId == gone.Id);
+                o.Wars?.RemoveAll(w => w == null || w.EnemyId == gone.Id);
+                if (o.TributeTo == gone.Id) { o.TributeTo = -1; o.TributeUntilDay = -1; }
+            }
+            gone.Contacts?.Clear();
+            gone.ContactRelations?.Clear();
+            gone.ContactQuarrel?.Clear();
+            gone.Allies?.Clear();
+            gone.Truces?.Clear();
+            gone.Grievances?.Clear();
+            gone.Wars?.Clear();
+            gone.TributeTo = -1;
+        }
+
         void DoErase(SettlementRuntime rt, bool meteor)
         {
             var s = rt.Data;
@@ -194,6 +228,8 @@ namespace VillageLife.Settlements
             VillageLife.Villagers.AI.Pathfinder.ForgetAll();
             // Stage 30: the nature of the place stays registered (seasons, reload give the same trees)
             if (meteor) AnimalsKilled(s.Center, s.Radius + 10f);
+            ForgetGroves40(s);      // Stage 40
+            ForgetContacts40(s);    // Stage 40: no lines, alliances or tribute towards a village that is gone
             s.Erased = true;
             s.EraseQueued = false;
             _roadsDirty = true;

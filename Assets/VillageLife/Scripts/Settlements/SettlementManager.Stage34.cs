@@ -74,16 +74,21 @@ namespace VillageLife.Settlements
                 var j = _jobs34[i];
                 var v = GetVillager(j.VillagerId);
                 var rt = GetRuntime(j.SettlementId);
-                if (v == null || rt == null || !v.Alive || v.Possessed || v.Carried || v.CampaignId != 0 || now - j.Started > 300.0 ||
+                if (v == null || rt == null || !v.Alive || v.Possessed || v.Carried || v.CampaignId != 0 || now - j.Started > (j.Kind == 2 && j.Stage >= 2 ? 720.0 : 300.0) ||   // Stage 40: a trader keeps the stall all day
+                   
                     (j.Stage < 2 && !CanWork(v))) { EndJob34(i, v); continue; }
                 if (j.Stage >= 2)
                 {
+                    // Stage 40 (report «Люди не стоять біля прилавків»): a trader left the stall after an hour and the next one
+                    // came only with the next hourly round (often never: no free hands). Now he stays by day while nothing urgent calls.
+                    if (j.Kind == 2 && now >= v.HoldUntil - 1.0 && !rt.IsNightAt(rt.Data.Center) && !VillagerBrain.HasUrgentNeed(v) && now - j.Started < 700.0)
+                        HoldVillager(v, 30f, j.Look);
                     if (now >= v.HoldUntil) EndJob34(i, v);
                     else if (j.Kind == 2 && _rng.NextDouble() < 0.03) Gesture34(v, _rng.NextDouble() < 0.5 ? Gesture.Offer : Gesture.Explain);
                     continue;
                 }
                 Vector3 target = j.Stage == 0 ? j.A : j.B;
-                if (SphericalMath.ArcDistance(v.Position, target, R) > 1.7f)
+                if (SphericalMath.ArcDistance(v.Position, target, R) > (j.Kind == 2 ? 2.3f : 1.7f))   // Stage 40: behind a stall the path ends a little short
                 {
                     if (v.Action != ActionType.MoveOrder || now - j.LastOrder > 45.0) { _brain.OrderMove(v, rt, target); j.LastOrder = now; }
                     continue;
@@ -270,7 +275,7 @@ namespace VillageLife.Settlements
             {
                 if (!MarketWanted34(rt)) return;
                 float inner = Mathf.Max(6f, (s.PlazaLevel > 0 ? PlazaRadius(rt, s.PlazaLevel) : 0f) + 3f);
-                if (!FindFreeSpot(rt, inner, Mathf.Max(inner + 5f, rt.Radius * 0.6f), 4.5f, out var spot)) return;
+                if (!FindFreeSpot(rt, inner, Mathf.Max(inner + 5f, rt.Radius * 0.6f), 6.5f, out var spot)) return;   // Stage 40: four stalls need 6.5 units, not 4.5
                 s.Market34 = spot.normalized;
                 s.MarketStalls34 = rt.Population >= 30 ? 4 : 3;
                 s.MarketBuilt34 = 0f;
@@ -415,7 +420,7 @@ namespace VillageLife.Settlements
             var biome = smp.Biome == Biome.Desert || smp.Biome == Biome.Beach ? Biome.Grassland : smp.Biome;
             var node = CreateNode(rt, ResourceType.Wood, d, 20f, 1f);
             node.Felled = true;      // a sapling: grows into a full tree in about a week (ResourceNode growth)
-            node.Growth = 0.05f;
+            node.Growth = 0.16f;   // Stage 40: a sapling is seen at once (from 0.15), not after a day of nothing
             node.Amount = 0f;
             WorldDecorator.SpawnTree(NatureOf30(rt), _planet, d, new System.Random(node.Id * 31 + 7), node, biome);
         }

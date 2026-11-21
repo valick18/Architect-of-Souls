@@ -55,7 +55,7 @@ namespace VillageLife.Buildings
             if (Data == null || Data.Type != BuildingType.Hut) return false;
             int v = Mathf.Abs(Data.Id * 7 + 3) % AssetLibrary.HouseVariants;   // the same variant as the model
             if (level <= 1) { yx = yz = 2.85f; round = true; return true; }
-            if (v == 2) { yx = 3.6f; yz = 3.35f; return true; }
+            // Stage 40: the tower variant has its tower on the roof now (no wider yard for it)
             yx = 2.6f; yz = 2.95f;
             return true;
         }
@@ -269,10 +269,15 @@ namespace VillageLife.Buildings
             if (!earth) Steps32(hz);   // Stage 32: steps up to a door above the ground
             if (_yard30 != null) Destroy(_yard30);
             _yard30 = null;
-            if (YardOf30(level, out float yx, out float yz, out bool yRound) && _maxH - _yardMinH > 0.12f)   // flat ground: no bank
+            // Stage 40 (report «земля біля будинків не повністю відображається і не скрізь типу газона»): the green yard was
+            // drawn only on a slope (an earth bank) and its top lay 0.05 under the foundation, i.e. at the height of the
+            // ground: on flat ground it was not there at all and elsewhere it flickered with the terrain. Every home now
+            // has its lawn, its top just above the highest ground of the house; on a slope the bank under it as before.
+            if (YardOf30(level, out float yx, out float yz, out bool yRound))
             {
-                _yard30 = AssetLibrary.Plinth(yx, yz, (_maxH - _yardMinH) + TopOffset + BottomExtra, yRound, true).Spawn("YardBank30", transform);
-                _yard30.transform.localPosition = new Vector3(0f, -0.05f, 0f);   // just under the house's own foundation
+                float bank = Mathf.Max(0f, _maxH - _yardMinH);
+                _yard30 = AssetLibrary.Plinth(yx, yz, bank + TopOffset + BottomExtra, yRound, true).Spawn(bank > 0.12f ? "YardBank30" : "YardLawn40", transform);
+                _yard30.transform.localPosition = new Vector3(0f, 0.012f, 0f);   // just above the ground, never in it
             }
         }
 

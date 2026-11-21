@@ -329,7 +329,7 @@ namespace VillageLife.Audio
 
             float k = MathUtil.Damp(AmbientSharpness, dt);
             Mix(_wind, ref _vWind, Mathf.Lerp(0.10f, 0.42f, high) + 0.08f * rain * nature, k);
-            Mix(_birds, ref _vBirds, 0.30f * nature * day * (1f - 0.75f * rain), k);
+            Mix(_birds, ref _vBirds, 0.22f * nature * day * (1f - 0.75f * rain), k);
             Mix(_crickets, ref _vCrickets, 0.16f * nature * night * (1f - 0.8f * rain), k);
             Mix(_rain, ref _vRain, 0.45f * rain * nature, k);
             Mix(_fire, ref _vFire, 0.5f * _fireProximity * (1f - 0.4f * rain), MathUtil.Damp(4f, dt));

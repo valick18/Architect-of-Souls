@@ -204,34 +204,34 @@ namespace VillageLife.Audio
             return FinishLoop("VL_Wind", buf, n, x, rate, PeakTarget);
         }
 
-        /// <summary>Sparse bird phrases: 2-5 short sine sweeps with soft harmonics. ~8 s loop.</summary>
+        /// <summary>Sparse, calm bird phrases: 2-4 short sine sweeps with generous quiet gaps. ~18 s loop.</summary>
         public static AudioClip Birds(int seed)
         {
             const int rate = AmbientRate;
-            const float seconds = 8f;
+            const float seconds = 18f;
             var r = new System.Random(seed);
             var buf = LoopBuffer(seconds, rate, out int n, out int x);
             float total = buf.Length / (float)rate;
-            float t0 = Rand(r, 0.1f, 0.6f);
-            while (t0 < total - 0.3f)
+            float t0 = Rand(r, 1.2f, 3.0f);
+            while (t0 < total - 0.6f)
             {
-                int notes = 2 + r.Next(4);
-                float baseF = Rand(r, 2400f, 4200f);
-                float len = Rand(r, 0.05f, 0.13f);
-                float gap = Rand(r, 0.03f, 0.08f);
-                float amp = Rand(r, 0.35f, 1f);
+                int notes = 2 + r.Next(3);
+                float baseF = Rand(r, 2300f, 3900f);
+                float len = Rand(r, 0.05f, 0.12f);
+                float gap = Rand(r, 0.04f, 0.09f);
+                float amp = Rand(r, 0.30f, 0.85f);
                 float step = r.NextDouble() < 0.5 ? 1.06f : 0.95f;
                 bool rising = r.NextDouble() < 0.5;
                 float f = baseF;
                 float s = t0;
                 for (int k = 0; k < notes; k++)
                 {
-                    float f1 = rising ? f * Rand(r, 1.15f, 1.35f) : f * Rand(r, 0.72f, 0.88f);
+                    float f1 = rising ? f * Rand(r, 1.14f, 1.32f) : f * Rand(r, 0.74f, 0.88f);
                     AddChirp(buf, rate, s, len * Rand(r, 0.8f, 1.2f), f, f1, amp * Rand(r, 0.7f, 1f));
                     s += len + gap;
                     f *= step;
                 }
-                t0 = s + Rand(r, 0.5f, 1.8f);
+                t0 = s + Rand(r, 2.8f, 6.5f);
             }
             return FinishLoop("VL_Birds", buf, n, x, rate, PeakTarget);
         }

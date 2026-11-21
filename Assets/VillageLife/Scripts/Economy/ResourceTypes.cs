@@ -72,6 +72,7 @@ namespace VillageLife.Economy
             {
                 // Stage 14: the logs lie until they are carried away, then a young tree grows (about 8 days)
                 if (Amount >= 1f) return;
+                if (Growth < 0f) return;   // Stage 40: an empty spot of a grove waits for a villager to plant it
                 Growth += days * seasonMultiplier * 0.12f;
                 if (Growth >= 1f) { Growth = 0f; Felled = false; Amount = MaxAmount; }
                 return;

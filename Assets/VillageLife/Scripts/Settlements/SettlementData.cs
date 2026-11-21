@@ -10,6 +10,17 @@ namespace VillageLife.Settlements
     /// <summary>Full = individual agents rendered; Simplified/Aggregated reserved for far-away population models.</summary>
     public enum SimulationDetail { Full, Simplified, Aggregated }
 
+    /// <summary>Stage 40: a grove of a village: a stone-ringed plot where the villagers plant trees for wood.</summary>
+    [Serializable]
+    public sealed class Grove40
+    {
+        public Vector3 Center;
+        public float Radius;
+        public int FoundedDay;
+        /// <summary>Ids of the wood nodes planted in the grove (Growth -1 = an empty spot waiting for a sapling).</summary>
+        public List<int> Plots = new List<int>();
+    }
+
     [Serializable]
     public sealed class DangerZone
     {
@@ -61,6 +72,8 @@ namespace VillageLife.Settlements
 
         // ---------- interaction between civilisations (design doc 25.8) ----------
         /// <summary>Ids of settlements this one knows about. Kept symmetric by SettlementManager.</summary>
+        /// <summary>Stage 40: stone-ringed groves where the villagers plant trees (SettlementManager.Groves40).</summary>
+        public List<Grove40> Groves40 = new List<Grove40>();
         public List<int> Contacts = new List<int>();
         /// <summary>Relation to Contacts[i], -100 (hostile) .. 100 (friendly). Parallel to Contacts.</summary>
         public List<float> ContactRelations = new List<float>();

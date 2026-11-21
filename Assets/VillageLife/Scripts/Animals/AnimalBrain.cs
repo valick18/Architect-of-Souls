@@ -228,8 +228,41 @@ namespace VillageLife.Animals
             SetState(a, AnimalState.Flee, dest, 120f);
         }
 
+        /// <summary>Stage 40: every animal area of the world (set by AnimalManager).</summary>
+        public System.Collections.Generic.List<AnimalArea> Areas40;
+
+        /// <summary>
+        /// Stage 40 (report «дикі тварини чомусь бігають по поселенню, хоча повинні боятися людей»): a wild animal kept
+        /// only out of the village of its OWN area; with six villages close together the herds of one wandered and
+        /// grazed between the houses of the next. This finds the inhabited village (of any area) whose keep-out ring
+        /// the point lies in, nearest first.
+        /// </summary>
+        bool InVillage40(Vector3 p, AnimalData a, out Vector3 camp, out float keep)
+        {
+            camp = Vector3.zero;
+            keep = 0f;
+            if (Areas40 == null) return false;
+            float best = float.MaxValue;
+            for (int i = 0; i < Areas40.Count; i++)
+            {
+                var ar = Areas40[i];
+                if (ar == null || ar.Runtime == null || ar.Runtime.Population <= 0 || ar.Runtime.Data == null || ar.Runtime.Data.Erased) continue;
+                float k = WildKeep(ar, a);
+                float d = Dist(p, ar.Camp);
+                if (d < k && d < best) { best = d; camp = ar.Camp; keep = k; }
+            }
+            return keep > 0f;
+        }
+
         void ChooseLeisure(AnimalData a, AnimalKindInfo info, AnimalArea area)
         {
+            // Stage 40: out of any village first, then the usual choice
+            if (!a.Tame && InVillage40(a.Position, a, out var vcamp, out float vkeep))
+            {
+                float inside0 = Dist(a.Position, vcamp);
+                Vector3 out0 = SphericalMath.MoveTowards(a.Position, vcamp, -(vkeep - inside0 + Rand(4f, 12f)) / R);
+                if (!_planet.IsWater(out0)) { SetState(a, AnimalState.Wander, out0, 40f); return; }
+            }
             // Stage 17: a wild animal that strayed into the village leaves it instead of grazing between the houses
             float keep = a.Tame ? 0f : WildKeep(area, a);   // Stage 30
             if (keep > 0f && Dist(a.Position, area.Camp) < keep)
@@ -279,6 +312,12 @@ namespace VillageLife.Animals
                 if (d < keep) t = SphericalMath.MoveTowards(t, area.Camp, -(keep - d + Rand(2f, 8f)) / R);
                 float hd = Dist(a.Home, area.Camp);
                 if (hd < keep + 6f) a.Home = SphericalMath.MoveTowards(a.Home, area.Camp, -(keep + 10f - hd) / R);
+            }
+            // Stage 40: and never into a neighbouring village either (target and home)
+            if (!a.Tame)
+            {
+                if (InVillage40(t, a, out var vc, out float vk)) t = SphericalMath.MoveTowards(t, vc, -(vk - Dist(t, vc) + Rand(2f, 8f)) / R);
+                if (InVillage40(a.Home, a, out var hc, out float hk)) a.Home = SphericalMath.MoveTowards(a.Home, hc, -(hk + 10f - Dist(a.Home, hc)) / R);
             }
             return _planet.IsWater(t) ? a.Position : t;
         }

@@ -89,6 +89,8 @@ namespace VillageLife.UI
             }
         }
 
+        readonly System.Collections.Generic.List<VillageLife.Settlements.SettlementData> _legendList40 = new System.Collections.Generic.List<VillageLife.Settlements.SettlementData>();
+
         void Rebuild()
         {
             var planet = _settlements.World;
@@ -98,7 +100,7 @@ namespace VillageLife.UI
             for (int i = 0; i < list.Count; i++)
             {
                 var a = list[i];
-                if (a == null) continue;
+                if (a == null || a.Erased) continue;   // Stage 40: an erased village has no ring and no lines
 
                 // Circle of influence.
                 if (a.Population > 0)
@@ -122,7 +124,7 @@ namespace VillageLife.UI
                 {
                     if (a.Contacts[c] <= a.Id) continue;
                     var b = _settlements.GetSettlement(a.Contacts[c]);
-                    if (b == null) continue;
+                    if (b == null || b.Erased) continue;   // Stage 40 (also for old saves)
                     float angle = SphericalMath.AngleRad(a.Center, b.Center);
                     int segments = Mathf.Clamp(Mathf.CeilToInt(angle * radius / 8f), 12, 96);
                     var pts = Buffer(segments + 1);
@@ -238,7 +240,9 @@ namespace VillageLife.UI
             if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
             _legendShown = false;
             if (!Visible || _settlements == null || !MapLevel || UiPanels.IsHidden("map")) return;
-            var list = _settlements.Settlements;
+            _legendList40.Clear();
+            foreach (var st in _settlements.Settlements) if (st != null && !st.Erased) _legendList40.Add(st);   // Stage 40: erased villages are gone
+            var list = _legendList40;
             if (list.Count == 0) return;
             UiStyles.Ensure();
             UiScale.Apply();

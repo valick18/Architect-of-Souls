@@ -61,6 +61,7 @@ namespace VillageLife.Animals
             _camera = camera;
             _rng = new System.Random(planet != null && planet.Settings != null ? planet.Settings.Seed + 77 : 77);
             _brain = new AnimalBrain(planet.Data, _rng.Next());
+            _brain.Areas40 = _areaList;   // Stage 40: wild animals keep out of EVERY inhabited village
             _brain.VillagerKilled += OnVillagerKilled;
             _brain.AnimalKilled += OnAnimalKilled;
             _brain.DrivenOff += OnDrivenOff30;   // Stage 30

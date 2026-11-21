@@ -117,52 +117,110 @@ namespace VillageLife.Graphics
         }
 
         /// <summary>
-        /// The sky. Stage 30 (owner): 1400 square white-yellow quads became 4200 round stars of five colours (blue giants,
-        /// white, yellow, orange and red stars) of different sizes, a few bright ones among them, and the soft band of a
-        /// galaxy across the sky. The quads were drawn as squares (no round fade): they now use the round particle fade.
+        /// Deep-space starfield: ~5500 crisp pinpoint stars of realistic spectral classes and varied magnitudes,
+        /// subtle 4-point diffraction sparkles on the brightest hero stars, and a soft ethereal Milky Way band.
         /// </summary>
         void BuildStars()
         {
-            _starMat = MaterialFactory.NewGlow(Color.white, 1.6f, false, true, 1);
+            _starMat = MaterialFactory.NewGlow(Color.white, 1.35f, false, true, 1);
             if (_starMat == null) return;
             var rng = new System.Random(77);
             var verts = new List<Vector3>();
             var cols = new List<Color>();
             var uvs = new List<Vector2>();
             var tris = new List<int>();
-            Color[] kinds = { new Color(0.62f, 0.75f, 1f), new Color(0.95f, 0.96f, 1f), new Color(1f, 0.95f, 0.78f), new Color(1f, 0.8f, 0.55f), new Color(1f, 0.6f, 0.5f) };
-            float[] weights = { 0.12f, 0.28f, 0.28f, 0.18f, 0.14f };
-            Vector3 bandAxis = new Vector3(0.3f, 0.9f, 0.2f).normalized;
-            void Star(Vector3 d, float s, Color c)
+            // Spectral classes: O/B blue-white, A pure white, F cream, G pale gold, K warm amber, M soft coral
+            Color[] kinds =
             {
-                SphericalMath.TangentBasis(d, out var t1, out var t2);
+                new Color(0.68f, 0.82f, 1.00f),
+                new Color(0.95f, 0.97f, 1.00f),
+                new Color(1.00f, 0.97f, 0.88f),
+                new Color(1.00f, 0.90f, 0.70f),
+                new Color(1.00f, 0.76f, 0.52f),
+                new Color(0.96f, 0.62f, 0.50f)
+            };
+            float[] weights = { 0.14f, 0.30f, 0.24f, 0.16f, 0.10f, 0.06f };
+            Vector3 bandAxis = new Vector3(0.32f, 0.88f, 0.35f).normalized;
+
+            void Quad(Vector3 d, Vector3 uAxis, Vector3 vAxis, float su, float sv, Color c)
+            {
                 int b = verts.Count;
-                verts.Add(d + (-t1 - t2) * s); verts.Add(d + (t1 - t2) * s); verts.Add(d + (t1 + t2) * s); verts.Add(d + (-t1 + t2) * s);
+                verts.Add(d - uAxis * su - vAxis * sv);
+                verts.Add(d + uAxis * su - vAxis * sv);
+                verts.Add(d + uAxis * su + vAxis * sv);
+                verts.Add(d - uAxis * su + vAxis * sv);
                 uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(1f, 0f)); uvs.Add(new Vector2(1f, 1f)); uvs.Add(new Vector2(0f, 1f));
                 for (int k = 0; k < 4; k++) cols.Add(c);
                 tris.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
             }
-            for (int i = 0; i < 4200; i++)
+
+            void Star(Vector3 d, float s, Color c)
             {
-                Vector3 d = SphericalMath.RandomDirection(rng);
-                if (i % 3 == 0)   // a third of them crowd into the band of the galaxy
-                {
-                    d = Vector3.ProjectOnPlane(d, bandAxis).normalized + bandAxis * (float)(rng.NextDouble() - 0.5) * 0.25f;
-                    d.Normalize();
-                }
-                float r = (float)rng.NextDouble(), acc = 0f;
-                int kind = 2;
-                for (int k = 0; k < weights.Length; k++) { acc += weights[k]; if (r <= acc) { kind = k; break; } }
-                bool bright = rng.NextDouble() < 0.03;
-                float s = bright ? 0.008f + (float)rng.NextDouble() * 0.005f : 0.0025f + (float)System.Math.Pow(rng.NextDouble(), 3) * 0.004f;
-                Color c = kinds[kind] * (bright ? 1.2f : 0.45f + (float)rng.NextDouble() * 0.55f);
-                c.a = 1f;
-                Star(d, s, c);
+                SphericalMath.TangentBasis(d, out var t1, out var t2);
+                Quad(d, t1, t2, s, s, c);
             }
-            for (int i = 0; i < 90; i++)   // the soft glow of the band
+
+            // 1. Soft, wide, ultra-subtle Milky Way galactic dust wisps (drawn first, behind stars)
+            for (int i = 0; i < 140; i++)
             {
                 Vector3 d = Vector3.ProjectOnPlane(SphericalMath.RandomDirection(rng), bandAxis).normalized;
-                Star(d, 0.05f + (float)rng.NextDouble() * 0.05f, new Color(0.55f, 0.55f, 0.75f, 1f) * 0.07f);
+                float spread = ((float)rng.NextDouble() + (float)rng.NextDouble() - 1f) * 0.16f;
+                d = (d + bandAxis * spread).normalized;
+                float size = 0.09f + (float)rng.NextDouble() * 0.11f;
+                bool warmCore = rng.NextDouble() < 0.25;
+                Color dust = warmCore
+                    ? new Color(0.55f, 0.48f, 0.68f, 1f) * (0.022f + (float)rng.NextDouble() * 0.016f)
+                    : new Color(0.36f, 0.46f, 0.72f, 1f) * (0.020f + (float)rng.NextDouble() * 0.018f);
+                dust.a = 1f;
+                Star(d, size, dust);
+            }
+
+            // 2. Crisp pinpoint starfield (~5500 stars)
+            int heroCount = 0;
+            for (int i = 0; i < 5500; i++)
+            {
+                Vector3 d = SphericalMath.RandomDirection(rng);
+                if (i % 3 == 0)   // ~33% concentrated softly along the Milky Way band
+                {
+                    float g = ((float)rng.NextDouble() + (float)rng.NextDouble() + (float)rng.NextDouble() - 1.5f) * 0.16f;
+                    d = (Vector3.ProjectOnPlane(d, bandAxis).normalized + bandAxis * g).normalized;
+                }
+                float r = (float)rng.NextDouble(), acc = 0f;
+                int kind = 1;
+                for (int k = 0; k < weights.Length; k++) { acc += weights[k]; if (r <= acc) { kind = k; break; } }
+
+                double tier = rng.NextDouble();
+                if (tier < 0.008 && heroCount < 45)
+                {
+                    // Hero bright star: crisp hot core + soft colored halo + delicate 4-point sparkle
+                    heroCount++;
+                    float sCore = 0.0020f + (float)rng.NextDouble() * 0.0010f;
+                    SphericalMath.TangentBasis(d, out var t1, out var t2);
+                    Color halo = kinds[kind] * 0.42f; halo.a = 1f;
+                    Color core = Color.Lerp(kinds[kind], Color.white, 0.65f) * 1.35f; core.a = 1f;
+                    Color spike = Color.Lerp(kinds[kind], Color.white, 0.45f) * 0.55f; spike.a = 1f;
+                    Quad(d, t1, t2, sCore * 2.4f, sCore * 2.4f, halo);
+                    Quad(d, t1, t2, sCore * 4.2f, sCore * 0.42f, spike);
+                    Quad(d, t1, t2, sCore * 0.42f, sCore * 4.2f, spike);
+                    Quad(d, t1, t2, sCore, sCore, core);
+                }
+                else if (tier < 0.13)
+                {
+                    // Medium star: clean pinpoint
+                    float s = 0.0014f + (float)rng.NextDouble() * 0.0009f;
+                    Color c = kinds[kind] * (0.65f + (float)rng.NextDouble() * 0.45f);
+                    c.a = 1f;
+                    Star(d, s, c);
+                }
+                else
+                {
+                    // Faint background star: tiny crisp pinpoint
+                    float mag = (float)System.Math.Pow(rng.NextDouble(), 2.2);
+                    float s = 0.00075f + mag * 0.00070f;
+                    Color c = kinds[kind] * (0.28f + mag * 0.52f);
+                    c.a = 1f;
+                    Star(d, s, c);
+                }
             }
             var mesh = new Mesh { name = "Stars" };
             if (verts.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;

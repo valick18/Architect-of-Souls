@@ -36,6 +36,41 @@ namespace VillageLife.Settlements
             return false;
         }
 
+        /// <summary>Stage 40: dry ground with land all round it (most of 12 points at 5 and at 11 units are land).</summary>
+        bool Mainland40(Vector3 d)
+        {
+            var pd = _planet.Data;
+            if (pd.IsWaterRaw(d)) return false;
+            SphericalMath.TangentBasis(d, out var t1, out var t2);
+            int nearLand = 0, farLand = 0;
+            for (int k = 0; k < 12; k++)
+            {
+                float a = k * Mathf.PI / 6f;
+                Vector3 dir = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
+                if (!pd.IsWaterRaw(SphericalMath.Rotate(d, dir, 5f / pd.Radius))) nearLand++;
+                if (!pd.IsWaterRaw(SphericalMath.Rotate(d, dir, 11f / pd.Radius))) farLand++;
+            }
+            return nearLand >= 6 && farLand >= 5 && nearLand + farLand >= 16;
+        }
+
+        /// <summary>Stage 40: the nearest dry point of real land (Mainland40) within maxDistance.</summary>
+        bool NearestMainland40(Vector3 from, float maxDistance, out Vector3 land)
+        {
+            var pd = _planet.Data;
+            land = Vector3.zero;
+            SphericalMath.TangentBasis(from, out var t1, out var t2);
+            for (float r = 1.5f; r <= maxDistance; r += 1.5f)
+                for (int k = 0; k < 48; k++)
+                {
+                    float a = k * Mathf.PI * 2f / 48f;
+                    Vector3 d = SphericalMath.Rotate(from, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / pd.Radius);
+                    if (pd.IsWaterRaw(d) || !Mainland40(d)) continue;
+                    land = d;
+                    return true;
+                }
+            return false;
+        }
+
         public static bool AllowedOnWater(BuildingType t) =>
             t != BuildingType.Farm && t != BuildingType.Pen && t != BuildingType.Well && t != BuildingType.Windmill &&
             t != BuildingType.Apiary && t != BuildingType.Barn && t != BuildingType.Garden;   // Stage 27: gardens grow on land
@@ -51,6 +86,10 @@ namespace VillageLife.Settlements
             float R = pd.Radius;
             float h = DeckHeight(s.Center);
             Walkways.AddDeck(s.Id, s.Center, WaterDeckRadius, h);
+            // Stage 40 (report «люди застряють біля країв і не виходять на берег»): the pier went to the NEAREST dry point,
+            // often a speck of land in the lake; the people walked to its end and found no way on. The pier now goes to
+            // the nearest point of real land (a stretch of ground round it), and an old save is mended the same way.
+            if ((s.WaterShore.sqrMagnitude < 0.5f || !Mainland40(s.WaterShore)) && NearestMainland40(s.Center, MaxShoreDistance + 30f, out var main40)) s.WaterShore = main40;
             if (s.WaterShore.sqrMagnitude < 0.5f && NearestRawLand(s.Center, MaxShoreDistance + 10f, out var shore)) s.WaterShore = shore;
             Vector3 pierStart = Vector3.zero, pierEnd = Vector3.zero;
             if (s.WaterShore.sqrMagnitude > 0.5f)

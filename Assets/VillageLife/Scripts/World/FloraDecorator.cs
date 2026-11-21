@@ -79,7 +79,7 @@ namespace VillageLife.World
             bool planted = g >= 0f;
             if (_visual.gameObject.activeSelf != planted) _visual.gameObject.SetActive(planted);
             if (!planted) return;
-            float k = Mathf.Lerp(0.18f, 1f, Mathf.Clamp01(g));
+            float k = Mathf.Lerp(0.14f, 0.72f, Mathf.Clamp01(g));   // Stage 40 (report «дерева надто близько»): the six plots are 1-1.6 apart
             _visual.localScale = new Vector3(k, k, k);
         }
     }

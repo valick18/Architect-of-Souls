@@ -139,6 +139,10 @@ namespace VillageLife.Settlements
                     var cur = rt.GetBuilding(m.HomeBuildingId);
                     if (cur != null && cur.Usable && OwnsHome(rt, m, cur) && cur.OwnerFamilyId == m.Id) continue;   // keeps a home of his own
                     if (cur != null && cur.Usable && cur.OwnerFamilyId == head.Id) continue;   // Stage 30: already in a home of this family
+                    // Stage 40 (report 20261121_195928: «сім'я Мороз / Ковальчук оселилася у власній хаті» every game hour and a
+                    // 1-3 s frame after it): a child of a remarried mother belongs to the household of the stepfather AND of its
+                    // own father; the two homes took it in turn every hour. A minor who already lives with one of its parents stays.
+                    if (cur != null && cur.Usable && IsMinor(m) && LivesWithParent40(rt, m, cur)) continue;
                     MoveHome(rt, m, home.Id);
                     movedIn = true;
                 }
@@ -178,6 +182,17 @@ namespace VillageLife.Settlements
                         if (home.Type == BuildingType.Hut && home.Usable && home.Residents.Count == 0) { target = home; break; }
                 if (target != null) MoveHome(rt, v, target.Id);
             }
+        }
+
+        /// <summary>Stage 40: a living parent of the child lives in this home.</summary>
+        bool LivesWithParent40(SettlementRuntime rt, VillagerData child, BuildingData home)
+        {
+            foreach (int id in home.Residents)
+            {
+                var p = rt.GetVillager(id);
+                if (p != null && p.Alive && IsParentOf(p, child)) return true;
+            }
+            return false;
         }
 
         bool HasFamilyProject(SettlementRuntime rt, VillagerData head)

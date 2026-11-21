@@ -49,17 +49,17 @@ namespace VillageLife.World
         {
             if (_planet != null) return;
             _planet = Planet.Instance;
-            if (_planet != null) _planet.TerrainChanged += OnTerrainChanged;
+            if (_planet != null) _planet.TerrainChanged += HandleTerrainChanged;
         }
 
         void OnDestroy()
         {
-            if (_planet != null) _planet.TerrainChanged -= OnTerrainChanged;
+            if (_planet != null) _planet.TerrainChanged -= HandleTerrainChanged;
             _planet = null;
         }
 
         /// <summary>Stage 29: after a terrain rebuild the tufts in the changed cap stand on the new ground again.</summary>
-        void OnTerrainChanged(Vector3 center, float radius)
+        void HandleTerrainChanged(Vector3 center, float radius)
         {
             if (_mesh == null || _dirs == null || _height == null || _planet == null || _planet.Data == null) return;
             float R = _planet.Data.Radius;

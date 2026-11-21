@@ -359,6 +359,7 @@ namespace VillageLife.Settlements
             ProcessDeaths();
             TickFunerals(minutes);    // Stage 12: undertakers, burials, mourners
             TickStage27(minutes);     // Stage 27: gardeners planting saplings
+            TickGroves40();           // Stage 40: planters in the groves
             TickSelfCare(minutes);    // Stage 26: the sick pick herbs, brew and drink remedies
             TickBurning(minutes);     // Stage 14: people on fire
             TickFirefight(minutes);   // Stage 14: villagers put out house fires
@@ -377,47 +378,55 @@ namespace VillageLife.Settlements
                 // over it. The rest of that tick (diplomacy, war, captives, statues) was lost. Now a snapshot is walked.
                 _loop32.Clear();
                 _loop32.AddRange(_runtimes);
+                BeginSlow40();   // Stage 40: every part of the hourly work is timed; a slow hour is written to the log
                 foreach (var rt in _loop32)
                 {
                     if (rt.Population == 0) { CheckWarnings(rt, time.Day); continue; }
-                    HourlyLife(rt);
-                    HourlySociety(rt);
-                    HourlyResearch(rt);
-                    HourlyHealth(rt);
-                    HourlySelfCare(rt);   // Stage 26: people learn to treat themselves (and their children)
-                    HourlyFunerals(rt);   // Stage 12
-                    HourlyVillageWorks(rt);   // Stage 12: pasture, roads, clearing burnt ruins
-                    HourlyFood(rt);           // Stage 18: fields, workshops, bees
-                    HourlyJustice(rt);        // Stage 18: verdicts of the community
-                    HourlyHearth(rt);         // Stage 25: the old campfire is cleared when the village has grown
-                    HourlyPersonalFires(rt);  // Stage 25: people light fires of their own
-                    HourlyArson(rt);          // Stage 25: rare arson after a bitter quarrel
-                    PlanBuildings(rt);
+                    string n = rt.Data.Name;
+                    T40("Життя", n, () => HourlyLife(rt));
+                    T40("Суспільство", n, () => HourlySociety(rt));
+                    T40("Дослідження", n, () => HourlyResearch(rt));
+                    T40("Здоров'я", n, () => HourlyHealth(rt));
+                    T40("Самолікування", n, () => HourlySelfCare(rt));   // Stage 26: people learn to treat themselves (and their children)
+                    T40("Похорони", n, () => HourlyFunerals(rt));   // Stage 12
+                    T40("Роботи в селі", n, () => HourlyVillageWorks(rt));   // Stage 12: pasture, roads, clearing burnt ruins
+                    T40("Їжа", n, () => HourlyFood(rt));           // Stage 18: fields, workshops, bees
+                    T40("Суд", n, () => HourlyJustice(rt));        // Stage 18: verdicts of the community
+                    T40("Вогнище", n, () => HourlyHearth(rt));         // Stage 25: the old campfire is cleared when the village has grown
+                    T40("Власні вогні", n, () => HourlyPersonalFires(rt));  // Stage 25: people light fires of their own
+                    T40("Підпали", n, () => HourlyArson(rt));          // Stage 25: rare arson after a bitter quarrel
+                    T40("Будівництво", n, () => PlanBuildings(rt));
+                    T40("Гаї", n, () => HourlyGroves40(rt));         // Stage 40: stone-ringed groves where people plant trees
                     CheckWarnings(rt, time.Day);
                 }
-                HourlyDiplomacy();
-                HourlyWar();
-                HourlyCaptives();   // prisoners: food and water from the captors, no house, the stake
-                HourlyStage27();    // Stage 27: skeletons and the missing, gardens, statues
+                T40("Дипломатія", null, HourlyDiplomacy);
+                T40("Війни", null, HourlyWar);
+                T40("Полонені", null, HourlyCaptives);   // prisoners: food and water from the captors, no house, the stake
+                T40("Сади й статуї", null, HourlyStage27);    // Stage 27: skeletons and the missing, gardens, statues
+                EndSlow40("година гри " + time.Day + " " + Mathf.FloorToInt(time.HourOfDay) + ":00");
             }
             if (time.Day != _lastDay)
             {
                 _lastDay = time.Day;
                 _loop32.Clear();
                 _loop32.AddRange(_runtimes);   // Stage 32: the same for the daily events
-                foreach (var rt in _loop32) { DailyWeather(rt, time.Season); if (rt.Population > 0) { DailyEvents(rt, time.Season); DailyFood(rt); } }
-                DailyDiplomacy(time.Day); // may found settlements: must stay outside the loop over _runtimes
-                DailyWars(time.Day);       // Stage 8: peace, tribute, conquest (may move villagers)
-                DailyCouncil(time.Day);    // Stage 8: chiefs, policy, research, alliances, declarations of war
-                DailyCaptives(time.Day);   // ransoms, forced labour, escapes; the council's war draft
-                for (int i = 0; i < _runtimes.Count; i++) DailySociety(_runtimes[i]);
-                DailyAllies();             // Stage 10: dynastic marriages and feasts
-                DailyUnions6B(time.Day);   // Fix pack 6B: long-allied close neighbours may unite into one settlement
-                DailyNeighbourWeddings(time.Day);   // Fix pack 5: lonely singles marry into friendly neighbour villages
-                DailyAbandoned(time.Day);  // Stage 14: plundered, resettled or vanishing empty villages
-                DailyStage27(time.Day);    // Stage 27: garden trees grow, statues for valour
-                DailyGenealogy28(time.Day);
-                DailyKnowledge30(time.Day);   // Stage 30: newcomers teach a grown village what they know
+                BeginSlow40();   // Stage 40: the daily work is timed too
+                int day40 = time.Day;
+                var season40 = time.Season;
+                T40("Погода й події дня", null, () => { foreach (var rt in _loop32) { DailyWeather(rt, season40); if (rt.Population > 0) { DailyEvents(rt, season40); DailyFood(rt); } } });
+                T40("Дипломатія (день)", null, () => DailyDiplomacy(day40)); // may found settlements: must stay outside the loop over _runtimes
+                T40("Війни (день)", null, () => DailyWars(day40));       // Stage 8: peace, tribute, conquest (may move villagers)
+                T40("Рада", null, () => DailyCouncil(day40));    // Stage 8: chiefs, policy, research, alliances, declarations of war
+                T40("Полонені (день)", null, () => DailyCaptives(day40));   // ransoms, forced labour, escapes; the council's war draft
+                T40("Суспільство (день)", null, () => { for (int i = 0; i < _runtimes.Count; i++) DailySociety(_runtimes[i]); });
+                T40("Союзи", null, DailyAllies);             // Stage 10: dynastic marriages and feasts
+                T40("Об'єднання сіл", null, () => DailyUnions6B(day40));   // Fix pack 6B: long-allied close neighbours may unite into one settlement
+                T40("Весілля сусідів", null, () => DailyNeighbourWeddings(day40));   // Fix pack 5: lonely singles marry into friendly neighbour villages
+                T40("Покинуті села", null, () => DailyAbandoned(day40));  // Stage 14: plundered, resettled or vanishing empty villages
+                T40("Сади (день)", null, () => DailyStage27(day40));    // Stage 27: garden trees grow, statues for valour
+                T40("Родовід", null, () => DailyGenealogy28(day40));
+                T40("Знання", null, () => DailyKnowledge30(day40));   // Stage 30: newcomers teach a grown village what they know
+                EndSlow40("день гри " + day40);
             }
         }
 

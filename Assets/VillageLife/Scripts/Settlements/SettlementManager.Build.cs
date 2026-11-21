@@ -80,6 +80,21 @@ namespace VillageLife.Settlements
         /// <summary>Free spot on the village ring: on land, away from water, dangers, trees and other buildings.</summary>
         public Vector3? FindBuildingSpot(SettlementRuntime rt, BuildingType type)
         {
+            // Stage 40 (lags every game hour): a grown village with no free spot searched every ring again and again, every
+            // hour and for every family (hundreds of tries, each over every node and building). A failed search is now
+            // remembered for 6 game hours while the village has the same buildings.
+            long failKey = (long)rt.Data.Id * 256 + (int)type;
+            double nowMin = _clock.State.TotalMinutes;
+            if (_spotFail40.TryGetValue(failKey, out var fail) && nowMin - fail.Key < 360.0 && fail.Value == rt.Data.Buildings.Count) return null;
+            var found = FindBuildingSpotUncached40(rt, type);
+            if (found.HasValue) _spotFail40.Remove(failKey); else _spotFail40[failKey] = new KeyValuePair<double, int>(nowMin, rt.Data.Buildings.Count);
+            return found;
+        }
+
+        readonly Dictionary<long, KeyValuePair<double, int>> _spotFail40 = new Dictionary<long, KeyValuePair<double, int>>();
+
+        Vector3? FindBuildingSpotUncached40(SettlementRuntime rt, BuildingType type)
+        {
             var data = _planet.Data;
             float foot = BuildingCatalog.Footprint(type);
             SphericalMath.TangentBasis(rt.Camp, out var t1, out var t2);
@@ -120,6 +135,9 @@ namespace VillageLife.Settlements
             }
             if (SphericalMath.ArcDistance(d, rt.Camp, data.Radius) < foot + 4.5f) return false;
             if (StatueBlocks27(rt, d, foot)) return false;   // Stage 27: memorial statues stay free
+            if (GroveBlocks40(rt, d, foot)) return false;    // Stage 40: groves stay free
+            // Stage 40 (report «деякі ярмарки залазять у інші конструкції»): nothing is built over the market rows
+            if (rt.Data.Market34.sqrMagnitude > 0.5f && SphericalMath.ArcDistance(d, rt.Data.Market34, data.Radius) < foot + 6.5f) return false;
             foreach (var b in rt.Data.Buildings)
                 if (SphericalMath.ArcDistance(d, b.Position, data.Radius) < foot + BuildingCatalog.Footprint(b.Type) + 2f) return false;
             foreach (var n in rt.Nodes)
