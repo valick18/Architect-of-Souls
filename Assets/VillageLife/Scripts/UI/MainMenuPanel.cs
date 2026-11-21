@@ -207,17 +207,7 @@ namespace VillageLife.UI
             Color old = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, fade);
             GUI.DrawTexture(new Rect(0f, 0f, vw * 0.75f, vh), _gradient);
-
-            // twinkling stars on the dark side
             float tt = Time.unscaledTime;
-            for (int i = 0; i < _stars.Length; i++)
-            {
-                var s = _stars[i];
-                float tw = 0.35f + 0.65f * Mathf.Abs(Mathf.Sin(tt * (0.6f + (i % 7) * 0.13f) + s.z));
-                GUI.color = new Color(1f, 0.95f, 0.85f, tw * fade * 0.8f);
-                float sz = 1.5f + (i % 3);
-                GUI.DrawTexture(new Rect(s.x * vw * 0.55f, s.y * vh, sz, sz), _white);
-            }
             GUI.color = new Color(1f, 1f, 1f, fade);
 
             // Stage 13: only the title and the control buttons
