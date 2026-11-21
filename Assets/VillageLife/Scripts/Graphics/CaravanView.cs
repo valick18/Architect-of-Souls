@@ -19,6 +19,9 @@ namespace VillageLife.Graphics
         Planet _planet;
         SimulationClock _clock;
         Transform _model, _front, _rear;
+        GameObject _cart34, _boat34;   // Stage 34: the cart, and the boat for the water
+        readonly System.Collections.Generic.List<GameObject> _baskets34 = new System.Collections.Generic.List<GameObject>();
+        int _mode34 = -1;
         float _walkPhase;
 
         public Caravan Data => _data;
@@ -30,7 +33,7 @@ namespace VillageLife.Graphics
             _clock = clock;
             _model = new GameObject("Model").transform;
             _model.SetParent(transform, false);
-            CartMesh().Spawn("Cart", _model);
+            _cart34 = CartMesh().Spawn("Cart", _model);
             // Stage 30: the people of the village who really travel with this caravan, in their own look and clothes
             _front = Person30(0, new Vector3(0f, 0f, 1.55f));
             _rear = Person30(1, new Vector3(0.75f, 0f, -0.9f));
@@ -38,7 +41,26 @@ namespace VillageLife.Graphics
             if (_rear == null) { _rear = new GameObject("NoSecondPorter").transform; _rear.SetParent(_model, false); }
             PrimitiveFactory.Create("Banner", PrimitiveType.Cube, _model, new Vector3(0f, 1.95f, -0.86f),
                                     new Vector3(0.03f, 0.3f, 0.44f), MaterialFactory.Get(data.Banner));
+            _boat34 = AssetLibrary.Boat34().Spawn("Boat", transform);   // Stage 34
+            _boat34.SetActive(false);
+            foreach (var porter in new[] { _front, _rear })
+                if (porter != null)
+                {
+                    var bk = AssetLibrary.FoodBasket().Spawn("Basket34", porter, new Vector3(0.3f, 0.8f, 0.15f), Quaternion.identity, Vector3.one * 0.35f, false);
+                    bk.SetActive(false);
+                    _baskets34.Add(bk);
+                }
             Place(1f, true);
+        }
+
+        /// <summary>Stage 34: 0 the cart on land, 1 the boat on water, 2 the people with baskets (a boat leg, on land).</summary>
+        void ApplyMode34(int mode)
+        {
+            if (_model != null) _model.gameObject.SetActive(mode != 1);
+            if (_boat34 != null) _boat34.SetActive(mode == 1);
+            if (_cart34 != null) _cart34.SetActive(mode == 0);
+            foreach (var bk in _baskets34) if (bk != null) bk.SetActive(mode == 2);
+            foreach (var cg in _cargo) if (cg != null) cg.SetActive(mode == 0);
         }
 
         // Stage 21: cargo props on the cart bed, shown as they are loaded / unloaded
@@ -99,7 +121,12 @@ namespace VillageLife.Graphics
             if (dir.sqrMagnitude < 1e-6f) dir = _data.Position;
             dir.Normalize();
             _planet.TryGetGround(dir, out var ground, out _);
-            Vector3 forward = SphericalMath.ProjectTangent(_data.End - dir, dir, transform.forward);
+            var pd34 = _planet.Data;
+            bool water34 = pd34.IsWater(dir);
+            if (water34) ground = _planet.Center + dir * (pd34.Radius + Mathf.Max(0f, pd34.WaterLevelAt(dir)));   // Stage 34: afloat
+            int mode34 = water34 ? 1 : _data.ByBoat34 ? 2 : 0;
+            if (mode34 != _mode34) { _mode34 = mode34; ApplyMode34(mode34); }
+            Vector3 forward = SphericalMath.ProjectTangent((_data.Heading33.sqrMagnitude > 0.5f ? _data.Heading33 : _data.End) - dir, dir, transform.forward);
             var rot = Quaternion.LookRotation(forward, dir);
             if (snap) transform.SetPositionAndRotation(ground, rot);
             else transform.SetPositionAndRotation(ground, Quaternion.Slerp(transform.rotation, rot, Mathf.Clamp01(Time.deltaTime * 6f)));

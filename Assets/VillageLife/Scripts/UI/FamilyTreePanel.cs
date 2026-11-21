@@ -24,7 +24,7 @@ namespace VillageLife.UI
     {
         public static FamilyTreePanel Instance { get; private set; }
         const int MaxCards = 600;
-        const float BaseCardW = 132f, BaseCardH = 150f, BaseGapX = 16f, BaseGapY = 60f, BaseUnitGap = 26f, Pad = 40f;
+        const float BaseCardW = 150f, BaseCardH = 196f, BaseGapX = 30f, BaseGapY = 96f, BaseUnitGap = 56f, Pad = 40f;   // Stage 33: more room
         static readonly Color[] UnionColors =
         {
             new Color(0.95f, 0.72f, 0.35f), new Color(0.40f, 0.80f, 0.85f), new Color(0.90f, 0.50f, 0.70f),
@@ -50,10 +50,11 @@ namespace VillageLife.UI
         readonly Dictionary<int, Vector2> _pos = new Dictionary<int, Vector2>();
         readonly List<Seg> _segs = new List<Seg>();
         readonly Dictionary<long, float> _measure = new Dictionary<long, float>();
-        float CW => BaseCardW * _zoom;
-        float CH => BaseCardH * _zoom;
-        float GX => BaseGapX * _zoom;
-        float GY => BaseGapY * _zoom;
+        // Stage 33: the chart is laid out once at full size and zoomed by scaling the canvas (no rebuild, no blinking)
+        float CW => BaseCardW;
+        float CH => BaseCardH;
+        float GX => BaseGapX;
+        float GY => BaseGapY;
 
         sealed class Unit { public int Partner = -1; public bool Married, Ended; public List<int> Kids = new List<int>(); }
 
@@ -201,24 +202,26 @@ namespace VillageLife.UI
             if (_canvas == null) return;
             _canvas.style.left = _pan.x;
             _canvas.style.top = _pan.y;
+            _canvas.style.transformOrigin = new TransformOrigin(new Length(0f), new Length(0f), 0f);
+            _canvas.style.scale = new Scale(new Vector3(_zoom, _zoom, 1f));
         }
 
         /// <summary>Zoom keeping the point under the pointer in place (the chart is laid out again at the new size).</summary>
         void ZoomAt(float k, Vector2 at)
         {
-            float z = Mathf.Clamp(_zoom * k, 0.45f, 1.8f);
+            float z = Mathf.Clamp(_zoom * k, 0.2f, 2.2f);   // Stage 33: much further out (report «дозволь більше віддаляти»)
             if (Mathf.Abs(z - _zoom) < 1e-3f) return;
             float r = z / _zoom;
             _pan = at - (at - _pan) * r;
             _zoom = z;
-            _rebuild = true;
+            ApplyPan();   // Stage 33: only the scale changes; cards and photos stay (report «іконки моргають»)
         }
 
         void TryCenter()
         {
             if (_view == null || float.IsNaN(_view.layout.width) || _view.layout.width < 10f) return;
             if (!_pos.TryGetValue(_focus, out var p)) { _center = false; return; }
-            _pan = ViewCenter() - new Vector2(p.x + CW * 0.5f, p.y + CH * 0.5f);
+            _pan = ViewCenter() - new Vector2(p.x + CW * 0.5f, p.y + CH * 0.5f) * _zoom;
             ApplyPan();
             _center = false;
         }
@@ -261,7 +264,7 @@ namespace VillageLife.UI
             foreach (var u in units)
             {
                 if (u.Kids.Count == 0) continue;
-                if (!first) w += BaseUnitGap * _zoom;
+                if (!first) w += BaseUnitGap;
                 first = false;
                 for (int i = 0; i < u.Kids.Count; i++) w += MeasureDown(u.Kids[i], depth + 1) + (i > 0 ? GX : 0f);
             }
@@ -295,9 +298,9 @@ namespace VillageLife.UI
         void V(float x, float y0, float y1, Color c, float w = 2f) => _segs.Add(new Seg { X0 = x, X1 = x, Y0 = Mathf.Min(y0, y1), Y1 = Mathf.Max(y0, y1), Color = c, W = w });
 
         /// <summary>A right-angled line from a family anchor down to the top of a child card.</summary>
-        void Elbow(float ax, float ay, float cx, float cy, Color c)
+        void Elbow(float ax, float ay, float cx, float cy, Color c, int lane = 1)
         {
-            float mid = ay + (cy - ay) * 0.5f;
+            float mid = ay + (cy - ay) * (0.5f + ((lane % 4) - 1.5f) * 0.12f);   // Stage 33: families of one row do not share one line
             V(ax, ay, mid, c);
             H(ax, cx, mid, c);
             V(cx, mid, cy, c);
@@ -347,13 +350,14 @@ namespace VillageLife.UI
                     PlaceDown(kid, depth + 1, kx, cy);
                     if (_pos.TryGetValue(kid, out var kp))
                     {
+                        _linked32.Add(kid);   // Stage 32
                         var a = anchors[i];
                         if (u.Partner >= 0) V(a.x, a.y, y + CH, colors[i]);   // down from the union line
-                        Elbow(a.x, u.Partner >= 0 ? y + CH : a.y, kp.x + CW * 0.5f, kp.y, colors[i]);
+                        Elbow(a.x, u.Partner >= 0 ? y + CH : a.y, kp.x + CW * 0.5f, kp.y, colors[i], i + (id & 3));
                     }
                     kx += kw + GX;
                 }
-                kx += BaseUnitGap * _zoom - GX;
+                kx += BaseUnitGap - GX;
             }
         }
 
@@ -385,7 +389,7 @@ namespace VillageLife.UI
                 {
                     placed.Add(p);
                     Vector2 up = PlaceUp(parents[i], p.x + CW * 0.5f, p.y, level + 1);
-                    if (!float.IsNaN(up.x)) Elbow(up.x, up.y, p.x + CW * 0.5f, p.y, ParentLine);
+                    if (!float.IsNaN(up.x)) { Elbow(up.x, up.y, p.x + CW * 0.5f, p.y, ParentLine); _linked32.Add(parents[i]); }
                 }
                 x += widths[i] + GX;
             }
@@ -408,6 +412,8 @@ namespace VillageLife.UI
             _pos.Clear();
             _segs.Clear();
             _measure.Clear();
+            _linked32.Clear();
+            _cardEls33.Clear();
             _truncated = false;
             var me = GenealogyBook.Get(_focus);
             if (me == null)
@@ -416,6 +422,9 @@ namespace VillageLife.UI
                 FillSide();
                 return;
             }
+            var sm33 = GameRoot.Instance != null ? GameRoot.Instance.SettlementSystem : null;
+            var live33 = sm33 != null ? sm33.GetVillager(_focus) : null;
+            if (live33 != null && live33.Alive) { me.FirstName = live33.FirstName ?? me.FirstName; me.FamilyName = live33.FamilyName ?? ""; }
             if (_title != null) _title.text = "\u0420\u043e\u0434\u0438\u043d\u043d\u0435 \u0434\u0435\u0440\u0435\u0432\u043e: " + me.FullName;
             // the middle row: brothers and sisters (each with its own, folded, family), then the person with every partner
             var sibs = GenealogyBook.Siblings(_focus);
@@ -428,12 +437,133 @@ namespace VillageLife.UI
                 Vector2 anchor = PlaceUp(_focus, fp.x + CW * 0.5f, fp.y, 1);
                 if (!float.IsNaN(anchor.x))
                 {
+                    _linked32.Add(_focus);
+                    foreach (int s in sibs) _linked32.Add(s);
                     Elbow(anchor.x, anchor.y, fp.x + CW * 0.5f, fp.y, ParentLine);
                     foreach (int s in sibs) if (_pos.TryGetValue(s, out var sp)) Elbow(anchor.x, anchor.y, sp.x + CW * 0.5f, sp.y, ParentLine);
                 }
             }
+            PartnerParents34();
+            LinkMissingParents32();
             Materialize();
             FillSide();
+        }
+
+        // Stage 32 (report: «Євген … перестав відображатись як син після того як став у шлюбі з Ганною»): every person has
+        // ONE card. A husband who is also a child of people already shown (here the grandparents of his wife) got his card
+        // in the row of his wife as her partner, and the line from his own parents was never drawn: he looked like a
+        // stranger to them. Now, after the layout, every card whose father or mother is on the tree but which has no
+        // line from them gets one (in a lighter colour, so the second role reads as a second line), and the card names
+        // every relation («чоловік · дядько», GenealogyBook.RelationName).
+        readonly HashSet<int> _linked32 = new HashSet<int>();
+        static readonly Color ExtraLine32 = new Color(0.55f, 0.85f, 0.9f, 0.9f);
+
+        void LinkMissingParents32()
+        {
+            var cards = new List<CardAt>(_cards);
+            int lane = 0;
+            foreach (var c in cards)
+            {
+                if (_linked32.Contains(c.Id)) continue;
+                var parents = GenealogyBook.Parents(c.Id);
+                Vector2 a = Vector2.zero;
+                int n = 0;
+                float top = float.MaxValue, bottom = float.MinValue;
+                foreach (int p in parents)
+                    if (_pos.TryGetValue(p, out var pp)) { a += new Vector2(pp.x + CW * 0.5f, pp.y + CH); n++; top = Mathf.Min(top, pp.y); bottom = Mathf.Max(bottom, pp.y + CH); }
+                if (n == 0) continue;   // no parent on the tree
+                a /= n;
+                if (top < c.Y) Elbow(a.x, a.y, c.X + CW * 0.5f, c.Y, ExtraLine32, lane++);
+                else
+                {
+                    // Stage 33 (reports «зникли зв'язки попередніх поколінь», «не вистачає зв'язку»): the parent's card stands
+                    // in the same row or lower (one card per person, placed by another role): the line runs below both cards
+                    float y = Mathf.Max(bottom, c.Y + CH) + 14f + (lane++ % 5) * 7f;
+                    float cx = c.X + CW * 0.5f + 12f;
+                    V(a.x, a.y, y, ExtraLine32);
+                    H(a.x, cx, y, ExtraLine32);
+                    V(cx, c.Y + CH, y, ExtraLine32);
+                }
+                _linked32.Add(c.Id);
+            }
+        }
+
+        /// <summary>Stage 34 (report «дерево не показує батьків чоловіка чи дружини»): above every partner of the person in the
+        /// centre stand the partner's own father and mother (a free place in that row), joined to the partner by a line.</summary>
+        void PartnerParents34()
+        {
+            int lane = 0;
+            foreach (var u in GenealogyBook.Unions(_focus))
+            {
+                if (u == null || u.PartnerId < 0 || !_pos.TryGetValue(u.PartnerId, out var pp)) continue;
+                var parents = GenealogyBook.Parents(u.PartnerId);
+                if (parents.Count == 0) continue;
+                float y = pp.y - GY - CH;
+                float x = pp.x + CW * 0.5f - (parents.Count * CW + (parents.Count - 1) * GX) * 0.5f;
+                var placed = new List<Vector2>();
+                foreach (int q in parents)
+                {
+                    if (!_pos.ContainsKey(q)) { x = FreeX34(x, y); Place(q, x, y, false); }
+                    if (_pos.TryGetValue(q, out var qp)) placed.Add(qp);
+                    x += CW + GX;
+                }
+                if (placed.Count == 0) continue;
+                Vector2 a = Vector2.zero;
+                foreach (var q in placed) a += new Vector2(q.x + CW * 0.5f, q.y + CH);
+                a /= placed.Count;
+                if (placed.Count == 2 && Mathf.Abs(placed[0].y - placed[1].y) < 1f)
+                {
+                    float l = Mathf.Min(placed[0].x, placed[1].x) + CW, r = Mathf.Max(placed[0].x, placed[1].x);
+                    if (r > l) H(l, r, placed[0].y + CH * 0.3f, UnionColors[1], 2f);
+                }
+                if (a.y < pp.y) { Elbow(a.x, a.y, pp.x + CW * 0.5f, pp.y, ExtraLine32, lane++); _linked32.Add(u.PartnerId); }
+            }
+        }
+
+        /// <summary>The first x from 'x' on where a card fits in the row at y without covering another card.</summary>
+        float FreeX34(float x, float y)
+        {
+            for (int guard = 0; guard < 400; guard++)
+            {
+                bool hit = false;
+                foreach (var c in _cards)
+                    if (Mathf.Abs(c.Y - y) < CH * 0.5f && x < c.X + CW + GX && x + CW + GX > c.X) { x = c.X + CW + GX; hit = true; break; }
+                if (!hit) return x;
+            }
+            return x;
+        }
+
+        // Stage 33: cards by person, restyled on a click without a rebuild
+        readonly Dictionary<int, VisualElement> _cardEls33 = new Dictionary<int, VisualElement>();
+
+        void RestyleCards33()
+        {
+            foreach (var kv in _cardEls33) if (kv.Value != null) StyleCard33(kv.Value, kv.Key);
+        }
+
+        void StyleCard33(VisualElement card, int id)
+        {
+            bool focus = id == _focus, sel = id == _selected;
+            card.style.backgroundColor = focus ? new Color(0.45f, 0.3f, 0.1f, 0.95f) : sel ? new Color(0.25f, 0.3f, 0.4f, 0.95f) : new Color(0.12f, 0.13f, 0.17f, 0.95f);
+            float bw = focus || sel ? 2f : 1f;
+            card.style.borderTopWidth = bw; card.style.borderBottomWidth = bw; card.style.borderLeftWidth = bw; card.style.borderRightWidth = bw;
+            Color border = focus ? UiToolkitRoot.Accent : sel ? new Color(0.6f, 0.75f, 1f) : new Color(1f, 1f, 1f, 0.15f);
+            card.style.borderTopColor = border; card.style.borderBottomColor = border; card.style.borderLeftColor = border; card.style.borderRightColor = border;
+        }
+
+        /// <summary>Stage 33 (report «повністю писати хто кому ким приходиться»): «син: Петро і Марія».</summary>
+        static string ParentsLine33(int id)
+        {
+            var p = GenealogyBook.Get(id);
+            if (p == null) return null;
+            var m = GenealogyBook.Get(p.MotherId);
+            var f = GenealogyBook.Get(p.FatherId);
+            string mn = m != null ? m.FirstName : null, fn = f != null ? f.FirstName : null;
+            string kid = p.Female ? "донька" : "син";
+            if (!string.IsNullOrEmpty(fn) && !string.IsNullOrEmpty(mn)) return kid + ": " + fn + " і " + mn;
+            if (!string.IsNullOrEmpty(fn)) return kid + ": " + fn;
+            if (!string.IsNullOrEmpty(mn)) return kid + ": " + mn;
+            return null;
         }
 
         static int Born(int id) { var p = GenealogyBook.Get(id); return p != null ? p.BornDay - Mathf.RoundToInt(p.BornAge * SimulationTime.DaysPerYear) : 0; }
@@ -461,6 +591,7 @@ namespace VillageLife.UI
             foreach (var c in _cards)
             {
                 var card = Card(c.Id, c.Foldable);
+                _cardEls33[c.Id] = card;
                 card.style.position = Position.Absolute;
                 card.style.left = c.X + ox;
                 card.style.top = c.Y + oy;
@@ -487,7 +618,8 @@ namespace VillageLife.UI
             var sm = GameRoot.Instance != null ? GameRoot.Instance.SettlementSystem : null;
             var live = sm != null ? sm.GetVillager(id) : null;
             if (live != null && !live.Alive) live = null;
-            float w = CW, ph = 64f * _zoom;
+            if (live != null && p != null) { p.FirstName = live.FirstName ?? p.FirstName; p.FamilyName = live.FamilyName ?? ""; }   // Stage 33: the name of today (a wife's married name)
+            float w = CW, ph = 64f;
             var card = new VisualElement();
             card.style.width = w;
             card.style.height = CH;
@@ -512,11 +644,16 @@ namespace VillageLife.UI
                 float age = live != null ? live.AgeYears : p.AgeAtDeath >= 0f ? p.AgeAtDeath : 30f;
                 img.image = Icons.Portrait(p.Look, p.Female, (int)sp.StageOf(age), false);
             }
+            if (live != null)
+            {
+                var photo33 = PortraitStudio.Get(live);   // Stage 33: the photo at once, no icon first
+                if (photo33 != null) { img.scaleMode = ScaleMode.ScaleAndCrop; img.image = photo33; }
+            }
             if (live != null) _live.Add(new KeyValuePair<Image, VillagerData>(img, live));
             if (p != null && !p.Alive) img.tintColor = new Color(0.65f, 0.65f, 0.65f);
             card.Add(img);
 
-            int fs = Mathf.RoundToInt(12 * Mathf.Clamp(_zoom, 0.75f, 1.3f));
+            int fs = 12;
             string name = p != null && !string.IsNullOrEmpty(p.FirstName) ? p.FullName : "\u041d\u0435\u0432\u0456\u0434\u043e\u043c" + (p != null && p.Female ? "\u0430" : "\u0438\u0439");
             card.Add(CardLine(name, fs + 1, UiToolkitRoot.Text, true, w));
             if (p != null)
@@ -530,6 +667,8 @@ namespace VillageLife.UI
                 card.Add(CardLine(years, fs - 1, UiToolkitRoot.TextDim, false, w));
                 string rel = focus ? "\u0443 \u0446\u0435\u043d\u0442\u0440\u0456 \u0434\u0435\u0440\u0435\u0432\u0430" : GenealogyBook.RelationName(_focus, id);
                 card.Add(CardLine(rel, fs, UiToolkitRoot.Accent, false, w));
+                string par33 = ParentsLine33(id);   // Stage 33: whose child this is
+                if (par33 != null) card.Add(CardLine(par33, fs - 2, UiToolkitRoot.TextDim, false, w));
             }
             if (foldable)
             {
@@ -548,7 +687,8 @@ namespace VillageLife.UI
                 if (e.clickCount >= 2) { OpenProfile(chosen); return; }
                 if (_selected == chosen) return;
                 _selected = chosen;
-                _rebuild = true;
+                RestyleCards33();   // Stage 33: no rebuild on a click
+                FillSide();
             });
             return card;
         }
@@ -558,7 +698,7 @@ namespace VillageLife.UI
             var l = UiToolkitRoot.Label(text, size, color, bold);
             l.style.width = w - 8f;
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.whiteSpace = WhiteSpace.Normal;   // Stage 33: long names and relations wrap instead of being cut
             l.style.overflow = Overflow.Hidden;
             l.pickingMode = PickingMode.Ignore;
             return l;

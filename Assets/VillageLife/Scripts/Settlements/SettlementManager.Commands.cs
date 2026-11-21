@@ -144,6 +144,7 @@ namespace VillageLife.Settlements
             string oldFull = v.FullName;
             v.FirstName = first;
             v.FamilyName = family;
+            if (family != oldFamily) v.FamilyNameByGod33 = true;   // Stage 33: the village never renames it by trade
             _names.Reserve(v.FullName);
             message = family == oldFamily ? "За волею бога " + oldFirst + " тепер зветься " + first
                                           : "За волею бога " + oldFull + " тепер зветься " + v.FullName;

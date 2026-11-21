@@ -162,17 +162,26 @@ namespace VillageLife.UI
             var stage = sp.StageOf(v.AgeYears);
             Texture tex = PortraitStudio.Get(v);
             if (tex == null) tex = Icons.Portrait(v.Appearance, v.Gender == Gender.Female, (int)stage, v.Sick);
+            // Stage 31 (bug report «іконки дивні облич людей у добрі і злі»): the 192 px photo of the head and shoulders was
+            // squeezed into 40 px, so a face was a few pixels under a big hat and looked like a doll. Now the picture is
+            // bigger (54 px), cropped to the face (the middle of the photo, a little above the centre) and framed in the
+            // colour of the column (green for the kind, red for the wicked), on the same dark background as the photos.
             var img = new Image { image = tex, scaleMode = ScaleMode.ScaleAndCrop };
-            img.style.width = 40;
-            img.style.height = 40;
+            if (tex is RenderTexture) img.uv = new Rect(0.16f, 0.2f, 0.68f, 0.68f);
+            img.style.width = 54;
+            img.style.height = 54;
             img.style.marginRight = 8;
             img.style.flexShrink = 0;
-            img.style.borderTopLeftRadius = img.style.borderTopRightRadius = img.style.borderBottomLeftRadius = img.style.borderBottomRightRadius = 5;
+            img.style.backgroundColor = new Color(0.16f, 0.2f, 0.27f, 1f);
+            img.style.borderTopWidth = img.style.borderBottomWidth = img.style.borderLeftWidth = img.style.borderRightWidth = 2;
+            img.style.borderTopColor = img.style.borderBottomColor = img.style.borderLeftColor = img.style.borderRightColor =
+                good ? new Color(0.55f, 0.9f, 0.55f, 0.8f) : new Color(1f, 0.55f, 0.4f, 0.8f);
+            img.style.borderTopLeftRadius = img.style.borderTopRightRadius = img.style.borderBottomLeftRadius = img.style.borderBottomRightRadius = 27;
             head.Add(img);
             var text = new VisualElement();
             text.style.flexGrow = 1;
             text.style.flexShrink = 1;
-            text.style.width = _colWidth - 18f - 12f - 3f - 48f;   // Fix pack (UI): minus the 3 px marker border
+            text.style.width = _colWidth - 18f - 12f - 3f - 62f;   // Stage 31: the portrait is 54 px now   // Fix pack (UI): minus the 3 px marker border
             var home = _settlements.GetSettlement(v.SettlementId);
             text.Add(UiToolkitRoot.Label(v.FullName + " · " + Mathf.FloorToInt(v.AgeYears) + " р." + (home != null ? " · «" + home.Name + "»" : ""), 14, null, true));
             text.Add(UiToolkitRoot.Label("Добрих справ: " + v.GoodDeeds + " · провин: " + v.Misdeeds + (v.Verdict != 0 ? " · чекає вироку" : ""), 12, UiToolkitRoot.TextDim));

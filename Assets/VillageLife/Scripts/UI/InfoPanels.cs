@@ -252,8 +252,9 @@ namespace VillageLife.UI
 
         public void Init() => Instance = this;
 
-        void OnEnable() => Notifications.Posted += OnPosted;
-        void OnDisable() => Notifications.Posted -= OnPosted;
+        void OnEnable() { Notifications.Posted += OnPosted; VillageLife.Saving.GameSession.SessionChanged += OnSession31; }
+        void OnDisable() { Notifications.Posted -= OnPosted; VillageLife.Saving.GameSession.SessionChanged -= OnSession31; }
+        void OnSession31() { _built = false; _pending.Clear(); }   // Stage 31: a new / loaded game rebuilds the chronicle
         void OnDestroy() { if (Instance == this) Instance = null; }
 
         /// <summary>Kept for callers of the old IMGUI panel: true when the pointer (GUI space) is over the window.</summary>

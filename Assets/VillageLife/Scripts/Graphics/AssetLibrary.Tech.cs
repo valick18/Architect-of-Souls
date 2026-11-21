@@ -51,21 +51,62 @@ namespace VillageLife.Graphics
             return b.Build("Farm");
         });
 
-        public static AssetMesh Well() => Cached("well", () =>
+        // Stage 33 (report: «криниця виглядає наче забетонована, що немає куди відра навіть опустити»): the well was a solid
+        // stone drum with a blue disc on its lid. Now it is an open shaft: three courses of dressed stones round a dark hole
+        // with the water deep inside, a plank rim, two posts with a windlass and a crank, a rope with a wooden bucket over
+        // the opening and a thatched gable roof.
+        public static AssetMesh Well() => Cached("well33", () =>
         {
             var b = new MeshBuilder { TwoSided = true };
-            int stone = b.Col(Stone), dark = b.Col(StoneDark), water = b.Col(new Color(0.25f, 0.5f, 0.8f), 0.9f);
-            int log = b.Col(LogDark), roof = b.Col(Thatch), roofDark = b.Col(ThatchDark), rope = b.Col(new Color(0.85f, 0.78f, 0.55f));
-            b.Cylinder(Vector3.zero, 0.95f, 0.9f, 0.85f, 10, stone, dark, 0.04f, new System.Random(2), dark);
-            b.Cylinder(new Vector3(0f, 0.6f, 0f), 0.7f, 0.7f, 0.05f, 10, water);
-            b.Beam(new Vector3(-0.8f, 0.8f, 0f), new Vector3(-0.8f, 2.1f, 0f), 0.07f, 5, log);
-            b.Beam(new Vector3(0.8f, 0.8f, 0f), new Vector3(0.8f, 2.1f, 0f), 0.07f, 5, log);
-            b.Beam(new Vector3(-0.85f, 1.75f, 0f), new Vector3(0.85f, 1.75f, 0f), 0.06f, 6, log);
-            b.Beam(new Vector3(0f, 1.72f, 0f), new Vector3(0f, 1.1f, 0f), 0.012f, 3, rope);
-            b.Cylinder(new Vector3(0f, 0.92f, 0f), 0.13f, 0.15f, 0.2f, 7, b.Col(new Color(0.5f, 0.33f, 0.18f)));
+            int stone = b.Col(Stone), dark = b.Col(StoneDark), shaft = b.Col(new Color(0.09f, 0.09f, 0.11f));
+            int water = b.Col(new Color(0.12f, 0.30f, 0.50f), 0.95f), plank = b.Col(Log), log = b.Col(LogDark);
+            int roof = b.Col(Thatch), roofDark = b.Col(ThatchDark), rope = b.Col(new Color(0.85f, 0.78f, 0.55f));
+            int iron = b.Col(new Color(0.30f, 0.30f, 0.33f), 0.5f);
+            const int n = 12;
+            const float rOut = 0.95f, rIn = 0.66f, wall = 0.9f;
+            float mid = (rOut + rIn) * 0.5f, thick = rOut - rIn, arc = 2f * Mathf.PI * mid / n;
+            b.Cylinder(new Vector3(0f, -0.05f, 0f), 1.14f, 1.1f, 0.1f, 12, dark);   // stone apron
+            for (int course = 0; course < 3; course++)
+            {
+                float y = 0.15f + course * 0.27f;
+                for (int i = 0; i < n; i++)
+                {
+                    float ang = (i + (course % 2) * 0.5f) * 360f / n;
+                    var rot = Quaternion.Euler(0f, ang, 0f);
+                    b.SetTRS(rot * new Vector3(mid, y, 0f), rot, Vector3.one);
+                    b.Box(Vector3.zero, new Vector3(thick, 0.25f, arc * 0.94f), (i + course) % 3 == 0 ? dark : stone);
+                }
+            }
+            b.ResetTransform();
+            for (int i = 0; i < 16; i++)   // the dark inner face of the shaft
+            {
+                float a0 = i * Mathf.PI * 2f / 16f, a1 = (i + 1) * Mathf.PI * 2f / 16f;
+                Vector3 p0 = new Vector3(Mathf.Cos(a0) * rIn, 0.02f, Mathf.Sin(a0) * rIn), p1 = new Vector3(Mathf.Cos(a1) * rIn, 0.02f, Mathf.Sin(a1) * rIn);
+                Vector3 h = Vector3.up * (wall + 0.04f);
+                b.Quad(p0, p1, p1 + h, p0 + h, shaft, (p0 + p1) * 2f + h * 0.5f);
+            }
+            b.Cylinder(new Vector3(0f, 0.02f, 0f), rIn, rIn, 0.03f, 16, shaft);                 // the depth
+            b.Cylinder(new Vector3(0f, 0.06f, 0f), rIn * 0.95f, rIn * 0.95f, 0.02f, 16, water);  // water far down
+            for (int i = 0; i < n; i++)   // plank rim
+            {
+                float ang = (i + 0.25f) * 360f / n;
+                var rot = Quaternion.Euler(0f, ang, 0f);
+                b.SetTRS(rot * new Vector3(mid, wall + 0.03f, 0f), rot, Vector3.one);
+                b.Box(Vector3.zero, new Vector3(thick + 0.06f, 0.06f, arc * 0.98f), plank);
+            }
+            b.ResetTransform();
+            b.Beam(new Vector3(-1.04f, -0.05f, 0f), new Vector3(-1.04f, 2.15f, 0f), 0.07f, 6, log);   // posts
+            b.Beam(new Vector3(1.04f, -0.05f, 0f), new Vector3(1.04f, 2.15f, 0f), 0.07f, 6, log);
+            b.Beam(new Vector3(-1.1f, 1.45f, 0f), new Vector3(1.1f, 1.45f, 0f), 0.09f, 8, plank);      // windlass
+            b.Beam(new Vector3(1.1f, 1.45f, 0f), new Vector3(1.22f, 1.45f, 0f), 0.03f, 5, iron);
+            b.Beam(new Vector3(1.22f, 1.45f, 0f), new Vector3(1.22f, 1.17f, 0f), 0.025f, 5, iron);     // crank arm
+            b.Beam(new Vector3(1.22f, 1.17f, 0f), new Vector3(1.38f, 1.17f, 0f), 0.03f, 5, log);       // handle
+            // Stage 34: the rope and the bucket are moving parts of the view (BuildingView.Well33: AssetLibrary.WellRope34 / WellBucket34)
+            b.Cylinder(new Vector3(0f, 1.36f, 0f), 0.1f, 0.1f, 0.18f, 8, rope);   // rope wound on the windlass
+            b.Beam(new Vector3(-1.1f, 2.1f, 0f), new Vector3(1.1f, 2.1f, 0f), 0.06f, 6, log);
             Vector3 inside = new Vector3(0f, 2.3f, 0f);
-            b.Quad(new Vector3(-1.1f, 1.95f, -0.75f), new Vector3(1.1f, 1.95f, -0.75f), new Vector3(1.1f, 2.6f, 0f), new Vector3(-1.1f, 2.6f, 0f), roof, inside);
-            b.Quad(new Vector3(-1.1f, 1.95f, 0.75f), new Vector3(1.1f, 1.95f, 0.75f), new Vector3(1.1f, 2.6f, 0f), new Vector3(-1.1f, 2.6f, 0f), roofDark, inside);
+            b.Quad(new Vector3(-1.25f, 1.95f, -0.8f), new Vector3(1.25f, 1.95f, -0.8f), new Vector3(1.25f, 2.6f, 0f), new Vector3(-1.25f, 2.6f, 0f), roof, inside);
+            b.Quad(new Vector3(-1.25f, 1.95f, 0.8f), new Vector3(1.25f, 1.95f, 0.8f), new Vector3(1.25f, 2.6f, 0f), new Vector3(-1.25f, 2.6f, 0f), roofDark, inside);
             return b.Build("Well");
         });
     }

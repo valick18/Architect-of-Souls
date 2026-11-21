@@ -31,6 +31,8 @@ namespace VillageLife.Graphics
         public GameObject Spear, Club, Staff, Stick, Scroll;
         /// <summary>Stage 17: a spade for graves and a pickaxe for the quarry.</summary>
         public GameObject Shovel, Pick;
+        /// <summary>Stage 34: the healer's herbs and the fisher's rod carried upright.</summary>
+        public GameObject Herbs34, RodCarry34;
         /// <summary>Stage 25: metal weapons by the village's techs (bronze / iron spear, bronze short sword, iron sword) and a round shield in the left hand.</summary>
         public GameObject BronzeSpear, IronSpear, ShortSword, IronSword, Shield;
         public MeshFilter MouthFilter;
@@ -1381,6 +1383,27 @@ namespace VillageLife.Graphics
             return _shield;
         }
 
+        static AssetMesh _herbs34;
+
+        /// <summary>Stage 34: a bundle of herbs and flowers tied with twine, hanging down along -Y from the grip.</summary>
+        public static AssetMesh HerbBundleProp34()
+        {
+            if (_herbs34 != null && _herbs34.Mesh != null) return _herbs34;
+            var b = new MeshBuilder();
+            int stem = b.Col(new Color(0.35f, 0.55f, 0.22f)), leaf = b.Col(new Color(0.30f, 0.62f, 0.25f));
+            int flower = b.Col(new Color(0.85f, 0.75f, 0.30f)), twine = b.Col(new Color(0.80f, 0.70f, 0.50f));
+            for (int i = 0; i < 5; i++)
+            {
+                float a = i * 1.2566f;
+                Vector3 tip = new Vector3(Mathf.Cos(a) * 0.045f, -0.26f, Mathf.Sin(a) * 0.045f);
+                b.Beam(Vector3.zero, tip, 0.006f, 3, stem);
+                b.Ellipsoid(tip, new Vector3(0.03f, 0.05f, 0.03f), 2, 5, i % 2 == 0 ? leaf : flower);
+            }
+            b.Cylinder(new Vector3(0f, -0.07f, 0f), 0.02f, 0.02f, 0.03f, 6, twine);
+            _herbs34 = b.Build("HerbBundle34");
+            return _herbs34;
+        }
+
         static void BuildProps(CharacterRig r, Ctx c)
         {
             var hand = r.Joints[CharacterRig.JHandR];
@@ -1407,6 +1430,10 @@ namespace VillageLife.Graphics
             r.Pick = PickProp().Spawn("Pickaxe", hand, grip, Quaternion.Euler(-25f, 0f, 0f), Vector3.one);
             r.Shovel.SetActive(false);
             r.Pick.SetActive(false);
+            r.Herbs34 = HerbBundleProp34().Spawn("HerbBundle", hand, grip, Quaternion.Euler(-20f, 0f, 0f), Vector3.one, false);   // Stage 34
+            r.RodCarry34 = RodProp().Spawn("RodCarried", hand, grip, Quaternion.Euler(-150f, 0f, 0f), Vector3.one);
+            r.Herbs34.SetActive(false);
+            r.RodCarry34.SetActive(false);
             // Stage 25: metal weapons (spears like the stone spear, swords like the club) and a shield on the left hand
             r.BronzeSpear = MetalSpearProp(false).Spawn("BronzeSpear", hand, grip, Quaternion.identity, Vector3.one);
             r.IronSpear = MetalSpearProp(true).Spawn("IronSpear", hand, grip, Quaternion.identity, Vector3.one);

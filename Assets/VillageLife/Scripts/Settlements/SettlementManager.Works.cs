@@ -178,13 +178,23 @@ namespace VillageLife.Settlements
                 float dy = go.transform.InverseTransformPoint(gp).y;
                 PrimitiveFactory.Create("Post", PrimitiveType.Cube, go.transform, new Vector3(local.x, dy + 0.5f, local.z), new Vector3(0.14f, 1.1f, 0.14f), post);
                 if (i == posts - 2) continue;
-                float b = (i + 0.5f) * Mathf.PI * 2f / posts;
-                Vector3 m = new Vector3(Mathf.Sin(b), 0f, Mathf.Cos(b)) * pr;
-                float len = pr * 2f * Mathf.PI / posts;
+                // Stage 32 (report: the fence of the pasture fell apart on a slope): every rail was level at the height of
+                // its first post, so on a slope it hung in the air at one end and went into the ground at the other, with
+                // steps between the spans. Now each rail runs from the post it starts at to the next post, at the ground
+                // height of both.
+                float a2 = (i + 1) * Mathf.PI * 2f / posts;
+                Vector3 local2 = new Vector3(Mathf.Sin(a2), 0f, Mathf.Cos(a2)) * pr;
+                Vector3 wp2 = go.transform.TransformPoint(local2);
+                _planet.TryGetGround(_planet.DirectionOf(wp2), out var gp2, out _);
+                float dy2 = go.transform.InverseTransformPoint(gp2).y;
                 for (int k = 0; k < 2; k++)
                 {
-                    var r = PrimitiveFactory.Create("Rail", PrimitiveType.Cube, go.transform, new Vector3(m.x, dy + 0.4f + k * 0.42f, m.z), new Vector3(0.07f, 0.08f, len), rail);
-                    r.transform.localRotation = Quaternion.Euler(0f, b * Mathf.Rad2Deg + 90f, 0f);
+                    float hk = 0.4f + k * 0.42f;
+                    Vector3 r0 = new Vector3(local.x, dy + hk, local.z), r1 = new Vector3(local2.x, dy2 + hk, local2.z);
+                    Vector3 span = r1 - r0;
+                    if (span.sqrMagnitude < 1e-6f) continue;
+                    var r = PrimitiveFactory.Create("Rail", PrimitiveType.Cube, go.transform, (r0 + r1) * 0.5f, new Vector3(0.07f, 0.08f, span.magnitude + 0.06f), rail);
+                    r.transform.localRotation = Quaternion.LookRotation(span, Vector3.up);
                 }
             }
             // Fix pack: hay and troughs stand on the real ground under them (they hung in the air on a slope)

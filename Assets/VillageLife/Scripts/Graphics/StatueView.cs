@@ -41,6 +41,8 @@ namespace VillageLife.Graphics
             _rig = CharacterBuilder.Build(figure, data, stage, sp);
             Pose(rec.Kind);
             Petrify(figure);
+            if (rec.Kind >= 3 && _rig != null && _rig.Joints[CharacterRig.JHead] != null)   // Stage 34: the messiah's golden halo
+                AssetLibrary.Halo34().Spawn("Halo", _rig.Joints[CharacterRig.JHead], new Vector3(0f, 0.3f, -0.04f), Quaternion.Euler(-12f, 0f, 0f), Vector3.one, false);
 
             var col = gameObject.AddComponent<BoxCollider>();
             col.isTrigger = true;
@@ -85,6 +87,32 @@ namespace VillageLife.Graphics
                     if (r.Shield != null) r.Shield.SetActive(true);
                     J[CharacterRig.JUpperLegL].localRotation = Quaternion.Euler(-12f, 0f, 0f);
                     J[CharacterRig.JLowerLegL].localRotation = Quaternion.Euler(10f, 0f, 0f);
+                    break;
+                case 3:   // Stage 34, the messiah who preached: both arms open towards the people
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-75f, 0f, 35f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-12f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-75f, 0f, -35f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-12f, 0f, 0f);
+                    break;
+                case 4:   // the healer: the right palm held out, the left hand on the heart, the head bowed
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-60f, 0f, 6f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-8f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-30f, 0f, -6f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-95f, 0f, 30f);
+                    J[CharacterRig.JHead].localRotation = Quaternion.Euler(12f, 0f, 0f);
+                    break;
+                case 5:   // the one who raised the dead: both arms high to the sky, the face up
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-165f, 0f, 25f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-10f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-165f, 0f, -25f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-10f, 0f, 0f);
+                    J[CharacterRig.JHead].localRotation = Quaternion.Euler(-25f, 0f, 0f);
+                    break;
+                case 6:   // the giver: both hands hold out the gift
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-55f, 0f, 12f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-45f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-55f, 0f, -12f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-45f, 0f, 0f);
                     break;
                 default:  // valour: leaning on a spear, the free hand on the chest
                     J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-25f, 0f, 14f);

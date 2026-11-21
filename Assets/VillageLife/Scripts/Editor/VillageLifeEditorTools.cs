@@ -250,7 +250,7 @@ public static class VillageLifeEditorTools
         GenealogyBook.Register(grand, 45, "Тест");
         Check("Genealogy: brother and sister found from the parents", GenealogyBook.Siblings(9001).Contains(9002) && GenealogyBook.Siblings(9001).Count == 1);
         Check("Genealogy: grandparents two generations up", GenealogyBook.Ancestors(9005, 2).Contains(9100) && GenealogyBook.Ancestors(9005, 2).Contains(9101));
-        Check("Genealogy: relation names", GenealogyBook.RelationName(9005, 9100) == "бабуся" && GenealogyBook.RelationName(9001, 9002) == "дружина",
+        Check("Genealogy: relation names", GenealogyBook.RelationName(9005, 9100) == "бабуся" && GenealogyBook.RelationName(9001, 9002).Contains("дружина"),
               GenealogyBook.RelationName(9005, 9100) + " / " + GenealogyBook.RelationName(9001, 9002));
         Check("Genealogy: children of a union", GenealogyBook.ChildrenWith(9001, 9002).Contains(9005));
         GenealogyBook.Register(bro, 50, "Тест");   // registering again must not duplicate

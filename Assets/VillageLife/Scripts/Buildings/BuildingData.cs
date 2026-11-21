@@ -30,7 +30,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Watchtower: return "Вартова вежа";
                 case BuildingType.Workshop: return "Майстерня";
                 case BuildingType.Granary: return "Комора";
-                case BuildingType.Shrine: return "Святилище";
+                case BuildingType.Shrine: return "Церква";   // Stage 31: the sanctuary is a church (was «Святилище»)
                 case BuildingType.Smithy: return "Кузня";
                 case BuildingType.Tavern: return "Корчма";
                 case BuildingType.Watermill: return "Водяний млин";

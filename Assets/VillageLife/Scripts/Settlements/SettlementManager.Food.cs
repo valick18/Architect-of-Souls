@@ -103,6 +103,8 @@ namespace VillageLife.Settlements
                 if (!b.Usable || b.Burned || b.UnderConstruction) { ReleaseWorker(b); continue; }
                 if (b.Type == BuildingType.Farm) TickField(rt, b, ref workers);
                 else if (IsWorkshop(b.Type)) TickWorkshop(rt, b, ref workers);
+                else if (b.Type == BuildingType.Watchtower) TickTower34(rt, b, ref workers);   // Stage 34: a sentry on the tower
+                else if (b.Type == BuildingType.Barn) TickBarn34(rt, b, ref workers);          // Stage 34: livestock is raised in the barn
             }
         }
 
@@ -134,14 +136,18 @@ namespace VillageLife.Settlements
                     if (WorkShifts.IsRestTime(o, rt)) continue;   // fix pack: nobody is fetched in their own rest time
                     float d = SphericalMath.ArcDistance(o.Position, b.Position, _planet.Data.Radius);
                     if (!night && WorkShifts.IsNightShift(o, rt)) d += 15f;   // by day the day shift goes first
-                    if (o.Profession != Jobs.Profession.None && o.Profession != Jobs.Profession.Builder) d += 25f;
+                    if (o.TradeBuilding33 == b.Id) d -= 12f;   // Stage 33: the one who worked here before comes again (the miller, the baker)
+                    else if (o.Profession != Jobs.Profession.None && o.Profession != Jobs.Profession.Builder) d += 25f;
                     if (d < best) { best = d; w = o; }
                 }
                 if (w == null) return false;
                 b.WorkerId = w.Id;
             }
             workers++;
-            Vector3 spot = SphericalMath.MoveTowards(b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition : b.Position, b.Position, -0.6f / _planet.Data.Radius);
+            // Stage 33 (report: «показувати як на полях працюють люди, а не входять всередину як у дім»): the ploughman walks the
+            // furrows of the field, a new place every hour, instead of standing at its gate
+            Vector3 spot = b.Type == BuildingType.Farm ? FieldWorkSpot33(b, rt, w.Id + (int)(_clock.State.TotalMinutes / 60.0))
+                                                     : SphericalMath.MoveTowards(b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition : b.Position, b.Position, -0.6f / _planet.Data.Radius);
             float dist = SphericalMath.ArcDistance(w.Position, spot, _planet.Data.Radius);
             if (dist > 2.2f)
             {
@@ -150,7 +156,8 @@ namespace VillageLife.Settlements
             }
             HoldVillager(w, 50f, b.Position);
             var view = GetView(w.Id);
-            if (view != null && view.CurrentGesture == Gesture.None) view.PlayGesture(gesture, 3f);
+            if (gesture != Gesture.None && view != null && view.CurrentGesture == Gesture.None) view.PlayGesture(gesture, 3f);
+            NoteTrade33(w, b);   // Stage 33: the people remember who works where (family names by trade)
             return true;
         }
 

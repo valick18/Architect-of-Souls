@@ -73,7 +73,7 @@ namespace VillageLife.Settlements
                 s.LevelRadius = 10f;
                 s.LevelHeight = Mathf.Max(pd.ElevationAt(s.Center), pd.Settings.LandBase + 0.6f);
             }
-            if (s.LevelRadius >= Mathf.Max(FoundingFlatRadius, s.Radius * 0.95f)) return false;
+            if (s.LevelRadius >= Mathf.Max(FoundingFlatRadius, s.Radius * 1.15f)) return false;   // Stage 32: was 0.95 (the outskirts stayed on slopes)
             if (_clock.State.Day == s.LevelGrownDay) return false;   // once a day at most
             s.LevelGrownDay = _clock.State.Day;
             float flat = s.LevelRadius + 8f;

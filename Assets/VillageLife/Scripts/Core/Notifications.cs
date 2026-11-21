@@ -32,6 +32,17 @@ namespace VillageLife.Core
 
         public static void Post(string text) => Post(text, Vector3.zero);
 
+        /// <summary>Stage 31 (bug report «при створенні нової гри переноситься інформація за попередні ігри»): the history
+        /// lived for the whole run of the program, so a new game (or a loaded one) still showed the toasts, the chronicle and
+        /// the places of the previous world («День 18: …» on day 1). Called by GameSession.NewGame / Apply.</summary>
+        public static void Clear31()
+        {
+            History.Clear();
+            _last30 = null;
+            _repeat30 = 0;
+            _lastAt30 = -100f;
+        }
+
         /// <summary>Posts with an explicit place (zero vector: let the Locator find it).</summary>
         static string _last30;
         static float _lastAt30 = -100f;

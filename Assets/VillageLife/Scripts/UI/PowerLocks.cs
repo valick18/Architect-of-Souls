@@ -126,6 +126,7 @@ namespace VillageLife.UI
                 case GodPower.Earthquake: return "earthquake";
                 case GodPower.SendWolves: return "wolves";
                 case GodPower.SendBear: return "bear";
+                case GodPower.Cull34: return "strike";
                 case GodPower.Curse: return "curse";
                 case GodPower.Trial: return "trial";
                 case GodPower.BuildPen: return "pen";

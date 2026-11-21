@@ -91,6 +91,59 @@ namespace VillageLife.UI.Toolkit
         /// keeps its text on one line and scrolls it horizontally while typing (single-line) or wraps it (multi-line);
         /// the input box clips the text instead of drawing it over neighbouring buttons. Applied once per field.
         /// </summary>
+        /// <summary>Stage 31 (bug report «при створенні народу текст не видно»): a single-line field readable on a dark
+        /// window, the same look as the name field of the villager card. Before, the race editor gave its fields a 26 px
+        /// height and left the default theme paddings: the theme input kept its top and bottom padding and border, so the
+        /// 14 px text was cut to a thin stripe in the middle («Народ 1» showed only half of its letters). Every box of the
+        /// field is styled inline: no label, no theme margins, the input without vertical padding and with a dark
+        /// background, the text centred vertically.</summary>
+        public static void StyleField31(TextField f, float height = 30f, int fontSize = 15)
+        {
+            if (f == null) return;
+            f.AddToClassList("vl-text-field");
+            f.style.flexDirection = FlexDirection.Row;
+            f.style.height = height;
+            f.style.minHeight = height;
+            f.style.flexShrink = 0;
+            f.style.marginLeft = f.style.marginRight = 0;
+            f.style.marginTop = 1;
+            f.style.marginBottom = 3;
+            f.style.paddingLeft = f.style.paddingRight = f.style.paddingTop = f.style.paddingBottom = 0;
+            f.style.fontSize = fontSize;
+            f.style.color = UiToolkitRoot.Text;
+            if (f.labelElement != null) f.labelElement.style.display = DisplayStyle.None;
+            var input = f.Q(className: "unity-base-text-field__input") ?? f.Q(className: "unity-text-field__input") ?? f.Q("unity-text-input");
+            if (input == null) return;
+            input.style.flexGrow = 1;
+            input.style.flexShrink = 1;
+            input.style.minWidth = 0;
+            input.style.alignSelf = Align.Stretch;
+            input.style.marginLeft = input.style.marginRight = input.style.marginTop = input.style.marginBottom = 0;
+            input.style.paddingLeft = input.style.paddingRight = 7;
+            input.style.paddingTop = input.style.paddingBottom = 0;
+            input.style.fontSize = fontSize;
+            input.style.color = UiToolkitRoot.Text;
+            input.style.unityFontStyleAndWeight = FontStyle.Normal;
+            input.style.backgroundColor = new Color(0.05f, 0.06f, 0.08f, 1f);
+            input.style.borderTopColor = input.style.borderBottomColor = input.style.borderLeftColor = input.style.borderRightColor = UiToolkitRoot.PanelBorder;
+            input.style.borderTopWidth = input.style.borderBottomWidth = input.style.borderLeftWidth = input.style.borderRightWidth = 1;
+            input.style.borderTopLeftRadius = input.style.borderTopRightRadius = input.style.borderBottomLeftRadius = input.style.borderBottomRightRadius = 4;
+            input.style.unityTextAlign = TextAnchor.MiddleLeft;
+            input.style.whiteSpace = WhiteSpace.NoWrap;
+            input.style.overflow = Overflow.Hidden;
+            foreach (var te in input.Query<TextElement>().ToList())
+            {
+                if (te == input) continue;
+                te.style.marginLeft = te.style.marginRight = te.style.marginTop = te.style.marginBottom = 0;
+                te.style.paddingLeft = te.style.paddingRight = te.style.paddingTop = te.style.paddingBottom = 0;
+                te.style.fontSize = fontSize;
+                te.style.color = UiToolkitRoot.Text;
+                te.style.unityFontStyleAndWeight = FontStyle.Normal;
+                te.style.unityTextAlign = TextAnchor.MiddleLeft;
+                te.style.whiteSpace = WhiteSpace.NoWrap;
+            }
+        }
+
         static void Fit(TextField f)
         {
             if (f == null || f.ClassListContains("vl-fit30")) return;

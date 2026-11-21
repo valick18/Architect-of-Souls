@@ -340,19 +340,22 @@ namespace VillageLife.Settlements
             BuildingType? type = null;
             if (WellWanted(rt, pop, wells)) type = BuildingType.Well;   // Fix pack 6B: was one well only (wells == 0 && (!HasWater || pop >= 8)); now 1 per ~10 people when water is far or people were thirsty
             else if (TechTree.Has(s, TechId.Farming) && pop >= 5 && farms < 1 + pop / 10) type = BuildingType.Farm;
+            // Stage 31: an overcrowded school (more than 8 pupils for each) comes before the granary and the workshop
+            else if (schools > 0 && BuildingCatalog.Unlocked(BuildingType.School, s) && SchoolWanted(rt, schools)) type = BuildingType.School;
             else if (pens == 0 && BuildingCatalog.Unlocked(BuildingType.Pen, s) && (TechTree.Has(s, TechId.Herding) || TameAnimals(s.Id) > 0))
                 type = BuildingType.Pen;
-            else if (towers == 0 && pop >= 4 && BuildingCatalog.Unlocked(BuildingType.Watchtower, s) && s.Dangers.Count > 0)
+            else if (pop >= 4 && BuildingCatalog.Unlocked(BuildingType.Watchtower, s) && (towers == 0 && s.Dangers.Count > 0 || towers < pop / 20))   // Stage 34: one per 20 people
                 type = BuildingType.Watchtower;
-            else if (granaries == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Granary, s)) type = BuildingType.Granary;
-            else if (shops == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Workshop, s)) type = BuildingType.Workshop;
+            else if (granaries < 1 + pop / 35 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Granary, s)) type = BuildingType.Granary;
+            else if (shops < 1 + pop / 35 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Workshop, s)) type = BuildingType.Workshop;
             else if (BuildingCatalog.Unlocked(BuildingType.School, s) && SchoolWanted(rt, schools)) type = BuildingType.School;   // Fix pack 6B: 4+ children
             else if (GardenWanted27(rt, pop)) type = BuildingType.Garden;   // Stage 27: an orchard
             // Stage 13: more kinds of buildings, and more (bigger) pens when the herd grows
             else if (shrines == 0 && pop >= 6) type = BuildingType.Shrine;
-            else if (smithies == 0 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Smithy, s)) type = BuildingType.Smithy;
-            else if (taverns == 0 && pop >= 10 && BuildingCatalog.Unlocked(BuildingType.Tavern, s)) type = BuildingType.Tavern;
-            else if (barns == 0 && BuildingCatalog.Unlocked(BuildingType.Barn, s) && TameAnimals(s.Id) >= 6) type = BuildingType.Barn;
+            else if (smithies < 1 + pop / 40 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Smithy, s)) type = BuildingType.Smithy;
+            else if (taverns < 1 + pop / 35 && pop >= 10 && BuildingCatalog.Unlocked(BuildingType.Tavern, s)) type = BuildingType.Tavern;
+            else if (barns < Mathf.Min(4, 1 + TameAnimals(s.Id) / 12) && BuildingCatalog.Unlocked(BuildingType.Barn, s) && (TameAnimals(s.Id) >= 6 || pop >= 12))   // Stage 34
+                type = BuildingType.Barn;
             else if (pens > 0 && pens < 4 && BuildingCatalog.Unlocked(BuildingType.Pen, s) &&
                      (TameAnimals(s.Id) > pens * 10 || (VillageLife.Animals.AnimalManager.Instance != null && VillageLife.Animals.AnimalManager.Instance.TameKinds(s.Id) > pens)))
                 type = BuildingType.Pen;   // Stage 14: a pen for every kind of animal

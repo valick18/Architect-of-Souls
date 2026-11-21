@@ -367,6 +367,8 @@ namespace VillageLife.Settlements
             TryCoup(rt);
             TryMigrate(rt);   // Stage 24: families may move to another village of their own will
             AutoProfessions30(rt);   // Stage 30: every grown-up has a trade
+            TradeNames33(rt);        // Stage 33: families called after their trade
+            DailyStage34(rt);        // Stage 34: trees planted by the houses
         }
 
         void TryAdopt(SettlementRuntime rt)

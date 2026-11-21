@@ -39,7 +39,13 @@ namespace VillageLife.World
         public static WildNature Instance { get; private set; }
 
         const int N = 24;
-        const float NearDist = 160f, MidDist = 300f, FarDist = 450f;
+        // Stage 31 (bug report «світ не деталізований, немає дерев», a screenshot from the region view, camera 433 units up):
+        // from that height every cell was at least 433 units away, so it got the far layers only (every second tree beyond
+        // 300, one tree in seven beyond 450) at their real size of a few pixels: the land looked bare. Now the middle layer
+        // reaches 380 and the far one 700 units, the far layer keeps more trees (60 % / 30 % instead of 50 % / 15 %) and
+        // the trees of the farthest layer are drawn twice as big (a far forest reads as a forest, not as dust).
+        const float NearDist = 160f, MidDist = 380f, FarDist = 700f;
+        const float FarRank31 = 0.6f, OrbitRank31 = 0.3f, OrbitBoost31 = 2f;
         // Stage 30 (owner): from orbit the planet looked bare except round the villages (their nature is real objects,
         // seen from any height, while the wild nature ended 450 units from the camera). Now a sparse layer of the wild
         // forests (about one tree in seven) is drawn out to the horizon from any height, so the whole planet looks grown.
@@ -48,7 +54,7 @@ namespace VillageLife.World
         const double GenBudgetMs = 2.5;
 
         sealed class Proto { public AssetMesh[] Parts; public bool Small, Tree, Foliage; }
-        struct Inst { public int Proto; public Matrix4x4 M; public float Rank; }
+        struct Inst { public int Proto; public Matrix4x4 M, MFar; public float Rank; }   // Stage 31: MFar = the enlarged far tree
         sealed class Cell { public Inst[] Items; public Bounds Bounds; public bool HasBounds, Dirty; public int Band, LastSeen; }
         struct Zone { public Vector3 Dir; public float Radius; }
 
@@ -237,7 +243,7 @@ namespace VillageLife.World
                 float scale = p.Tree ? Mathf.Lerp(0.85f, 1.35f, s01) : p.Small ? Mathf.Lerp(0.75f, 1.3f, s01) : Mathf.Lerp(0.6f, 1.4f, s01);
                 tried++;
                 if (!Place(d, p, scale, yaw, R, out var m, out bool noGround)) { if (noGround) failed++; continue; }
-                items.Add(new Inst { Proto = proto, M = m, Rank = rank });
+                items.Add(new Inst { Proto = proto, M = m, MFar = p.Tree ? m * Matrix4x4.Scale(new Vector3(OrbitBoost31, OrbitBoost31 * 1.1f, OrbitBoost31)) : m, Rank = rank });
             }
             if (tried > 4 && failed * 2 > tried) return null;
             var cell = new Cell { Items = items.ToArray() };
@@ -451,14 +457,14 @@ namespace VillageLife.World
             {
                 var p = _protos[items[i].Proto];
                 if (p.Small && level > 0) continue;
-                if (level == 2 && (!p.Tree || items[i].Rank > 0.5f)) continue;
-                if (level == 3 && (!p.Tree || items[i].Rank > 0.15f)) continue;   // Stage 30: the far / orbit layer
+                if (level == 2 && (!p.Tree || items[i].Rank > FarRank31)) continue;
+                if (level == 3 && (!p.Tree || items[i].Rank > OrbitRank31)) continue;   // Stage 30: the far / orbit layer (Stage 31: denser)
                 bool shadows = level == 0 && !p.Small;
                 for (int part = 0; part < p.Parts.Length; part++)
                 {
                     long key = ((((long)items[i].Proto * 4 + part) * 8 + cell.Band) << 1) | (shadows ? 1L : 0L);
                     if (!_batches.TryGetValue(key, out var list)) { list = new List<Matrix4x4>(256); _batches[key] = list; }
-                    list.Add(items[i].M);
+                    list.Add(level == 3 ? items[i].MFar : items[i].M);   // Stage 31: far trees are drawn bigger
                 }
                 DrawnInstances++;
             }

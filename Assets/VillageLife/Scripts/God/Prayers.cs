@@ -302,6 +302,15 @@ namespace VillageLife.God
 
         readonly Dictionary<int, double> _griefUntil = new Dictionary<int, double>();
         readonly Dictionary<int, double> _answeredUntil = new Dictionary<int, double>();
+
+        /// <summary>Stage 31: the personal cooldowns are keyed by villager / settlement id and by the game minute. A new
+        /// game starts again at id 1 and minute 480, so the cooldowns of the old world (minute ~26 000) silenced the
+        /// prayers of the new people with the same ids for days. Cleared with every new or loaded game.</summary>
+        public void ClearPersonal31()
+        {
+            _griefUntil.Clear();
+            _answeredUntil.Clear();
+        }
         const double GriefMinutes = 2 * SimulationTime.MinutesPerDay, PersonalCooldown = 8 * 60;
 
         void OnVillagerRemoved(VillagerData dead)

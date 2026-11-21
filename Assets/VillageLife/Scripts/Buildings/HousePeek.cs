@@ -31,15 +31,17 @@ namespace VillageLife.Buildings
         public static bool CanPeek(BuildingData b)
         {
             if (b == null || b.Burned || b.UnderConstruction || !b.Usable) return false;
+            // Stage 33 (report: «певні будинки зрізати не потрібно, наприклад криниця чи вежа»): only buildings with a room
+            // inside open up; wells, towers, mills, the shrine, fields, pens and hives are never cut
             switch (b.Type)
             {
-                case BuildingType.Farm:
-                case BuildingType.Pen:
-                case BuildingType.Well:
-                case BuildingType.Apiary:
-                    return false;
+                case BuildingType.Hut: case BuildingType.Storehouse: case BuildingType.Granary: case BuildingType.Workshop:
+                case BuildingType.Smithy: case BuildingType.Tavern: case BuildingType.Barn: case BuildingType.Bakery:
+                case BuildingType.Dairy: case BuildingType.Smokehouse: case BuildingType.Pantry: case BuildingType.Winery:
+                case BuildingType.School:
+                    return true;
             }
-            return true;
+            return false;
         }
 
         /// <summary>Top of the floor inside the model (hut 0.15, wooden house 0.2, stone house 0.25).</summary>

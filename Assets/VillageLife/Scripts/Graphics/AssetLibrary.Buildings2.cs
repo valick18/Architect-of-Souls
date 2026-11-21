@@ -109,7 +109,11 @@ namespace VillageLife.Graphics
         /// <summary>Level 3 home: rubble-stone walls with corner quoins, a timber gable roof, chimney and porch.</summary>
         public static AssetMesh StoneHouse() => StoneHouse(0);
 
-        public static AssetMesh StoneHouse(int variant) => Cached("hut3v" + (((variant % HouseVariants) + HouseVariants) % HouseVariants), () =>
+        // Stage 32 (report «модел будинка дивна камяного потрібно поправити»): six alternating light and dark stone slabs,
+        // 18 random stones stuck on the faces and corner blocks standing out of every corner made the walls look like a
+        // stack of loose boxes. Now the walls are one dressed-stone body with thin mortar courses, flush corner quoins in
+        // a regular long-short bond, a plinth course and window sills; the roof, the porch and the variants stay.
+        public static AssetMesh StoneHouse(int variant) => Cached("hut3v32_" + (((variant % HouseVariants) + HouseVariants) % HouseVariants), () =>
         {
             int v = ((variant % HouseVariants) + HouseVariants) % HouseVariants;
             var b = NewBuilder(StoneRemap(v));
@@ -118,27 +122,19 @@ namespace VillageLife.Graphics
             int door = b.Col(Door), win = b.Col(WindowGlow, 0.2f, 1.6f);
             const float hx = 2.3f, hz = 1.9f, wallH = 2.4f;
             b.Box(new Vector3(0f, 0.1f, 0f), new Vector3(hx * 2f + 0.3f, 0.3f, hz * 2f + 0.3f), stoneDark);
-            for (int i = 0; i < 6; i++)
-            {
-                float y = 0.25f + i * 0.4f + 0.2f;
-                int c = (i & 1) == 0 ? stone : stoneLight;
-                b.Box(new Vector3(0f, y, 0f), new Vector3(hx * 2f, 0.4f, hz * 2f), c, stoneDark);
-            }
-            var rng = new System.Random(77);
-            for (int i = 0; i < 18; i++)
-            {
-                float side = rng.Next(2) == 0 ? -1f : 1f;
-                bool front = rng.Next(2) == 0;
-                float y = 0.4f + (float)rng.NextDouble() * (wallH - 0.4f);
-                Vector3 p = front ? new Vector3((float)(rng.NextDouble() * 2 - 1) * (hx - 0.4f), y, side * (hz + 0.01f))
-                                  : new Vector3(side * (hx + 0.01f), y, (float)(rng.NextDouble() * 2 - 1) * (hz - 0.4f));
-                if (front && p.z > 0f && Mathf.Abs(p.x) < 0.7f && y < 1.9f) continue; // keep the door clear
-                b.Box(p, front ? new Vector3(0.45f, 0.18f, 0.06f) : new Vector3(0.06f, 0.18f, 0.45f), stoneDark);
-            }
-            for (int x = -1; x <= 1; x += 2)
+            b.Box(new Vector3(0f, 0.25f + wallH * 0.5f, 0f), new Vector3(hx * 2f, wallH, hz * 2f), stone, stoneDark);   // Stage 32: one wall body
+            for (int i = 1; i < 6; i++)   // thin mortar courses
+                b.Box(new Vector3(0f, 0.25f + i * 0.4f, 0f), new Vector3(hx * 2f + 0.02f, 0.035f, hz * 2f + 0.02f), stoneDark);
+            b.Box(new Vector3(0f, 0.35f, 0f), new Vector3(hx * 2f + 0.08f, 0.2f, hz * 2f + 0.08f), stoneDark);   // plinth course
+            for (int x = -1; x <= 1; x += 2)   // flush corner quoins, long and short in turn
                 for (int z = -1; z <= 1; z += 2)
-                    for (int k = 0; k < 4; k++)
-                        b.Box(new Vector3(x * hx, 0.55f + k * 0.6f, z * hz), new Vector3(0.36f, 0.3f, 0.36f), stoneLight, stoneLight);
+                    for (int k = 0; k < 5; k++)
+                    {
+                        bool longX = (k & 1) == 0;
+                        Vector3 size = longX ? new Vector3(0.62f, 0.36f, 0.34f) : new Vector3(0.34f, 0.36f, 0.62f);
+                        Vector3 c = new Vector3(x * (hx - size.x * 0.5f + 0.025f), 0.45f + k * 0.4f + 0.2f, z * (hz - size.z * 0.5f + 0.025f));
+                        b.Box(c, size, stoneLight, stoneLight);
+                    }
             // timber plate and gable roof
             float ry = 0.25f + wallH, ridge = ry + 1.7f, over = hx + 0.3f, half = hz + 0.45f;
             b.Beam(new Vector3(-hx - 0.1f, ry, hz), new Vector3(hx + 0.1f, ry, hz), 0.14f, 6, timber);
@@ -172,6 +168,7 @@ namespace VillageLife.Graphics
             {
                 b.Box(new Vector3(x, 1.45f, hz + 0.02f), new Vector3(0.55f, 0.55f, 0.08f), win);
                 b.Box(new Vector3(x, 1.8f, hz + 0.05f), new Vector3(0.75f, 0.12f, 0.12f), timber);
+                b.Box(new Vector3(x, 1.12f, hz + 0.06f), new Vector3(0.7f, 0.07f, 0.14f), stoneLight);   // Stage 32: a stone sill
             }
             b.Box(new Vector3(hx + 0.02f, 1.45f, 0f), new Vector3(0.08f, 0.55f, 0.6f), win);
             b.Box(new Vector3(-hx - 0.02f, 1.45f, 0.5f), new Vector3(0.08f, 0.55f, 0.6f), win);

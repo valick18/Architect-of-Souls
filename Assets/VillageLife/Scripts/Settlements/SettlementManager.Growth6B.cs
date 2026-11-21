@@ -136,11 +136,16 @@ namespace VillageLife.Settlements
             return n;
         }
 
-        /// <summary>A school from 4 children and teens on, one more per 16.</summary>
+        /// <summary>A school from 4 children and teens on, one more per 8 (Stage 31; was 16).</summary>
+        const int SchoolPupils31 = 8;
+
         bool SchoolWanted(SettlementRuntime rt, int schools)
         {
+            // Stage 31 (bug report «при збільшенні поселення і кількості дітей потрібно строїти більше шкіл»): one school
+            // per 16 children was far too few (a 45-person village with 15 children had one crowded school); now one more
+            // school for every 8 children and teens.
             int kids = SchoolAgeChildren6B(rt);
-            return kids >= 4 && schools < 1 + kids / 16;
+            return kids >= 4 && schools < 1 + kids / SchoolPupils31;
         }
 
         // ---------- growth ----------

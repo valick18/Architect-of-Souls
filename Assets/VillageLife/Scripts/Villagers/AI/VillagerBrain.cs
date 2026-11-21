@@ -49,8 +49,25 @@ namespace VillageLife.Villagers.AI
         /// Fix pack 5: runtime watch of a walk (not saved): how far the villager tried to walk since it last got 2 units
         /// further. A walk never timed out: a walker pressed against a fence, a wall or a crowd kept its action (eating
         /// included) for ever and starved there. Every 12 units tried in vain it goes one level up (Pathfinder.Stuck).
+        /// Stage 31 (bug report «чоловік забагався і бігав туди сюди»): progress was «2 units away from the anchor», so a
+        /// walker that ran to and fro (the steering round a house or a fence flipped sides, or the crowd pushed it back)
+        /// moved more than 2 units every swing, reset the watch every time and was never seen as stuck: it ran back and
+        /// forth for ever. Now progress means getting at least 2 units CLOSER to the destination than ever before on this
+        /// walk; 20 units walked without that is a level (fresh route first, after three levels the walk is given up and
+        /// the villager decides again). A new destination starts a new watch. Chasing a moving animal keeps the old rule.
         /// </summary>
-        sealed class WalkWatch { public Vector3 Anchor; public float Tried; public int Level; }
+        sealed class WalkWatch { public Vector3 Anchor; public float Tried; public int Level; public Vector3 Dest; public float Best = float.MaxValue; public float TriedNear; }
+        const float StuckWalkNear31 = 20f;
+        // Stage 32 (report 20261121_143212: 14 suspects «йде вже 320 хв і не рухається», 0.4 .. 3 units from the goal:
+        // Sleep, Play, Study, Eat, Flee): the walker stood a step from its spot, pushed back by the crowd, a wall or the
+        // rails, and the watch only counted «not closer», so it kept walking on the spot for hours. Now a walker that is
+        // within 1.5 units of its goal and has tried 3 units without getting there counts as arrived and does what it came
+        // for where it stands; and one that is blocked a few steps away (an occupied bed spot, the water's edge) does the
+        // same for the actions that can be done anywhere near.
+        bool _nearArrive32;
+        static bool DoesInPlace32(ActionType a) =>
+            a == ActionType.Sleep || a == ActionType.Rest || a == ActionType.Play || a == ActionType.Study || a == ActionType.Socialize ||
+            a == ActionType.Wander || a == ActionType.Idle || a == ActionType.Celebrate || a == ActionType.Flee || a == ActionType.MoveOrder;
         readonly System.Collections.Generic.Dictionary<int, WalkWatch> _walks = new System.Collections.Generic.Dictionary<int, WalkWatch>();
         const float StuckWalk = 12f, StuckProgress = 2f;
         /// <summary>Fix pack 5: from this level on the walk is given up (the villager decides again).</summary>
@@ -606,6 +623,13 @@ namespace VillageLife.Villagers.AI
                     if (v.Action == ActionType.Drink && NearDrinkingWater6B(v, c)) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; return false; }
                     // Stage 30: an eater held up by the crowd (or a wall) next to the store eats where it stands
                     if (v.Action == ActionType.Eat && NearStock30(v, c)) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; return false; }
+                    // Stage 32: blocked a few steps from a place where the action can be done anywhere near: done here
+                    if (DoesInPlace32(v.Action) && Dist(v.Position, v.Destination) < 3.5f)
+                    {
+                        v.Phase = ActionPhase.Performing;
+                        v.ActionMinutes = 0f;
+                        return OnArrive(v, c);
+                    }
                     return true;
                 }
                 if (r == MoveResult.Moving)
@@ -664,7 +688,9 @@ namespace VillageLife.Villagers.AI
             {
                 return MoveResult.Arrived;
             }
+            _nearArrive32 = false;
             if (WatchWalk(v, distance)) return MoveResult.Blocked;   // Fix pack 5: stuck for long: give the action up
+            if (_nearArrive32) return MoveResult.Arrived;            // Stage 32: a step from the goal and pushed back: it is there
             Vector3 waypoint = Pathfinder.Steer(v, _planet.Radius);   // Stage 19: round houses and trees, not through them
             Vector3 next = SphericalMath.MoveTowards(v.Position, waypoint, maxAngle);
             if (CrowdAvoidance.Resolver != null)
@@ -684,7 +710,23 @@ namespace VillageLife.Villagers.AI
         /// <summary>Fix pack 5: counts a step of a walk; true when the walker has been stuck so long that it gives the action up.</summary>
         bool WatchWalk(VillagerData v, float distance)
         {
-            if (!_walks.TryGetValue(v.Id, out var w)) _walks[v.Id] = w = new WalkWatch { Anchor = v.Position };
+            if (!_walks.TryGetValue(v.Id, out var w)) _walks[v.Id] = w = new WalkWatch { Anchor = v.Position, Dest = v.Destination };
+            // Stage 31: a new destination (a new action or a new target) starts a new watch
+            if (Dist(v.Destination, w.Dest) > 3f) { w.Dest = v.Destination; w.Best = float.MaxValue; w.TriedNear = 0f; w.Tried = 0f; w.Level = 0; w.Anchor = v.Position; }
+            bool chasing = IsAnimalAction(v.Action);
+            if (!chasing)
+            {
+                float left = Dist(v.Position, v.Destination);
+                if (left < w.Best - StuckProgress || w.Best == float.MaxValue) { w.Best = left; w.TriedNear = 0f; w.Level = 0; w.Anchor = v.Position; w.Tried = 0f; return false; }
+                w.TriedNear += distance;
+                if (left < 1.5f && w.TriedNear >= 3f) { w.TriedNear = 0f; _nearArrive32 = true; return false; }   // Stage 32
+                if (w.TriedNear < StuckWalkNear31) return false;
+                w.TriedNear = 0f;
+                w.Level++;
+                Pathfinder.Forget(v.Id);   // level 1 and up: a fresh route (through the gate)
+                Pathfinder.Stuck?.Invoke(v, w.Level);
+                return w.Level >= StuckGiveUp;
+            }
             if (Dist(v.Position, w.Anchor) > StuckProgress) { w.Anchor = v.Position; w.Tried = 0f; w.Level = 0; return false; }
             w.Tried += distance;
             if (w.Tried < StuckWalk) return false;
@@ -729,6 +771,8 @@ namespace VillageLife.Villagers.AI
             float hours = minutes / 60f;
             v.HasLookAt = true;
             v.LookAt = school.Position;
+            // Stage 33: whoever ended up inside the walls leaves the lesson and walks out (the next choice is the yard)
+            if (SphericalMath.ArcDistance(v.Position, school.Position, _planet.Radius) < BuildingCatalog.Footprint(school.Type) * 0.7f) { done = true; return true; }
             if (stage >= LifeStage.Adult)
             {
                 c.AddResearch(hours * (0.5f + v.Traits.Intelligence) * 1.8f);   // teaching (a scholar by the fire: x1.6)
@@ -810,6 +854,7 @@ namespace VillageLife.Villagers.AI
                 case ActionType.Sleep:  // sent home: stays in at least 45 minutes
                     return (v.Need(NeedType.Sleep) >= 99f && !WorkShifts.IsRestTime(v, c) && !(IsOrdered(v, c) && v.ActionMinutes < 45f)) || v.ActionMinutes > 840f;   // fix pack: shifts
                 case ActionType.Drink:
+                    { var wn33 = c.GetNode(v.TargetNodeId); if (wn33 != null) { v.HasLookAt = true; v.LookAt = wn33.Position; } }   // Stage 33: faces the well / the water
                     if (v.ActionMinutes < 8f) return false;
                     v.SetNeed(NeedType.Water, 100f);
                     return true;

@@ -165,12 +165,42 @@ namespace VillageLife.Graphics
             return b.Build("Flame");
         });
 
-        public static AssetMesh FoodBasket() => Cached("basket", () =>
+        /// <summary>Stage 32 (report «мені не подобається як виглядає місце із ягодами»): the food of the camp was a wide
+        /// ten-sided wooden tub with three red crystals on its lid; it read as a stump or a table. Now it is a woven basket:
+        /// a tapered body with darker weave bands and a rim, a handle arch, and a heap of round red and dark-blue berries
+        /// with a few leaves, a little smaller (StockpileView scales it with the food in store).</summary>
+        public static AssetMesh FoodBasket() => Cached("basket32", () =>
         {
             var b = new MeshBuilder { TwoSided = true };
-            int weave = b.Col(new Color(0.72f, 0.55f, 0.32f)), dark = b.Col(new Color(0.58f, 0.43f, 0.25f)), berry = b.Col(BerryRed, 0.5f);
-            b.Cylinder(Vector3.zero, 0.45f, 0.6f, 0.55f, 10, weave, dark, 0f, null, dark);
-            for (int i = 0; i < 10; i++) b.Octa(new Vector3(Mathf.Cos(i * 2.1f) * 0.32f, 0.58f + (i % 3) * 0.05f, Mathf.Sin(i * 2.1f) * 0.32f), 0.09f, berry);
+            int weave = b.Col(new Color(0.76f, 0.58f, 0.34f)), dark = b.Col(new Color(0.55f, 0.40f, 0.22f));
+            int red = b.Col(BerryRed, 0.55f), blue = b.Col(BerryBlue, 0.55f), heap = b.Col(new Color(0.62f, 0.1f, 0.18f), 0.4f);
+            int leaf = b.Col(new Color(0.3f, 0.55f, 0.22f));
+            b.Cylinder(Vector3.zero, 0.3f, 0.4f, 0.38f, 14, weave, dark);
+            for (int i = 0; i < 3; i++)
+            {
+                float y = 0.07f + i * 0.1f, r = 0.3f + (0.1f * (y + 0.02f) / 0.38f);
+                b.Cylinder(new Vector3(0f, y, 0f), r + 0.012f, r + 0.015f, 0.035f, 14, dark);
+            }
+            b.Cylinder(new Vector3(0f, 0.36f, 0f), 0.42f, 0.42f, 0.05f, 14, dark);   // the rim
+            b.Ellipsoid(new Vector3(0f, 0.38f, 0f), new Vector3(0.36f, 0.1f, 0.36f), 4, 12, heap);
+            var rng = new System.Random(321);
+            for (int i = 0; i < 16; i++)
+            {
+                float a = (float)rng.NextDouble() * Mathf.PI * 2f, rr = (float)Mathf.Sqrt((float)rng.NextDouble()) * 0.3f;
+                float y = 0.4f + (0.3f - rr) * 0.3f;
+                b.Ellipsoid(new Vector3(Mathf.Cos(a) * rr, y, Mathf.Sin(a) * rr), Vector3.one * 0.055f, 3, 6, i % 4 == 0 ? blue : red);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                float a = i * 2.1f + 0.4f;
+                Vector3 c = new Vector3(Mathf.Cos(a) * 0.15f, 0.47f, Mathf.Sin(a) * 0.15f), d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                b.TriDouble(c, c + d * 0.16f + new Vector3(-d.z, 0.03f, d.x) * 0.06f, c + d * 0.16f - new Vector3(-d.z, -0.03f, d.x) * 0.06f, leaf);
+            }
+            for (int i = 0; i < 6; i++)   // the handle
+            {
+                float t0 = i / 6f * Mathf.PI, t1 = (i + 1) / 6f * Mathf.PI;
+                b.Beam(new Vector3(Mathf.Cos(t0) * 0.4f, 0.38f + Mathf.Sin(t0) * 0.36f, 0f), new Vector3(Mathf.Cos(t1) * 0.4f, 0.38f + Mathf.Sin(t1) * 0.36f, 0f), 0.025f, 4, dark);
+            }
             return b.Build("FoodBasket");
         });
 

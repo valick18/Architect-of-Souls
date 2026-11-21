@@ -202,6 +202,10 @@ namespace VillageLife.UI
             }
             var parts = new List<KeyValuePair<Biome, int>>(counts);
             parts.Sort((p, q) => q.Value.CompareTo(p.Value));
+            Shares31.Clear();   // Stage 31: the same shares for the coloured bar of the planet card
+            for (int i = 0; i < parts.Count; i++) Shares31.Add(new KeyValuePair<Biome, float>(parts[i].Key, parts[i].Value / (float)n));
+            Water31 = water / (float)n;
+            Land31 = 1f - Water31;
             string s = "\u0421\u0443\u0445\u043e\u0434\u0456\u043b " + Mathf.RoundToInt(100f * (n - water) / n) + "% \u00b7 \u0432\u043e\u0434\u0430 " + Mathf.RoundToInt(100f * water / n) + "%\n";
             for (int i = 0; i < parts.Count; i++) s += (i > 0 ? " \u00b7 " : "") + BiomeInfo.GetName(parts[i].Key) + " " + Mathf.Max(1, Mathf.RoundToInt(100f * parts[i].Value / n)) + "%";
             return s;
@@ -439,24 +443,118 @@ namespace VillageLife.UI
             }
         }
 
+        // Stage 31 (bug report «знизу панель виглядає дивно, перероби», screenshot of the planet step): the panel was a
+        // flat dark box with grey default IMGUI buttons, one centred line of the star, two centred lines of numbers that
+        // ran into each other, the moon buttons glued to a left label and three buttons of different sizes. Now it is a
+        // framed card in the game's colours: the title and the star, land and water, a coloured bar of the biomes with a
+        // legend, a segmented choice of moons and a row of buttons with one clear main action («Почати життя»). It is
+        // scaled with the screen height like the rest of the UI.
+        static readonly List<KeyValuePair<Biome, float>> Shares31 = new List<KeyValuePair<Biome, float>>();
+        static float Water31, Land31;
+        static readonly Color WaterColor31 = new Color(0.2f, 0.4f, 0.72f);
+        GUIStyle _pTitle31, _pStar31, _pText31, _pSmall31, _pBtn31, _pBtnMain31, _pSeg31, _pSegOn31;
+
+        static Texture2D Tex31(Color c)
+        {
+            var t = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+            t.SetPixel(0, 0, c);
+            t.Apply();
+            return t;
+        }
+
+        static GUIStyle Btn31(Color bg, Color hover, Color text, int size)
+        {
+            var s = new GUIStyle(GUI.skin.button) { fontSize = size, alignment = TextAnchor.MiddleCenter, border = new RectOffset(0, 0, 0, 0) };
+            s.normal.background = Tex31(bg);
+            s.hover.background = Tex31(hover);
+            s.active.background = Tex31(Color.Lerp(bg, Color.black, 0.25f));
+            s.focused.background = s.normal.background;
+            s.onNormal.background = s.normal.background;
+            s.onHover.background = s.hover.background;
+            s.normal.textColor = s.hover.textColor = s.active.textColor = s.focused.textColor = s.onNormal.textColor = s.onHover.textColor = text;
+            return s;
+        }
+
+        void Styles31()
+        {
+            if (_pBtn31 != null) return;
+            _pTitle31 = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            _pTitle31.normal.textColor = new Color(1f, 0.86f, 0.55f);
+            _pStar31 = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleRight };
+            _pStar31.normal.textColor = new Color(1f, 0.93f, 0.8f);
+            _pText31 = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.MiddleLeft, wordWrap = false };
+            _pText31.normal.textColor = new Color(0.9f, 0.92f, 1f);
+            _pSmall31 = new GUIStyle(_pText31) { fontSize = 13 };
+            _pSmall31.normal.textColor = new Color(0.78f, 0.8f, 0.88f);
+            _pBtn31 = Btn31(new Color(0.16f, 0.18f, 0.24f), new Color(0.24f, 0.27f, 0.35f), new Color(0.92f, 0.93f, 1f), 16);
+            _pBtnMain31 = Btn31(new Color(0.86f, 0.58f, 0.2f), new Color(0.96f, 0.68f, 0.28f), new Color(0.12f, 0.07f, 0.02f), 18);
+            _pBtnMain31.fontStyle = FontStyle.Bold;
+            _pSeg31 = Btn31(new Color(0.12f, 0.14f, 0.19f), new Color(0.2f, 0.23f, 0.3f), new Color(0.82f, 0.85f, 0.95f), 15);
+            _pSegOn31 = Btn31(new Color(0.62f, 0.4f, 0.14f), new Color(0.7f, 0.47f, 0.18f), Color.white, 15);
+        }
+
         void DrawPlanet(float w, float h)
         {
-            float pw = Mathf.Min(820f, w - 40f), ph = 200f;
-            var r = new Rect((w - pw) * 0.5f, h - ph - 20f, pw, ph);
-            Fill(r, new Color(0.05f, 0.06f, 0.1f, 0.88f));
-            GUI.Label(new Rect(r.x, r.y + 8, pw, 30), "\u0412\u0430\u0448\u0430 \u043f\u043b\u0430\u043d\u0435\u0442\u0430 \u00b7 " + Universe30.Current.Name, _text);
-            GUI.Label(new Rect(r.x + 10, r.y + 36, pw - 20, 50), _summary, _small);
-            GUI.Label(new Rect(r.x + 10, r.y + 92, 160, 30), "\u0421\u0443\u043f\u0443\u0442\u043d\u0438\u043a\u0438:", _text);
+            Styles31();
+            var keep = GUI.matrix;
+            float k = Mathf.Clamp(h / 1080f, 0.75f, 2f);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1f));
+            w /= k;
+            h /= k;
+            float pw = Mathf.Min(900f, w - 40f), ph = 240f;
+            var r = new Rect((w - pw) * 0.5f, h - ph - 24f, pw, ph);
+            var line = new Color(0.95f, 0.72f, 0.35f, 0.55f);
+            Fill(r, new Color(0.04f, 0.05f, 0.09f, 0.92f));
+            Fill(new Rect(r.x, r.y, r.width, 2f), new Color(0.95f, 0.72f, 0.35f, 0.9f));
+            Fill(new Rect(r.x, r.yMax - 1f, r.width, 1f), line);
+            Fill(new Rect(r.x, r.y, 1f, r.height), line);
+            Fill(new Rect(r.xMax - 1f, r.y, 1f, r.height), line);
+            float x = r.x + 22f, y = r.y + 14f, iw = pw - 44f;
+            GUI.Label(new Rect(x, y, iw * 0.5f, 30f), "Ваша планета", _pTitle31);
+            GUI.Label(new Rect(x + iw * 0.4f, y, iw * 0.6f, 30f), "Зоря: " + Universe30.Current.Name, _pStar31);
+            y += 38f;
+            GUI.Label(new Rect(x, y, iw, 22f), "Суходіл " + Mathf.RoundToInt(Land31 * 100f) + "%   ·   вода " + Mathf.RoundToInt(Water31 * 100f) + "%", _pText31);
+            y += 26f;
+            // the bar: water first, then the biomes of the land, each as wide as its share of the surface
+            var bar = new Rect(x, y, iw, 14f);
+            Fill(bar, new Color(0.1f, 0.11f, 0.15f, 1f));
+            float bx = bar.x;
+            if (Water31 > 0f) { float ww = bar.width * Water31; Fill(new Rect(bx, bar.y, ww, bar.height), WaterColor31); bx += ww; }
+            for (int i = 0; i < Shares31.Count; i++)
+            {
+                float sw = bar.width * Shares31[i].Value;
+                if (sw <= 0f) continue;
+                Fill(new Rect(bx, bar.y, Mathf.Min(sw, bar.xMax - bx), bar.height), BiomeInfo.GetColor(Shares31[i].Key));
+                bx += sw;
+            }
+            y += 22f;
+            // the legend, as many entries as fit on one line
+            float lx = x;
+            for (int i = -1; i < Shares31.Count; i++)
+            {
+                string name = i < 0 ? "Вода" : BiomeInfo.GetName(Shares31[i].Key);
+                float share = i < 0 ? Water31 : Shares31[i].Value;
+                if (share <= 0f) continue;
+                string text = name + " " + Mathf.Max(1, Mathf.RoundToInt(share * 100f)) + "%";
+                float tw = _pSmall31.CalcSize(new GUIContent(text)).x;
+                if (lx + 14f + tw > x + iw) break;
+                Fill(new Rect(lx, y + 5f, 10f, 10f), i < 0 ? WaterColor31 : BiomeInfo.GetColor(Shares31[i].Key));
+                GUI.Label(new Rect(lx + 14f, y, tw + 4f, 20f), text, _pSmall31);
+                lx += 14f + tw + 18f;
+            }
+            y += 32f;
+            GUI.Label(new Rect(x, y, 110f, 32f), "Супутники", _pText31);
             for (int m = 0; m <= 3; m++)
             {
-                string label = m == 0 ? "\u043d\u0435\u043c\u0430\u0454" : m.ToString();
+                string label = m == 0 ? "немає" : m.ToString();
                 bool on = _moons == m;
-                if (GUI.Button(new Rect(r.x + 170 + m * 90, r.y + 90, 82, 30), (on ? "\u25cf " : "") + label, _btn)) { _moons = m; Universe30.Set(_root.World.Settings, _star, _moons); }
+                if (GUI.Button(new Rect(x + 110f + m * 76f, y, 72f, 32f), label, on ? _pSegOn31 : _pSeg31)) { _moons = m; Universe30.Set(_root.World.Settings, _star, _moons); }
             }
-            float by = r.y + ph - 56;
-            if (GUI.Button(new Rect(r.x + 10, by, 220, 44), "\u21bb \u0406\u043d\u0448\u0430 \u043f\u043b\u0430\u043d\u0435\u0442\u0430", _btn)) NewPlanet();
-            if (GUI.Button(new Rect(r.x + 240, by, 200, 44), "\u2190 \u0406\u043d\u0448\u0430 \u0437\u043e\u0440\u044f", _btn)) GoGalaxy();
-            if (GUI.Button(new Rect(r.x + pw - 290, by, 280, 44), "\u2714 \u041f\u043e\u0447\u0430\u0442\u0438 \u0436\u0438\u0442\u0442\u044f", _btn)) Finish();
+            float by = r.yMax - 58f;
+            if (GUI.Button(new Rect(x, by, 210f, 42f), "↻  Інша планета", _pBtn31)) NewPlanet();
+            else if (GUI.Button(new Rect(x + 222f, by, 190f, 42f), "←  Інша зоря", _pBtn31)) GoGalaxy();
+            else if (GUI.Button(new Rect(r.xMax - 22f - 270f, by, 270f, 42f), "Почати життя  →", _pBtnMain31)) Finish();
+            GUI.matrix = keep;
         }
     }
 }

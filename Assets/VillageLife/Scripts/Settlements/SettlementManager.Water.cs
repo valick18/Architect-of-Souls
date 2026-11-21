@@ -136,8 +136,8 @@ namespace VillageLife.Settlements
             var pd = _planet.Data;
             if (!pd.IsWaterRaw(dir)) return true;
             float depth = pd.WaterDepth(dir);
-            if (depth > MaxStiltDepth) { reason = "Тут надто глибоко для села на палях (" + depth.ToString("0") + " од., можна до " + MaxStiltDepth.ToString("0") + ")"; return false; }
-            if (!NearestRawLand(dir, MaxShoreDistance, out _)) { reason = "Село на воді ставлять біля берега (до " + MaxShoreDistance.ToString("0") + " од.)"; return false; }
+            if (depth > MaxStiltDepth) { reason = ("Тут надто глибоко для села на палях (" + depth.ToString("0") + " од., можна до " + MaxStiltDepth.ToString("0") + ")") + WaterHint34; return false; }
+            if (!NearestRawLand(dir, MaxShoreDistance, out _)) { reason = ("Село на воді ставлять біля берега (до " + MaxShoreDistance.ToString("0") + " од.)") + WaterHint34; return false; }
             return true;
         }
     }

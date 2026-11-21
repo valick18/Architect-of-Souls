@@ -58,6 +58,7 @@ namespace VillageLife.UI
             if (_clock == null) return;
             UiStyles.Ensure();
             UiScale.Apply();
+            GUI.depth = _windowsOpen ? -20 : 0;   // Stage 31: the open «Вікна» menu is above the other IMGUI panels
             float w = UiScale.VirtualWidth, h = UiScale.VirtualHeight;
             var focus = _settlements.NearestSettlement(_camera.FocusDirection, 150f);
             DrawTopBar(w, focus);
@@ -94,7 +95,7 @@ namespace VillageLife.UI
             string weather = focus != null ? (focus.IsRaining ? " · Дощ" : " · Ясно") : "";
             string people = "Населення: " + _settlements.TotalPopulation + "   Поселень: " + _settlements.Settlements.Count;
             string when = "День " + t.Day + " · Рік " + t.Year + " · " + SeasonNames[(int)t.Season] + "   " + hh.ToString("00") + ":" + mm.ToString("00") + weather;
-            if (GUI.Button(new Rect(10f, 8f, 92f, 30f), _windowsOpen ? "Вікна ▴" : "Вікна ▾", _windowsOpen ? UiStyles.ButtonActive : UiStyles.Button)) _windowsOpen = !_windowsOpen;
+            if (GUI.Button(WindowsButtonRect31, _windowsOpen ? "Вікна ▴" : "Вікна ▾", _windowsOpen ? UiStyles.ButtonActive : UiStyles.Button)) _windowsOpen = !_windowsOpen;
 
             // Fix pack (UI): the right-hand group is laid out from the right edge with measured widths. Before, every
             // block had a fixed offset from the right edge (w-1236, w-990, ...): the faith value ran into the "Планета"
@@ -242,6 +243,7 @@ namespace VillageLife.UI
             GUILayout.Label("«" + focus.Name + "»", UiStyles.Header);
             var st = focus.Stock;
             GUILayout.Label("Їжа: " + st.Food.ToString("0") + " (ягоди " + st.Berries.ToString("0") + ", риба " + st.Fish.ToString("0") + ")   Деревина: " + st.Wood.ToString("0") + "   Камінь: " + st.Stone.ToString("0"), UiStyles.Small);
+            if (VillageLife.Technologies.TechTree.Has(focus, VillageLife.Technologies.TechId.Currency)) GUILayout.Label("Скарбниця: " + st.Money.ToString("0") + " монет");   // Stage 34
             int building = 0, done = 0;
             foreach (var b in focus.Buildings) { if (b.UnderConstruction) building++; if (b.Usable) done++; }
             GUILayout.Label("Ліжок: " + focus.Beds + "/" + focus.Population + "   Будівель: " + done + (building > 0 ? " (+" + building + " будується)" : ""), UiStyles.Small);
@@ -342,41 +344,85 @@ namespace VillageLife.UI
         Rect _windowsRect;
         readonly List<Rect> _toastRects = new List<Rect>();
 
+        // Stage 31 (bug reports «не зручне меню вікон зліва» and «натискаючи на елементи зліва у вкладці вікна не всі
+        // відкриваються»): the menu was one column of 20 buttons (about 600 px high) that ran under the card of the person
+        // the god lives in (that card is drawn later and covered the lower half), it showed no sign which windows were
+        // open, and a window opened from it could appear behind another window. Now:
+        //  - two short columns: «На екрані» (parts of the screen, with ☑ / ☐) and «Вікна» (with their key and ● when open);
+        //  - the menu is drawn above every other IMGUI panel while it is open (GUI.depth);
+        //  - a window opened from the menu closes the menu and comes to the front (UiToolkitRoot.RaiseNewlyShown31);
+        //  - Esc, ✕ or a click outside closes the menu; «Закрити всі вікна» closes every open window at once.
+        struct WinEntry31 { public string Label; public bool Open; public System.Action Toggle; }
+        readonly List<WinEntry31> _winEntries31 = new List<WinEntry31>();
+        static readonly Rect WindowsButtonRect31 = new Rect(10f, 8f, 92f, 30f);
+
+        void AddWindow31(string label, bool open, System.Action toggle) =>
+            _winEntries31.Add(new WinEntry31 { Label = label, Open = open, Toggle = toggle });
+
+        void CollectWindows31()
+        {
+            _winEntries31.Clear();
+            var tech = TechPanel.Instance;
+            AddWindow31("Технології (T)", tech != null && tech.Visible, () => { if (tech != null) tech.Visible = !tech.Visible; });
+            var journal = JournalPanel.Instance;
+            AddWindow31("Літопис (J)", journal != null && journal.Visible, () => { if (journal != null) journal.Visible = !journal.Visible; });
+            var prayers = PrayersPanel.Instance;
+            AddWindow31("Молитви (P)", prayers != null && prayers.IsOpen, () => { if (prayers != null) prayers.Toggle(); });
+            var diplomacy = DiplomacyPanel.Instance;
+            AddWindow31("Дипломатія (L)", diplomacy != null && diplomacy.Visible, () => { if (diplomacy != null) diplomacy.Toggle(); });
+            AddWindow31("Добро і зло (" + InputService.KeyName(GameAction.Karma) + ")", KarmaPanel.Open, () => KarmaPanel.Open = !KarmaPanel.Open);   // Stage 23
+            var time = TimeControlPanel.Instance;
+            AddWindow31("Час і перемотка", time != null && time.Visible, () => { if (time != null) time.Toggle(); });
+            AddWindow31("Народи світу (творення рас)", RacePanel.IsOpen, RacePanel.Toggle);   // Stage 27
+            AddWindow31("Зниклі люди", MissingPanel.IsOpen, MissingPanel.Toggle);                // Stage 27
+            AddWindow31("Статуї пам'яті", StatuePanel.IsOpen, () => { if (StatuePanel.IsOpen) StatuePanel.Close(); else StatuePanel.OpenList(); });   // Stage 27
+        }
+
         void DrawWindowsMenu()
         {
             if (!_windowsOpen) { _windowsRect = Rect.zero; return; }
             var items = UiPanels.Managed;
-            int extra = 10;   // Stage 27: + races, the missing, statues
-            _windowsRect = new Rect(10f, 48f, 300f, 40f + (items.Length + extra) * 26f + 14f);
+            CollectWindows31();
+            const float colW = 272f, rowH = 28f, gap = 12f;
+            int rows = Mathf.Max(items.Length, _winEntries31.Count);
+            _windowsRect = new Rect(10f, 48f, colW * 2f + gap + 24f, 44f + rows * rowH + 42f);
+            var ev = Event.current;
+            if (ev != null && ev.type == EventType.KeyDown && ev.keyCode == KeyCode.Escape) { _windowsOpen = false; ev.Use(); _windowsRect = Rect.zero; return; }
+            if (ev != null && ev.type == EventType.MouseDown && !_windowsRect.Contains(ev.mousePosition) && !WindowsButtonRect31.Contains(ev.mousePosition))
+            {
+                _windowsOpen = false;   // a click outside closes the menu (the click itself is not eaten)
+                _windowsRect = Rect.zero;
+                return;
+            }
             GUI.Box(_windowsRect, GUIContent.none, UiStyles.Panel);
-            float x = _windowsRect.x + 12f, y = _windowsRect.y + 8f, w = _windowsRect.width - 24f;
-            GUI.Label(new Rect(x, y, w, 24f), "Вікна: показати / сховати", UiStyles.Header);
-            y += 30f;
+            float x0 = _windowsRect.x + 12f, x1 = x0 + colW + gap, top = _windowsRect.y + 8f;
+            GUI.Label(new Rect(x0, top, colW, 24f), "На екрані", UiStyles.Header);
+            GUI.Label(new Rect(x1, top, colW - 30f, 24f), "Вікна", UiStyles.Header);
+            if (GUI.Button(new Rect(_windowsRect.xMax - 34f, top, 24f, 22f), "✕", UiStyles.Button)) { _windowsOpen = false; return; }
+            float y = top + 32f;
             foreach (var it in items)
             {
                 bool on = !UiPanels.IsHidden(it.Key);
-                if (GUI.Button(new Rect(x, y, w, 24f), (on ? "☑ " : "☐ ") + it.Label, on ? UiStyles.Button : UiStyles.PowerButton)) UiPanels.Toggle(it.Key);
-                y += 26f;
+                if (GUI.Button(new Rect(x0, y, colW, 26f), (on ? "☑ " : "☐ ") + it.Label, on ? UiStyles.Button : UiStyles.PowerButton)) UiPanels.Toggle(it.Key);
+                y += rowH;
             }
-            if (GUI.Button(new Rect(x, y, w, 24f), "Технології (T)", UiStyles.Button) && TechPanel.Instance != null) TechPanel.Instance.Visible = !TechPanel.Instance.Visible;
-            y += 26f;
-            if (GUI.Button(new Rect(x, y, w, 24f), "Літопис (J)", UiStyles.Button) && JournalPanel.Instance != null) JournalPanel.Instance.Visible = !JournalPanel.Instance.Visible;
-            y += 26f;
-            if (GUI.Button(new Rect(x, y, w, 24f), "Молитви (P)", UiStyles.Button) && PrayersPanel.Instance != null) PrayersPanel.Instance.Toggle();
-            y += 26f;
-            if (GUI.Button(new Rect(x, y, w, 24f), "Дипломатія (L)", UiStyles.Button) && DiplomacyPanel.Instance != null) DiplomacyPanel.Instance.Toggle();
-            y += 26f;
-            if (GUI.Button(new Rect(x, y, w, 24f), "Добро і зло (" + InputService.KeyName(GameAction.Karma) + ")", UiStyles.Button)) KarmaPanel.Open = !KarmaPanel.Open;   // Stage 23
-            y += 26f;
-            if (GUI.Button(new Rect(x, y, w, 24f), "Час і перемотка", UiStyles.Button) && TimeControlPanel.Instance != null) TimeControlPanel.Instance.Toggle();
-            y += 26f;
-            if (GUI.Button(new Rect(x, y, w, 24f), "Народи світу (творення рас)", UiStyles.Button)) RacePanel.Toggle();   // Stage 27
-            y += 26f;
-            if (GUI.Button(new Rect(x, y, w, 24f), "Зниклі люди", UiStyles.Button)) MissingPanel.Toggle();   // Stage 27
-            y += 26f;
-            if (GUI.Button(new Rect(x, y, w, 24f), "Статуї пам'яті", UiStyles.Button)) StatuePanel.OpenList();   // Stage 27
-            y += 26f;
-            if (GUI.Button(new Rect(x, y, w, 24f), "Показати все", UiStyles.ButtonActive)) foreach (var it in items) UiPanels.Show(it.Key);
+            y = top + 32f;
+            bool close = false;
+            for (int i = 0; i < _winEntries31.Count; i++)
+            {
+                var e = _winEntries31[i];
+                if (GUI.Button(new Rect(x1, y, colW, 26f), (e.Open ? "● " : "") + e.Label, e.Open ? UiStyles.ButtonActive : UiStyles.Button))
+                {
+                    e.Toggle();
+                    if (!e.Open) close = true;   // a window was opened: the menu steps aside so the window is not covered
+                }
+                y += rowH;
+            }
+            float by = _windowsRect.y + 44f + rows * rowH + 4f;
+            if (GUI.Button(new Rect(x0, by, colW, 28f), "Показати все на екрані", UiStyles.ButtonActive)) foreach (var it in items) UiPanels.Show(it.Key);
+            if (GUI.Button(new Rect(x1, by, colW, 28f), "Закрити всі вікна", UiStyles.Button))
+                for (int i = 0; i < _winEntries31.Count; i++) if (_winEntries31[i].Open) _winEntries31[i].Toggle();
+            if (close) _windowsOpen = false;
         }
 
         void DrawFirstSteps(float w, float h)

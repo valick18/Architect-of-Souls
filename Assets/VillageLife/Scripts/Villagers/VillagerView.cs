@@ -207,6 +207,9 @@ namespace VillageLife.Villagers
         void UpdateCarry(bool performing)
         {
             int carry = Data.CarryAmount > 0f ? (int)Data.CarryType : -1;
+            if (carry < 0 && Data.VisualCarry34 >= 0) carry = Data.VisualCarry34;   // Stage 34: a porter's basket
+            if (carry < 0 && Data.Profession == Profession.Gatherer && _stage == LifeStage.Adult && IdleLike(Data.Action))
+                carry = (int)ResourceType.Berries;   // Stage 34: the gatherer goes about with an empty basket
             if (performing && (Data.Action == ActionType.Build || (Data.Action == ActionType.Work && carry != (int)ResourceType.Berries))) carry = -1;
             if (carry == _carryShown) return;
             _carryShown = carry;
@@ -235,6 +238,8 @@ namespace VillageLife.Villagers
             if (r.Scroll != null) r.Scroll.SetActive(tool == ToolScroll);
             if (r.Shovel != null) r.Shovel.SetActive(tool == ToolShovel);   // Stage 17
             if (r.Pick != null) r.Pick.SetActive(tool == ToolPick);
+            if (r.Herbs34 != null) r.Herbs34.SetActive(tool == ToolHerbs34);         // Stage 34
+            if (r.RodCarry34 != null) r.RodCarry34.SetActive(tool == ToolRodCarry34);
             if (r.BronzeSpear != null) r.BronzeSpear.SetActive(tool == ToolBronzeSpear);   // Stage 25
             if (r.IronSpear != null) r.IronSpear.SetActive(tool == ToolIronSpear);
             if (r.ShortSword != null) r.ShortSword.SetActive(tool == ToolShortSword);
@@ -296,6 +301,8 @@ namespace VillageLife.Villagers
             if (action == ActionType.Hunt) return ToolSpear;
             if (action == ActionType.Fight) return UsesSpear() ? ToolSpear : ToolClub;
             if (action == ActionType.Herd) return ToolStaff;
+            // Stage 33 (report «кожен поселенець має носити в руках свої інструменти»): the tool is carried on the way to the work too
+            if (!performing && d.CarryAmount <= 0f && (action == ActionType.Work || action == ActionType.Build)) { int wt = WorkTool33(action); if (wt >= 0) return wt; }
             if (performing)
             {
                 if (action == ActionType.Build) return ToolHammer;
@@ -303,6 +310,7 @@ namespace VillageLife.Villagers
                 if (action == ActionType.Study) return ToolScroll;
                 if (!IdleLike(action)) return -1;
             }
+            if (IdleLike(action) && d.CarryAmount <= 0f) { int pt = ProfessionTool33(); if (pt >= 0) return pt; }   // Stage 33: the trade's tool in hand
             if (_stage == LifeStage.Elder && _tLie < 0.5f && _tSit < 0.5f && _waveTimer <= 0f &&
                 _carryShown != (int)ResourceType.Wood && _carryShown != (int)ResourceType.Fish) return ToolStick;
             return -1;
@@ -375,6 +383,13 @@ namespace VillageLife.Villagers
                 p = peekPos;                                              // lying on the sleeping place inside the opened house
                 face = SphericalMath.ProjectTangent(peekFwd, dir, face);
             }
+            else if (VillageLife.Buildings.BuildingView.TrySchoolSeat34(Data, out var seatPos, out var seatFwd))
+            {
+                p = seatPos;                                              // Stage 34: on a bench inside the school
+                face = SphericalMath.ProjectTangent(seatFwd, dir, face);
+            }
+            else if (VillageLife.Buildings.BuildingView.TryGuardSpot34(Data, p, out var deckPos))
+                p = deckPos;                                              // Stage 34: the sentry on the platform of the tower
             if (InDeepWater(dir, p)) { SwimFrame(dir, face, moving, dt, camDist); return; }   // Stage 24: swims at the surface
             transform.SetPositionAndRotation(p, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face, dir), MathUtil.Damp(10f, dt)));
 
@@ -891,6 +906,7 @@ namespace VillageLife.Villagers
                 }
                 case ActionType.Drink:   // kneeling: scoop water, raise the cupped hands, sip
                 {
+                    if (VillageLife.Buildings.BuildingView.IsWellNode33(d.TargetNodeId)) { WellDrawPose33(a, t); break; }   // Stage 33: at a well
                     Kneel(a, 4f);
                     float f = Mathf.Repeat(t / 4f, 1f);
                     float c = f < 0.3f ? 0f : f < 0.5f ? Mathf.SmoothStep(0f, 1f, (f - 0.3f) / 0.2f) : f < 0.8f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (f - 0.8f) / 0.2f);

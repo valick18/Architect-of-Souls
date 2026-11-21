@@ -5,33 +5,84 @@ namespace VillageLife.Graphics
     /// <summary>Stage 13: new village buildings - shrine, smithy, tavern and barn.</summary>
     public static partial class AssetLibrary
     {
-        /// <summary>Stone circle on a round platform, an altar with a glowing crystal, a carved pole and two braziers.</summary>
-        public static AssetMesh Shrine() => Cached("shrine", () =>
+        /// <summary>
+        /// Stage 31 (bug report «святилище потрібно переробити модель і зробити церкву»): the village sanctuary is a small
+        /// church instead of a stone circle with a crystal. A stone plinth with steps, a whitewashed nave under a steep
+        /// shingle roof, a round apse at the back, a porch with a carved door at the front (+Z, towards the village), arched
+        /// windows that glow warm at night, a drum on the roof with a green onion dome, a golden cross and two lanterns by
+        /// the steps. The footprint is the same (2.3), so nothing in the village has to move.
+        /// </summary>
+        public static AssetMesh Shrine() => Cached("shrine31", () =>
         {
             var b = new MeshBuilder { TwoSided = true };
-            var rng = new System.Random(901);
-            int stone = b.Col(Stone), stoneDark = b.Col(StoneDark), moss = b.Col(new Color(0.40f, 0.56f, 0.27f));
-            int wood = b.Col(LogDark), cloth = b.Col(new Color(0.85f, 0.20f, 0.20f));
-            int glow = b.Col(new Color(1f, 0.85f, 0.45f), 0.3f, 2.6f), crystal = b.Col(new Color(0.65f, 0.85f, 1f), 0.8f, 2.2f);
-            b.Cylinder(new Vector3(0f, -0.1f, 0f), 1.9f, 1.75f, 0.3f, 14, stoneDark, stone, 0.03f, rng);
-            b.Cylinder(new Vector3(0f, 0.2f, 0f), 1.2f, 1.05f, 0.22f, 12, stone, stone, 0.02f, rng);
-            for (int i = 0; i < 6; i++)
+            int stone = b.Col(Stone), stoneDark = b.Col(StoneDark);
+            int wall = b.Col(new Color(0.93f, 0.91f, 0.85f)), wallShade = b.Col(new Color(0.84f, 0.81f, 0.74f));
+            int roof = b.Col(new Color(0.36f, 0.25f, 0.18f)), roofDark = b.Col(new Color(0.28f, 0.19f, 0.14f));
+            int dome = b.Col(new Color(0.24f, 0.52f, 0.36f), 0.45f), gold = b.Col(new Color(0.95f, 0.76f, 0.3f), 0.7f, 0.25f);
+            int wood = b.Col(LogDark), door = b.Col(new Color(0.42f, 0.24f, 0.13f));
+            int window = b.Col(new Color(1f, 0.82f, 0.5f), 0.4f, 1.1f), frame = b.Col(new Color(0.55f, 0.4f, 0.25f));
+            int lamp = b.Col(new Color(1f, 0.85f, 0.45f), 0.3f, 2.4f);
+
+            // plinth and steps
+            b.Box(new Vector3(0f, 0.08f, -0.1f), new Vector3(3.3f, 0.26f, 4.1f), stoneDark, stone);
+            b.Box(new Vector3(0f, 0.04f, 2.15f), new Vector3(1.4f, 0.16f, 0.4f), stoneDark, stone);
+            Vector3 inNave = new Vector3(0f, 1.3f, -0.3f);
+            // the nave
+            b.Box(new Vector3(0f, 1.31f, -0.3f), new Vector3(2.3f, 2.2f, 2.9f), wall, wallShade);
+            b.Box(new Vector3(0f, 0.32f, -0.3f), new Vector3(2.36f, 0.2f, 2.96f), wallShade);   // a painted base band
+            // the gable roof with an overhang
+            float eave = 2.38f, ridge = 3.45f, z0 = -1.95f, z1 = 1.35f;
+            b.Quad(new Vector3(-1.42f, eave, z0), new Vector3(-1.42f, eave, z1), new Vector3(0f, ridge, z1), new Vector3(0f, ridge, z0), roof, inNave);
+            b.Quad(new Vector3(1.42f, eave, z0), new Vector3(1.42f, eave, z1), new Vector3(0f, ridge, z1), new Vector3(0f, ridge, z0), roof, inNave);
+            b.Tri(new Vector3(-1.15f, 2.41f, 1.25f), new Vector3(1.15f, 2.41f, 1.25f), new Vector3(0f, 3.35f, 1.25f), wall, inNave);
+            b.Tri(new Vector3(-1.15f, 2.41f, -1.85f), new Vector3(1.15f, 2.41f, -1.85f), new Vector3(0f, 3.35f, -1.85f), wall, inNave);
+            b.Beam(new Vector3(0f, ridge + 0.02f, z0), new Vector3(0f, ridge + 0.02f, z1), 0.05f, 4, roofDark);
+            // the apse at the back with a conical roof
+            b.Cylinder(new Vector3(0f, 0.2f, -1.8f), 0.95f, 0.95f, 1.95f, 12, wall, wallShade);
+            b.Cylinder(new Vector3(0f, 2.15f, -1.8f), 1.08f, 0.12f, 0.75f, 12, roof, roofDark);
+            // the porch, the door and a small cross above it
+            b.Box(new Vector3(0f, 0.95f, 1.5f), new Vector3(1.3f, 1.5f, 0.7f), wall, wallShade);
+            b.Quad(new Vector3(-0.8f, 1.7f, 1.12f), new Vector3(-0.8f, 1.7f, 1.95f), new Vector3(0f, 2.15f, 1.95f), new Vector3(0f, 2.15f, 1.12f), roof, new Vector3(0f, 1f, 1.5f));
+            b.Quad(new Vector3(0.8f, 1.7f, 1.12f), new Vector3(0.8f, 1.7f, 1.95f), new Vector3(0f, 2.15f, 1.95f), new Vector3(0f, 2.15f, 1.12f), roof, new Vector3(0f, 1f, 1.5f));
+            b.Tri(new Vector3(-0.65f, 1.71f, 1.86f), new Vector3(0.65f, 1.71f, 1.86f), new Vector3(0f, 2.08f, 1.86f), wall, new Vector3(0f, 1f, 1.5f));
+            b.Box(new Vector3(0f, 0.85f, 1.86f), new Vector3(0.62f, 1.1f, 0.04f), door);
+            b.Box(new Vector3(0f, 1.42f, 1.86f), new Vector3(0.72f, 0.06f, 0.05f), frame);
+            b.Box(new Vector3(0f, 1.9f, 1.87f), new Vector3(0.05f, 0.24f, 0.03f), gold);
+            b.Box(new Vector3(0f, 1.95f, 1.87f), new Vector3(0.16f, 0.04f, 0.03f), gold);
+            // arched windows on both sides of the nave and in the apse
+            foreach (float x in new[] { -1.16f, 1.16f })
+                foreach (float z in new[] { -1.1f, -0.2f, 0.7f })
+                {
+                    b.Box(new Vector3(x, 1.45f, z), new Vector3(0.04f, 0.62f, 0.32f), window);
+                    b.Box(new Vector3(x, 1.8f, z), new Vector3(0.05f, 0.1f, 0.38f), frame);
+                    b.Box(new Vector3(x, 1.12f, z), new Vector3(0.06f, 0.05f, 0.4f), frame);
+                }
+            b.Box(new Vector3(0f, 1.4f, -2.76f), new Vector3(0.3f, 0.55f, 0.04f), window);
+            // the drum, the onion dome and the cross
+            Vector3 c = new Vector3(0f, 0f, -0.35f);
+            b.Cylinder(c + new Vector3(0f, 3.05f, 0f), 0.5f, 0.5f, 0.75f, 10, wall, wallShade);
+            for (int i = 0; i < 5; i++)
             {
-                if (i == 1) continue;   // the entrance faces the village (+Z)
-                float a = i * Mathf.PI * 2f / 6f + 0.26f;
-                Vector3 p = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1.55f;
-                float h = 1.1f + (i % 3) * 0.25f;
-                b.Box(p + new Vector3(0f, 0.2f + h * 0.5f, 0f), new Vector3(0.32f, h, 0.26f), i % 2 == 0 ? stone : stoneDark, moss);
+                float a = i * Mathf.PI * 2f / 5f + 0.3f;
+                b.Box(c + new Vector3(Mathf.Cos(a) * 0.5f, 3.45f, Mathf.Sin(a) * 0.5f), new Vector3(0.1f, 0.34f, 0.1f), window);
             }
-            b.Box(new Vector3(0f, 0.75f, 0f), new Vector3(0.9f, 0.6f, 0.6f), stone, stoneDark);
-            b.Octa(new Vector3(0f, 1.35f, 0f), 0.28f, crystal);
-            b.Beam(new Vector3(0f, 0.2f, -0.9f), new Vector3(0f, 2.9f, -0.9f), 0.11f, 6, wood);
-            b.Box(new Vector3(0f, 2.6f, -0.9f), new Vector3(0.7f, 0.12f, 0.12f), wood);
-            b.Box(new Vector3(0.28f, 2.25f, -0.84f), new Vector3(0.12f, 0.6f, 0.02f), cloth);
-            foreach (float x in new[] { -0.75f, 0.75f })
+            b.Cylinder(c + new Vector3(0f, 3.78f, 0f), 0.56f, 0.56f, 0.06f, 10, roofDark);
+            b.Ellipsoid(c + new Vector3(0f, 4.3f, 0f), new Vector3(0.62f, 0.55f, 0.62f), 8, 12, dome, d =>
             {
-                b.Cylinder(new Vector3(x, 0.2f, 1.2f), 0.12f, 0.2f, 0.55f, 7, stoneDark);
-                b.Octa(new Vector3(x, 0.85f, 1.2f), 0.14f, glow);
+                float up = Mathf.Max(0f, d.y);
+                float k = 0.62f * (1f - 0.42f * up);
+                return new Vector3(d.x * k, d.y * 0.5f + up * up * up * 0.42f, d.z * k);   // an onion: round below, pointed on top
+            });
+            b.Beam(c + new Vector3(0f, 5.1f, 0f), c + new Vector3(0f, 5.85f, 0f), 0.035f, 4, gold);
+            b.Box(c + new Vector3(0f, 5.6f, 0f), new Vector3(0.42f, 0.045f, 0.045f), gold);
+            b.Box(c + new Vector3(0f, 5.78f, 0f), new Vector3(0.22f, 0.04f, 0.04f), gold);
+            b.Box(c + new Vector3(0f, 5.3f, 0f), Vector3.one * 0.08f, gold);
+            // two lanterns on posts by the steps
+            foreach (float x in new[] { -0.95f, 0.95f })
+            {
+                b.Beam(new Vector3(x, 0.15f, 2.2f), new Vector3(x, 1.2f, 2.2f), 0.045f, 5, wood);
+                b.Box(new Vector3(x, 1.3f, 2.2f), new Vector3(0.18f, 0.22f, 0.18f), lamp);
+                b.Box(new Vector3(x, 1.45f, 2.2f), new Vector3(0.24f, 0.05f, 0.24f), roofDark);
             }
             return b.Build("Shrine");
         });
@@ -81,7 +132,13 @@ namespace VillageLife.Graphics
         });
 
         /// <summary>Two-storey log tavern: wide door, lit windows, a hanging sign with a mug, lanterns, a table, benches, barrels.</summary>
-        public static AssetMesh Tavern() => Cached("tavern", () =>
+        /// <summary>Stage 32 (report «корчма виглядає дивно: певні елементи літають в повітрі, а вхід вище в повітрі»): the
+        /// table, the benches and the barrels stood outside the stone base, on the bare ground beside it, so on any slope
+        /// they hung in the air; the sign hung off a thin pole. Now the base reaches forward into a stone terrace with
+        /// the table and the benches on it, the barrels stand on the base at the side, the sign hangs on a bracket on the
+        /// wall, and the foundation under it is as big as the terrace (BuildingView.FoundationOf). Steps lead up to the
+        /// door when the ground in front is lower (BuildingView.Steps32).</summary>
+        public static AssetMesh Tavern() => Cached("tavern32", () =>
         {
             var b = new MeshBuilder { TwoSided = true };
             int log = b.Col(Log), logDark = b.Col(LogDark), plank = b.Col(Plank), stone = b.Col(Stone), stoneDark = b.Col(StoneDark);
@@ -89,7 +146,7 @@ namespace VillageLife.Graphics
             int sign = b.Col(new Color(0.78f, 0.62f, 0.30f)), mug = b.Col(new Color(0.95f, 0.85f, 0.40f)), lamp = b.Col(new Color(1f, 0.8f, 0.45f), 0.2f, 2.4f);
             int barrel = b.Col(new Color(0.50f, 0.33f, 0.18f)), hoop = b.Col(Iron, 0.4f);
             const float hx = 2.6f, hz = 2.0f, wallH = 3.6f;
-            b.Box(new Vector3(0f, -0.05f, 0f), new Vector3(hx * 2f + 0.3f, 0.5f, hz * 2f + 0.3f), stoneDark, stone);
+            b.Box(new Vector3(0.2f, -0.05f, 0.55f), new Vector3(hx * 2f + 1.1f, 0.5f, hz * 2f + 1.4f), stoneDark, stone);   // Stage 32: base + terrace
             b.Box(new Vector3(0f, 0.2f + wallH * 0.5f, 0f), new Vector3(hx * 2f - 0.2f, wallH, hz * 2f - 0.2f), logDark);
             for (int i = 0; i < 10; i++)
             {
@@ -115,15 +172,20 @@ namespace VillageLife.Graphics
             }
             b.Box(new Vector3(hx + 0.02f, 1.4f, 0f), new Vector3(0.1f, 0.5f, 0.7f), win);
             b.Box(new Vector3(-hx - 0.02f, 2.9f, 0.6f), new Vector3(0.1f, 0.45f, 0.6f), win);
-            b.Beam(new Vector3(1.0f, 2.3f, hz + 0.1f), new Vector3(1.0f, 2.3f, hz + 0.9f), 0.05f, 4, logDark);
-            b.Box(new Vector3(1.0f, 1.95f, hz + 0.75f), new Vector3(0.06f, 0.5f, 0.7f), sign);
-            b.Cylinder(new Vector3(1.05f, 1.8f, hz + 0.75f), 0.1f, 0.1f, 0.25f, 6, mug);
+            b.Box(new Vector3(1.0f, 2.3f, hz + 0.3f), new Vector3(0.08f, 0.08f, 0.6f), logDark);   // Stage 32: a short bracket on the wall
+            b.Box(new Vector3(1.0f, 2.0f, hz + 0.5f), new Vector3(0.06f, 0.5f, 0.6f), sign);
+            b.Cylinder(new Vector3(1.05f, 1.85f, hz + 0.5f), 0.1f, 0.1f, 0.25f, 6, mug);
             foreach (float x in new[] { -0.85f, 0.85f }) b.Octa(new Vector3(x, 2.0f, hz + 0.2f), 0.12f, lamp);
-            b.Box(new Vector3(-1.7f, 0.55f, hz + 0.75f), new Vector3(1.2f, 0.08f, 0.5f), plank);
-            b.Beam(new Vector3(-1.7f, 0.1f, hz + 0.75f), new Vector3(-1.7f, 0.55f, hz + 0.75f), 0.07f, 4, logDark);
-            b.Box(new Vector3(-1.7f, 0.35f, hz + 0.3f), new Vector3(1.1f, 0.06f, 0.22f), plank);
-            b.Box(new Vector3(-1.7f, 0.35f, hz + 1.2f), new Vector3(1.1f, 0.06f, 0.22f), plank);
-            for (int i = 0; i < 2; i++) Barrel(b, new Vector3(hx + 0.35f, 0.1f, -0.6f + i * 0.75f), barrel, hoop);
+            // Stage 32: the table and its benches on the terrace (top of the base: y = 0.2)
+            b.Box(new Vector3(-1.7f, 0.85f, hz + 0.75f), new Vector3(1.2f, 0.08f, 0.5f), plank);
+            b.Beam(new Vector3(-1.7f, 0.2f, hz + 0.75f), new Vector3(-1.7f, 0.85f, hz + 0.75f), 0.07f, 4, logDark);
+            foreach (float bz in new[] { hz + 0.35f, hz + 1.15f })
+            {
+                b.Box(new Vector3(-1.7f, 0.52f, bz), new Vector3(1.1f, 0.06f, 0.22f), plank);
+                b.Box(new Vector3(-2.15f, 0.36f, bz), new Vector3(0.06f, 0.32f, 0.16f), logDark);
+                b.Box(new Vector3(-1.25f, 0.36f, bz), new Vector3(0.06f, 0.32f, 0.16f), logDark);
+            }
+            for (int i = 0; i < 2; i++) Barrel(b, new Vector3(hx + 0.42f, 0.2f, -0.6f + i * 0.75f), barrel, hoop);   // Stage 32: on the base
             return b.Build("Tavern");
         });
 

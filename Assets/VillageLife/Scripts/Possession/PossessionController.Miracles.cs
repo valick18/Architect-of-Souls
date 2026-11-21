@@ -301,6 +301,7 @@ namespace VillageLife.Possession
             }
             if (!ok) { if (msg != null) Flash(msg); return; }
             if (powers != null) powers.TrySpend(def.Cost);
+            _settlements.MessiahDeed34(me, def.Kind.ToString());   // Stage 34: good miracles seen by the people make a messiah
             _miracleCooldown = 4f;
             _actionHold = 1.6f;
             if (def.Kind != MiracleKind.Resurrect && def.Kind != MiracleKind.Sermon)   // they report their witnesses themselves

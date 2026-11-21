@@ -161,6 +161,10 @@ namespace VillageLife.Settlements
         public Vector3 WaterShore;
         /// <summary>Stage 24: the square round the fire (0 grass, 1 trodden earth, 2 stone, 3 paved square, 4 main square).</summary>
         public int PlazaLevel;
+        /// <summary>Stage 34: the market (ярмарок): its place (0 = none yet), how far it is built (1 = done), its stalls.</summary>
+        public UnityEngine.Vector3 Market34;
+        public float MarketBuilt34;
+        public int MarketStalls34;
         /// <summary>Stage 25: the village campfire (SettlementManager.Hearth): 0 unlit, 1 burning, 2 embers, 3 cleared for good.</summary>
         public int HearthState;
         /// <summary>Stage 25: game minutes the fire still burns / the embers still glow; lighting progress 0..1.</summary>

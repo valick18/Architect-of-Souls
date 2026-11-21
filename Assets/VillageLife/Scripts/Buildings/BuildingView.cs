@@ -131,6 +131,7 @@ namespace VillageLife.Buildings
             if (_partial != null) Destroy(_partial);
             All.Remove(this);
             if (_planet != null) _planet.TerrainChanged -= HandleTerrainChanged;
+            if (Data != null) Walkways.RemovePlatform31(Data.Id);   // Stage 31
         }
 
         void HandleTerrainChanged(Vector3 center, float radius)
@@ -154,9 +155,9 @@ namespace VillageLife.Buildings
                 case BuildingType.Watchtower: hx = 1.45f; hz = 1.45f; return;
                 case BuildingType.Workshop: hx = 2.45f; hz = 1.9f; return;
                 case BuildingType.Granary: hx = 1.8f; hz = 2.8f; return;
-                case BuildingType.Shrine: hx = 1.95f; hz = 1.95f; round = true; return;
+                case BuildingType.Shrine: hx = 1.7f; hz = 2.2f; return;   // Stage 31: the church stands on a long stone plinth
                 case BuildingType.Smithy: hx = 2.45f; hz = 1.95f; return;
-                case BuildingType.Tavern: hx = 2.85f; hz = 2.25f; return;
+                case BuildingType.Tavern: hx = 3.35f; hz = 3.4f; return;   // Stage 32: the base and the terrace in front
                 case BuildingType.Barn: hx = 2.95f; hz = 2.35f; return;
                 case BuildingType.Windmill: hx = 1.9f; hz = 1.9f; round = true; return;   // Stage 18
                 case BuildingType.Watermill: hx = 2.3f; hz = 1.9f; return;   // Stage 21
@@ -176,6 +177,20 @@ namespace VillageLife.Buildings
 
         /// <summary>Samples the ground and places the building on the highest point; rebuilds foundation and site.</summary>
         void Fit()
+        {
+            Walkways.IgnorePlatforms31 = true;   // Stage 31: the foundation is fitted to the bare ground (not to a field top)
+            try { FitOnGround(); }
+            finally { Walkways.IgnorePlatforms31 = false; }
+            // Stage 31: the top of a field is the ground for the people inside it (Walkways.TryPlatformTop31)
+            if (Data.Type == BuildingType.Farm && _planet != null)
+                Walkways.SetPlatform31(Data.Id, _up, _rot * Vector3.right, _rot * Vector3.forward, FieldHalf31, FieldHalf31,
+                                       _maxH + TopOffset + FieldTop31);
+        }
+
+        const float FieldHalf31 = 3.75f;   // the soil slab of AssetLibrary.FarmPlot (3.8) a little inside the fence
+        const float FieldTop31 = 0.13f;    // the slab top (0.1) and half the furrows (0.18)
+
+        void FitOnGround()
         {
             int level = Mathf.Max(1, Data.UnderConstruction ? Data.TargetLevel : Data.Level);
             FoundationOf(Data.Type, level, out float hx, out float hz, out bool round, out _);
@@ -251,12 +266,39 @@ namespace VillageLife.Buildings
             FoundationOf(Data.Type, level, out float hx, out float hz, out bool round, out bool earth);
             if (_plinth != null) Destroy(_plinth);
             _plinth = AssetLibrary.Plinth(hx, hz, Depth, round, earth).Spawn("Foundation", transform);
+            if (!earth) Steps32(hz);   // Stage 32: steps up to a door above the ground
             if (_yard30 != null) Destroy(_yard30);
             _yard30 = null;
             if (YardOf30(level, out float yx, out float yz, out bool yRound) && _maxH - _yardMinH > 0.12f)   // flat ground: no bank
             {
                 _yard30 = AssetLibrary.Plinth(yx, yz, (_maxH - _yardMinH) + TopOffset + BottomExtra, yRound, true).Spawn("YardBank30", transform);
                 _yard30.transform.localPosition = new Vector3(0f, -0.05f, 0f);   // just under the house's own foundation
+            }
+        }
+
+        /// <summary>
+        /// Stage 32 (report «вхід вище в повітрі»): a building stands on the highest ground of its place, so on a slope its
+        /// door was up to a metre above the ground in front of it, with no way up. When the ground in front of the door
+        /// (the +Z side, towards the village) is more than 0.2 lower than the floor, stone steps lead down to it. They are
+        /// part of the foundation (rebuilt with it).
+        /// </summary>
+        void Steps32(float hz)
+        {
+            if (_plinth == null || _planet == null || Data == null) return;
+            if (Data.Type == BuildingType.Farm || Data.Type == BuildingType.Pen || Data.Type == BuildingType.Garden) return;
+            Vector3 front = transform.TransformPoint(new Vector3(0f, 0f, hz + 0.55f));
+            _planet.TryGetGround(_planet.DirectionOf(front), out var g, out _);
+            float drop = -transform.InverseTransformPoint(g).y;
+            if (drop < 0.2f || drop > 2.5f) return;
+            int count = Mathf.Clamp(Mathf.RoundToInt(drop / 0.22f), 1, 8);
+            float stepH = drop / (count + 1);
+            var mat = VillageLife.Core.MaterialFactory.Get(new Color(0.55f, 0.53f, 0.5f), 0.1f);
+            for (int i = 0; i < count; i++)
+            {
+                float top = -(i + 1) * stepH, bottom = -drop - 0.15f;
+                float h = top - bottom;
+                float z = hz + 0.18f + i * 0.34f;
+                VillageLife.Core.PrimitiveFactory.Create("Step", PrimitiveType.Cube, _plinth.transform, new Vector3(0f, bottom + h * 0.5f, z), new Vector3(1.3f, h, 0.36f), mat);
             }
         }
 
@@ -301,6 +343,7 @@ namespace VillageLife.Buildings
                 Refresh();
             }
             UpdatePeek();   // «Зазирнути всередину»: roof and upper walls cut away (BuildingView.Peek, HousePeek)
+            NoteWell33();   // Stage 33: villagers drinking here draw water with the windlass
         }
 
         void Refresh()
@@ -583,7 +626,7 @@ namespace VillageLife.Buildings
             for (int i = 0; i < _logs.Length; i++) _logs[i].SetActive(i < shown);
             float food = Mathf.Clamp01(_data.Stock.Food / 30f);
             _basket.SetActive(_data.Stock.Food >= 1f && !stored);
-            _basket.transform.localScale = Vector3.one * (0.7f + 0.6f * food);
+            _basket.transform.localScale = Vector3.one * (0.85f + 0.45f * food);   // Stage 32: the new basket (a little smaller than the old tub)
         }
     }
 }

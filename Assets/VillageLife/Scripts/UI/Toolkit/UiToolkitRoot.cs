@@ -82,6 +82,35 @@ namespace VillageLife.UI.Toolkit
         {
             SyncScale();
             TextInputFocus.Tick(Root);   // Stage 30: keyboard navigation never focuses a text field; a click elsewhere leaves it
+            RaiseNewlyShown31();          // Stage 31: a window that has just been opened is drawn above the others
+        }
+
+        // Stage 31 (bug report «натискаючи на елементи зліва у вкладці вікна не всі відкриваються»): every window is built
+        // once, at its place in the root, and later only shown or hidden. A window built early (technologies, chronicle,
+        // prayers) therefore opened BEHIND a window built later (good and evil, races, statues) that was already open, so
+        // the click in the «Вікна» menu seemed to do nothing. Now a window that becomes visible is brought to the front
+        // once; after that a click on any window still brings that one up (Window() below).
+        public const string WindowClass31 = "vl-window31";
+        readonly HashSet<VisualElement> _shown31 = new HashSet<VisualElement>();
+        readonly List<VisualElement> _raise31 = new List<VisualElement>();
+
+        void RaiseNewlyShown31()
+        {
+            var root = Root;
+            if (root == null) return;
+            _raise31.Clear();
+            int n = root.childCount;
+            for (int i = 0; i < n; i++)
+            {
+                var c = root[i];
+                if (c == null || !c.ClassListContains(WindowClass31)) continue;
+                bool vis = c.style.display.value != DisplayStyle.None;
+                bool was = _shown31.Contains(c);
+                if (vis && !was) { _shown31.Add(c); _raise31.Add(c); }
+                else if (!vis && was) _shown31.Remove(c);
+            }
+            for (int i = 0; i < _raise31.Count; i++) _raise31[i].BringToFront();
+            if (_shown31.Count > 0) _shown31.RemoveWhere(e => e == null || e.parent != root);
         }
 
         void SyncScale()
@@ -129,6 +158,7 @@ namespace VillageLife.UI.Toolkit
         public static VisualElement Window(string title, Action onClose, float width)
         {
             var w = new VisualElement();
+            w.AddToClassList(WindowClass31);   // Stage 31: raised above the others when it is opened
             w.style.position = Position.Absolute;
             w.style.width = width;
             w.style.backgroundColor = PanelBg;

@@ -81,6 +81,37 @@ namespace VillageLife.Villagers.AI
             return _planet.IsWater(p) ? target : p;
         }
 
+        /// <summary>Stage 33: a place among the rows of a field round its centre (0.9-2.5 units from it).</summary>
+        public Vector3 FieldSpot33(Vector3 center, int seed)
+        {
+            Vector3 up = center.normalized;
+            SphericalMath.TangentBasis(up, out var t1, out var t2);
+            int s = Mathf.Abs(seed);
+            float a = s * 2.39996f;
+            float r = 0.9f + (s * 37 % 17) / 17f * 1.6f;
+            Vector3 p = (up + (t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a)) * (r / _planet.Radius)).normalized;
+            return _planet.IsWater(p) ? up : p;
+        }
+
+        /// <summary>Stage 33 (report «житель застряг у школі»): the yard of the school lay on a ring round its door, so half of
+        /// the places were inside the walls and the children walked into them for hours. Now the places are rows in front
+        /// of the door, away from the building; the teacher stands at the door facing them.</summary>
+        public Vector3 YardSpot33(BuildingData b, int seed, bool teacher)
+        {
+            Vector3 center = b.Position.normalized;
+            Vector3 up = b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition.normalized : center;
+            SphericalMath.TangentBasis(up, out var t1, out _);
+            Vector3 outward = Vector3.ProjectOnPlane(up - center, up);
+            if (outward.sqrMagnitude < 1e-12f) outward = t1;
+            outward.Normalize();
+            Vector3 side = Vector3.Cross(up, outward).normalized;
+            int s = Mathf.Abs(seed);
+            float d = teacher ? 0.7f : 0.8f + (s % 3) * 0.35f;   // Stage 34: at the door; the lesson itself is inside (BuildingView.TrySchoolSeat34)
+            float l = teacher ? 0.5f : ((s % 5) - 2) * 0.4f;
+            Vector3 p = (up + (outward * d + side * l) * (1f / _planet.Radius)).normalized;
+            return _planet.IsWater(p) ? up : p;
+        }
+
         public Vector3 BuildSpot(BuildingData b, int seed) => AroundPoint(b.Position, BuildingCatalog.Footprint(b.Type) + 0.9f, seed);
 
         public ActionChoice Best(VillagerData v, IVillageContext c, SpeciesDefinition sp)
@@ -485,7 +516,8 @@ namespace VillageLife.Villagers.AI
                 if (c.DangerAt(node.Position) > 0f && v.Traits.Bravery < 0.7f) continue;
                 if (night && SphericalMath.ArcDistance(node.Position, c.Camp, _planet.Radius) > darkReach) continue;
                 best.NodeId = node.Id;
-                best.Target = Approach(node.Position, v.Position, 1.1f);
+                // Stage 33: a harvest is gathered among the rows of the field, not in its middle
+                best.Target = node.Crop >= 0 ? FieldSpot33(node.Position, v.Id * 7 + v.WorkUnitsDone) : Approach(node.Position, v.Position, 1.1f);
                 best.Score = s;
             }
             return best;
@@ -598,7 +630,7 @@ namespace VillageLife.Villagers.AI
             if (v.Profession == Profession.Scholar && c.IsSchoolHours(v.Position))
             {
                 var school = c.FindSchool(v.Position, c.Radius * 2.5f);
-                if (school != null) { ch.BuildingId = school.Id; ch.Target = AroundPoint(school.DoorPosition, 1.3f, v.Id + 7); ch.Score = s; return ch; }
+                if (school != null) { ch.BuildingId = school.Id; ch.Target = YardSpot33(school, v.Id + 7, true); ch.Score = s; return ch; }
             }
             // Stage 30: grown-ups study at home (or in a ring round the camp), not all at the campfire
             ch.Target = v.HomeBuildingId >= 0 ? AroundPoint(c.SleepSpot(v), 1.6f, v.Id + 31) : AroundPoint(c.Camp, 3.2f + (v.Id % 5) * 1.1f, v.Id + 31);
@@ -619,7 +651,7 @@ namespace VillageLife.Villagers.AI
             var school = c.FindSchool(v.Position, c.Radius * 2.5f);
             if (school == null || c.DangerAt(school.Position) > 0f) return ch;
             ch.BuildingId = school.Id;
-            ch.Target = AroundPoint(school.DoorPosition, 1.0f + (v.Id % 6) * 0.7f, v.Id + 53);   // Stage 30: the whole yard, not 2 units of it
+            ch.Target = YardSpot33(school, v.Id + 53, false);   // Stage 33: rows in the yard in front of the door, never inside the walls   // Stage 30: the whole yard, not 2 units of it
             ch.Score = stage == LifeStage.Child ? 0.58f + 0.2f * v.Traits.Curiosity : 0.36f + 0.2f * v.Traits.Intelligence;
             if (stage == LifeStage.Teen && v.Profession != Profession.None) ch.Score *= 0.6f;
             return ch;

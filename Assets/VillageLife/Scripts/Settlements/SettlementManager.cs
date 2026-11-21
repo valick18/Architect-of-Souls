@@ -198,11 +198,8 @@ namespace VillageLife.Settlements
             for (int i = 0; i < shore.Count; i++)
             {
                 WorldDecorator.CreateWaterPoint(root.transform, _planet, CreateNode(rt, ResourceType.Water, shore[i], 0f, 0f));
-                if (i < 3)
-                {
-                    Vector3 spot = ShoreUtil.SnapToShore(_planet.Data, shore[i], 8f, 0.7f);   // Stage 12: right at the water edge
-                    WorldDecorator.CreateFishingSpot(root.transform, _planet, CreateNode(rt, ResourceType.Fish, spot, 25f, 12f));
-                }
+                // Stage 32 (report «рибальські місця повинні будуватись поселенцями за ресурси»): no free fishing docks at
+                // the founding any more; the villagers build them from wood (SettlementManager.Stage32.PlanFishingDocks32)
             }
             s.HasWater = shore.Count > 0;
             foreach (var z in SiteSurvey.PlaceDangers(_planet.Data, s.Center, rng, shore))
@@ -334,6 +331,8 @@ namespace VillageLife.Settlements
 
         // ---------- simulation ----------
 
+        readonly List<SettlementRuntime> _loop32 = new List<SettlementRuntime>();
+
         void OnTick(float minutes)
         {
             using var perf = new PerfScope(PerfProbe.Simulation);   // Stage 30: profiling
@@ -365,6 +364,7 @@ namespace VillageLife.Settlements
             TickFirefight(minutes);   // Stage 14: villagers put out house fires
             TickHearths(minutes);     // Stage 25: the campfire, small fires, arson
             TickCaravans(minutes);
+            TickJobs34(minutes);   // Stage 34: porters, the market, planting trees
             TickCampaigns(minutes);   // Stage 10: warbands, battles, fistfights
             TickCaptives(minutes);    // prisoners at the stake, freed prisoners walking home
             SeparateCrowds();         // Stage 25: people never stand inside each other (fights included)
@@ -372,7 +372,12 @@ namespace VillageLife.Settlements
             if (_hourTimer >= 60f)
             {
                 _hourTimer = 0f;
-                foreach (var rt in _runtimes)
+                // Stage 32 (report 20261121_143212: «InvalidOperationException: Collection was modified» in OnTick): the
+                // hourly work may found a settlement (migrants, Village30) and add it to _runtimes while this loop ran
+                // over it. The rest of that tick (diplomacy, war, captives, statues) was lost. Now a snapshot is walked.
+                _loop32.Clear();
+                _loop32.AddRange(_runtimes);
+                foreach (var rt in _loop32)
                 {
                     if (rt.Population == 0) { CheckWarnings(rt, time.Day); continue; }
                     HourlyLife(rt);
@@ -398,7 +403,9 @@ namespace VillageLife.Settlements
             if (time.Day != _lastDay)
             {
                 _lastDay = time.Day;
-                foreach (var rt in _runtimes) { DailyWeather(rt, time.Season); if (rt.Population > 0) { DailyEvents(rt, time.Season); DailyFood(rt); } }
+                _loop32.Clear();
+                _loop32.AddRange(_runtimes);   // Stage 32: the same for the daily events
+                foreach (var rt in _loop32) { DailyWeather(rt, time.Season); if (rt.Population > 0) { DailyEvents(rt, time.Season); DailyFood(rt); } }
                 DailyDiplomacy(time.Day); // may found settlements: must stay outside the loop over _runtimes
                 DailyWars(time.Day);       // Stage 8: peace, tribute, conquest (may move villagers)
                 DailyCouncil(time.Day);    // Stage 8: chiefs, policy, research, alliances, declarations of war

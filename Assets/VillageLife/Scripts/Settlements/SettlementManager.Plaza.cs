@@ -147,7 +147,16 @@ namespace VillageLife.Settlements
             if (IsPaved(rt, d)) return true;   // Stage 25: the paved village
             for (int k = 0; k < YardCount(s); k++) if (SphericalMath.ArcDistance(d, YardCenter(s, k), R) < YardRadius(s, k) + 1.2f) return true;
             if (s.HasPasture && SphericalMath.ArcDistance(d, s.Pasture, R) < PastureRadiusOf(s) + 0.5f) return true;
+            if (InCemetery32(s, d, 1.2f)) return true;   // Stage 32: nothing grows in the cemetery
             return false;
+        }
+
+        /// <summary>Stage 32 (report «дерево росте на кладбиші»): inside the fence of the cemetery (plus a margin).</summary>
+        bool InCemetery32(SettlementData s, Vector3 d, float margin)
+        {
+            if (s == null || !s.HasCemetery) return false;
+            float r = Mathf.Max(VillageLife.Villagers.CemeteryView.FenceRadius, s.CemeteryRadius);
+            return SphericalMath.ArcDistance(d, s.Cemetery, _planet.Data.Radius) < r + margin;
         }
 
         /// <summary>Hourly: built ground is cleared (one or two trees an hour on a building site, the rest at once).</summary>
@@ -172,7 +181,7 @@ namespace VillageLife.Settlements
                 }
                 bool square = plazaR > 0f && SphericalMath.ArcDistance(n.Position, s.Center, R) < plazaR + 0.5f
                               || n.Type != ResourceType.Stone && IsPaved(rt, n.Position);   // Stage 25: nothing grows on the paving
-                bool deck = Walkways.Covers(n.Position, R);
+                bool deck = Walkways.Covers(n.Position, R) || (n.Type != ResourceType.Stone && InCemetery32(s, n.Position, 1.2f));   // Stage 32: trees in the cemetery go
                 if (on == null && !square && !deck) continue;
                 if (on == null && n.Type == ResourceType.Stone && !square) continue;
                 if (on != null && on.UnderConstruction && on.Level == 0)
@@ -305,9 +314,13 @@ namespace VillageLife.Settlements
             switch (level)
             {
                 case 1: palette = new[] { new Color(0.50f, 0.40f, 0.28f), new Color(0.45f, 0.36f, 0.25f), new Color(0.40f, 0.33f, 0.24f) }; break;
-                case 2: palette = new[] { new Color(0.58f, 0.56f, 0.52f), new Color(0.50f, 0.48f, 0.45f), new Color(0.40f, 0.38f, 0.36f) }; break;
-                case 3: palette = new[] { new Color(0.66f, 0.63f, 0.58f), new Color(0.55f, 0.53f, 0.49f), new Color(0.38f, 0.36f, 0.34f) }; break;
-                default: palette = new[] { new Color(0.72f, 0.68f, 0.60f), new Color(0.55f, 0.36f, 0.28f), new Color(0.36f, 0.35f, 0.34f), new Color(0.60f, 0.58f, 0.54f) }; break;
+                // Stage 31 (bug report «камяний пол у поселенні потрібно зробити більш красивішим»): the stone levels were two
+                // strongly different greys laid as a big checkerboard (2 rings x 3 segments), which read as dark and light
+                // squares all over the village. Now six close, warm tones: 0 the stone, 1 a warm stone, 2 the kerb and the
+                // ring round the fire, 3 a cool stone, 4 the joints between courses, 5 the accent of the main square.
+                case 2: palette = new[] { new Color(0.62f, 0.59f, 0.54f), new Color(0.60f, 0.55f, 0.48f), new Color(0.40f, 0.37f, 0.34f), new Color(0.56f, 0.56f, 0.55f), new Color(0.50f, 0.47f, 0.43f), new Color(0.66f, 0.60f, 0.52f) }; break;
+                case 3: palette = new[] { new Color(0.72f, 0.68f, 0.62f), new Color(0.70f, 0.63f, 0.55f), new Color(0.42f, 0.39f, 0.36f), new Color(0.65f, 0.64f, 0.62f), new Color(0.58f, 0.54f, 0.49f), new Color(0.74f, 0.66f, 0.56f) }; break;
+                default: palette = new[] { new Color(0.76f, 0.72f, 0.64f), new Color(0.73f, 0.66f, 0.57f), new Color(0.42f, 0.39f, 0.36f), new Color(0.69f, 0.68f, 0.65f), new Color(0.61f, 0.57f, 0.51f), new Color(0.66f, 0.45f, 0.34f) }; break;
             }
             const float step = 0.8f;
             int rings = Mathf.Max(3, Mathf.CeilToInt(paved / step));
@@ -389,6 +402,14 @@ namespace VillageLife.Settlements
             }
         }
 
+        /// <summary>Stage 31: a natural mix of stones: mostly the stone, some warm, some cool, rarely a darker one.</summary>
+        static int Mottle31(int h, bool dark)
+        {
+            if (dark) return 4;
+            int k = h % 10;
+            return k < 6 ? 0 : k < 8 ? 1 : 3;
+        }
+
         /// <summary>Stage 25: which stone a piece of the paving gets (index into the palette).</summary>
         static int PaveTone(int level, int ring, int seg, int rings, float r, float square, int seed)
         {
@@ -399,24 +420,24 @@ namespace VillageLife.Settlements
                 case 1:   // trodden earth in patches, darker at the edge
                     if (edge) return 2;
                     return h % 5 == 0 ? 1 : 0;
-                case 2:   // cobbles: three tones mottled, a dark border
+                case 2:   // Stage 31: cobbles: mottled close tones, a few darker stones, a dark border
                     if (edge) return 2;
-                    return h % 7 == 0 ? 2 : h % 3 == 0 ? 1 : 0;
-                case 3:   // paved stone: blocks in courses; light and dark rings on the square, a kerb
+                    return Mottle31(h, h % 13 == 0);
+                case 3:   // Stage 31: dressed stone in courses round the square (a thin joint every third ring), a kerb
                     if (edge) return 2;
                     if (r < 1.7f) return 2;                          // a stone ring round the fire
-                    if (r < square) return (int)(r / 1.4f) % 2 == 0 ? 0 : 1;
-                    return ((ring / 2) + (seg / 3)) % 2 == 0 ? (h % 6 == 0 ? 1 : 0) : (h % 6 == 0 ? 0 : 1);
-                default:  // the main square with a sun pattern; the streets of pale and grey stone
+                    if (r < square) return ring % 4 == 0 ? 4 : (h % 4 == 0 ? 5 : 0);   // the square: pale rings with warm stones
+                    return ring % 3 == 0 ? 4 : Mottle31(h, false);
+                default:  // Stage 31: the main square: a soft sun of warm stone, a terracotta border; streets in courses
                     if (edge) return 2;
                     if (r < 1.7f) return 2;
                     if (r < square)
                     {
-                        if (r > square - 2.2f) return (seg / 2) % 2 == 0 ? 1 : 0;   // a border of red and pale stone
-                        return ((seg / 5) + ring) % 2 == 0 ? 0 : 1;
+                        if (r > square - 1.6f) return (seg / 2) % 2 == 0 ? 5 : 0;   // a border of terracotta and pale stone
+                        return ((seg / 6) % 2 == 0) ? (ring % 4 == 0 ? 4 : 0) : (ring % 4 == 0 ? 4 : 1);   // rays of pale and warm stone
                     }
                     if (r < square + 0.8f) return 2;                  // a dark band round the square
-                    return ((ring / 2) + (seg / 3)) % 2 == 0 ? (h % 5 == 0 ? 0 : 3) : (h % 5 == 0 ? 3 : 0);
+                    return ring % 3 == 0 ? 4 : Mottle31(h, false);
             }
         }
 

@@ -24,6 +24,7 @@ namespace VillageLife.Settlements
             PlanFamilyHomes(rt);   // Stage 23: every family builds its own home (with the parents' help)
             var s = rt.Data;
             GrowTerritory6B(rt);   // Fix pack 6B: the territory widens with the population
+            PlanStage32(rt);       // Stage 32: fishing docks from wood, level ground that follows the territory
             if (TryPlanUrgentWell(rt)) return;   // Fix pack 6B: thirst first: a well even while another project is open
             foreach (var b in s.Buildings) if (b.UnderConstruction && !b.OrderedByGod && b.OwnerFamilyId < 0) return; // one own project at a time
             int pop = rt.Population;

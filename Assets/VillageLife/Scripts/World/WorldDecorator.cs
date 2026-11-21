@@ -258,6 +258,15 @@ namespace VillageLife.World
 
         public static void CreateWaterPoint(Transform parent, Planet planet, ResourceNode node)
         {
+            // Stage 32 (report «для чого стільки води біля берега щоб пити людям?»): by the sea, a lake or a river people
+            // drink straight from the water, so the shore gets no spring pools any more (up to eight of them lined the coast
+            // of every village). The drinking place stays (an invisible node at the water edge, so the villagers know where
+            // to go); only a place with no open water near it keeps a visible spring.
+            if (ShoreUtil.NearestWater(planet.Data, node.Position, 9f, out _, out _))
+            {
+                node.Position = ShoreUtil.SnapToShore(planet.Data, node.Position, 9f, 0.6f);
+                return;
+            }
             var rng = new System.Random(node.Id);
             node.Position = ShoreUtil.SpringSpot(planet.Data, node.Position, 4f);   // Stage 25: sea coast: fresh spring on land, set back from the sea
             var t = Anchor(parent, planet, node.Position, rng, "WaterAccess", 1f, 1f);

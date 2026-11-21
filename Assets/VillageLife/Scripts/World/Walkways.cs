@@ -63,5 +63,47 @@ namespace VillageLife.World
         }
 
         public static bool Covers(Vector3 dir, float planetRadius) => TryHeight(dir, planetRadius, out _);
+
+        // ------------------------------------------------------------------ Stage 31: raised fields
+        // Bug report «в текстури поля входе» (the god in a girl's body stood knee-deep in the furrows of a field): a field
+        // is a flat soil slab put on the HIGHEST ground point of its square (BuildingView.Fit) with an earth bank under
+        // the low side, but people inside it followed the terrain under the slab, so on any slope their legs went into
+        // the soil and the furrows. A field now registers its top surface here and Planet.TryGetGround puts people (and
+        // anything else placed on the ground) on that surface inside the square. Not saved: rebuilt by the views.
+        public struct Platform31 { public int Owner; public Vector3 Center, Right, Fwd; public float HalfX, HalfZ, Top; }
+        static readonly List<Platform31> Platforms31 = new List<Platform31>();
+        /// <summary>True while a building samples the bare ground for its own foundation.</summary>
+        public static bool IgnorePlatforms31;
+
+        /// <summary>The top of a raised square (distance from the planet centre); owner = the view that made it.</summary>
+        public static void SetPlatform31(int owner, Vector3 centerDir, Vector3 right, Vector3 fwd, float halfX, float halfZ, float top)
+        {
+            RemovePlatform31(owner);
+            Platforms31.Add(new Platform31 { Owner = owner, Center = centerDir.normalized, Right = right.normalized, Fwd = fwd.normalized, HalfX = halfX, HalfZ = halfZ, Top = top });
+        }
+
+        public static void RemovePlatform31(int owner)
+        {
+            for (int i = Platforms31.Count - 1; i >= 0; i--) if (Platforms31[i].Owner == owner) Platforms31.RemoveAt(i);
+        }
+
+        /// <summary>Distance from the planet centre of the raised surface at dir; false outside every raised square.</summary>
+        public static bool TryPlatformTop31(Vector3 dir, float planetRadius, out float top)
+        {
+            top = 0f;
+            if (IgnorePlatforms31 || Platforms31.Count == 0) return false;
+            dir.Normalize();
+            bool found = false;
+            for (int i = 0; i < Platforms31.Count; i++)
+            {
+                var p = Platforms31[i];
+                Vector3 d = (dir - p.Center) * planetRadius;
+                if (d.sqrMagnitude > 100f) continue;
+                if (Mathf.Abs(Vector3.Dot(d, p.Right)) > p.HalfX || Mathf.Abs(Vector3.Dot(d, p.Fwd)) > p.HalfZ) continue;
+                if (!found || p.Top > top) top = p.Top;
+                found = true;
+            }
+            return found;
+        }
     }
 }

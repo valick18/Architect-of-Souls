@@ -230,6 +230,11 @@ namespace VillageLife.Settlements
         {
             float R = _planet.Radius;
             int seed = v.Id * 7 + (int)(Now / 30.0);
+            // Stage 34 (report «люди мають ходити в пекарню за хлібом»): while there is bread, every third meal is fetched at the bakery
+            if (seed % 3 == 0 && Stock != null && Stock.GetFood(VillageLife.Economy.FoodKind.Bread) >= 1f)
+                foreach (var bk in Data.Buildings)
+                    if (bk != null && bk.Type == BuildingType.Bakery && bk.Usable && !bk.Burned && bk.DoorPosition.sqrMagnitude > 0.5f)
+                        return SphericalMath.MoveTowards(bk.DoorPosition.normalized, bk.Position.normalized, -(1.1f + (seed % 4) * 0.45f) / R);
             int rings = Mathf.Clamp(1 + Population / 14, 2, 10);
             float r = 1.4f + (seed % rings) * 0.8f;
             BuildingData store = null;
@@ -315,9 +320,21 @@ namespace VillageLife.Settlements
             {
                 if (b == null || b.Type != BuildingType.School || !b.Usable || b.Burned) continue;
                 float d = SphericalMath.ArcDistance(from, b.Position, _planet.Radius);
-                if (d < bestDist) { best = b; bestDist = d; }
+                if (d >= maxDistance) continue;
+                // Stage 31: with several schools the pupils spread out: each pupil already there counts as 3 units of way
+                d += 3f * PupilsAt31(b);
+                if (d < bestDist || best == null) { best = b; bestDist = d; }
             }
             return best;
+        }
+
+        /// <summary>Stage 31: how many are studying at this school right now.</summary>
+        int PupilsAt31(BuildingData school)
+        {
+            int n = 0;
+            foreach (var o in Residents)
+                if (o != null && o.Alive && o.Action == ActionType.Study && SphericalMath.ArcDistance(o.Position, school.Position, _planet.Radius) < 6f) n++;
+            return n;
         }
 
         public bool IsSchoolHours(Vector3 dir)

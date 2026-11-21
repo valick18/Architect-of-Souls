@@ -44,6 +44,10 @@ namespace VillageLife.UI
         /// <summary>The list of every statue of the world.</summary>
         public static void OpenList() => Open(null);
 
+        /// <summary>Stage 31: for the «Вікна» menu (● when open, a second click closes).</summary>
+        public static bool IsOpen => Instance != null && Instance._open;
+        public static void Close() { if (Instance != null) Instance._open = false; }
+
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
@@ -101,7 +105,8 @@ namespace VillageLife.UI
             col.style.flexGrow = 1;
             col.style.flexShrink = 1;
             col.Add(UiToolkitRoot.Label(st.Name, 18, UiToolkitRoot.Accent, true));
-            string kind = st.Kind == 0 ? "За велике відкриття" : st.Kind == 1 ? "За захист селища" : "За звитягу";
+            string kind = st.Kind == 0 ? "За велике відкриття" : st.Kind == 1 ? "За захист селища" : st.Kind == 2 ? "За звитягу" :
+                          st.Kind == 3 ? "Месія, що проповідував" : st.Kind == 4 ? "Месія-цілитель" : st.Kind == 5 ? "Месія, що воскрешав" : "Месія, що дарував хліб";   // Stage 34
             col.Add(UiToolkitRoot.Label(kind, 14, UiToolkitRoot.Text, true));
             col.Add(UiToolkitRoot.Label("Поставлена у день " + st.Day + ", рік " + st.Year + " · " + (st.Female ? "їй" : "йому") + " тоді було " + Mathf.FloorToInt(st.AgeYears) + " р.", 13, UiToolkitRoot.TextDim));
             var s = sm.GetSettlement(st.SettlementId);

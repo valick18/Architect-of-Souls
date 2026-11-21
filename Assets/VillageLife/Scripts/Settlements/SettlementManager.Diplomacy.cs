@@ -43,6 +43,11 @@ namespace VillageLife.Settlements
         public string LivestockText30;
         /// <summary>Stage 30: the villagers who go with the carts (away from the village until the caravan is back).</summary>
         public List<int> Escorts30 = new List<int>();
+        /// <summary>Stage 33: the way by land (unit directions: start, turns, end) and the next turn the carts face.</summary>
+        public List<Vector3> Route33 = new List<Vector3>();
+        public Vector3 Heading33;
+        /// <summary>Stage 34: this leg crosses water by boat; on land the people carry the goods in baskets.</summary>
+        public bool ByBoat34;
 
         public float Progress01 => Distance > 0.001f ? Mathf.Clamp01(Travelled / Distance) : 1f;
         public Stockpile Goods => Returning ? Payment : Cargo;
@@ -399,6 +404,7 @@ namespace VillageLife.Settlements
             c.Start = from.normalized;
             c.End = to.normalized;
             c.Distance = SphericalMath.ArcDistance(c.Start, c.End, _planet.Data.Radius);
+            PlanRoute33(c);   // Stage 33: round lakes and seas, not across the water
             c.Travelled = 0f;
             c.Position = c.PreviousPosition = c.Start;
             c.LoadMinutes = Caravan.LoadTime;   // Stage 21: the goods are carried onto the carts first
@@ -475,7 +481,7 @@ namespace VillageLife.Settlements
                 c.Travelled += CaravanSpeed * minutes;
                 if (c.Travelled < c.Distance)
                 {
-                    c.Position = SphericalMath.MoveTowards(c.Start, c.End, c.Travelled / radius);
+                    c.Position = RoutePoint33(c, c.Travelled);   // Stage 33: along the way by land
                     continue;
                 }
                 c.Position = c.End;

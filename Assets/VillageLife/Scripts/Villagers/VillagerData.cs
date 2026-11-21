@@ -65,6 +65,22 @@ namespace VillageLife.Villagers
         public Profession Profession;
         /// <summary>Stage 30: the trade was given by the village (true) or chosen by the player (false).</summary>
         public bool ProfessionAuto30;
+        /// <summary>Stage 33: the trade the people know this person by (a profession, or 100 + the building type of a
+        /// workshop / field), how many days in a row, the workshop worked at last, and whether the god gave the family name.</summary>
+        public int Trade33 = -1;
+        public int TradeDays33;
+        public int TradeLastDay33 = -1;
+        public int TradeBuilding33 = -1;
+        public int TradeBuildingType33 = -1;
+        public int TradeBuildingDay33 = -1;
+        public bool FamilyNameByGod33;
+        /// <summary>Stage 34: what the person carries only to be seen (a basket of grain, flour or bread on the way of the
+        /// bread; -1 nothing), and the good miracles of the god's body in this person that the people saw.</summary>
+        public int VisualCarry34 = -1;
+        public int MessiahDeeds34;
+        public int MessiahWitnesses34;
+        public int MessiahStyle34 = -1;
+        public bool MessiahStatue34;
         public PlayerTask Task = new PlayerTask();
         public float[] SkillXp = new float[SkillInfo.Count];
         public int WorkUnitsDone;

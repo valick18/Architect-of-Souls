@@ -95,6 +95,7 @@ namespace VillageLife.Saving
             // Time first: villager views and the manager's day bookkeeping read it during Restore.
             time.TotalMinutes = Math.Max(0.0, save.TotalMinutes);
             time.TickCount = Math.Max(0L, save.TickCount);
+            ForgetPreviousWorld31();   // Stage 31: nothing of the previous world is shown in the loaded one
             try
             {
                 root.SettlementSystem.Restore(save);
@@ -139,6 +140,7 @@ namespace VillageLife.Saving
             time.SetSpeedIndex(defaults.SpeedIndex);
             try { root.SettlementSystem.ClearAll(); }
             catch (Exception e) { Debug.LogError("[VillageLife] ClearAll failed: " + e); }
+            ForgetPreviousWorld31();   // Stage 31: the chronicle, the toasts and the god's journal of the old world
             ClearAnimals(); VillageLife.Core.GameRoot.Instance?.SettlementSystem?.WrathClear(); VillageLife.God.Trials.Instance?.ClearAll();
             try { AnimalManager.Instance?.SpawnAroundAll(); }
             catch (Exception e) { Debug.LogError("[VillageLife] Spawning animals failed: " + e); }
@@ -149,6 +151,22 @@ namespace VillageLife.Saving
             if (root.CameraRig != null) root.CameraRig.SetLevel(ZoomLevel.Planet);
             Notifications.Post("Нова гра. Планета чекає на життя. Створіть чоловіка й жінку (панель внизу, клавіші M і N).");
             RaiseChanged();
+        }
+
+        /// <summary>Stage 31 (bug report «при створенні нової гри переноситься інформація за попередні ігри»): state that
+        /// lived for the whole run of the program and not in the world: the notifications (toasts at the bottom, the
+        /// chronicle «Літопис», the places a click flies to), the god's journal, the personal prayer cooldowns (keyed by
+        /// ids that a new world reuses) and the cached routes of the walkers (keyed by villager id as well).</summary>
+        static void ForgetPreviousWorld31()
+        {
+            try
+            {
+                Notifications.Clear31();
+                VillageLife.Settlements.SettlementManager.ClearGodDeeds31();
+                VillageLife.God.PrayerSystem.Instance?.ClearPersonal31();
+                VillageLife.Villagers.AI.Pathfinder.ForgetAll();
+            }
+            catch (Exception e) { Debug.LogError("[VillageLife] Forgetting the previous world failed: " + e); }
         }
 
         static void RestoreAnimals(SaveGame save)

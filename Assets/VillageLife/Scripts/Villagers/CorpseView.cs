@@ -338,24 +338,13 @@ namespace VillageLife.Villagers
                 Place(post, new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * r, 0f);
                 if (i == segs - gap) continue;
                 float b = (i + 0.5f) * step;
-                Place(pick, new Vector3(Mathf.Sin(b), 0f, Mathf.Cos(b)) * r * Mathf.Cos(step * 0.5f), b * Mathf.Rad2Deg + 90f);
+                PlaceLow32(pick, new Vector3(Mathf.Sin(b), 0f, Mathf.Cos(b)) * r * Mathf.Cos(step * 0.5f), b * Mathf.Rad2Deg + 90f, seg * 0.5f);   // Stage 32
             }
-            Place(AssetLibrary.CemeteryGate(), new Vector3(0f, 0f, r), 0f);
+            PlaceLow32(AssetLibrary.CemeteryGate(), new Vector3(0f, 0f, r), 0f, 1.6f);   // Stage 32: both pillars reach the ground
             BuildPath(MaterialFactory.Get(new Color(0.62f, 0.58f, 0.50f)));
-            if (r <= FenceRadius + 0.05f)
-            {
-                Place(AssetLibrary.TreeTrunk(2), new Vector3(-4.9f, 0f, 3.5f), 30f);
-                Place(AssetLibrary.TreeCrown(2), new Vector3(-4.9f, 0f, 3.5f), 30f);
-                Place(AssetLibrary.CemeteryBench(), new Vector3(4.9f, 0f, 3.3f), -90f);
-            }
-            else
-            {
-                // Stage 26: inside a grown cemetery every corner may hold graves: the old tree and the bench stand
-                // outside, beside the gate (the bench faces the village)
-                Place(AssetLibrary.TreeTrunk(2), new Vector3(-3.6f, 0f, r + 1.4f), 30f);
-                Place(AssetLibrary.TreeCrown(2), new Vector3(-3.6f, 0f, r + 1.4f), 30f);
-                Place(AssetLibrary.CemeteryBench(), new Vector3(3.5f, 0f, r + 1.0f), 180f);
-            }
+            // Stage 32 (reports «лавочка у заборі, лавочку можна прибрати» and «дерево росте на кладбиші»): the old tree and
+            // the bench of the cemetery are gone; they stood in the fence or over the graves. Wild trees and saplings are
+            // kept off the whole cemetery as well (SettlementManager.Stage27 / WildNature).
             Place(AssetLibrary.MemorialCross(), new Vector3(0f, 0f, -(r - 1.2f)), 0f);
             var lamp = AssetLibrary.CemeteryLantern();
             Place(lamp, new Vector3(-2.1f, 0f, r - 0.6f), 0f);
@@ -377,6 +366,23 @@ namespace VillageLife.Villagers
             Vector3 f = toward.normalized - center;
             f -= center * Vector3.Dot(f, center);
             return f.sqrMagnitude > 1e-10f ? f.normalized : t1;
+        }
+
+        /// <summary>Stage 32 (report «елементи літають в повітрі» at the cemetery): a wide piece (a span of pickets, the
+        /// gate) was put on the ground under its middle, so on a slope one end hung in the air. Now it is put on the
+        /// LOWEST ground of its middle and both ends (halfWidth along its own x axis); the higher end goes a little into
+        /// the ground instead of floating.</summary>
+        void PlaceLow32(AssetMesh m, Vector3 local, float yaw, float halfWidth)
+        {
+            Vector3 side = Quaternion.Euler(0f, yaw, 0f) * Vector3.right * halfWidth;
+            float dy = float.MaxValue;
+            for (int i = -1; i <= 1; i++)
+            {
+                Vector3 wp = transform.TransformPoint(local + side * i);
+                _planet.TryGetGround(_planet.DirectionOf(wp), out var gp, out _);
+                dy = Mathf.Min(dy, transform.InverseTransformPoint(gp).y);
+            }
+            m.Spawn(m.Mesh != null ? m.Mesh.name : "Prop", transform, new Vector3(local.x, dy, local.z), Quaternion.Euler(0f, yaw, 0f), Vector3.one);
         }
 
         void Place(AssetMesh m, Vector3 local, float yaw)

@@ -37,7 +37,9 @@ namespace VillageLife.God
         // Stage 28: the brush that widens level ground
         Plateau,
         // Stage 30 (appended): a gift of stone, and the one «Дари» button that offers food, wood or stone
-        StoneGift, Gift30
+        StoneGift, Gift30,
+        // Stage 34 (appended): the god clears the wild beasts round a point
+        Cull34
     }
 
     /// <summary>Powers aimed at one selected villager (villager panel).</summary>
@@ -54,7 +56,7 @@ namespace VillageLife.God
             GodPower.RaiseLand, GodPower.LowerLand, GodPower.CreateLake, GodPower.Mountain, GodPower.Meteor, GodPower.Lightning,
             GodPower.Warm, GodPower.Cool, GodPower.Fertile,
             GodPower.StrikePerson, GodPower.MeteorStrike, GodPower.Fire, GodPower.Plague, GodPower.Drought,
-            GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Curse, GodPower.Trial,
+            GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Cull34, GodPower.Curse, GodPower.Trial,
             GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Resurrect,
             GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.Flatten,
             GodPower.BuildMill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildApiary, GodPower.BuildPantry,
@@ -82,7 +84,7 @@ namespace VillageLife.God
             new[]
             {
                 GodPower.StrikePerson, GodPower.MeteorStrike, GodPower.Fire, GodPower.Plague, GodPower.Drought,
-                GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Curse, GodPower.Trial
+                GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Cull34, GodPower.Curse, GodPower.Trial
             },
             // Stage 13: new village buildings
             new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.BuildSchool },   // Fix pack 6B: the school
@@ -161,7 +163,7 @@ namespace VillageLife.God
                 case GodPower.BuildTower: return "Вежа";
                 case GodPower.BuildWorkshop: return "Майстерня";
                 case GodPower.BuildGranary: return "Комора";
-                case GodPower.BuildShrine: return "Святилище";
+                case GodPower.BuildShrine: return "Церква";   // Stage 31
                 case GodPower.BuildSmithy: return "Кузня";
                 case GodPower.BuildTavern: return "Корчма";
                 case GodPower.BuildBarn: return "Хлів";
@@ -192,6 +194,7 @@ namespace VillageLife.God
                 case GodPower.Earthquake: return "Землетрус";
                 case GodPower.SendWolves: return "Наслати вовків";
                 case GodPower.SendBear: return "Наслати ведмедя";
+                case GodPower.Cull34: return "Знищити диких звірів";
                 case GodPower.Curse: return "Прокляття";
                 case GodPower.Trial: return "Випробування";
                 // Fix pack 6
@@ -234,7 +237,7 @@ namespace VillageLife.God
                 case GodPower.BuildTower: return "Вартова вежа: менше нападів хижаків (потрібна оборона або кам'яна кладка).";
                 case GodPower.BuildWorkshop: return "Майстерня: усі працюють швидше (гончарство або ткацтво).";
                 case GodPower.BuildGranary: return "Комора: їжа псується повільніше (гончарство).";
-                case GodPower.BuildShrine: return "Святилище: щодня дарує віру, молитви сильніші, люди приходять помолитися.";
+                case GodPower.BuildShrine: return "Церква: щодня дарує віру, молитви сильніші, люди приходять помолитися.";
                 case GodPower.BuildSmithy: return "Кузня: кращі знаряддя, уся робота +8% (бронза або залізо).";
                 case GodPower.BuildTavern: return "Корчма: люди щасливіші й більше спілкуються (кулінарія).";
                 case GodPower.BuildBarn: return "Хлів: на пасовищі вміщується більше худоби (приручення або скотарство).";
@@ -267,6 +270,7 @@ namespace VillageLife.God
                 case GodPower.Earthquake: return "Струсонути землю: кілька будівель пошкоджено, дехто поранений, усі налякані.";
                 case GodPower.SendWolves: return "Наслати на поселення зграю диких вовків.";
                 case GodPower.SendBear: return "Наслати на поселення лютого ведмедя.";
+                case GodPower.Cull34: return "Знищити всіх диких звірів у колі: вовків, ведмедів, кабанів, лисиць, оленів, зайців. Свійська худоба не постраждає.";
                 case GodPower.Curse: return "Прокляти поселення на добу: люди сумні й працюють повільніше.";
                 case GodPower.Trial: return "Послати поселенню випробування (зграя, зима, посуха, пошесть, буря, повінь, лісова пожежа). Виживуть — отримають нагороду.";
                 // Fix pack 6
@@ -340,6 +344,7 @@ namespace VillageLife.God
                 case GodPower.Earthquake: return 35f;
                 case GodPower.SendWolves: return 25f;
                 case GodPower.SendBear: return 20f;
+                case GodPower.Cull34: return 18f;
                 case GodPower.Curse: return 15f;
                 case GodPower.Trial: return 10f;
                 case GodPower.Matchmaker: return 12f;     // Fix pack 6
@@ -355,6 +360,7 @@ namespace VillageLife.God
             switch (p)
             {
                 case GodPower.Harvest: return 30f;
+                case GodPower.Cull34: return 16f;
                 case GodPower.Heal:
                 case GodPower.Fertility:
                 case GodPower.Grow:
@@ -706,6 +712,7 @@ namespace VillageLife.God
                     ok = Trials.Instance != null && Trials.Instance.StartAt(dir, out message);
                     if (Trials.Instance == null) message = "Випробування недоступні";
                     break;
+                case GodPower.Cull34: return ApplyWrath(p, dir, out message);   // Stage 34
                 default:
                     if (GodPowerInfo.IsWrath(p)) return ApplyWrath(p, dir, out message);
                     ok = false;
@@ -891,6 +898,15 @@ namespace VillageLife.God
                         break;
                     }
                 case GodPower.SendBear: ok = _settlements.WrathSendBeasts(dir, VillageLife.Animals.AnimalKind.Bear, 1, out message, out harm); break;
+                case GodPower.Cull34:   // Stage 34: only wild animals die, the herds stay
+                {
+                    var am34 = VillageLife.Animals.AnimalManager.Instance;
+                    int n34 = am34 != null ? am34.KillWildInRadius34(dir, GodPowerInfo.Radius(GodPower.Cull34)) : 0;
+                    harm = 0f;
+                    ok = n34 > 0;
+                    message = n34 > 0 ? "Божа кара впала на диких звірів: загинуло " + n34 : "Тут немає диких звірів";
+                    break;
+                }
                 case GodPower.Curse: ok = _settlements.WrathCurse(dir, out message, out harm); break;
                 default: ok = false; break;
             }

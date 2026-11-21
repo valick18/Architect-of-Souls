@@ -67,6 +67,9 @@ namespace VillageLife.UI
             new Color(0.8f, 0.2f, 0.15f), new Color(0.6f, 0.62f, 0.66f)
         };
 
+        /// <summary>Stage 31: for the «Вікна» menu (● when open).</summary>
+        public static bool IsOpen => Instance != null && Instance._open;
+
         public static void Toggle()
         {
             if (Instance == null) Instance = new GameObject("RacePanel").AddComponent<RacePanel>();
@@ -280,13 +283,18 @@ namespace VillageLife.UI
             _cat = 1;
             SliderRow("Голова", 0.8f, 1.3f, a.HeadScale, v => a.HeadSize = v, v => Mathf.RoundToInt(v * 100f) + "%");
             _cat = 4;
-            var copy = UiToolkitRoot.Button(_female ? "Взяти риси чоловіка (вуха, роги, хвіст, очі)" : "Передати ці риси жінці", null, () =>
+            // Stage 31 (bug report «скопіювати параметри для жінки кнопка не працює»): the button copied only ears, horns,
+            // tail, eyes and the head, which usually were the same already, and the editor stayed on the man, so nothing
+            // visibly happened. Now it copies every shared parameter (skin, hair colour, clothes, eyes, height, build, head,
+            // ears, horns, tail; the cut of the hair and the beard stay the woman's own), switches to the woman and says so.
+            var copy = UiToolkitRoot.Button(_female ? "Взяти всі риси чоловіка" : "Скопіювати параметри для жінки", null, () =>
             {
-                var from = r.Male;
-                var to = r.Female;
-                to.Ears = from.Ears; to.Horns = from.Horns; to.Tail = from.Tail; to.EyeColor = from.EyeColor; to.HornColor = from.HornColor; to.HeadSize = from.HeadSize;
+                CopyLook31(r.Male, r.Female);
                 MarkDirty();
+                bool wasFemale = _female;
+                _female = true;
                 _rebuild = true;
+                if (_status != null) _status.text = wasFemale ? "Жінка тепер має ті самі риси, що й чоловік (зачіска лишилась її власна)." : "Параметри чоловіка скопійовано для першої жінки. Показано жінку.";
             });
             copy.style.alignSelf = Align.FlexStart;
             copy.style.marginTop = 4;
@@ -392,6 +400,15 @@ namespace VillageLife.UI
             };
         }
 
+        /// <summary>Stage 31: the man's look for the woman (everything except the haircut and the beard).</summary>
+        static void CopyLook31(Appearance from, Appearance to)
+        {
+            if (from == null || to == null) return;
+            to.Skin = from.Skin; to.Hair = from.Hair; to.Clothes = from.Clothes; to.Pants = from.Pants;
+            to.Height = from.Height; to.Build = from.Build; to.HeadSize = from.HeadSize;
+            to.Ears = from.Ears; to.Horns = from.Horns; to.HornColor = from.HornColor; to.Tail = from.Tail; to.EyeColor = from.EyeColor;
+        }
+
         void MarkDirty()
         {
             _dirtyApply = true;
@@ -446,13 +463,23 @@ namespace VillageLife.UI
             views.Add(UiToolkitRoot.Button("Збоку", null, () => RaceStudio3D.SetView(90f)));
             views.Add(UiToolkitRoot.Button("Ззаду", null, () => RaceStudio3D.SetView(180f)));
             col.Add(views);
+            // Stage 31: the pedestal turns by hand, by 45° steps, or slowly by itself
+            var turn = UiToolkitRoot.Row();
+            turn.style.marginTop = 2;
+            turn.Add(UiToolkitRoot.Button("← 45°", null, () => RaceStudio3D.Turn(-45f)));
+            turn.Add(UiToolkitRoot.Button("45° →", null, () => RaceStudio3D.Turn(45f)));
+            Button spin = null;
+            spin = UiToolkitRoot.Button("Обертати постамент", null, () => { RaceStudio3D.ToggleSpin(); UiToolkitRoot.SetOn(spin, RaceStudio3D.Spinning); });
+            UiToolkitRoot.SetOn(spin, RaceStudio3D.Spinning);
+            turn.Add(spin);
+            col.Add(turn);
             var zoom = UiToolkitRoot.Row();
             zoom.style.marginTop = 2;
             zoom.Add(UiToolkitRoot.Button("−", null, () => RaceStudio3D.Zoom(1f / 1.2f)));
             zoom.Add(UiToolkitRoot.Button("+", null, () => RaceStudio3D.Zoom(1.2f)));
             zoom.Add(UiToolkitRoot.Button("Скинути вигляд", null, RaceStudio3D.ResetView));
             col.Add(zoom);
-            var hint = UiToolkitRoot.Label("Тягніть мишкою, щоб обертати; колесо — наближення", 11, UiToolkitRoot.TextDim);
+            var hint = UiToolkitRoot.Label("Тягніть мишкою, щоб крутити постамент; колесо — наближення", 11, UiToolkitRoot.TextDim);
             hint.style.width = PreviewW;
             col.Add(hint);
             return col;
@@ -520,9 +547,7 @@ namespace VillageLife.UI
         {
             var f = new TextField { maxLength = max };
             f.SetValueWithoutNotify(value ?? "");
-            f.style.height = 26;
-            f.style.fontSize = 14;
-            f.style.marginLeft = 0;
+            TextInputFocus.StyleField31(f, 30f, 15);   // Stage 31: the text was cut to a stripe in the 26 px field
             f.RegisterValueChangedCallback(e => { set(e.newValue ?? ""); MarkDirty(); });
             return f;
         }

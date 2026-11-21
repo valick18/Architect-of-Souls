@@ -33,6 +33,9 @@ namespace VillageLife.Settlements
         static readonly List<GodDeed> Deeds = new List<GodDeed>();
         public static IReadOnlyList<GodDeed> GodJournal => Deeds;
 
+        /// <summary>Stage 31: the god's journal belongs to one world (a new or loaded game starts it empty).</summary>
+        public static void ClearGodDeeds31() => Deeds.Clear();
+
         double NowMinutes => _clock.State.TotalMinutes;
 
         public static void AddHistory(VillagerData v, int day, string text)

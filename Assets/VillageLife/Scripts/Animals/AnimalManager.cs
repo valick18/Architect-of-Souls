@@ -258,6 +258,21 @@ namespace VillageLife.Animals
             return n;
         }
 
+        /// <summary>Stage 34: the god's power «Знищити диких звірів»: every wild animal in the circle dies, the tame ones live.</summary>
+        public int KillWildInRadius34(Vector3 dir, float radius)
+        {
+            dir.Normalize();
+            int n = 0;
+            for (int i = 0; i < _all.Count; i++)
+            {
+                var a = _all[i];
+                if (!a.Alive || a.Tame || Dist(dir, a.Position) > radius) continue;
+                AnimalBrain.Die(a, Now, "божа кара");
+                n++;
+            }
+            return n;
+        }
+
         double Now => _clock != null ? _clock.State.TotalMinutes : 0.0;
 
         public int SpawnAnimals(Vector3 dir, AnimalKind kind, int count, bool tame, int settlementId)

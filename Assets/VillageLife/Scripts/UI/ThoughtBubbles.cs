@@ -319,7 +319,7 @@ namespace VillageLife.UI
                 case BuildingType.Watchtower: return "Вежа росте!";
                 case BuildingType.Workshop: return "Майстерня буде!";
                 case BuildingType.Granary: return "Комора для зерна";
-                case BuildingType.Shrine: return "Святилище для Творця";
+                case BuildingType.Shrine: return "Церква для Творця";   // Stage 31
                 case BuildingType.Smithy: return "Кузня буде!";
                 case BuildingType.Tavern: return "Скоро корчма!";
                 case BuildingType.Barn: return "Хлів для худоби";
