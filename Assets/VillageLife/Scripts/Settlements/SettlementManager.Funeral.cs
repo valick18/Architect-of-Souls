@@ -566,15 +566,17 @@ namespace VillageLife.Settlements
                     {
                         case 0:
                         {
+                            c.PhaseMinutes += minutes;
                             for (int h = 0; h < BearerCount(c); h++)
                             {
                                 var b = Bearer(c, h);
                                 if (b != null) StepToward(b, GraveRingSpot(c.Position, 0.8f + h * 1.7f, 1.4f), 1.8f * minutes, 0.4f);
                             }
-                            if (StepToward(u, c.Position, 1.8f * minutes, 0.8f))
+                            if (StepToward(u, c.Position, 1.8f * minutes, 0.8f) || c.PhaseMinutes > 180f)
                             {
                                 if (!c.HasPlot && !ReservePlot(rt, c)) { ReleaseUndertaker(c); break; }   // no room anywhere yet (Stage 17: keep the plot being dug)
                                 c.Phase = 1;
+                                c.PhaseMinutes = 0f;
                                 c.Fwd = Tangent(u.Position.normalized, PlotDirection(s, c) - u.Position, Vector3.forward);
                                 var uv = GetView(u.Id);
                                 if (cv != null) { cv.MakeCoffin(); cv.SetCarriers(uv != null ? uv.transform : null, null); }
@@ -588,16 +590,29 @@ namespace VillageLife.Settlements
                         {
                             if (!c.HasPlot && !ReservePlot(rt, c)) { if (cv != null) cv.PutDown(); ReleaseUndertaker(c); break; }
                             if (cv != null && !cv.HasCarrier30) { var cuv = GetView(u.Id); if (cuv != null) { cv.MakeCoffin(); cv.SetCarriers(cuv.transform, null); } }   // Stage 30: after a reload
+                            c.PhaseMinutes += minutes;
                             Vector3 grave = PlotDirection(s, c);
                             bool ready = true;   // the procession starts when every bearer holds his corner
-                            for (int h = 0; h < BearerCount(c); h++)
+                            for (int h = BearerCount(c) - 1; h >= 0; h--)
                             {
                                 var b = Bearer(c, h);
-                                if (b != null && SphericalMath.ArcDistance(b.Position, u.Position, _planet.Data.Radius) > 3.2f) { ready = false; break; }
+                                if (b != null && SphericalMath.ArcDistance(b.Position, u.Position, _planet.Data.Radius) > 3.2f)
+                                {
+                                    // Never deadlock forever waiting for a bearer stuck behind a fence: after 12 min, release that helper and proceed
+                                    if (c.PhaseMinutes > 12f)
+                                    {
+                                        FreeFuneralWalker(b);
+                                        if (c.Helpers != null && h < c.Helpers.Count) c.Helpers.RemoveAt(h);
+                                        else if (c.HelperId == b.Id) c.HelperId = -1;
+                                    }
+                                    else { ready = false; }
+                                }
                             }
                             bool there = false;
                             if (ready) there = StepToward(u, grave, 1.1f * minutes, 1.8f);
                             else { u.Action = ActionType.Idle; u.Phase = ActionPhase.Performing; u.Destination = u.Position; }
+                            // Safety valve: if the leader is somehow trapped by fences/buildings for > 160 game minutes, finish the walk smoothly
+                            if (c.PhaseMinutes > 160f) there = true;
                             Vector3 up = u.Position.normalized;
                             Vector3 fwd = Tangent(up, grave - u.Position, c.Fwd);
                             Vector3 right = Vector3.Cross(up, fwd).normalized;
@@ -609,7 +624,17 @@ namespace VillageLife.Settlements
                                 var b = Bearer(c, h);
                                 if (b == null) continue;
                                 Vector3 corner = h == 0 ? fwd * 0.95f + right * 0.6f : h == 1 ? -fwd * 0.95f - right * 0.6f : -fwd * 0.95f + right * 0.6f;
-                                StepToward(b, Offset(c.Position, corner), 1.7f * minutes, 0.12f);
+                                // Direct corner follow (no GateWaypoint detours around nearby pen fences while holding the coffin!)
+                                Vector3 targetCorner = Offset(c.Position, corner);
+                                float distC = SphericalMath.ArcDistance(b.Position, targetCorner, _planet.Data.Radius);
+                                if (distC > 0.12f)
+                                {
+                                    Vector3 nextB = SphericalMath.MoveTowards(b.Position, targetCorner, Mathf.Min(1.7f * minutes, distC) / _planet.Data.Radius);
+                                    if (!_planet.Data.IsWater(nextB)) { b.PreviousPosition = b.Position; b.Position = nextB; }
+                                    b.Destination = targetCorner;
+                                    b.Action = ActionType.Wander;
+                                    b.Phase = ActionPhase.Moving;
+                                }
                                 KeepShoulder(b);
                             }
                             GrieveAtGrave(rt, c, grave, minutes);
