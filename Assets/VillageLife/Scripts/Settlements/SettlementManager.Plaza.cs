@@ -34,21 +34,8 @@ namespace VillageLife.Settlements
         readonly Dictionary<int, float> _plazaRadius = new Dictionary<int, float>();
         readonly Dictionary<int, float> _pavedRadius = new Dictionary<int, float>();   // Stage 25
 
-        /// <summary>Stage 25: the paving covers the whole village: out to the farthest house or workshop plus a margin.</summary>
-        float PavedRadius(SettlementRuntime rt, int level)
-        {
-            if (level <= 0) return 0f;
-            var s = rt.Data;
-            float R = _planet.Data.Radius;
-            float r = PlazaBaseRadius[Mathf.Clamp(level, 0, 4)] + 2f;
-            foreach (var b in s.Buildings)
-            {
-                if (b == null || b.Type == BuildingType.Farm || b.Type == BuildingType.Pen || b.Type == BuildingType.Apiary) continue;
-                float d = SphericalMath.ArcDistance(b.Position, s.Center, R) + BuildingCatalog.Footprint(b.Type) + 2.5f;
-                if (d > r) r = d;
-            }
-            return Mathf.Min(r, s.Radius * 1.25f);
-        }
+        /// <summary>Paving stays on the central square only; footpaths & streets connect the rest of the village.</summary>
+        float PavedRadius(SettlementRuntime rt, int level) => PlazaRadius(rt, level);
 
         /// <summary>Stage 25: ground inside the village that stays unpaved: fields, pens, apiaries, the pasture, cemeteries, water, decks.</summary>
         bool Unpaved(SettlementRuntime rt, Vector3 d)
@@ -277,14 +264,11 @@ namespace VillageLife.Settlements
             }
             if (level <= 0 || !_roots.TryGetValue(s.Id, out var root) || root == null) { _plazaRadius.Remove(s.Id); _pavedRadius.Remove(s.Id); return; }
             float R = _planet.Data.Radius;
-            float radius = PlazaRadius(rt, level);          // the central square (benches, lanterns, no buildings)
-            float paved = Mathf.Max(radius + 1f, PavedRadius(rt, level));   // Stage 25: the whole village
-            // Stage 30 (task part 6): paved ground stays paved (a lost house or fewer people no longer take the stones up);
-            // the radius is kept in the save, so a reload gives the same paving
-            paved = Mathf.Max(paved, Mathf.Min(s.PavedRadiusKept, s.Radius * 1.25f));
-            s.PavedRadiusKept = paved;
+            float radius = PlazaRadius(rt, level);          // cozy central square (benches, lanterns, campfire); streets connect everything outside
+            float paved = radius;
+            s.PavedRadiusKept = radius;
             _plazaRadius[s.Id] = radius;
-            _pavedRadius[s.Id] = paved;
+            _pavedRadius[s.Id] = radius;
             // no grass, no bushes, no trees on the paving (rocks of the quarry stay)
             for (int i = rt.Nodes.Count - 1; i >= 0; i--)
             {

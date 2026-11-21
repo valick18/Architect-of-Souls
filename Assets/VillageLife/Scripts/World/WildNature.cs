@@ -52,7 +52,7 @@ namespace VillageLife.World
         // seen from any height, while the wild nature ended 450 units from the camera). Now a sparse layer of the wild
         // forests (about one tree in seven) is drawn out to the horizon from any height, so the whole planet looks grown.
         const float OrbitDist = 3200f, EvictDist = 3600f;
-        const int BigCandidates = 56, SmallCandidates = 46, MaxCached = 4200;
+        const int BigCandidates = 105, SmallCandidates = 46, MaxCached = 4200;
         const double GenBudgetMs = 2.5;
 
         sealed class Proto { public AssetMesh[] Parts; public bool Small, Tree, Foliage; }
@@ -244,7 +244,7 @@ namespace VillageLife.World
                 float s01 = (float)rng.NextDouble(), yaw = (float)rng.NextDouble() * 360f, rank = (float)rng.NextDouble();
                 if (Excluded(d, R) || data.IsWater(d)) continue;
                 var smp = data.Sample(d);
-                int proto = small ? PickSmall(smp, roll, v) : PickBig(smp, roll, v, data);
+                int proto = small ? PickSmall(smp, roll, v) : PickBig(smp, d, roll, v, data);
                 if (proto < 0) continue;
                 var p = _protos[proto];
                 float scale = p.Tree ? Mathf.Lerp(0.85f, 1.35f, s01) : p.Small ? Mathf.Lerp(0.75f, 1.3f, s01) : Mathf.Lerp(0.6f, 1.4f, s01);
@@ -266,35 +266,36 @@ namespace VillageLife.World
             return cell;
         }
 
-        int PickBig(TerrainSample s, double roll, int v, PlanetData data)
+        int PickBig(TerrainSample s, Vector3 d, double roll, int v, PlanetData data)
         {
             float forest = Mathf.Clamp01((s.Moisture - 0.45f) / 0.2f);   // smooth edge between meadow and forest
             switch (s.Biome)
             {
                 case Biome.Forest:
                 {
-                    double t = 0.30 + 0.15 * forest;
+                    double t = 0.48 + 0.24 * forest;
                     if (roll < t) return s.TemperatureC < 9f ? _pine[v] : _broadleaf[v];
-                    if (roll < t + 0.08) return _bush[v];
-                    if (roll < t + 0.11) return _rock[v];
+                    if (roll < t + 0.07) return _bush[v];
+                    if (roll < t + 0.10) return _rock[v];
                     return -1;
                 }
                 case Biome.Grassland:
                 {
-                    double t = 0.02 + 0.12 * forest;
+                    float grove = Mathf.Clamp01((Noise3D.Value(d * 16f, _seed + 7391) - 0.56f) / 0.14f);
+                    double t = 0.06 + 0.18 * forest + 0.38 * grove;
                     if (roll < t) return s.TemperatureC < 7f ? _pine[v] : _broadleaf[v];
                     if (roll < t + 0.05) return _bush[v];
                     if (roll < t + 0.075) return _rock[v];
                     return -1;
                 }
                 case Biome.Tundra:
-                    if (roll < 0.07) return _pineSnow[v];
-                    return roll < 0.15 ? _rock[v] : -1;
+                    if (roll < 0.18) return _pineSnow[v];
+                    return roll < 0.25 ? _rock[v] : -1;
                 case Biome.Mountain:
                 {
                     float e01 = s.Elevation / Mathf.Max(1f, data.Settings.LandHeight);
                     if (roll < 0.16) return _rock[v];
-                    return roll < 0.16 + 0.08 * Mathf.Clamp01(1.4f - e01 * 1.6f) ? _pineSnow[v] : -1;
+                    return roll < 0.16 + 0.22 * Mathf.Clamp01(1.45f - e01 * 1.6f) ? _pineSnow[v] : -1;
                 }
                 case Biome.Snow: return roll < 0.04 ? _rock[v] : -1;
                 case Biome.Desert:

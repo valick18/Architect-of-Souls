@@ -287,14 +287,39 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             float R = _planet.Data.Radius;
-            Vector3 c = s.Center;
+            Vector3 c = s.Center.normalized;
             if (rt.Population < 3) return;
+            var doors = new List<(BuildingData b, Vector3 door)>();
             foreach (var b in s.Buildings)
             {
                 if (b == null || !b.Usable || b.Burned) continue;
-                Vector3 door = b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition : SphericalMath.MoveTowards(b.Position, c, (BuildingCatalog.Footprint(b.Type) + 0.9f) / R);
-                legs.Add(new RoadLeg { A = c, B = door });
+                Vector3 door = b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition.normalized : SphericalMath.MoveTowards(b.Position, c, (BuildingCatalog.Footprint(b.Type) + 0.9f) / R);
+                doors.Add((b, door));
+                float dc = SphericalMath.ArcDistance(door, c, R);
+                bool hub = b.Type == BuildingType.Storehouse || b.Type == BuildingType.Granary || b.Type == BuildingType.Well || b.Type == BuildingType.Tavern || b.Type == BuildingType.Shrine;
+                if (dc < 18f || hub) legs.Add(new RoadLeg { A = c, B = door });
             }
+            // Organic village street network: connect each building to its 2 nearest neighboring buildings
+            for (int i = 0; i < doors.Count; i++)
+            {
+                var (bi, di) = doors[i];
+                int best1 = -1, best2 = -1;
+                float d1 = 15f, d2 = 15f;
+                for (int j = 0; j < doors.Count; j++)
+                {
+                    if (i == j) continue;
+                    float dist = SphericalMath.ArcDistance(di, doors[j].door, R);
+                    if (dist < 2.2f) continue;
+                    if (dist < d1) { d2 = d1; best2 = best1; d1 = dist; best1 = j; }
+                    else if (dist < d2) { d2 = dist; best2 = j; }
+                }
+                if (best1 >= 0 && (bi.Id < doors[best1].b.Id || best1 < i))
+                    legs.Add(new RoadLeg { A = di, B = doors[best1].door });
+                if (best2 >= 0 && bi.Id < doors[best2].b.Id)
+                    legs.Add(new RoadLeg { A = di, B = doors[best2].door });
+            }
+            if (s.Market34.sqrMagnitude > 0.5f)
+                legs.Add(new RoadLeg { A = c, B = s.Market34.normalized });
             ResourceNode water = null, fish = null;
             float bw = float.MaxValue, bf = float.MaxValue;
             foreach (var n in rt.Nodes)
@@ -310,14 +335,16 @@ namespace VillageLife.Settlements
             for (int y = 0; y < YardCount(s); y++)   // Stage 13: to the gate of every cemetery
                 legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(YardCenter(s, y), YardToward(s, y), (YardRadius(s, y) + 0.6f) / R) });   // Stage 26: to its gate
             if (s.HasPasture) legs.Add(new RoadLeg { A = c, B = SphericalMath.MoveTowards(s.Pasture, c, (PastureRadiusOf(s) + 0.6f) / R) });
-            // long roads to allies and trade partners (built by the settlement with the lower id, once)
+            // Inter-village roads: connect nearby settlements, allies and trade partners
             foreach (var o in _settlements)
             {
-                if (o == s || o.Id < s.Id) continue;
+                if (o == null || o == s || o.Erased || o.Id < s.Id) continue;
+                float dist = SphericalMath.ArcDistance(o.Center, c, R);
+                if (dist > InterVillageRoadMax) continue;
                 bool ally = s.Allies != null && s.Allies.Contains(o.Id);
-                bool trade = s.TradesDone >= 3 && AreInContact(s, o);
-                if (!ally && !trade) continue;
-                if (SphericalMath.ArcDistance(o.Center, c, R) > InterVillageRoadMax) continue;
+                bool trade = s.TradesDone >= 1 && AreInContact(s, o);
+                bool nearby = dist < 130f && AreInContact(s, o);
+                if (!ally && !trade && !nearby) continue;
                 legs.Add(new RoadLeg { A = SphericalMath.MoveTowards(c, o.Center, 2.5f / R), B = SphericalMath.MoveTowards(o.Center, c, 2.5f / R), Long = true });
             }
         }
@@ -363,11 +390,10 @@ namespace VillageLife.Settlements
             if (len < 1.5f) return;
             float step = leg.Long ? 1.6f : 0.8f;
             int n = Mathf.Max(2, Mathf.CeilToInt(len / step));
-            float half = (leg.Long ? RoadWidth * 0.85f : RoadWidth) * 0.5f;
+            float half = (leg.Long ? RoadWidth * 1.15f : RoadWidth * 0.92f) * 0.5f;
             int prev = -1;
             var s = rt.Data;
-            float square = _plazaRadius.TryGetValue(s.Id, out var pr) ? Mathf.Max(2.2f, pr - 0.3f) : 2.2f;   // Stage 24
-            if (_pavedRadius.TryGetValue(s.Id, out var pv) && pv > square) square = pv - 0.6f;   // Stage 25: no paths over the paved village
+            float square = _plazaRadius.TryGetValue(s.Id, out var pr) ? Mathf.Max(2.0f, pr - 0.4f) : 2.0f;
             for (int i = 0; i <= n; i++)
             {
                 float f = i / (float)n;
