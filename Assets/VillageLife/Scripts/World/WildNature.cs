@@ -86,6 +86,8 @@ namespace VillageLife.World
         /// <summary>For the performance overlay / profiling: cells in memory and objects drawn last frame.</summary>
         public int CachedCells => _cells.Count;
         public int DrawnInstances { get; private set; }
+        /// <summary>Stage 37: cells placed on the analytic surface (no ground colliders there yet), for the bug report.</summary>
+        public int ApproxCells37 { get { int n = 0; foreach (var c in _cells.Values) if (c != null && c.Approx36) n++; return n; } }
 
         public void Init(Planet planet, PlanetCamera camera, SettlementManager settlements)
         {
@@ -256,7 +258,7 @@ namespace VillageLife.World
             {
                 var b = new Bounds((Vector3)items[0].M.GetColumn(3), Vector3.one);
                 for (int k = 1; k < items.Count; k++) b.Encapsulate((Vector3)items[k].M.GetColumn(3));
-                b.Expand(12f);
+                b.Expand(45f);   // Stage 37: room for the enlarged far trees
                 cell.Bounds = b;
                 cell.HasBounds = true;
             }
@@ -452,14 +454,14 @@ namespace VillageLife.World
                 cell.LastSeen = _frame;
                 if (cell.HasBounds && !GeometryUtility.TestPlanesAABB(_planes, cell.Bounds)) continue;
                 int level = dist < NearDist + cellR * 0.5f ? 0 : dist < MidDist + cellR * 0.5f ? 1 : dist < FarDist + cellR * 0.5f ? 2 : 3;
-                AddToBatches(cell, level);
+                AddToBatches(cell, level, dist);
             }
             GenerateQueued();
             Draw();
             if (_frame % 120 == 0) Evict(camPos);
         }
 
-        void AddToBatches(Cell cell, int level)
+        void AddToBatches(Cell cell, int level, float dist = 0f)
         {
             var items = cell.Items;
             for (int i = 0; i < items.Length; i++)
@@ -467,13 +469,20 @@ namespace VillageLife.World
                 var p = _protos[items[i].Proto];
                 if (p.Small && level > 0) continue;
                 if (level == 2 && (!p.Tree || items[i].Rank > FarRank31)) continue;
-                if (level == 3 && (!p.Tree || items[i].Rank > OrbitRank31)) continue;   // Stage 30: the far / orbit layer (Stage 31: denser)
+                if (level == 3 && (p.Small || items[i].Rank > (p.Tree ? OrbitRank31 : 0.3f))) continue;   // Stage 37: rocks, bushes and cacti from orbit too   // Stage 30: the far / orbit layer (Stage 31: denser)
                 bool shadows = level == 0 && !p.Small;
+                // Stage 37 (report 20261121_165947, camera 1410 units up: «всерівно деталізації немає планети на відстані»):
+                // the trees were there, but at their real size (3x from orbit) a tree was 2-3 pixels from that height and a
+                // forest read as a plain green patch. Far objects now grow with the distance of their cell: from 1 at 380
+                // units to 3 at 700 and up to 9 from high orbit, so forests show as crowns, mountains as rocks, deserts as cacti.
+                float boost = level == 3 ? Mathf.Clamp(dist / 233f, 3f, 9f) : level == 2 ? Mathf.Clamp(1f + (dist - MidDist) / 160f, 1f, 3f) : 1f;
+                if (!p.Tree) boost = 1f + (boost - 1f) * 0.7f;
+                Matrix4x4 m37 = boost > 1.001f ? items[i].M * Matrix4x4.Scale(new Vector3(boost, boost * 1.05f, boost)) : items[i].M;
                 for (int part = 0; part < p.Parts.Length; part++)
                 {
                     long key = ((((long)items[i].Proto * 4 + part) * 8 + cell.Band) << 1) | (shadows ? 1L : 0L);
                     if (!_batches.TryGetValue(key, out var list)) { list = new List<Matrix4x4>(256); _batches[key] = list; }
-                    list.Add(level == 3 ? items[i].MFar : items[i].M);   // Stage 31: far trees are drawn bigger
+                    list.Add(m37);   // Stage 31: far trees are drawn bigger
                 }
                 DrawnInstances++;
             }
