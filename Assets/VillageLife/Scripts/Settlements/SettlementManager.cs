@@ -516,8 +516,13 @@ namespace VillageLife.Settlements
                 // after it in the list stopped switching its detail and stayed hidden (its people, houses and card gone)
                 if (!_roots.TryGetValue(s.Id, out var root) || root == null) continue;
                 bool active = s.Detail == SimulationDetail.Full;
-                if (root.activeSelf != active) root.SetActive(active);
+                if (root.activeSelf != active)
+                {
+                    if (!active) FarSnapshot38(s, root);   // Stage 38: the far view keeps the village and its nature on screen
+                    root.SetActive(active);
+                }
             }
+            DrawFarSettlements38(camPos);   // Stage 38: villages beyond the full detail distance, from any height
             UpdateCaravanViews(camPos);
         }
     }

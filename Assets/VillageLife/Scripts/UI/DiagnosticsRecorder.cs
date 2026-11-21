@@ -439,6 +439,7 @@ namespace VillageLife.UI
             sb.AppendLine();
             sb.AppendLine("== Стан світу ==");
             if (VillageLife.World.WildNature.Instance != null) sb.AppendLine("дика природа: клітинок " + VillageLife.World.WildNature.Instance.CachedCells + " (на розрахунковій поверхні " + VillageLife.World.WildNature.Instance.ApproxCells37 + "), намальовано об'єктів " + VillageLife.World.WildNature.Instance.DrawnInstances);   // Stage 37
+            if (sm != null) sb.AppendLine("далекі поселення (етап 38): намальовано " + sm.FarSettlementsDrawn38 + ", частин " + sm.FarPartsDrawn38);
             if (sm != null) { sb.AppendLine(GlobalLine(sm)); foreach (var l in SettlementLines(sm)) sb.AppendLine(l); }
             sb.AppendLine();
             sb.AppendLine("== Підозри (" + _suspicions.Count + ") ==");
