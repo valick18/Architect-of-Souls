@@ -151,6 +151,16 @@ namespace VillageLife.Villagers.AI
 
             Vector2 ToLocal(Vector3 d) { Vector3 rel = (d.normalized - mid) * R; return new Vector2(Vector3.Dot(rel, t1), Vector3.Dot(rel, t2)); }
             Vector3 ToDir(Vector2 p) { float len = p.magnitude; if (len < 1e-5f) return mid; return SphericalMath.Rotate(mid, (t1 * p.x + t2 * p.y) / len, len / R); }
+            // Stage 35 (report «застряють на краю пристані»): a path cell is water only when its centre and four points near its
+            // corners are all water. A pier is 2.2 units wide and the cells 1.1: a pier at a slant had its cells marked as water
+            // by their centres, the grid saw no way along it and the walker went straight into the edge.
+            bool WaterCell35(Vector2 lo, int cx, int cy)
+            {
+                Vector2 cc = lo + new Vector2((cx + 0.5f) * Cell, (cy + 0.5f) * Cell);
+                float qq = Cell * 0.32f;
+                return IsWater(ToDir(cc)) && IsWater(ToDir(cc + new Vector2(qq, qq))) && IsWater(ToDir(cc + new Vector2(-qq, qq))) &&
+                       IsWater(ToDir(cc + new Vector2(qq, -qq))) && IsWater(ToDir(cc + new Vector2(-qq, -qq)));
+            }
 
             Vector2 a = ToLocal(start), b = ToLocal(legGoal);
             Vector2 extraMin = Vector2.Min(a, b), extraMax = Vector2.Max(a, b);
@@ -235,10 +245,11 @@ namespace VillageLife.Villagers.AI
                             // Stage 28: near water every cell of the block is tested on its own: a narrow footbridge or the edge of
                             // a deck (2 units wide) used to fall into a blocked block, so the houses of a village on stilts and its
                             // pier could not be reached
-                            _blocked[y * w + x] = true; any = true;
-                            if (x + 1 < w && IsWater(ToDir(min + new Vector2((x + 1.5f) * Cell, (y + 0.5f) * Cell)))) _blocked[y * w + x + 1] = true;
-                            if (y + 1 < h && IsWater(ToDir(min + new Vector2((x + 0.5f) * Cell, (y + 1.5f) * Cell)))) _blocked[(y + 1) * w + x] = true;
-                            if (x + 1 < w && y + 1 < h && IsWater(ToDir(min + new Vector2((x + 1.5f) * Cell, (y + 1.5f) * Cell)))) _blocked[(y + 1) * w + x + 1] = true;
+                            any = true;
+                            if (WaterCell35(min, x, y)) _blocked[y * w + x] = true;   // Stage 35: only a cell that is water all over
+                            if (x + 1 < w && WaterCell35(min, x + 1, y)) _blocked[y * w + x + 1] = true;
+                            if (y + 1 < h && WaterCell35(min, x, y + 1)) _blocked[(y + 1) * w + x] = true;
+                            if (x + 1 < w && y + 1 < h && WaterCell35(min, x + 1, y + 1)) _blocked[(y + 1) * w + x + 1] = true;
                         }
                     }
             int sx = Mathf.Clamp((int)((a.x - min.x) / Cell), 0, w - 1), sy = Mathf.Clamp((int)((a.y - min.y) / Cell), 0, h - 1);

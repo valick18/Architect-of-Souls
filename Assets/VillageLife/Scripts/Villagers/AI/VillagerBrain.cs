@@ -661,13 +661,55 @@ namespace VillageLife.Villagers.AI
             return from;
         }
 
+        /// <summary>Stage 35: the nearest dry point (land, a deck or a pier) within maxDistance of a point in the water
+        /// (the point itself when none is found).</summary>
+        Vector3 NearestDry35(Vector3 at, float maxDistance)
+        {
+            Vector3 up = at.normalized;
+            if (!_planet.IsWater(up)) return at;
+            SphericalMath.TangentBasis(up, out var t1, out var t2);
+            for (float r = 0.6f; r <= maxDistance; r += 0.6f)
+                for (int k = 0; k < 16; k++)
+                {
+                    float a = k * Mathf.PI * 2f / 16f;
+                    Vector3 d = SphericalMath.Rotate(up, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / _planet.Radius);
+                    if (!_planet.IsWater(d)) return d;
+                }
+            return at;
+        }
+
+        /// <summary>Stage 35: the step straight on would go into the water (the walker is at the edge of a pier, a deck or a
+        /// footbridge): a step turned 25..105 degrees to either side that stays dry, so the walker follows the edge round
+        /// to the way on (the path grid may miss a narrow pier). The position itself when every way is water.</summary>
+        Vector3 SlideAlongEdge35(Vector3 position, Vector3 waypoint, float maxAngle)
+        {
+            Vector3 up = position.normalized;
+            SphericalMath.TangentBasis(up, out var t1, out _);
+            Vector3 want = SphericalMath.ProjectTangent(waypoint - up, up, t1).normalized;
+            float[] turns = { 25f, -25f, 50f, -50f, 75f, -75f, 105f, -105f };
+            for (int i = 0; i < turns.Length; i++)
+            {
+                Vector3 d = Quaternion.AngleAxis(turns[i], up) * want;
+                Vector3 step = SphericalMath.Rotate(up, d, maxAngle);
+                if (!_planet.IsWater(step)) return step;
+            }
+            return position;
+        }
+
         MoveResult Move(VillagerData v, float distance)
         {
             // Stage 24: people never walk into the water by themselves, but whoever is in it swims (slower, tiring)
             bool swimming = _planet.IsWater(v.Position);
             if (_planet.IsWater(v.Destination))
             {
-                if (!swimming && v.Action != ActionType.Drink) return MoveResult.Blocked;
+                if (!swimming && v.Action != ActionType.Drink)
+                {
+                    // Stage 35 (report «застряють на краю пристані»): a goal just off a deck or a pier (a stroll, a meal ring,
+                    // a talk round the square of a village on stilts) moves to the nearest dry place instead of stopping the walker
+                    Vector3 dry = NearestDry35(v.Destination, 7f);
+                    if (_planet.IsWater(dry)) return MoveResult.Blocked;
+                    v.Destination = dry;
+                }
                 if (swimming) v.Destination = NearestShore(v.Position);
             }
             if (swimming)
@@ -701,7 +743,8 @@ namespace VillageLife.Villagers.AI
             if (_planet.IsWater(next) && !swimming)
             {
                 if (v.Action == ActionType.Drink) return MoveResult.Arrived;
-                return MoveResult.Blocked;
+                next = SlideAlongEdge35(v.Position, waypoint, maxAngle);   // Stage 35: along the edge of the pier, not into it
+                if (_planet.IsWater(next)) return MoveResult.Blocked;
             }
             v.Position = next;
             return MoveResult.Moving;

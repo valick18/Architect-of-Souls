@@ -353,6 +353,7 @@ namespace VillageLife.Settlements
 
         void DailyStage34(SettlementRuntime rt)
         {
+            DailyMessiah36(rt);   // Stage 36
             if (rt == null || rt.Data == null || rt.Population < 4 || rt.Data.Detail != SimulationDetail.Full) return;
             int tries = rt.Population >= 15 ? 2 : 1;
             for (int k = 0; k < tries; k++)
@@ -467,6 +468,30 @@ namespace VillageLife.Settlements
             me.MessiahWitnesses34 += seen;
             me.MessiahStyle34 = style;
             if (me.MessiahDeeds34 < 3 || me.MessiahWitnesses34 < 6) return;
+            // Stage 36 (owner: «пам'ятник не ставився моментально, а хоча б щоб пройшов день чи два»): the people first talk
+            // about the miracles, gather stone and choose the place; the statue goes up 1-2 days later (DailyMessiah36)
+            if (me.MessiahDueDay36 < 0)
+            {
+                me.MessiahDueDay36 = _clock.State.Day + 1 + _rng.Next(2);
+                Notifications.Post("«" + rt.Data.Name + "»: люди переказують одне одному про дива " + me.FullName + " і збирають камінь на статую", me.Position);
+            }
+        }
+
+        void DailyMessiah36(SettlementRuntime rt)
+        {
+            if (rt == null) return;
+            int day = _clock.State.Day;
+            foreach (var me in new List<VillagerData>(rt.Residents))
+            {
+                if (me == null || !me.Alive || me.MessiahDueDay36 < 0 || day < me.MessiahDueDay36) continue;
+                me.MessiahDueDay36 = -1;
+                int style = Mathf.Clamp(me.MessiahStyle34, 0, 3);
+                RaiseMessiah36(rt, me, style);
+            }
+        }
+
+        void RaiseMessiah36(SettlementRuntime rt, VillagerData me, int style)
+        {
             string[] deeds =
             {
                 "Месія: проповідував людям і приносив мир", "Месія: зцілював хворих", "Месія: повертав мертвих до життя",

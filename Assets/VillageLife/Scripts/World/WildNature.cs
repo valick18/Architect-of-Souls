@@ -45,7 +45,9 @@ namespace VillageLife.World
         // reaches 380 and the far one 700 units, the far layer keeps more trees (60 % / 30 % instead of 50 % / 15 %) and
         // the trees of the farthest layer are drawn twice as big (a far forest reads as a forest, not as dust).
         const float NearDist = 160f, MidDist = 380f, FarDist = 700f;
-        const float FarRank31 = 0.6f, OrbitRank31 = 0.3f, OrbitBoost31 = 2f;
+        // Stage 36 (owner, again: «деталізувати планету, щоб було видно кругом дерева навіть поки немає людей»): the far layer
+        // keeps 80 % of the trees, the orbit layer 55 % (was 60 / 30 %), and orbit trees are drawn three times bigger (was 2x)
+        const float FarRank31 = 0.8f, OrbitRank31 = 0.55f, OrbitBoost31 = 3f;
         // Stage 30 (owner): from orbit the planet looked bare except round the villages (their nature is real objects,
         // seen from any height, while the wild nature ended 450 units from the camera). Now a sparse layer of the wild
         // forests (about one tree in seven) is drawn out to the horizon from any height, so the whole planet looks grown.
@@ -55,7 +57,8 @@ namespace VillageLife.World
 
         sealed class Proto { public AssetMesh[] Parts; public bool Small, Tree, Foliage; }
         struct Inst { public int Proto; public Matrix4x4 M, MFar; public float Rank; }   // Stage 31: MFar = the enlarged far tree
-        sealed class Cell { public Inst[] Items; public Bounds Bounds; public bool HasBounds, Dirty; public int Band, LastSeen; }
+        sealed class Cell { public Inst[] Items; public Bounds Bounds; public bool HasBounds, Dirty, Approx36; public int Band, LastSeen; }
+        bool _approx36;
         struct Zone { public Vector3 Dir; public float Radius; }
 
         Planet _planet;
@@ -224,6 +227,7 @@ namespace VillageLife.World
             int seed = _planet.Settings != null ? _planet.Settings.Seed : _seed;   // a new world has a new seed
             var rng = new System.Random(Hash(seed + 7, id));
             var items = new List<Inst>(64);
+            _approx36 = false;
             int f = id / (N * N), i = (id / N) % N, j = id % N;
             float u0 = -1f + 2f * i / N, v0 = -1f + 2f * j / N, du = 2f / N;
             int tried = 0, failed = 0;
@@ -246,7 +250,7 @@ namespace VillageLife.World
                 items.Add(new Inst { Proto = proto, M = m, MFar = p.Tree ? m * Matrix4x4.Scale(new Vector3(OrbitBoost31, OrbitBoost31 * 1.1f, OrbitBoost31)) : m, Rank = rank });
             }
             if (tried > 4 && failed * 2 > tried) return null;
-            var cell = new Cell { Items = items.ToArray() };
+            var cell = new Cell { Items = items.ToArray(), Approx36 = _approx36 };
             cell.Band = Mathf.RoundToInt(Mathf.Clamp01((Mathf.Abs(_cellDir[id].y) - 0.22f) / 0.35f) * 3f);
             if (items.Count > 0)
             {
@@ -324,7 +328,11 @@ namespace VillageLife.World
         {
             m = Matrix4x4.identity;
             noGround = false;
-            if (!_planet.TryGetGround(d, out var g, out var nrm)) { noGround = true; return false; }
+            // Stage 36: the real cause of the bare planet: far from the camera the terrain chunks have no colliders yet, so
+            // TryGetGround failed for every object, the cell was «not ready» and retried for ever — nothing was drawn beyond
+            // the land round the camera. Now such a cell is placed on the analytic surface at once and refined (regenerated
+            // on the real ground mesh) when the camera comes near.
+            if (!_planet.TryGetGround(d, out var g, out var nrm)) { g = _planet.ApproxSurfacePoint(d); nrm = d; _approx36 = true; }
             Vector3 c = _planet.Center;
             float h = (g - c).magnitude;
             if (p.Tree && Vector3.Dot(nrm, d) < 0.82f) return false;   // no tree on a cliff
@@ -338,7 +346,7 @@ namespace VillageLife.World
                     float a = k * Mathf.PI * 2f / 3f;
                     Vector3 d2 = SphericalMath.Rotate(d, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), fr / R);
                     if (_planet.Data.IsWater(d2)) return false;
-                    _planet.TryGetGround(d2, out var q, out _);
+                    if (!_planet.TryGetGround(d2, out var q, out _)) q = _planet.ApproxSurfacePoint(d2);
                     h = Mathf.Min(h, (q - c).magnitude);
                 }
             }
@@ -428,6 +436,7 @@ namespace VillageLife.World
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             foreach (var l in _batches.Values) l.Clear();
             _queue.Clear();
+            float orbitDist = Mathf.Max(OrbitDist, R * 3.5f);   // Stage 36: the whole visible side of the planet, whatever its size
             for (int id = 0; id < _cellDir.Length; id++)
             {
                 Vector3 dir = _cellDir[id];
@@ -435,10 +444,10 @@ namespace VillageLife.World
                 float cellR = _cellAng[id] * R;
                 Vector3 toCam = camPos - sp;
                 float dist = toCam.magnitude;
-                if (dist > OrbitDist + cellR) continue;
+                if (dist > orbitDist + cellR) continue;
                 if (Vector3.Dot(toCam, dir) < -cellR) continue;   // beyond the horizon
                 _cells.TryGetValue(id, out var cell);
-                if (cell == null || cell.Dirty) _queue.Add(new KeyValuePair<float, int>(dist, id));
+                if (cell == null || cell.Dirty || (cell.Approx36 && dist < MidDist && (_frame + id) % 30 == 0)) _queue.Add(new KeyValuePair<float, int>(dist, id));
                 if (cell == null) continue;
                 cell.LastSeen = _frame;
                 if (cell.HasBounds && !GeometryUtility.TestPlanesAABB(_planes, cell.Bounds)) continue;
@@ -539,7 +548,7 @@ namespace VillageLife.World
             Vector3 c = _planet.Center;
             float R = _planet.Data.Radius;
             foreach (var kv in _cells)
-                if ((camPos - (c + _cellDir[kv.Key] * R)).magnitude > EvictDist || _frame - kv.Value.LastSeen > 1800) _scratch.Add(kv.Key);
+                if ((camPos - (c + _cellDir[kv.Key] * R)).magnitude > Mathf.Max(EvictDist, R * 4f) || _frame - kv.Value.LastSeen > 1800) _scratch.Add(kv.Key);
             foreach (int id in _scratch) _cells.Remove(id);
         }
     }

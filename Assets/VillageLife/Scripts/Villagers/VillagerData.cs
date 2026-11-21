@@ -81,6 +81,8 @@ namespace VillageLife.Villagers
         public int MessiahWitnesses34;
         public int MessiahStyle34 = -1;
         public bool MessiahStatue34;
+        /// <summary>Stage 36: the day the village puts up the messiah's statue (-1 = none planned).</summary>
+        public int MessiahDueDay36 = -1;
         public PlayerTask Task = new PlayerTask();
         public float[] SkillXp = new float[SkillInfo.Count];
         public int WorkUnitsDone;
