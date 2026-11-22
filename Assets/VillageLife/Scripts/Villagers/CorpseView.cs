@@ -565,8 +565,8 @@ namespace VillageLife.Villagers
                 _planet.TryGetGround(dir, out var gp, out _);
                 var g = new GameObject("Grave_" + gd.Name).transform;
                 g.SetParent(_graves, false);
-                // level (planet up, not the slope) and turned towards the gate
-                g.SetPositionAndRotation(gp, Quaternion.LookRotation(SphericalMath.ProjectTangent(transform.forward, dir, transform.forward), dir));
+                // Stage 43: lift grave slightly along planet normal so slopes never bury the kerb/slab
+                g.SetPositionAndRotation(gp + dir * 0.08f, Quaternion.LookRotation(SphericalMath.ProjectTangent(transform.forward, dir, transform.forward), dir));
                 int h = Hash(gd);
                 if (gd.Raised)   // Stage 15: an empty, opened grave with the earth thrown aside
                 {

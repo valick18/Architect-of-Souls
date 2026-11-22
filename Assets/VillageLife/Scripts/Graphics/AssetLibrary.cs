@@ -106,9 +106,10 @@ namespace VillageLife.Graphics
             int col = b.Col(v % 2 == 0 ? BerryRed : BerryBlue, 0.6f);
             for (int i = 0; i < 14; i++)
             {
-                float a = (float)rng.NextDouble() * Mathf.PI * 2f, el = (float)rng.NextDouble() * 1.1f;
+                float a = (float)rng.NextDouble() * Mathf.PI * 2f, el = (float)rng.NextDouble() * 1.05f;
                 Vector3 d = new Vector3(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(a) * Mathf.Cos(el));
-                b.Octa(new Vector3(0f, 0.42f, 0f) + Vector3.Scale(d, new Vector3(0.8f, 0.6f, 0.8f)), 0.08f, col);
+                // Stage 43: seated tightly on the bush foliage surface (never floating above it)
+                b.Octa(new Vector3(0f, 0.39f, 0f) + Vector3.Scale(d, new Vector3(0.58f, 0.42f, 0.58f)), 0.068f, col);
             }
             return b.Build("Berries" + v);
         });

@@ -19,8 +19,6 @@ namespace VillageLife.UI
             new Item { Key = "toasts", Label = "Сповіщення внизу" },
             new Item { Key = "goals", Label = "Цілі та молитви (праворуч)" },
             new Item { Key = "god", Label = "Сили бога (внизу)" },
-            new Item { Key = "villager", Label = "Картка людини" },
-            new Item { Key = "building", Label = "Картка будівлі" },
             new Item { Key = "map", Label = "Легенда карти світу" },
             new Item { Key = "bubbles", Label = "Думки людей над головами" },
             new Item { Key = "hints", Label = "Підказки клавіш" },

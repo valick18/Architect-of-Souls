@@ -183,6 +183,13 @@ namespace VillageLife.Villagers
         /// <summary>Freed (ransomed, released, escaped) and walking home.</summary>
         public bool ReturningHome;
 
+        // Stage 42: Explicit royal title & dynasty memory (saved with the villager)
+        /// <summary>RoyalStatus42 as int (0 None, 1 Monarch, 2 Consort, 3 Heir, 4 RoyalFamily, 5 Deposed, 6 Exiled, 7 Imprisoned, 8 Executed, 9 DeceasedMonarch).</summary>
+        public int RoyalTitle42;
+        public string Dynasty42;
+        public int DeposedFromSettlement42 = -1;
+        public int DeposedDay42 = -1;
+
         public string FullName => FirstName + " " + FamilyName;
         public float Need(NeedType n) => Needs[(int)n];
         public void SetNeed(NeedType n, float value) => Needs[(int)n] = Mathf.Clamp(value, 0f, 100f);

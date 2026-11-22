@@ -35,6 +35,10 @@ namespace VillageLife.Graphics
         public GameObject Herbs34, RodCarry34;
         /// <summary>Stage 25: metal weapons by the village's techs (bronze / iron spear, bronze short sword, iron sword) and a round shield in the left hand.</summary>
         public GameObject BronzeSpear, IronSpear, ShortSword, IronSword, Shield;
+        /// <summary>Stage 41: fishing net, forged warrior battle armor, and royal crown for the ruling family.</summary>
+        public GameObject FishingNet41, ArmorHelmet41, ArmorChest41, ArmorCape41, Crown41;
+        /// <summary>Stage 46: era construction tools (masonry trowel, steel wrench, modern power tool &amp; safety hard hat).</summary>
+        public GameObject Trowel46, Wrench46, ModernTool46, HardHat46;
         public MeshFilter MouthFilter;
         /// <summary>0 = frown, 1 = neutral, 2 = smile.</summary>
         public readonly Mesh[] MouthMeshes = new Mesh[3];
@@ -397,6 +401,38 @@ namespace VillageLife.Graphics
                 c.Boots = !c.Child && Hash(c.Id, 15) % 3 != 0;
             }
             c.Hat = c.Grown && !c.Scarf && outdoorWorker && Hash(c.Id, 16) % 2 == 0 && c.Hair_ != HairKind.Bun;
+
+            // Stage 41: evolving fashion with civilization era (Stone Age -> Medieval -> Kingdom/Renaissance)
+            var root = VillageLife.Core.GameRoot.Instance;
+            var s = root != null && root.SettlementSystem != null ? root.SettlementSystem.GetSettlement(d.SettlementId) : null;
+            int era = VillageLife.Technologies.TechTree.EraOf(s);
+            bool royal = s != null && (s.LeaderId == d.Id || (s.LeaderId >= 0 && (d.SpouseId == s.LeaderId || d.FatherId == s.LeaderId || d.MotherId == s.LeaderId)));
+            if (era == 0)
+            {
+                // Primitive Stone Age: muted earthy tunics & rope belts
+                c.Clothes = Color.Lerp(c.Clothes, new Color(0.56f, 0.46f, 0.34f), 0.50f);
+                c.ClothesDark = Color.Lerp(c.Clothes, Color.black, 0.22f);
+                c.Mantle = false;
+                c.Vest = false;
+                c.RopeBelt = true;
+            }
+            else if (era >= 3)
+            {
+                // Medieval & Kingdom eras: richer dyed garments, mantles, boots and embroidery trim
+                Color[] noble = { new Color(0.68f, 0.16f, 0.20f), new Color(0.18f, 0.28f, 0.56f), new Color(0.18f, 0.46f, 0.28f), new Color(0.48f, 0.18f, 0.46f), new Color(0.76f, 0.52f, 0.16f) };
+                Color dye = noble[Hash(c.Id, 41) % noble.Length];
+                c.Clothes = Color.Lerp(c.Clothes, dye, era >= 4 ? 0.65f : 0.35f);
+                c.ClothesDark = Color.Lerp(c.Clothes, Color.black, 0.22f);
+                c.Trim = era >= 4 || royal ? new Color(0.92f, 0.78f, 0.30f) : Color.Lerp(c.Accent, new Color(0.90f, 0.80f, 0.42f), 0.45f);
+                if (!c.Child)
+                {
+                    c.Boots = true;
+                    c.RopeBelt = false;
+                    if (era >= 4 || royal || Hash(c.Id, 42) % 3 == 0) { if (c.Female) c.Shawl = true; else c.Mantle = true; }
+                    if (!c.Female && (era >= 4 || Hash(c.Id, 43) % 2 == 0)) c.Vest = true;
+                    if (era >= 4 && !c.Scarf && !royal && Hash(c.Id, 44) % 3 == 0 && c.Hair_ != HairKind.Bun) c.Hat = true;
+                }
+            }
             return c;
         }
 
@@ -1446,6 +1482,170 @@ namespace VillageLife.Graphics
             r.ShortSword.SetActive(false);
             r.IronSword.SetActive(false);
             r.Shield.SetActive(false);
+
+            // Stage 41: Fishing Net, Warrior Battle Armor (forged in workshops/smithies) & Ruling Family Crown
+            r.FishingNet41 = AssetLibrary.FishingNet41().Spawn("FishingNet41", hand, grip, Quaternion.Euler(-20f, 0f, 0f), Vector3.one);
+            r.FishingNet41.SetActive(false);
+
+            // Stage 46: Era Construction Tools (masonry trowel, steel wrench, modern power tool & hard hat)
+            r.Trowel46 = TrowelProp46().Spawn("Trowel46", hand, grip, Quaternion.Euler(12f, 0f, 0f), Vector3.one);
+            r.Wrench46 = WrenchProp46().Spawn("Wrench46", hand, grip, Quaternion.Euler(8f, 0f, 0f), Vector3.one);
+            r.ModernTool46 = ModernToolProp46().Spawn("ModernTool46", hand, grip, Quaternion.Euler(0f, 0f, 0f), Vector3.one);
+            r.Trowel46.SetActive(false);
+            r.Wrench46.SetActive(false);
+            r.ModernTool46.SetActive(false);
+
+            var headJ = r.Joints[CharacterRig.JHead];
+            var chestJ = r.Joints[CharacterRig.JChest];
+            float headS = c.HeadS;
+            r.HardHat46 = HardHatProp46().Spawn("HardHat46", headJ, c.SkullC + new Vector3(0f, c.SkullR.y * 0.42f, 0f), Quaternion.identity, Vector3.one * headS);
+            r.HardHat46.SetActive(false);
+            r.ArmorHelmet41 = ArmorHelmetProp41().Spawn("ArmorHelmet41", headJ, c.SkullC, Quaternion.identity, Vector3.one * headS);
+            r.ArmorChest41 = ArmorChestProp41().Spawn("ArmorChest41", chestJ, new Vector3(0f, c.NeckLocal * 0.45f, 0f), Quaternion.identity, new Vector3(c.ChestR / 0.16f, c.T / 0.45f, c.ChestR / 0.16f));
+            r.ArmorCape41 = ArmorCapeProp41().Spawn("ArmorCape41", chestJ, new Vector3(0f, c.NeckLocal * 0.85f, -c.ChestR * 0.72f), Quaternion.identity, Vector3.one * (c.H / 1.75f));
+            r.ArmorHelmet41.SetActive(false);
+            r.ArmorChest41.SetActive(false);
+            r.ArmorCape41.SetActive(false);
+
+            // Stage 42: Proportional golden crown ONLY for official Monarch (and smaller diadem for Consort)
+            // Attached directly to headJ so it follows all head animations, rotations, and proportions cleanly.
+            int royalTitle = c.D.RoyalTitle42;
+            bool showMonarchCrown = royalTitle == (int)VillageLife.Settlements.RoyalStatus42.Monarch;
+            bool showConsortCrown = royalTitle == (int)VillageLife.Settlements.RoyalStatus42.Consort;
+            if ((showMonarchCrown || showConsortCrown) && !c.Child)
+            {
+                float crownScale = headS * (showMonarchCrown ? 1.0f : 0.82f);
+                Vector3 crownPos = c.SkullC + new Vector3(0f, c.SkullR.y * 0.86f, -0.008f * headS);
+                r.Crown41 = CrownProp41().Spawn("Crown41", headJ, crownPos, Quaternion.Euler(-7f, 0f, 0f), Vector3.one * crownScale);
+            }
+        }
+
+        static AssetMesh _armorHelmet41, _armorChest41, _armorCape41, _crown41;
+        static AssetMesh _trowel46, _wrench46, _modernTool46, _hardHat46;
+
+        static AssetMesh TrowelProp46()
+        {
+            if (_trowel46 != null && _trowel46.Mesh != null) return _trowel46;
+            var b = new MeshBuilder { TwoSided = true };
+            int wood = b.Col(new Color(0.54f, 0.34f, 0.16f));
+            int steel = b.Col(new Color(0.76f, 0.80f, 0.85f), 0.72f);
+            b.Cylinder(new Vector3(0f, 0f, -0.02f), 0.018f, 0.016f, 0.13f, 6, wood);
+            b.Beam(new Vector3(0f, 0.12f, -0.02f), new Vector3(0f, 0.18f, 0.04f), 0.010f, 4, steel);
+            b.Box(new Vector3(0f, 0.25f, 0.06f), new Vector3(0.095f, 0.14f, 0.014f), steel);
+            _trowel46 = b.Build("Trowel46");
+            return _trowel46;
+        }
+
+        static AssetMesh WrenchProp46()
+        {
+            if (_wrench46 != null && _wrench46.Mesh != null) return _wrench46;
+            var b = new MeshBuilder { TwoSided = true };
+            int steel = b.Col(new Color(0.58f, 0.64f, 0.70f), 0.78f);
+            int dark = b.Col(new Color(0.28f, 0.32f, 0.38f), 0.60f);
+            b.Box(new Vector3(0f, 0.14f, 0f), new Vector3(0.032f, 0.32f, 0.018f), steel);
+            b.Box(new Vector3(0f, 0.31f, 0f), new Vector3(0.085f, 0.065f, 0.024f), dark);
+            b.Box(new Vector3(0f, -0.02f, 0f), new Vector3(0.060f, 0.045f, 0.022f), dark);
+            _wrench46 = b.Build("Wrench46");
+            return _wrench46;
+        }
+
+        static AssetMesh ModernToolProp46()
+        {
+            if (_modernTool46 != null && _modernTool46.Mesh != null) return _modernTool46;
+            var b = new MeshBuilder { TwoSided = true };
+            int yellow = b.Col(new Color(0.95f, 0.72f, 0.12f), 0.38f);
+            int dark = b.Col(new Color(0.18f, 0.20f, 0.24f), 0.45f);
+            int steel = b.Col(new Color(0.75f, 0.79f, 0.84f), 0.80f);
+            // Cordless power drill silhouette
+            b.Box(new Vector3(0f, 0.04f, 0f), new Vector3(0.036f, 0.14f, 0.042f), dark);
+            b.Box(new Vector3(0f, 0.13f, 0.05f), new Vector3(0.052f, 0.062f, 0.18f), yellow);
+            b.Cylinder(new Vector3(0f, 0.13f, 0.15f), 0.016f, 0.008f, 0.11f, 6, steel);
+            _modernTool46 = b.Build("ModernTool46");
+            return _modernTool46;
+        }
+
+        static AssetMesh HardHatProp46()
+        {
+            if (_hardHat46 != null && _hardHat46.Mesh != null) return _hardHat46;
+            var b = new MeshBuilder { TwoSided = true };
+            int yellow = b.Col(new Color(0.96f, 0.76f, 0.14f), 0.40f);
+            int stripe = b.Col(new Color(0.98f, 0.94f, 0.78f), 0.35f);
+            b.Ellipsoid(new Vector3(0f, 0.035f, 0f), new Vector3(0.132f, 0.095f, 0.142f), 5, 10, yellow);
+            b.Cylinder(new Vector3(0f, -0.01f, 0.012f), 0.148f, 0.144f, 0.020f, 10, yellow);
+            b.Box(new Vector3(0f, 0.095f, 0f), new Vector3(0.028f, 0.032f, 0.18f), stripe);
+            _hardHat46 = b.Build("HardHat46");
+            return _hardHat46;
+        }
+
+        static AssetMesh ArmorHelmetProp41()
+        {
+            if (_armorHelmet41 != null && _armorHelmet41.Mesh != null) return _armorHelmet41;
+            var b = new MeshBuilder();
+            int steel = b.Col(new Color(0.68f, 0.72f, 0.78f), 0.65f);
+            int dark = b.Col(new Color(0.36f, 0.39f, 0.45f), 0.55f);
+            int plume = b.Col(new Color(0.78f, 0.14f, 0.16f));
+            int gold = b.Col(new Color(0.90f, 0.74f, 0.24f), 0.6f);
+            b.Ellipsoid(new Vector3(0f, 0.03f, 0f), new Vector3(0.135f, 0.125f, 0.145f), 6, 10, steel);
+            b.Cylinder(new Vector3(0f, -0.02f, 0f), 0.142f, 0.140f, 0.028f, 10, gold);
+            // Noseguard & cheek plates
+            b.Box(new Vector3(0f, -0.02f, 0.138f), new Vector3(0.024f, 0.085f, 0.018f), dark);
+            b.Box(new Vector3(0f, 0.145f, -0.015f), new Vector3(0.035f, 0.095f, 0.16f), plume);
+            _armorHelmet41 = b.BuildSmooth("ArmorHelmet41", 0.0004f, 55f);
+            return _armorHelmet41;
+        }
+
+        static AssetMesh ArmorChestProp41()
+        {
+            if (_armorChest41 != null && _armorChest41.Mesh != null) return _armorChest41;
+            var b = new MeshBuilder();
+            int steel = b.Col(new Color(0.66f, 0.70f, 0.76f), 0.65f);
+            int dark = b.Col(new Color(0.34f, 0.37f, 0.42f), 0.55f);
+            int gold = b.Col(new Color(0.88f, 0.72f, 0.22f), 0.6f);
+            // Sculpted steel cuirass (breastplate)
+            b.Ellipsoid(Vector3.zero, new Vector3(0.185f, 0.21f, 0.145f), 6, 10, steel);
+            b.Box(new Vector3(0f, 0.02f, 0.14f), new Vector3(0.06f, 0.20f, 0.02f), gold);
+            // Layered steel shoulder pauldrons
+            for (int s = -1; s <= 1; s += 2)
+            {
+                b.Ellipsoid(new Vector3(s * 0.21f, 0.14f, 0f), new Vector3(0.095f, 0.085f, 0.105f), 5, 8, steel);
+                b.Ellipsoid(new Vector3(s * 0.23f, 0.08f, 0f), new Vector3(0.082f, 0.065f, 0.092f), 4, 8, dark);
+            }
+            _armorChest41 = b.BuildSmooth("ArmorChest41", 0.0004f, 55f);
+            return _armorChest41;
+        }
+
+        static AssetMesh ArmorCapeProp41()
+        {
+            if (_armorCape41 != null && _armorCape41.Mesh != null) return _armorCape41;
+            var b = new MeshBuilder { TwoSided = true };
+            int cape = b.Col(new Color(0.66f, 0.14f, 0.16f));
+            int trim = b.Col(new Color(0.88f, 0.74f, 0.26f), 0.5f);
+            b.SetTRS(new Vector3(0f, -0.34f, -0.05f), Quaternion.Euler(10f, 0f, 0f), Vector3.one);
+            b.Box(Vector3.zero, new Vector3(0.36f, 0.72f, 0.03f), cape);
+            b.Box(new Vector3(0f, -0.35f, 0f), new Vector3(0.37f, 0.05f, 0.035f), trim);
+            b.ResetTransform();
+            _armorCape41 = b.Build("ArmorCape41");
+            return _armorCape41;
+        }
+
+        static AssetMesh CrownProp41()
+        {
+            if (_crown41 != null && _crown41.Mesh != null) return _crown41;
+            var b = new MeshBuilder();
+            int gold = b.Col(new Color(0.95f, 0.78f, 0.22f), 0.72f);
+            int goldDark = b.Col(new Color(0.78f, 0.58f, 0.14f), 0.65f);
+            int ruby = b.Col(new Color(0.88f, 0.14f, 0.20f), 0.8f);
+            // Compact, refined royal circlet sized directly in head-unit meters (fits SkullR ~ 0.104..0.114)
+            b.Cylinder(Vector3.zero, 0.086f, 0.092f, 0.024f, 12, gold, goldDark);
+            for (int k = 0; k < 5; k++)
+            {
+                float a = k * Mathf.PI * 2f / 5f;
+                float h = k == 0 ? 0.032f : 0.024f;
+                b.Cylinder(new Vector3(Mathf.Sin(a) * 0.086f, 0.022f, Mathf.Cos(a) * 0.086f), 0.013f, 0.003f, h, 4, gold);
+            }
+            b.Octa(new Vector3(0f, 0.014f, 0.093f), 0.010f, ruby);
+            _crown41 = b.Build("Crown41");
+            return _crown41;
         }
     }
 }

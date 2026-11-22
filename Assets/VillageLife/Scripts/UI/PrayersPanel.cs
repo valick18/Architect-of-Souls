@@ -46,6 +46,7 @@ namespace VillageLife.UI
         string _shownKey;
 
         VisualElement _win;
+        TabBar _tabs51;
         Button _onlyCheck;
         Label _faith, _count;
         ScrollView _scroll;
@@ -66,12 +67,27 @@ namespace VillageLife.UI
 
         public bool IsOpen => _open;
 
-        /// <summary>Opens or closes the window.</summary>
+        /// <summary>Stage 51: opens the full rich Prayers tab directly (linked with KarmaPanel tabs).</summary>
+        public void OpenDirect51()
+        {
+            AudioManager.Play2D(AudioManager.Sfx.UiClick);
+            KarmaPanel.Open = false;
+            _open = true;
+            _refreshAt = 0f;
+            _shownKey = null;
+            if (_tabs51 != null) _tabs51.Select(1, false);
+        }
+
+        /// <summary>Stage 51: hotkey P toggles the full rich Prayers view (with Good/Evil tab right at the top).</summary>
         public void Toggle()
         {
             AudioManager.Play2D(AudioManager.Sfx.UiClick);
-            _open = !_open;
-            if (_open) { _refreshAt = 0f; _shownKey = null; }
+            if (_open) { _open = false; return; }
+            KarmaPanel.Open = false;
+            _open = true;
+            _refreshAt = 0f;
+            _shownKey = null;
+            if (_tabs51 != null) _tabs51.Select(1, false);
         }
 
         public void Close() { if (_open) _open = false; }
@@ -148,6 +164,15 @@ namespace VillageLife.UI
             close.style.width = 110;
             if (head != null) { head.Add(_faith); head.Add(close); }
             else { _win.Add(_faith); _win.Add(close); }
+
+            // Stage 51 + 52: unified window tabs matching KarmaPanel (always resets selection cleanly on reopen)
+            _tabs51 = new TabBar(new[] { "Добро і зло", "Молитви людей" }, 1, i =>
+            {
+                if (i == 0) { _open = false; KarmaPanel.Open = true; }
+            });
+            _tabs51.style.marginTop = 4;
+            _tabs51.style.marginBottom = 6;
+            _win.Add(_tabs51);
 
             // filter + count
             var filter = UiToolkitRoot.Row();

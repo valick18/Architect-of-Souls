@@ -168,12 +168,77 @@ namespace VillageLife.Settlements
                 return true;
             }
             float need = Mathf.Min(CemeteryView.RadiusFor(FreeSlot(s, 0, null) + 1), max);
-            if (need <= have + 1e-3f) return false;
-            s.CemeteryRadius = need;
+            if (need > have + 1e-3f)
+            {
+                s.CemeteryRadius = need;
+                DropYardView(s, 0);
+                _roadsDirty = true;
+                if (!s.Erased) Notifications.Post("«" + s.Name + "»: кладовище розширили — для наступного поховання завжди є вільне місце", s.Cemetery);
+                return true;
+            }
+            // Stage 43: when the cemetery reaches max capacity, demolish the old cemetery and create a new one
+            // (all buried records stay in s.Graves with Yard = 0 so anyone from the old cemetery can still be resurrected!)
+            int cap = Mathf.Max(8, CemeteryView.CapacityFor(have));
+            int activeGraves = 0;
+            for (int i = 0; i < s.Graves.Count; i++)
+                if (s.Graves[i] != null && s.Graves[i].Yard == 0 && s.Graves[i].HasSlot && s.Graves[i].Slot >= 0 && !s.Graves[i].Raised)
+                    activeGraves++;
+            if (activeGraves >= cap && !s.Erased)
+            {
+                RotateFullCemetery43(rt);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Stage 43-44: demolishes a full old cemetery and builds a fresh new one without overlapping any buildings, keeping all buried souls accessible for resurrection.</summary>
+        void RotateFullCemetery43(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            Vector3 oldPos = s.Cemetery;
+            float R = _planet.Data.Radius;
+            // Stage 44: keep HasSlot = true with Slot = -2 so ConvertYards26 NEVER mistakes archived graves for legacy saves!
+            for (int i = 0; i < s.Graves.Count; i++)
+            {
+                var g = s.Graves[i];
+                if (g != null && g.Yard == 0) { g.HasSlot = true; g.Slot = -2; }
+            }
+            foreach (var c in s.Corpses)
+            {
+                if (c != null && c.Yard == 0 && c.HasPlot)
+                {
+                    ReleaseDigger(c, false);
+                    c.HasPlot = false;
+                }
+            }
             DropYardView(s, 0);
+
+            // Pick a strictly clear site away from all buildings, pens, pastures & plaza
+            Vector3 newSpot = oldPos;
+            float clearR = CemeteryView.FenceRadius + 2.5f;
+            bool IsClearSite(Vector3 d)
+            {
+                if (SphericalMath.ArcDistance(d, s.Center, R) < (s.PlazaLevel > 0 ? PlazaRadius(rt, s.PlazaLevel) : 4f) + clearR) return false;
+                if (s.HasPasture && SphericalMath.ArcDistance(d, s.Pasture, R) < PastureRadiusOf(s) + clearR) return false;
+                foreach (var b in s.Buildings)
+                {
+                    if (b == null || b.Burned) continue;
+                    float br = b.Type == Buildings.BuildingType.Farm ? FieldHalf * 1.5f : Buildings.BuildingCatalog.Footprint(b.Type);
+                    if (SphericalMath.ArcDistance(d, b.Position, R) < br + clearR) return false;
+                }
+                return true;
+            }
+            if (FindFreeSpot(rt, rt.Radius * 0.75f, rt.Radius * 2.1f, clearR, out var spot,
+                    d => IsClearSite(d) && SphericalMath.ArcDistance(d, oldPos, R) > CemeteryView.FenceRadius * 2.4f) ||
+                FindFreeSpot(rt, rt.Radius * 0.65f, rt.Radius * 2.4f, clearR, out spot, IsClearSite))
+            {
+                newSpot = spot;
+            }
+            s.Cemetery = newSpot;
+            s.CemeteryRadius = CemeteryView.FenceRadius;
+            s.HasCemeteryToward = false;
             _roadsDirty = true;
-            if (!s.Erased) Notifications.Post("«" + s.Name + "»: кладовище розширили — для наступного поховання завжди є вільне місце", s.Cemetery);
-            return true;
+            Notifications.Post("«" + s.Name + "»: старе кладовище було знесене, люди зробили нове кладовище", s.Cemetery);
         }
 
         /// <summary>The parent of the cemetery views: the village root, or a lasting root for a cemetery whose village is gone.</summary>

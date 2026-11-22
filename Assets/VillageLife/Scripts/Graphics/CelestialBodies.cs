@@ -15,7 +15,7 @@ namespace VillageLife.Graphics
     /// </summary>
     public sealed class CelestialBodies : MonoBehaviour
     {
-        const float CoreDeg = 1.7f, CoronaDeg = 3.6f, HaloDeg = 8.5f, SpikeDeg = 13f, MoonDeg = 1.5f;
+        const float CoreDeg = 2.0f, CoronaDeg = 3.8f, HaloDeg = 7.4f, SpikeDeg = 0f, MoonDeg = 1.5f;
 
         DayNightCycle _dayNight;
         PlanetCamera _camera;
@@ -28,10 +28,10 @@ namespace VillageLife.Graphics
             _dayNight = dayNight;
             _camera = camera;
             _root = new GameObject("Sky_SunAndMoon").transform;
-            _coreMat = MaterialFactory.NewGlow(new Color(1f, 0.97f, 0.88f, 1f), 3.2f, false);
-            _coronaMat = MaterialFactory.NewGlow(new Color(1f, 0.82f, 0.45f, 0.85f), 1.8f, true);
-            _haloMat = MaterialFactory.NewGlow(new Color(1f, 0.7f, 0.35f, 0.35f), 1.1f, true);
-            _spikeMat = MaterialFactory.NewGlow(new Color(1f, 0.9f, 0.7f, 0.55f), 1.6f, true);
+            _coreMat = MaterialFactory.NewGlow(new Color(1f, 0.98f, 0.90f, 1f), 2.8f, false);
+            _coronaMat = MaterialFactory.NewGlow(new Color(1f, 0.84f, 0.48f, 0.48f), 1.45f, true);
+            _haloMat = MaterialFactory.NewGlow(new Color(1f, 0.72f, 0.36f, 0.20f), 0.95f, true);
+            _spikeMat = null;   // Stage 48: removed harsh giant spike rays for a clean astronomical sun disc + soft corona
             _moonMat = MaterialFactory.NewGlow(new Color(0.82f, 0.86f, 0.95f, 0.95f), 1.25f, false);
             _moonHaloMat = MaterialFactory.NewGlow(new Color(0.55f, 0.65f, 0.95f, 0.3f), 0.9f, true);
             _core = Part("SunCore", _coreMat);

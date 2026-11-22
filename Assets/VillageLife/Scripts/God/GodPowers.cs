@@ -39,7 +39,13 @@ namespace VillageLife.God
         // Stage 30 (appended): a gift of stone, and the one «Дари» button that offers food, wood or stone
         StoneGift, Gift30,
         // Stage 34 (appended): the god clears the wild beasts round a point
-        Cull34
+        Cull34,
+        // Stage 41 (appended): chicken coop and royal castle
+        BuildCoop, BuildCastle,
+        // Stage 46 (appended): era construction material production buildings
+        BuildClayPit, BuildBrickworks, BuildSandQuarry, BuildGlassworks, BuildSteelMill, BuildConcretePlant,
+        // Stage 48 (appended): era material gifts + storage yards + shipyard
+        BrickGift, GlassGift, SteelGift, ConcreteGift, BuildWoodYard, BuildMaterialYard, BuildShipyard
     }
 
     /// <summary>Powers aimed at one selected villager (villager panel).</summary>
@@ -64,7 +70,10 @@ namespace VillageLife.God
             GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Demolish, GodPower.BuildSchool,   // Fix pack 6 (Fix pack 6B: BuildSchool)
             GodPower.BuildGarden,   // Stage 27
             GodPower.Plateau,       // Stage 28
-            GodPower.StoneGift, GodPower.Gift30   // Stage 30
+            GodPower.StoneGift, GodPower.Gift30,   // Stage 30
+            GodPower.BuildCoop, GodPower.BuildCastle,   // Stage 41
+            GodPower.BuildClayPit, GodPower.BuildBrickworks, GodPower.BuildSandQuarry, GodPower.BuildGlassworks, GodPower.BuildSteelMill, GodPower.BuildConcretePlant,   // Stage 46
+            GodPower.BrickGift, GodPower.GlassGift, GodPower.SteelGift, GodPower.ConcreteGift, GodPower.BuildWoodYard, GodPower.BuildMaterialYard, GodPower.BuildShipyard   // Stage 48
         };
 
         /// <summary>Tab captions of the god panel; Tabs[i] holds the powers of TabNames[i].</summary>
@@ -75,19 +84,21 @@ namespace VillageLife.God
             // Fix pack 6: love and marriage by the god's will (Matchmaker, BlessMarriage, Divorce)
             new[] { GodPower.CreateMan, GodPower.CreateWoman, GodPower.Fertility, GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Grow, GodPower.Heal, GodPower.Festival, GodPower.Resurrect },
             new[] { GodPower.Gift30, GodPower.Harvest, GodPower.Rain, GodPower.Inspire, GodPower.Enlighten },   // Stage 30: food / wood / stone in one
-            new[] { GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildFarm, GodPower.BuildWell, GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Forest, GodPower.Demolish },   // Fix pack 6: Demolish
+            new[] { GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildWoodYard, GodPower.BuildMaterialYard, GodPower.BuildFarm, GodPower.BuildWell, GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Forest, GodPower.Demolish },   // Stage 48: WoodYard & MaterialYard
             new[]
             {
-                GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.Plateau, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor, GodPower.Lightning,
+                GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.Plateau, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor,
                 GodPower.Warm, GodPower.Cool, GodPower.Fertile
             },
             new[]
             {
-                GodPower.StrikePerson, GodPower.MeteorStrike, GodPower.Fire, GodPower.Plague, GodPower.Drought,
+                // Stage 48: ONE unified Lightning button (hits exact clicked point: people, animals, buildings, trees)
+                GodPower.Lightning, GodPower.MeteorStrike, GodPower.Fire, GodPower.Plague, GodPower.Drought,
                 GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Cull34, GodPower.Curse, GodPower.Trial
             },
-            // Stage 13: new village buildings
-            new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.BuildSchool },   // Fix pack 6B: the school
+            // Stage 13 + 41 + 46 + 48: village buildings, industrial material plants & shipyard
+            new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.BuildCoop, GodPower.BuildSchool, GodPower.BuildCastle, GodPower.BuildShipyard,
+                    GodPower.BuildClayPit, GodPower.BuildBrickworks, GodPower.BuildSandQuarry, GodPower.BuildGlassworks, GodPower.BuildSteelMill, GodPower.BuildConcretePlant },
             // Stage 18: food crafts and bees
             new[] { GodPower.BuildMill, GodPower.BuildWatermill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildPantry, GodPower.BuildApiary, GodPower.BuildWinery, GodPower.BuildGarden }   // Stage 27: the garden
         };
@@ -204,6 +215,21 @@ namespace VillageLife.God
                 case GodPower.Demolish: return "Знести будівлю";
                 case GodPower.BuildSchool: return "Школа";   // Fix pack 6B
                 case GodPower.BuildGarden: return "Сад";   // Stage 27
+                case GodPower.BuildCoop: return "Курник";   // Stage 41
+                case GodPower.BuildCastle: return "Замок";  // Stage 41
+                case GodPower.BuildClayPit: return "Глиняний кар'єр";
+                case GodPower.BuildBrickworks: return "Цегельня";
+                case GodPower.BuildSandQuarry: return "Піщаний кар'єр";
+                case GodPower.BuildGlassworks: return "Склозавод";
+                case GodPower.BuildSteelMill: return "Сталеварня";
+                case GodPower.BuildConcretePlant: return "Бетонний завод";
+                case GodPower.BrickGift: return "Дар цегли";
+                case GodPower.GlassGift: return "Дар скла";
+                case GodPower.SteelGift: return "Дар сталі";
+                case GodPower.ConcreteGift: return "Дар бетону";
+                case GodPower.BuildWoodYard: return "Склад дров";
+                case GodPower.BuildMaterialYard: return "Склад матеріалів";
+                case GodPower.BuildShipyard: return "Верф";
                 default: return "";
             }
         }
@@ -256,6 +282,21 @@ namespace VillageLife.God
                 case GodPower.BuildWinery: return "Виноробня: з винограду роблять вино — дороге на торгах, люди радіють на святах.";
                 case GodPower.BuildGarden: return "Сад: огорожена ділянка, де люди висаджують фруктові дерева — яблуні, груші, вишні, сливи й горіхи. Саджанці ростуть кілька днів, потім щороку дають урожай (потрібне садівництво).";   // Stage 27
                 case GodPower.BuildSchool: return "Школа: удень діти вчаться грамоти й ремесел — село швидше пізнає нове, а діти виростають умілішими. Учитель-науковець робить уроки кращими (потрібна писемність).";   // Fix pack 6B
+                case GodPower.BuildCoop: return "Курник: затишний пташник для свійських курей і качок (потрібне птахівництво).";   // Stage 41
+                case GodPower.BuildCastle: return "Замок: велична кам'яна фортеця для правителя поселення та його родини (потрібне замкобудування).";   // Stage 41
+                case GodPower.BuildClayPit: return "Глиняний кар'єр: глинокопи добувають глину для цегельні.";
+                case GodPower.BuildBrickworks: return "Цегельня: цегельники випалюють глину в міцну цеглу для високого житла.";
+                case GodPower.BuildSandQuarry: return "Піщаний кар'єр: видобуток кварцового піску для склозаводу й бетону.";
+                case GodPower.BuildGlassworks: return "Склозавод: склодуви варять прозоре скло для сучасних будинків і хмарочосів.";
+                case GodPower.BuildSteelMill: return "Сталеварня: сталевари плавлять сталеві балки для індустріального й висотного будівництва.";
+                case GodPower.BuildConcretePlant: return "Бетонний завод: бетонярі готують монолітний бетон для модернізму й хмарочосів.";
+                case GodPower.BrickGift: return "Подарувати поселенню 14 цегли для будівництва.";
+                case GodPower.GlassGift: return "Подарувати поселенню 12 скла для сучасного житла.";
+                case GodPower.SteelGift: return "Подарувати поселенню 12 сталі для висоток і хмарочосів.";
+                case GodPower.ConcreteGift: return "Подарувати поселенню 14 бетону для монолітного будівництва.";
+                case GodPower.BuildWoodYard: return "Склад дров: окремий навіс для деревини й колод, який заповнюється по мірі заготівлі дров.";
+                case GodPower.BuildMaterialYard: return "Склад матеріалів: візуальний майданчик для зберігання глини, цегли, піску, скла, сталі та бетону.";
+                case GodPower.BuildShipyard: return "Верф: будується на березі моря для спорудження кораблів і заморської колонізації.";
                 case GodPower.Plateau: return "Розширити плато: натисніть на рівну землю (площу села, верхівку пагорба) і ведіть затиснутою ЛКМ — земля під пензлем стає рівною на тій самій висоті з пологим схилом по краях. Так верхівка пагорба перетворюється на велике плато. Радіус, ширину схилу й висоту задає віконце інструмента. Під будинками земля не зрушить. ≈1–4 віри за мазок.";   // Stage 28
                 case GodPower.Flatten: return "Вирівняти землю в колі до середньої висоти: рівне місце для будинків і полів. На мілині виросте рівний суходіл.";
                 case GodPower.Warm: return "Зробити клімат великої округи теплішим: сніги тануть, тундра стає рівниною.";
@@ -292,6 +333,10 @@ namespace VillageLife.God
                 case GodPower.WoodGift: return 12f;
                 case GodPower.StoneGift: return 14f;
                 case GodPower.Gift30: return 12f;   // the cheapest of the three (the chosen one is paid)
+                case GodPower.BrickGift:
+                case GodPower.GlassGift:
+                case GodPower.SteelGift:
+                case GodPower.ConcreteGift: return 16f;
                 case GodPower.Harvest: return 20f;
                 case GodPower.Rain: return 12f;
                 case GodPower.Heal: return 12f;
@@ -322,7 +367,18 @@ namespace VillageLife.God
                 case GodPower.BuildWinery:
                 case GodPower.BuildSchool:   // Fix pack 6B
                 case GodPower.BuildGarden:   // Stage 27
+                case GodPower.BuildCoop:     // Stage 41
+                case GodPower.BuildClayPit:
+                case GodPower.BuildBrickworks:
+                case GodPower.BuildSandQuarry:
+                case GodPower.BuildGlassworks:
+                case GodPower.BuildSteelMill:
+                case GodPower.BuildConcretePlant:
+                case GodPower.BuildWoodYard:
+                case GodPower.BuildMaterialYard:
+                case GodPower.BuildShipyard:
                 case GodPower.BuildWell: return 5f;
+                case GodPower.BuildCastle: return 25f;   // Stage 41
                 case GodPower.River: return 40f;
                 case GodPower.Festival: return 15f;
                 case GodPower.Enlighten: return 25f;
@@ -355,6 +411,9 @@ namespace VillageLife.God
             }
         }
 
+        /// <summary>Stage 54: player-adjustable blast radius for MeteorStrike (14 / 24 / 38 / 56).</summary>
+        public static float MeteorStrikeRadius54 = 14f;
+
         public static float Radius(GodPower p)
         {
             switch (p)
@@ -375,9 +434,9 @@ namespace VillageLife.God
                 case GodPower.Plateau: return PlateauTool.Radius + PlateauTool.Slope;   // Stage 28
                 case GodPower.Meteor: return 9f;
                 case GodPower.Warm:
-                case GodPower.Cool: return 60f;
-                case GodPower.Fertile: return 40f;
-                case GodPower.MeteorStrike: return 14f;
+                case GodPower.Cool: return 22f;       // Stage 51: localized climate brush instead of half the planet
+                case GodPower.Fertile: return 20f;    // Stage 51: localized moisture brush (prevents full-planet white flash)
+                case GodPower.MeteorStrike: return MeteorStrikeRadius54;
                 case GodPower.StrikePerson: return 3f;
                 case GodPower.Earthquake: return 30f;
                 default: return 0f;
@@ -613,6 +672,10 @@ namespace VillageLife.God
                 case GodPower.FoodGift: ok = _settlements.GiftFood(dir, out message); break;
                 case GodPower.WoodGift: ok = _settlements.GiftWood(dir, out message); break;
                 case GodPower.StoneGift: ok = _settlements.GiftStone30(dir, out message); break;   // Stage 30
+                case GodPower.BrickGift: ok = _settlements.GiftMaterial48(dir, 0, out message); break;
+                case GodPower.GlassGift: ok = _settlements.GiftMaterial48(dir, 1, out message); break;
+                case GodPower.SteelGift: ok = _settlements.GiftMaterial48(dir, 2, out message); break;
+                case GodPower.ConcreteGift: ok = _settlements.GiftMaterial48(dir, 3, out message); break;
                 case GodPower.Harvest: ok = _settlements.BlessHarvest(dir, r, out message); break;
                 case GodPower.Rain: ok = _settlements.SendRain(dir, out message); break;
                 case GodPower.Resurrect: ok = _settlements.ResurrectNear(dir, 14f, out message); break;
@@ -658,7 +721,23 @@ namespace VillageLife.God
                 case GodPower.BuildWinery:
                 case GodPower.BuildSchool:   // Fix pack 6B
                 case GodPower.BuildGarden:   // Stage 27
-                    var bt = p == GodPower.BuildGarden ? BuildingType.Garden : p == GodPower.BuildWatermill ? BuildingType.Watermill : p == GodPower.BuildWinery ? BuildingType.Winery : p == GodPower.BuildMill ? BuildingType.Windmill : p == GodPower.BuildBakery ? BuildingType.Bakery :
+                case GodPower.BuildCoop:     // Stage 41
+                case GodPower.BuildCastle:   // Stage 41
+                case GodPower.BuildClayPit:
+                case GodPower.BuildBrickworks:
+                case GodPower.BuildSandQuarry:
+                case GodPower.BuildGlassworks:
+                case GodPower.BuildSteelMill:
+                case GodPower.BuildConcretePlant:
+                case GodPower.BuildWoodYard:
+                case GodPower.BuildMaterialYard:
+                case GodPower.BuildShipyard:
+                    var bt = p == GodPower.BuildWoodYard ? BuildingType.WoodYard : p == GodPower.BuildMaterialYard ? BuildingType.MaterialYard :
+                             p == GodPower.BuildShipyard ? BuildingType.Shipyard :
+                             p == GodPower.BuildClayPit ? BuildingType.ClayPit : p == GodPower.BuildBrickworks ? BuildingType.Brickworks :
+                             p == GodPower.BuildSandQuarry ? BuildingType.SandQuarry : p == GodPower.BuildGlassworks ? BuildingType.Glassworks :
+                             p == GodPower.BuildSteelMill ? BuildingType.SteelMill : p == GodPower.BuildConcretePlant ? BuildingType.ConcretePlant :
+                             p == GodPower.BuildCoop ? BuildingType.Coop : p == GodPower.BuildCastle ? BuildingType.Castle : p == GodPower.BuildGarden ? BuildingType.Garden : p == GodPower.BuildWatermill ? BuildingType.Watermill : p == GodPower.BuildWinery ? BuildingType.Winery : p == GodPower.BuildMill ? BuildingType.Windmill : p == GodPower.BuildBakery ? BuildingType.Bakery :
                              p == GodPower.BuildDairy ? BuildingType.Dairy : p == GodPower.BuildSmokehouse ? BuildingType.Smokehouse :
                              p == GodPower.BuildApiary ? BuildingType.Apiary : p == GodPower.BuildPantry ? BuildingType.Pantry : p == GodPower.BuildHut ? BuildingType.Hut : p == GodPower.BuildStore ? BuildingType.Storehouse :
                              p == GodPower.BuildFarm ? BuildingType.Farm : p == GodPower.BuildWell ? BuildingType.Well :
@@ -1058,9 +1137,9 @@ namespace VillageLife.God
             Vector3 sum = Vector3.zero;
             for (int i = 0; i < pts.Count; i++)
             {
-                data.Edits.Add(new TerrainEdit(TerrainEdit.KindFlatten, pts[i], 3.4f, beds[i]));
-                float level = beds[i] + 0.9f;
-                if (level > 0.05f) data.Edits.Add(new TerrainEdit(TerrainEdit.KindLake, pts[i], 2.6f, level));
+                data.Edits.Add(new TerrainEdit(TerrainEdit.KindFlatten, pts[i], 4.2f, beds[i]));
+                float level = beds[i] + 0.85f;
+                if (level > 0.05f) data.Edits.Add(new TerrainEdit(TerrainEdit.KindLake, pts[i], 3.3f, level));
                 sum += pts[i];
             }
             if (!reached)
@@ -1092,7 +1171,8 @@ namespace VillageLife.God
             float radius = GodPowerInfo.Radius(p);
             float amount = GodPowerInfo.TerrainAmount(p);
             bool height = kind == TerrainEdit.KindHeight || kind == TerrainEdit.KindFlatten;
-            if (height && !CanReshapeGround(dir, radius, out message)) return false;
+            // Stage 51: allow Flatten right near settlements (only block if directly on a building footprint)
+            if (height && p != GodPower.Flatten && !CanReshapeGround(dir, radius, out message)) return false;
             if (data.Edits == null) data.Edits = new List<TerrainEdit>();
 
             float before = MeasureTerrain(kind == TerrainEdit.KindFlatten ? TerrainEdit.KindHeight : kind, dir);

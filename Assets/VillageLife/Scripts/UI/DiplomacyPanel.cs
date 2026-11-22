@@ -300,7 +300,7 @@ namespace VillageLife.UI
             for (int k = 0; k < s.Contacts.Count; k++)
             {
                 var o = _settlements.GetSettlement(s.Contacts[k]);
-                if (o == null) continue;
+                if (o == null || o.Erased || o.Population <= 0) continue;   // Stage 51: never show extinct settlements in neighbors
                 float rel = _settlements.Relation(s, o);
                 string status;
                 var war = SettlementManager.WarWith(s, o.Id);

@@ -88,6 +88,8 @@ namespace VillageLife.Economy
         public float Berries, Fish, Wood;
         /// <summary>Stage 14: stone from the quarry (stone houses).</summary>
         public float Stone;
+        /// <summary>Stage 46: era construction materials (clay -> brick, sand -> glass, steel, concrete).</summary>
+        public float Clay, Brick, Sand, Glass, Steel, Concrete;
         /// <summary>Animal goods (Stage 7): meat from hunting, milk / eggs / wool from tame animals.</summary>
         public float Meat, Milk, Eggs, Wool;
 

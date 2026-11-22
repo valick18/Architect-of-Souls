@@ -54,6 +54,8 @@ namespace VillageLife.Settlements
         public bool WarDraftByCouncil;
         public TaskPriority WoodPriority = TaskPriority.Normal;
         public TaskPriority BuildPriority = TaskPriority.Normal;
+        public TaskPriority StonePriority51 = TaskPriority.Normal;   // Stage 51: stone & mining priority
+        public TaskPriority CraftPriority51 = TaskPriority.Normal;   // Stage 51: workshops & era factories priority
         public List<DangerZone> Dangers = new List<DangerZone>();
         public bool HasWater;
         public int Births;
@@ -196,6 +198,10 @@ namespace VillageLife.Settlements
         public float MeteorBlastRadius;
         /// <summary>Stage 30: the widest the village was ever paved (the paving never shrinks with the population).</summary>
         public float PavedRadiusKept;
+        /// <summary>Stage 41: crafted suits of armor forged in workshops/smithies for warriors in battle.</summary>
+        public float Armor41;
+        /// <summary>Stage 42: Monarchy, dynasties, rule styles, revolution state & ruler history.</summary>
+        public MonarchyState42 Monarchy42 = new MonarchyState42();
         [NonSerialized] public bool EraseQueued;
 
         /// <summary>Social news posted today (pranks, brawls) - throttles the chronicle.</summary>

@@ -715,12 +715,20 @@ namespace VillageLife.UI
             }
             else if (b.Type == BuildingType.Hut && _settlements.GetRuntime(b.SettlementId) is SettlementRuntime crt && b.Level < BuildingCatalog.MaxLevel(b.Type, crt.Data))
             {
-                Add(b.Level == 2 ? "Перебудувати на кам'яний будинок (8 віри)" : "Перебудувати на дерев'яний будинок (8 віри)", _god.Faith >= 8f, () =>
+                int nextLv = b.Level + 1;
+                string nextName = BuildingCatalog.Name(b.Type, nextLv);
+                string req = BuildingCatalog.EraMaterialSummary46(b.Type, nextLv);
+                bool hasMats = SettlementManager.HasEraMaterials46(crt.Data, nextLv);
+                float price = b.Level >= 2 ? 12f : 8f;
+                Add("Перебудувати на «" + nextName + "» (" + price.ToString("0") + " віри" + (string.IsNullOrEmpty(req) ? "" : " · " + req) + ")", _god.Faith >= price && hasMats, () =>
                 {
-                    if (!_god.TrySpend(8f)) return;
-                    _settlements.StartUpgrade(crt, b);
-                    b.OrderedByGod = true;
-                    Notifications.Post(b.Name + ": за божою волею почалася перебудова");
+                    if (!SettlementManager.HasEraMaterials46(crt.Data, nextLv) || !_god.TrySpend(price)) return;
+                    if (_settlements.StartUpgrade(crt, b))
+                    {
+                        SettlementManager.TryConsumeEraMaterials46(crt.Data, nextLv);
+                        b.OrderedByGod = true;
+                        Notifications.Post(b.Name + ": за божою волею почалася перебудова" + (string.IsNullOrEmpty(req) ? "" : " (витрачено: " + req + ")"));
+                    }
                 });
             }
             // Stage 18: what the field grows (locked crops say which technology they need), the storehouse window

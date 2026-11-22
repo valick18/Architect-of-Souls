@@ -39,9 +39,15 @@ namespace VillageLife.Graphics
             b.Cylinder(new Vector3(0f, 1.45f, 0f), 2.5f, 2.3f, 0.25f, 12, roofDark, roofDark, 0.05f, rng);
             b.Cylinder(new Vector3(0f, 3.6f, 0f), 0.22f, 0.05f, 0.55f, 6, roofDark);
             b.Box(new Vector3(0f, 0.75f, 1.72f), new Vector3(0.75f, 1.3f, 0.12f), door);
+            // Stage 41: upgraded hut doorway lintel, threshold stone, and framed window
+            int trim = b.Col(LogDark);
+            b.Box(new Vector3(0f, 0.12f, 1.88f), new Vector3(0.95f, 0.14f, 0.42f), stone);
+            b.Box(new Vector3(0f, 1.44f, 1.78f), new Vector3(0.96f, 0.12f, 0.18f), trim);
             b.Box(new Vector3(1.25f, 1.05f, 1.2f), new Vector3(0.35f, 0.3f, 0.1f), win);
-            b.Beam(new Vector3(-0.5f, 0.1f, 1.9f), new Vector3(-0.5f, 1.55f, 1.9f), 0.07f, 5, b.Col(LogDark));
-            b.Beam(new Vector3(0.5f, 0.1f, 1.9f), new Vector3(0.5f, 1.55f, 1.9f), 0.07f, 5, b.Col(LogDark));
+            b.Box(new Vector3(1.25f, 0.88f, 1.24f), new Vector3(0.42f, 0.06f, 0.14f), trim);
+            b.Beam(new Vector3(-0.5f, 0.1f, 1.9f), new Vector3(-0.5f, 1.55f, 1.9f), 0.07f, 5, trim);
+            b.Beam(new Vector3(0.5f, 0.1f, 1.9f), new Vector3(0.5f, 1.55f, 1.9f), 0.07f, 5, trim);
+            b.Beam(new Vector3(-0.55f, 1.55f, 1.9f), new Vector3(0.55f, 1.55f, 1.9f), 0.075f, 5, trim);
             HutExtras(b, v);
             return b.Build("Hut" + v);
         }
@@ -72,10 +78,20 @@ namespace VillageLife.Graphics
             b.Tri(new Vector3(-2.1f, ry, -1.9f), new Vector3(-2.1f, ry, 1.9f), new Vector3(-2.1f, ridge - 0.1f, 0f), logDark, inside);
             b.Tri(new Vector3(2.1f, ry, -1.9f), new Vector3(2.1f, ry, 1.9f), new Vector3(2.1f, ridge - 0.1f, 0f), logDark, inside);
             b.Box(new Vector3(1.3f, 3.7f, -0.9f), new Vector3(0.6f, 1.6f, 0.6f), stone, stoneDark);
+            // Stage 41: chimney cap, roof ridge beam, stone doorstep, window sills & mullions
+            b.Box(new Vector3(1.3f, 4.54f, -0.9f), new Vector3(0.74f, 0.12f, 0.74f), stoneDark);
+            b.Beam(new Vector3(-over - 0.06f, ridge + 0.04f, 0f), new Vector3(over + 0.06f, ridge + 0.04f, 0f), 0.10f, 6, roofDark);
+            b.Box(new Vector3(0f, 0.18f, 2.08f), new Vector3(1.25f, 0.16f, 0.45f), stone);
             b.Box(new Vector3(0f, 0.95f, 1.98f), new Vector3(0.9f, 1.5f, 0.12f), door);
+            b.Box(new Vector3(0f, 1.74f, 2.01f), new Vector3(1.06f, 0.11f, 0.16f), logDark);
             b.Box(new Vector3(-1.2f, 1.45f, 1.98f), new Vector3(0.55f, 0.5f, 0.1f), win);
+            b.Box(new Vector3(-1.2f, 1.18f, 2.03f), new Vector3(0.66f, 0.07f, 0.16f), logDark);
+            b.Box(new Vector3(-1.2f, 1.45f, 2.03f), new Vector3(0.05f, 0.52f, 0.05f), logDark);
             b.Box(new Vector3(1.2f, 1.45f, 1.98f), new Vector3(0.55f, 0.5f, 0.1f), win);
+            b.Box(new Vector3(1.2f, 1.18f, 2.03f), new Vector3(0.66f, 0.07f, 0.16f), logDark);
+            b.Box(new Vector3(1.2f, 1.45f, 2.03f), new Vector3(0.05f, 0.52f, 0.05f), logDark);
             b.Box(new Vector3(2.12f, 1.45f, 0f), new Vector3(0.1f, 0.5f, 0.6f), win);
+            b.Box(new Vector3(2.16f, 1.18f, 0f), new Vector3(0.16f, 0.07f, 0.72f), logDark);
             HouseExtras(b, v);
             return b.Build("House" + v);
         }
@@ -104,6 +120,13 @@ namespace VillageLife.Graphics
             b.Quad(new Vector3(-2.4f, 2.6f, 1.5f), new Vector3(2.4f, 2.6f, 1.5f), new Vector3(2.4f, 3.7f, -0.2f), new Vector3(-2.4f, 3.7f, -0.2f), roofDark, inside);
             b.Tri(new Vector3(-2.0f, 2.65f, -1.5f), new Vector3(-2.0f, 2.65f, 1.1f), new Vector3(-2.0f, 3.6f, -0.2f), logDark, inside);
             b.Tri(new Vector3(2.0f, 2.65f, -1.5f), new Vector3(2.0f, 2.65f, 1.1f), new Vector3(2.0f, 3.6f, -0.2f), logDark, inside);
+            // Stage 41: roof ridge beam, porch barrels and grain sacks
+            b.Beam(new Vector3(-2.45f, 3.73f, -0.2f), new Vector3(2.45f, 3.73f, -0.2f), 0.09f, 6, logDark);
+            b.Cylinder(new Vector3(-1.55f, 0.85f, 1.38f), 0.24f, 0.22f, 0.62f, 10, barrel, logDark);
+            b.Cylinder(new Vector3(-1.55f, 1.02f, 1.38f), 0.255f, 0.255f, 0.05f, 10, hoop);
+            b.Cylinder(new Vector3(-1.55f, 1.30f, 1.38f), 0.245f, 0.245f, 0.05f, 10, hoop);
+            b.Ellipsoid(new Vector3(1.52f, 1.05f, 1.38f), new Vector3(0.28f, 0.24f, 0.22f), 4, 8, sack);
+            b.Ellipsoid(new Vector3(1.18f, 1.00f, 1.44f), new Vector3(0.22f, 0.20f, 0.20f), 4, 8, sack);
             return b.Build("Storehouse");
         });
 

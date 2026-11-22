@@ -82,11 +82,17 @@ namespace VillageLife.Settlements
     public static class PrankInfo
     {
         public const int Count = 6;
-        static readonly string[] Verbs =
+        static readonly string[] VerbsMale =
         {
-            "сховав(ла) чужі інструменти", "підклав(ла) жабу в постіль", "розпустив(ла) плітки", "поцупив(ла) їжу зі складу",
-            "облив(ла) когось водою", "розкидав(ла) дрова зі складу"
+            "сховав чужі інструменти", "підклав жабу в постіль", "розпустив плітки", "поцупив їжу зі складу",
+            "облив когось водою", "розкидав дрова зі складу"
         };
-        public static string Verb(PrankType t) => Verbs[Mathf.Clamp((int)t, 0, Verbs.Length - 1)];
+        static readonly string[] VerbsFemale =
+        {
+            "сховала чужі інструменти", "підклала жабу в постіль", "розпустила плітки", "поцупила їжу зі складу",
+            "облила когось водою", "розкидала дрова зі складу"
+        };
+        public static string Verb(PrankType t, bool female = false) =>
+            (female ? VerbsFemale : VerbsMale)[Mathf.Clamp((int)t, 0, VerbsMale.Length - 1)];
     }
 }

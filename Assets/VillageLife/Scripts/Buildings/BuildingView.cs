@@ -169,7 +169,19 @@ namespace VillageLife.Buildings
                 case BuildingType.Smokehouse: hx = 1.6f; hz = 1.5f; return;
                 case BuildingType.Apiary: hx = 3.0f; hz = 2.4f; earth = true; return;
                 case BuildingType.Pantry: hx = 2.3f; hz = 1.8f; return;
+                case BuildingType.Coop: hx = 1.45f; hz = 1.85f; earth = true; return;
+                case BuildingType.Castle: hx = 4.35f; hz = 4.35f; return;
+                case BuildingType.ClayPit: hx = 2.4f; hz = 2.1f; earth = true; return;
+                case BuildingType.Brickworks: hx = 2.5f; hz = 2.1f; return;
+                case BuildingType.SandQuarry: hx = 2.4f; hz = 2.1f; earth = true; return;
+                case BuildingType.Glassworks: hx = 2.5f; hz = 2.1f; return;
+                case BuildingType.SteelMill: hx = 2.7f; hz = 2.2f; return;
+                case BuildingType.ConcretePlant: hx = 2.7f; hz = 2.25f; return;
+                case BuildingType.WoodYard: hx = 2.35f; hz = 1.95f; earth = true; return;
+                case BuildingType.MaterialYard: hx = 2.85f; hz = 2.35f; return;
+                case BuildingType.Shipyard: hx = 2.85f; hz = 2.45f; return;
             }
+            if (level >= 4) { hx = 2.65f; hz = 2.25f; return; }
             if (level >= 3) { hx = 2.5f; hz = 2.1f; return; }
             if (level >= 2) { hx = 2.35f; hz = 1.95f; return; }
             hx = 2.1f; hz = 2.1f; round = true;
@@ -181,10 +193,19 @@ namespace VillageLife.Buildings
             Walkways.IgnorePlatforms31 = true;   // Stage 31: the foundation is fitted to the bare ground (not to a field top)
             try { FitOnGround(); }
             finally { Walkways.IgnorePlatforms31 = false; }
-            // Stage 31: the top of a field is the ground for the people inside it (Walkways.TryPlatformTop31)
-            if (Data.Type == BuildingType.Farm && _planet != null)
-                Walkways.SetPlatform31(Data.Id, _up, _rot * Vector3.right, _rot * Vector3.forward, FieldHalf31, FieldHalf31,
-                                       _maxH + TopOffset + FieldTop31);
+            // Stage 31 + Stage 47: raised floors of Farm, Pen and Coop register their top surface so villagers & animals never sink into the slab
+            if (_planet != null)
+            {
+                if (Data.Type == BuildingType.Farm)
+                    Walkways.SetPlatform31(Data.Id, _up, _rot * Vector3.right, _rot * Vector3.forward, FieldHalf31, FieldHalf31,
+                                           _maxH + TopOffset + FieldTop31);
+                else if (Data.Type == BuildingType.Pen)
+                    Walkways.SetPlatform31(Data.Id, _up, _rot * Vector3.right, _rot * Vector3.forward, 3.45f, 3.45f,
+                                           _maxH + TopOffset + 0.14f);
+                else if (Data.Type == BuildingType.Coop)
+                    Walkways.SetPlatform31(Data.Id, _up, _rot * Vector3.right, _rot * Vector3.forward, 1.45f, 1.85f,
+                                           _maxH + TopOffset + 0.10f);
+            }
         }
 
         const float FieldHalf31 = 3.75f;   // the soil slab of AssetLibrary.FarmPlot (3.8) a little inside the fence
@@ -316,9 +337,15 @@ namespace VillageLife.Buildings
                 case BuildingType.Well: return AssetLibrary.Well();
                 case BuildingType.Pen: return AssetLibrary.Pen();
                 case BuildingType.Watchtower: return AssetLibrary.Watchtower();
-                case BuildingType.Workshop: return AssetLibrary.Workshop();
+                case BuildingType.Workshop: return level >= 2 ? AssetLibrary.WorkshopEra53(level) : AssetLibrary.Workshop();
                 case BuildingType.Granary: return AssetLibrary.Granary();
-                case BuildingType.Shrine: return AssetLibrary.Shrine();
+                case BuildingType.Shrine:
+                {
+                    var sm51 = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
+                    var st51 = sm51 != null ? sm51.GetSettlement(Data.SettlementId) : null;
+                    bool hasMasonry = st51 != null && Technologies.TechTree.Has(st51, Technologies.TechId.Masonry);
+                    return hasMasonry ? AssetLibrary.Shrine() : AssetLibrary.ShrineWooden51();
+                }
                 case BuildingType.Smithy: return AssetLibrary.Smithy();
                 case BuildingType.Tavern: return AssetLibrary.Tavern();
                 case BuildingType.Barn: return AssetLibrary.Barn();
@@ -332,11 +359,30 @@ namespace VillageLife.Buildings
                 case BuildingType.Smokehouse: return AssetLibrary.Smokehouse();
                 case BuildingType.Apiary: return AssetLibrary.Apiary();
                 case BuildingType.Pantry: return AssetLibrary.Pantry();
+                case BuildingType.Coop: return AssetLibrary.Coop41();
+                case BuildingType.Castle: return AssetLibrary.Castle41();
+                case BuildingType.ClayPit: return AssetLibrary.ClayPit46();
+                case BuildingType.Brickworks: return AssetLibrary.Brickworks46();
+                case BuildingType.SandQuarry: return AssetLibrary.SandQuarry46();
+                case BuildingType.Glassworks: return AssetLibrary.Glassworks46();
+                case BuildingType.SteelMill: return AssetLibrary.SteelMill46();
+                case BuildingType.ConcretePlant: return AssetLibrary.ConcretePlant46();
+                case BuildingType.WoodYard:
+                {
+                    if (GetComponent<WoodYardFill51>() == null) gameObject.AddComponent<WoodYardFill51>().Init(Data.SettlementId);
+                    return AssetLibrary.WoodYard48();
+                }
+                case BuildingType.MaterialYard: return AssetLibrary.MaterialYard48();
+                case BuildingType.Shipyard: return AssetLibrary.Shipyard48();
             }
-            // Stage 13: every home has one of four looks, picked from its id
+            // Stage 13 + 41 + 45: residential architecture tiers 1..21
             int v = Mathf.Abs(Data.Id * 7 + 3) % AssetLibrary.HouseVariants;
-            return level >= 3 ? AssetLibrary.StoneHouse(v) : AssetLibrary.Hut(level, v);
+            if (level >= 5) return AssetLibrary.HouseTier45(level, v);
+            return level >= 4 ? AssetLibrary.Manor41(v) : level >= 3 ? AssetLibrary.StoneHouse(v) : AssetLibrary.Hut(level, v);
         }
+
+        // Stage 44: real villagers (via BuildingView.TryGuardSpot34) stand guard on watchtowers instead of a static dummy prop.
+        void UpdateWatchGuard41() { }
 
         void Update()
         {
@@ -349,6 +395,7 @@ namespace VillageLife.Buildings
             }
             UpdatePeek();   // «Зазирнути всередину»: roof and upper walls cut away (BuildingView.Peek, HousePeek)
             NoteWell33();   // Stage 33: villagers drinking here draw water with the windlass
+            UpdateWatchGuard41();
         }
 
         void Refresh()
@@ -427,7 +474,7 @@ namespace VillageLife.Buildings
             if (mats != null && sub < mats.Length) mr.sharedMaterial = mats[sub];
             _placeT = 0f;
             AnimatePlacing();
-            bool stone = Data.Type == BuildingType.Watchtower || Data.Type == BuildingType.Windmill || Data.Type == BuildingType.Shrine || (Data.Type == BuildingType.Hut && _shownLevel >= 3);
+            bool stone = Data.Type == BuildingType.Watchtower || Data.Type == BuildingType.Windmill || Data.Type == BuildingType.Shrine || Data.Type == BuildingType.Castle || (Data.Type == BuildingType.Hut && _shownLevel >= 3);
             VillageLife.Audio.AudioManager.PlayAt(stone ? VillageLife.Audio.AudioManager.Sfx.Stone : VillageLife.Audio.AudioManager.Sfx.Hammer, transform.position, 0.6f);   // Stage 19
         }
 
@@ -518,8 +565,11 @@ namespace VillageLife.Buildings
             if (Data == null) return "";
             string s = Data.Name;
             if (Data.UnderConstruction)
+            {
+                string eraMat = BuildingCatalog.EraMaterialSummary46(Data.Type, Data.TargetLevel);
                 s += ": будується " + Mathf.RoundToInt(Data.Progress01 * 100f) + "% (деревина " + Data.WoodDelivered.ToString("0") + "/" +
-                     Data.WoodRequired.ToString("0") + ", будівельників " + Data.Builders + ")";
+                     Data.WoodRequired.ToString("0") + (string.IsNullOrEmpty(eraMat) ? "" : " · " + eraMat) + ", будівельників " + Data.Builders + ")";
+            }
             else if (Data.Beds > 0) s += ": мешканців " + Data.Residents.Count + "/" + Data.Beds;
             // Stage 18: crop and stage of a field, work of a workshop
             if (!Data.UnderConstruction && Data.Type == BuildingType.Farm && Data.Crop >= 0)
@@ -531,8 +581,41 @@ namespace VillageLife.Buildings
             }
             else if (!Data.UnderConstruction && (Data.Type == BuildingType.Windmill || Data.Type == BuildingType.Bakery || Data.Type == BuildingType.Dairy ||
                      Data.Type == BuildingType.Smokehouse || Data.Type == BuildingType.Pantry || Data.Type == BuildingType.Apiary ||
-                     Data.Type == BuildingType.Watermill || Data.Type == BuildingType.Winery))
+                     Data.Type == BuildingType.Watermill || Data.Type == BuildingType.Winery ||
+                     Data.Type == BuildingType.ClayPit || Data.Type == BuildingType.Brickworks || Data.Type == BuildingType.SandQuarry ||
+                     Data.Type == BuildingType.Glassworks || Data.Type == BuildingType.SteelMill || Data.Type == BuildingType.ConcretePlant))
                 s += "\n" + (Data.Producing ? "Працює" + (Data.WorkerId >= 0 ? " (є працівник)" : "") : "Чекає на сировину або працівника");
+            else if (!Data.UnderConstruction && (Data.Type == BuildingType.Barn || Data.Type == BuildingType.Pen || Data.Type == BuildingType.Coop))
+            {
+                var am = Animals.AnimalManager.Instance;
+                if (am != null)
+                {
+                    var counts = new System.Collections.Generic.Dictionary<Animals.AnimalKind, int>();
+                    int total = 0;
+                    foreach (var a in am.Animals)
+                    {
+                        if (a == null || !a.Alive || !a.Tame || a.OwnerSettlementId != Data.SettlementId) continue;
+                        bool poultry = a.Kind == Animals.AnimalKind.Chicken || a.Kind == Animals.AnimalKind.Duck;
+                        if (Data.Type == BuildingType.Coop && !poultry) continue;
+                        if (Data.Type != BuildingType.Coop && poultry) continue;
+                        counts[a.Kind] = counts.TryGetValue(a.Kind, out int c) ? c + 1 : 1;
+                        total++;
+                    }
+                    if (total == 0) s += "\nТварини: поки що порожньо";
+                    else
+                    {
+                        var sb = new System.Text.StringBuilder("\nТварини (" + total + "): ");
+                        bool first = true;
+                        foreach (var kv in counts)
+                        {
+                            if (!first) sb.Append(", ");
+                            sb.Append(Animals.AnimalInfo.Name(kv.Key)).Append(" ").Append(kv.Value);
+                            first = false;
+                        }
+                        s += sb.ToString();
+                    }
+                }
+            }
             return s;
         }
     }
@@ -627,11 +710,60 @@ namespace VillageLife.Buildings
             // fix pack: the firewood too (it is stacked on the store floor, no second pile by the campfire)
             var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
             bool stored = sm != null && sm.HasStorehouse(_data);
-            int shown = stored ? 0 : Mathf.Clamp(Mathf.CeilToInt(_data.Stock.Wood / 3f), 0, _logs.Length);
+            bool hasWoodYard = false;
+            if (_data.Buildings != null)
+                for (int bi = 0; bi < _data.Buildings.Count; bi++)
+                    if (_data.Buildings[bi] != null && _data.Buildings[bi].Type == BuildingType.WoodYard && _data.Buildings[bi].Usable && !_data.Buildings[bi].Burned)
+                    { hasWoodYard = true; break; }
+            int shown = (stored || hasWoodYard) ? 0 : Mathf.Clamp(Mathf.CeilToInt(_data.Stock.Wood / 3f), 0, _logs.Length);
             for (int i = 0; i < _logs.Length; i++) _logs[i].SetActive(i < shown);
             float food = Mathf.Clamp01(_data.Stock.Food / 30f);
             _basket.SetActive(_data.Stock.Food >= 1f && !stored);
-            _basket.transform.localScale = Vector3.one * (0.85f + 0.45f * food);   // Stage 32: the new basket (a little smaller than the old tub)
+            // Stage 44: compact food basket clearly smaller than villagers
+            _basket.transform.localScale = Vector3.one * (0.48f + 0.24f * food);
+        }
+    }
+
+    /// <summary>Stage 51: dynamically displays stacked logs inside «Склад дров» proportional to the settlement's Wood stock.</summary>
+    public sealed class WoodYardFill51 : MonoBehaviour
+    {
+        int _settlementId;
+        GameObject[] _logs;
+        float _timer;
+
+        public void Init(int settlementId)
+        {
+            _settlementId = settlementId;
+            if (_logs != null) return;
+            _logs = new GameObject[10];
+            var mat = VillageLife.Core.MaterialFactory.GetLit(new Color(0.46f, 0.28f, 0.14f), 0.08f, 0f);
+            for (int i = 0; i < _logs.Length; i++)
+            {
+                int row = i / 5;
+                int col = i % 5;
+                var log = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                log.name = "YardLog" + i;
+                Destroy(log.GetComponent<Collider>());
+                log.transform.SetParent(transform, false);
+                log.transform.localPosition = new Vector3(-0.95f + col * 0.48f, 0.34f + row * 0.28f, 0.10f);
+                log.transform.localScale = new Vector3(0.24f, 0.78f, 0.24f);
+                log.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                var mr = log.GetComponent<MeshRenderer>();
+                if (mr != null) mr.sharedMaterial = mat;
+                log.SetActive(false);
+                _logs[i] = log;
+            }
+        }
+
+        void Update()
+        {
+            _timer -= Time.deltaTime;
+            if (_timer > 0f || _logs == null) return;
+            _timer = 1f;
+            var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
+            var s = sm != null ? sm.GetSettlement(_settlementId) : null;
+            int shown = s != null ? Mathf.Clamp(Mathf.CeilToInt(s.Stock.Wood / 8f), 0, _logs.Length) : 0;
+            for (int i = 0; i < _logs.Length; i++) if (_logs[i] != null) _logs[i].SetActive(i < shown);
         }
     }
 }

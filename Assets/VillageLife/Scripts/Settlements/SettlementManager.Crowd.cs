@@ -452,9 +452,15 @@ namespace VillageLife.Settlements
             float k = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(-Vector2.Dot(P, ab) / ab.sqrMagnitude) : 0f;
             if ((P + ab * k).magnitude >= clear) return false;
             float delta = Mathf.DeltaAngle(Mathf.Atan2(P.y, P.x) * Mathf.Rad2Deg, Mathf.Atan2(A.y, A.x) * Mathf.Rad2Deg);
-            if (Mathf.Abs(delta) < 12f) return false;   // almost there: straight on
+            // Stage 46: break ±180° tie deterministically clockwise so funeral processions never oscillate behind pasture fences
+            if (Mathf.Abs(delta) > 150f) delta = 165f;
+            if (Mathf.Abs(delta) < 12f)
+            {
+                if (A.magnitude >= clear) return false;
+                delta = 25f;
+            }
             float ang = Mathf.Atan2(P.y, P.x) + Mathf.Clamp(delta, -30f, 30f) * Mathf.Deg2Rad;
-            float rad = Mathf.Max(o.Ring + 1.6f, Mathf.Min(P.magnitude, o.Ring + 3f));
+            float rad = Mathf.Max(o.Ring + 1.8f, Mathf.Min(P.magnitude, o.Ring + 3.2f));
             Vector2 wp = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * rad;
             waypoint = SphericalMath.Rotate(up, (t1 * wp.x + t2 * wp.y) / rad, rad / R);
             return true;

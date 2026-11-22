@@ -47,6 +47,7 @@ namespace VillageLife.Interaction
         GodPowers _god;
         Vector2 _pressPos;
         bool _pressing, _dragging;
+        float _plateauDragAt51;
         VillagerView _pressVillager;
         readonly RaycastHit[] _hits = new RaycastHit[32];
 
@@ -110,7 +111,11 @@ namespace VillageLife.Interaction
             if (Mode == InteractionMode.GodPower && ActivePower == GodPower.Plateau && _god != null)
             {
                 if (InputService.LeftPressed && !overUi && GroundUnder(pos, out var g0)) _god.PlateauBegin(_planet.DirectionOf(g0));
-                else if (_god.PlateauStroking && InputService.LeftHeld && GroundUnder(pos, out var g1)) _god.PlateauDrag(_planet.DirectionOf(g1));
+                else if (_god.PlateauStroking && InputService.LeftHeld && Time.unscaledTime >= _plateauDragAt51 && GroundUnder(pos, out var g1))
+                {
+                    _plateauDragAt51 = Time.unscaledTime + 0.11f;   // Stage 51: smooth throttled brush drag without lag
+                    _god.PlateauDrag(_planet.DirectionOf(g1));
+                }
                 if (_god.PlateauStroking && !InputService.LeftHeld) _god.PlateauEnd();
                 _pressing = false;
                 _dragging = false;
@@ -282,6 +287,27 @@ namespace VillageLife.Interaction
 
         VillagerView VillagerUnder(Vector2 screenPos) => PickUnder<VillagerView>(screenPos, null);
 
+        /// <summary>Stage 52: raycast + 26px screen-space fallback so any visible animal can be reliably clicked and possessed.</summary>
+        AnimalView AnimalUnder52(Vector2 screenPos)
+        {
+            var hit = PickUnder<AnimalView>(screenPos, null);
+            if (hit != null && hit.Data != null && hit.Data.Alive) return hit;
+            var am = VillageLife.Animals.AnimalManager.Instance;
+            if (am == null || _camera == null || _camera.Cam == null) return null;
+            AnimalView best = null;
+            float bestSqr = 28f * 28f;
+            foreach (var av in am.ActiveViews52)
+            {
+                if (av == null || av.Data == null || !av.Data.Alive || !av.gameObject.activeInHierarchy) continue;
+                Vector3 sp = _camera.Cam.WorldToScreenPoint(av.transform.position + av.transform.up * 0.4f);
+                if (sp.z <= 0f) continue;
+                float dx = sp.x - screenPos.x, dy = sp.y - screenPos.y;
+                float d2 = dx * dx + dy * dy;
+                if (d2 < bestSqr) { bestSqr = d2; best = av; }
+            }
+            return best;
+        }
+
         void UpdateHover(Vector2 pos, bool overUi)
         {
             HoverText = null;
@@ -398,7 +424,7 @@ namespace VillageLife.Interaction
                 return;
             }
             var v = VillagerUnder(screenPos);
-            var animal = v == null ? PickUnder<AnimalView>(screenPos, null) : null;   // Stage 25
+            var animal = v == null ? AnimalUnder52(screenPos) : null;   // Stage 25 + 52: reliable animal selection for possession
             if (animal != null && (animal.Data == null || !animal.Data.Alive)) animal = null;
             SelectBuilding(v == null && animal == null ? PickUnder<BuildingView>(screenPos, null) : null);
             Select(v);

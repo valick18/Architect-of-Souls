@@ -117,8 +117,10 @@ namespace VillageLife.Settlements
             if (!WaterSiteOk(dir, out reason)) return false;   // Stage 24: shallow water near a shore is fine (stilts)
             foreach (var s in _settlements)
             {
+                if (s == null || s.Erased || s.Population <= 0) continue;
                 float d = SphericalMath.ArcDistance(dir, s.Center, _planet.Data.Radius);
-                if (d < s.Radius * 6f)
+                float minDist = Mathf.Clamp(s.Radius * 2.8f, 36f, 52f);
+                if (d < minDist)
                 {
                     reason = "Занадто близько до поселення «" + s.Name + "» (" + d.ToString("0") + " од.)";
                     return false;
@@ -397,6 +399,7 @@ namespace VillageLife.Settlements
                     T40("Підпали", n, () => HourlyArson(rt));          // Stage 25: rare arson after a bitter quarrel
                     T40("Будівництво", n, () => PlanBuildings(rt));
                     T40("Гаї", n, () => HourlyGroves40(rt));         // Stage 40: stone-ringed groves where people plant trees
+                    T40("Цивілізація", n, () => HourlyStage41(rt));  // Stage 41: armor forging, coops, royal castle
                     CheckWarnings(rt, time.Day);
                 }
                 T40("Дипломатія", null, HourlyDiplomacy);
@@ -478,6 +481,7 @@ namespace VillageLife.Settlements
                     if (pair.Value == "спраги") _thirstDay6B[rt.Data.Id] = _clock.State.Day;   // Fix pack 6B: the village AI remembers it
                     rt.RemoveResident(v);
                     rt.Data.Deaths++;
+                    OnVillagerDiedMonarchy42(rt, v, pair.Value);   // Stage 42: automatic royal succession on monarch death
                 }
                 SpawnCorpse(v, pair.Value);   // Stage 12: the body stays until it is buried
                 _villagers.Remove(v.Id);
@@ -513,6 +517,7 @@ namespace VillageLife.Settlements
         {
             using (new PerfScope(PerfProbe.Terrain)) ProcessTerrainChanges29();   // Stage 29 (Stage 30: profiled)
             ProcessDeferredRoads();
+            TickShips48(Time.deltaTime);
             if (_camera == null) return;
             Vector3 camPos = _camera.transform.position;
             for (int i = 0; i < _settlements.Count; i++)

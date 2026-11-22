@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using VillageLife.Buildings;
 using VillageLife.Core;
 using VillageLife.Villagers;
 using VillageLife.World;
@@ -63,24 +64,66 @@ namespace VillageLife.Settlements
                 cell.Add(v);
                 _sepList.Add(v);
             }
-            if (_sepList.Count < 2) return;
-            for (int i = 0; i < _sepList.Count; i++)
+            if (_sepList.Count >= 2)
             {
-                var a = _sepList[i];
-                Vector3 p = a.Position * (R / SepCell);
-                int cx = Mathf.FloorToInt(p.x), cy = Mathf.FloorToInt(p.y), cz = Mathf.FloorToInt(p.z);
-                for (int dx = -1; dx <= 1; dx++)
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dz = -1; dz <= 1; dz++)
-                        {
-                            if (!_sepGrid.TryGetValue(SepKey(cx + dx, cy + dy, cz + dz), out var cell)) continue;
-                            for (int k = 0; k < cell.Count; k++)
+                for (int i = 0; i < _sepList.Count; i++)
+                {
+                    var a = _sepList[i];
+                    Vector3 p = a.Position * (R / SepCell);
+                    int cx = Mathf.FloorToInt(p.x), cy = Mathf.FloorToInt(p.y), cz = Mathf.FloorToInt(p.z);
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                            for (int dz = -1; dz <= 1; dz++)
                             {
-                                var b = cell[k];
-                                if (b.Id <= a.Id) continue;   // each pair once
-                                SeparatePair(a, b, R);
+                                if (!_sepGrid.TryGetValue(SepKey(cx + dx, cy + dy, cz + dz), out var cell)) continue;
+                                for (int k = 0; k < cell.Count; k++)
+                                {
+                                    var b = cell[k];
+                                    if (b.Id <= a.Id) continue;   // each pair once
+                                    SeparatePair(a, b, R);
+                                }
                             }
+                }
+            }
+            PushOutOfBuildings43(R);
+        }
+
+        /// <summary>Stage 43: prevents villagers from walking/clipping straight through solid building walls & fences.</summary>
+        void PushOutOfBuildings43(float R)
+        {
+            for (int r = 0; r < _runtimes.Count; r++)
+            {
+                var rt = _runtimes[r];
+                if (rt == null || rt.Data == null || rt.Data.Erased || rt.Data.Detail != SimulationDetail.Full) continue;
+                var blds = rt.Data.Buildings;
+                if (blds == null || blds.Count == 0) continue;
+                var res = rt.Residents;
+                for (int i = 0; i < res.Count; i++)
+                {
+                    var v = res[i];
+                    if (v == null || !v.Alive || v.Carried || v.CarrierId >= 0 || v.Possessed) continue;
+                    if (v.Action == ActionType.Sleep && v.Phase == ActionPhase.Performing) continue;
+                    for (int bi = 0; bi < blds.Count; bi++)
+                    {
+                        var b = blds[bi];
+                        if (b == null || b.UnderConstruction || b.Burned) continue;
+                        if (b.Type == BuildingType.Farm || b.Type == BuildingType.Garden || b.Type == BuildingType.Pen || b.Type == BuildingType.Watchtower) continue;
+                        // Only allow entering own home when sleeping/going home at door, or school when studying
+                        if (b.Id == v.TargetBuildingId && (v.Action == ActionType.Study || v.Action == ActionType.Build)) continue;
+                        if (b.Id == v.HomeBuildingId && v.Action == ActionType.Sleep) continue;
+                        float rad = VillageLife.Buildings.BuildingCatalog.Footprint(b.Type) * 0.96f + 0.35f;
+                        if (rad < 0.9f) continue;
+                        float dist = SphericalMath.ArcDistance(v.Position, b.Position, R);
+                        if (dist < rad)
+                        {
+                            Vector3 up = v.Position.normalized;
+                            Vector3 away = dist > 1e-3f ? SphericalMath.ProjectTangent(v.Position - b.Position, up, up) : Vector3.Cross(up, Vector3.right);
+                            if (away.sqrMagnitude > 1e-10f)
+                                Nudge(v, away.normalized, rad - dist + 0.12f, R);
+                            break;
                         }
+                    }
+                }
             }
         }
 

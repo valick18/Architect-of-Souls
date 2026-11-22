@@ -23,7 +23,71 @@ namespace VillageLife.Animals
         public const int MaxAnimals = 1600;
         public const float ViewDistance = 300f;
         const float ViewDestroyDistance = 380f;
-        const double CarcassMinutes = 120.0;
+        const double CarcassMinutes = 2160.0;   // Stage 48: carcasses remain for 1.5 days for butchering or divine resurrection
+        /// <summary>Stage 48: animal currently possessed by the god (-1 = none).</summary>
+        public int PossessedAnimalId48 = -1;
+
+        public bool ResurrectAnimal48(Vector3 dir, float radius, out string message)
+        {
+            message = null;
+            if (_planet == null) return false;
+            float R = _planet.Data.Radius;
+            AnimalData best = null;
+            float bestD = radius;
+            foreach (var a in _all)
+            {
+                if (a == null || a.Alive) continue;
+                float d = SphericalMath.ArcDistance(a.Position, dir, R);
+                if (d < bestD) { bestD = d; best = a; }
+            }
+            if (best == null) return false;
+            best.Alive = true;
+            best.Health = best.Info.MaxHealth;
+            best.State = AnimalState.Idle;
+            best.DeathCause = null;
+            message = "Воскресіння! " + AnimalInfo.Name(best.Kind) + " повернулася до життя";
+            return true;
+        }
+
+        public void TogglePossessAnimal48(AnimalData a)
+        {
+            if (a == null || !a.Alive) { PossessedAnimalId48 = -1; return; }
+            PossessedAnimalId48 = PossessedAnimalId48 == a.Id ? -1 : a.Id;
+        }
+
+        void TickPossessedAnimal48()
+        {
+            if (PossessedAnimalId48 < 0) return;
+            var a = Get(PossessedAnimalId48);
+            if (a == null || !a.Alive || Input.GetKeyDown(KeyCode.Escape)) { PossessedAnimalId48 = -1; return; }
+            var cam = _camera != null && _camera.Cam != null ? _camera.Cam : UnityEngine.Camera.main;
+            if (cam == null) return;
+            float h = (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f);
+            float v = (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f);
+            Vector3 up = a.Position.normalized;
+            if (Mathf.Abs(h) > 0.01f || Mathf.Abs(v) > 0.01f)
+            {
+                Vector3 fwd = SphericalMath.ProjectTangent(cam.transform.forward, up, cam.transform.up).normalized;
+                Vector3 right = Vector3.Cross(up, fwd).normalized;
+                Vector3 move = (fwd * v + right * h).normalized;
+                float speed = Mathf.Max(3.5f, a.Info.RunSpeed);
+                Vector3 next = SphericalMath.Rotate(up, move, speed * Time.deltaTime / _planet.Data.Radius);
+                if (!_planet.Data.IsWater(next))
+                {
+                    a.PreviousPosition = a.Position;
+                    a.Position = next;
+                    a.Destination = next;
+                    a.Speed = speed;
+                    a.State = AnimalState.Wander;
+                }
+            }
+            else
+            {
+                a.Speed = 0f;
+                a.State = AnimalState.Idle;
+            }
+            if (_camera != null) _camera.FocusOn(a.Position, Mathf.Min(_camera.Altitude, 24f));
+        }
 
         /// <summary>Raised when a wild animal becomes tame (animal, settlement id).</summary>
         public event Action<AnimalData, int> AnimalTamed;
@@ -49,6 +113,7 @@ namespace VillageLife.Animals
         float _viewTimer;
 
         public IReadOnlyList<AnimalData> Animals => _all;
+        public IEnumerable<AnimalView> ActiveViews52 => _views.Values;
         public static string KindName(AnimalKind k) => AnimalInfo.Name(k);
         public AnimalBrain Brain => _brain;
 
@@ -458,14 +523,41 @@ namespace VillageLife.Animals
 
         // ---------- wild fauna ----------
 
-        /// <summary>Spawns wild fauna around every settlement that has none yet (new game, old saves).</summary>
+        /// <summary>Spawns wild fauna around every settlement and across the whole planet's wild continents (Stage 49).</summary>
         public void SpawnAroundAll()
         {
-            if (_settlements == null) return;
-            foreach (var s in _settlements.Settlements)
+            if (_settlements != null)
             {
-                if (_areas.TryGetValue(s.Id, out var area) && area.Animals.Count > 0) continue;
-                SpawnAround(s, 25 + _rng.Next(21));
+                foreach (var s in _settlements.Settlements)
+                {
+                    if (_areas.TryGetValue(s.Id, out var area) && area.Animals.Count > 0) continue;
+                    SpawnAround(s, 25 + _rng.Next(21));
+                }
+            }
+            SpawnPlanetWide49();
+        }
+
+        /// <summary>Stage 49: populates wild roaming herds across ALL land continents of the planet, not only near villages.</summary>
+        void SpawnPlanetWide49()
+        {
+            if (_planet == null || _planet.Data == null) return;
+            var wildArea = EnsureArea(0);
+            if (wildArea.Animals.Count >= 90) return;
+            int target = 130 - wildArea.Animals.Count;
+            int made = 0, attempts = 0;
+            while (made < target && attempts++ < 180 && _all.Count < MaxAnimals)
+            {
+                // Uniform random point on sphere
+                float u = (float)_rng.NextDouble() * 2f - 1f;
+                float phi = (float)_rng.NextDouble() * Mathf.PI * 2f;
+                float sr = Mathf.Sqrt(Mathf.Max(0f, 1f - u * u));
+                Vector3 dir = new Vector3(sr * Mathf.Cos(phi), u, sr * Mathf.Sin(phi));
+                if (_planet.Data.IsWater(dir)) continue;
+                var kind = PickKind(dir);
+                if (kind == null) continue;
+                var info = AnimalInfo.Get(kind.Value);
+                int herd = Mathf.Clamp(info.HerdMin + _rng.Next(info.HerdMax - info.HerdMin + 1), 2, 5);
+                made += SpawnHerd(kind.Value, dir, herd, 0);
             }
         }
 
@@ -492,7 +584,7 @@ namespace VillageLife.Animals
             int made = 0, bears = 0, attempts = 0;
             while (made < target && attempts++ < 50 && _all.Count < MaxAnimals)
             {
-                Vector3 c = RandomLand(s.Center, s.Radius * 1.9f, s.Radius * 4.2f);   // Stage 17: herds live around the village, not in it
+                Vector3 c = RandomLand(s.Center, s.Radius * 2.4f, s.Radius * 5.2f);   // Stage 51: well-spread herds around new villages
                 var kind = PickKind(c);
                 if (kind == null) continue;
                 var k = kind.Value;
@@ -519,7 +611,7 @@ namespace VillageLife.Animals
             int made = 0;
             for (int i = 0; i < count; i++)
             {
-                var a = Create(k, RandomLand(center, 0f, 4f), areaId, herd);
+                var a = Create(k, RandomLand(center, 2.5f, 8.5f), areaId, herd);   // Stage 51: scatter herd members instead of clumping
                 if (a == null) continue;
                 a.Home = center;
                 made++;
@@ -569,7 +661,8 @@ namespace VillageLife.Animals
                 if (area.Runtime == null && _settlements != null) area.Runtime = _settlements.GetRuntime(area.SettlementId);
                 area.UtcHour = time.HourOfDay;
                 area.Now = time.TotalMinutes;
-                var detail = area.Runtime != null ? area.Runtime.Data.Detail : SimulationDetail.Aggregated;
+                // Stage 52: planet-wide wilderness herds (SettlementId == 0) run Simplified tick so they actively walk & migrate across continents!
+                var detail = area.Runtime != null ? area.Runtime.Data.Detail : SimulationDetail.Simplified;
                 int every = detail == SimulationDetail.Full ? 1 : detail == SimulationDetail.Simplified ? 4 : 8;
                 area.PendingMinutes += minutes;
                 area.RespawnMinutes += minutes;
@@ -610,9 +703,15 @@ namespace VillageLife.Animals
             if (rt == null) return;
             area.HasPen = false;
             area.Pen = rt.Camp;
+            area.HasPen = false;
             area.Pens.Clear();
+            area.Coops.Clear();
             foreach (var b in rt.Data.Buildings)
-                if (b.Type == BuildingType.Pen && b.Usable && !b.Burned) { if (!area.HasPen) area.Pen = b.Position; area.HasPen = true; area.Pens.Add(b.Position); }
+            {
+                if (b == null || !b.Usable || b.Burned) continue;
+                if (b.Type == BuildingType.Pen || b.Type == BuildingType.Barn) { if (!area.HasPen) area.Pen = b.Position; area.HasPen = true; area.Pens.Add(b.Position); }
+                else if (b.Type == BuildingType.Coop) area.Coops.Add(b.Position);
+            }
             AssignPens(area);   // Stage 14
             area.HasPasture = rt.Data.HasPasture;   // Stage 12
             area.Pasture = rt.Data.Pasture;
@@ -845,6 +944,7 @@ namespace VillageLife.Animals
         void Update()
         {
             if (_planet == null) return;
+            TickPossessedAnimal48();
             _viewTimer -= Time.unscaledDeltaTime;
             if (_viewTimer > 0f) return;
             _viewTimer = 0.4f;

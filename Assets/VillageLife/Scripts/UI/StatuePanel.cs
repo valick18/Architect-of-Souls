@@ -28,6 +28,7 @@ namespace VillageLife.UI
         Image _portrait;
         VillagerData _data;
         readonly List<StatueRecord> _all = new List<StatueRecord>();
+        readonly List<(Image img, VillagerData vd)> _listPortraits49 = new List<(Image, VillagerData)>();
 
         public static void Open(StatueRecord statue)
         {
@@ -64,6 +65,13 @@ namespace VillageLife.UI
             {
                 var photo = PortraitStudio.Get(_data);
                 if (photo != null && _portrait.image != photo) { _portrait.scaleMode = ScaleMode.ScaleAndCrop; _portrait.image = photo; }
+            }
+            for (int i = 0; i < _listPortraits49.Count; i++)
+            {
+                var pair = _listPortraits49[i];
+                if (pair.img == null || pair.vd == null) continue;
+                var photo = PortraitStudio.Get(pair.vd);
+                if (photo != null && pair.img.image != photo) { pair.img.scaleMode = ScaleMode.ScaleAndCrop; pair.img.image = photo; }
             }
             _refresh -= Time.unscaledDeltaTime;
             if (!_dirty && _refresh > 0f) return;
@@ -157,6 +165,7 @@ namespace VillageLife.UI
 
         void FillList(SettlementManager sm)
         {
+            _listPortraits49.Clear();
             sm.CollectStatues(_all);
             _scroll.Add(Line("Статуї пам'яті: " + _all.Count, 15, UiToolkitRoot.Accent));
             if (_all.Count == 0) _scroll.Add(Line("Статуї ставлять тим, хто зробив велике відкриття (стародавні руїни, складна технологія) або захистив селище від нападу.", 13, UiToolkitRoot.TextDim));
@@ -164,11 +173,42 @@ namespace VillageLife.UI
             {
                 var st = _all[i];
                 var s = sm.GetSettlement(st.SettlementId);
+                var outer = UiToolkitRoot.Row();
+                outer.style.width = RowWidth;
+                outer.style.marginBottom = 8;
+                outer.style.alignItems = Align.Center;
+                // Stage 49: always show crisp monument icon fallback immediately + async portrait upgrade
+                var pic = new Image { scaleMode = ScaleMode.ScaleToFit };
+                pic.style.width = 48; pic.style.height = 48; pic.style.marginRight = 8; pic.style.flexShrink = 0;
+                pic.style.backgroundColor = new Color(1f, 1f, 1f, 0.06f);
+                pic.image = Icons.Get(st.Kind >= 7 ? "castle" : "statue");
+                VillagerData vd = null;
+                if (!string.IsNullOrEmpty(st.Json))
+                {
+                    try
+                    {
+                        vd = JsonUtility.FromJson<VillagerData>(st.Json);
+                        if (vd != null)
+                        {
+                            if (st.Kind >= 7 && st.Kind <= 10) vd.RoyalTitle42 = (int)RoyalStatus42.Monarch;
+                            var tex = PortraitStudio.Get(vd);
+                            if (tex != null) { pic.scaleMode = ScaleMode.ScaleAndCrop; pic.image = tex; }
+                            else _listPortraits49.Add((pic, vd));
+                        }
+                    }
+                    catch { }
+                }
+                outer.Add(pic);
+
                 var box = new VisualElement();
-                box.style.width = RowWidth;
-                box.style.marginBottom = 6;
-                box.Add(Line(st.Name + " · «" + (s != null ? s.Name : "?") + "» · день " + st.Day, 14, UiToolkitRoot.Text));
-                box.Add(Line(Capital(st.Deed), 13, UiToolkitRoot.TextDim));
+                box.style.flexGrow = 1;
+                box.style.flexShrink = 1;
+                box.style.width = RowWidth - 58f;
+                string kindTag = st.Kind >= 7 ? "Королівський пам'ятник" : st.Kind >= 3 ? "Пам'ятник пророку" : st.Kind == 1 ? "Пам'ятник захиснику" : "Пам'ятник першовідкривачу";
+                var l1 = UiToolkitRoot.Label(st.Name + " · " + kindTag + " · «" + (s != null ? s.Name : "?") + "»", 14, UiToolkitRoot.Text);
+                var l2 = UiToolkitRoot.Label(Capital(st.Deed) + " (день " + st.Day + ")", 13, UiToolkitRoot.TextDim);
+                box.Add(l1);
+                box.Add(l2);
                 var row = UiToolkitRoot.Row();
                 var chosen = st;
                 var open = UiToolkitRoot.Button("Докладно", null, () => Open(chosen));
@@ -178,7 +218,8 @@ namespace VillageLife.UI
                 show.style.height = 24;
                 row.Add(show);
                 box.Add(row);
-                _scroll.Add(box);
+                outer.Add(box);
+                _scroll.Add(outer);
             }
         }
 

@@ -12,6 +12,31 @@ namespace VillageLife.Graphics
         /// windows that glow warm at night, a drum on the roof with a green onion dome, a golden cross and two lanterns by
         /// the steps. The footprint is the same (2.3), so nothing in the village has to move.
         /// </summary>
+        /// <summary>Stage 51: humble rustic wooden chapel for early villages before Masonry is discovered.</summary>
+        public static AssetMesh ShrineWooden51() => Cached("shrine_wood51", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int log = b.Col(Log), logDark = b.Col(LogDark), plank = b.Col(Plank);
+            int roof = b.Col(new Color(0.42f, 0.30f, 0.18f)), roofDark = b.Col(new Color(0.32f, 0.22f, 0.13f));
+            int door = b.Col(Door), window = b.Col(new Color(1f, 0.80f, 0.45f), 0.3f, 1.0f);
+            // Low timber deck + rustic log chapel nave
+            b.Box(new Vector3(0f, 0.08f, 0f), new Vector3(2.8f, 0.18f, 3.4f), logDark, plank);
+            b.Box(new Vector3(0f, 1.05f, -0.15f), new Vector3(2.1f, 1.85f, 2.6f), log, logDark);
+            Vector3 inNave = new Vector3(0f, 1.2f, -0.15f);
+            float eave = 1.95f, ridge = 3.15f, z0 = -1.65f, z1 = 1.35f;
+            b.Quad(new Vector3(-1.35f, eave, z0), new Vector3(-1.35f, eave, z1), new Vector3(0f, ridge, z1), new Vector3(0f, ridge, z0), roof, inNave);
+            b.Quad(new Vector3(1.35f, eave, z0), new Vector3(1.35f, eave, z1), new Vector3(0f, ridge, z1), new Vector3(0f, ridge, z0), roofDark, inNave);
+            b.Tri(new Vector3(-1.05f, eave, 1.15f), new Vector3(1.05f, eave, 1.15f), new Vector3(0f, ridge - 0.05f, 1.15f), plank, inNave);
+            b.Tri(new Vector3(-1.05f, eave, -1.45f), new Vector3(1.05f, eave, -1.45f), new Vector3(0f, ridge - 0.05f, -1.45f), plank, inNave);
+            // Carved wooden door, warm windows & simple wooden cross on roof
+            b.Box(new Vector3(0f, 0.78f, 1.18f), new Vector3(0.68f, 1.25f, 0.08f), door);
+            foreach (float x in new[] { -1.07f, 1.07f })
+                b.Box(new Vector3(x, 1.15f, -0.15f), new Vector3(0.05f, 0.45f, 0.45f), window);
+            b.Box(new Vector3(0f, 3.65f, 0.85f), new Vector3(0.08f, 1.10f, 0.08f), logDark);
+            b.Box(new Vector3(0f, 3.88f, 0.85f), new Vector3(0.55f, 0.08f, 0.08f), logDark);
+            return b.Build("ShrineWooden51");
+        });
+
         public static AssetMesh Shrine() => Cached("shrine31", () =>
         {
             var b = new MeshBuilder { TwoSided = true };
@@ -96,9 +121,9 @@ namespace VillageLife.Graphics
             int iron = b.Col(Iron, 0.5f), coal = b.Col(new Color(1f, 0.42f, 0.10f), 0.2f, 2.8f), water = b.Col(new Color(0.28f, 0.50f, 0.78f), 0.9f);
             int leather = b.Col(new Color(0.45f, 0.30f, 0.18f));
             const float hx = 2.3f, hz = 1.8f, wallH = 2.3f;
-            b.Box(new Vector3(0f, 0.05f, 0f), new Vector3(hx * 2f + 0.2f, 0.2f, hz * 2f + 0.2f), stoneDark, stone);
-            b.Box(new Vector3(0f, 0.15f + wallH * 0.5f, -hz + 0.15f), new Vector3(hx * 2f, wallH, 0.3f), stone, stoneDark);
-            b.Box(new Vector3(-hx + 0.1f, 0.15f + wallH * 0.5f, -0.2f), new Vector3(0.2f, wallH, hz * 2f - 0.4f), log, logDark);
+            b.Box(new Vector3(0f, 0.05f, 0f), new Vector3(hx * 2f + 0.24f, 0.2f, hz * 2f + 0.24f), stoneDark, stone);
+            b.Box(new Vector3(0f, 0.17f + wallH * 0.5f, -hz + 0.16f), new Vector3(hx * 2f - 0.04f, wallH - 0.04f, 0.3f), stone, stoneDark);
+            b.Box(new Vector3(-hx + 0.12f, 0.17f + wallH * 0.5f, 0.05f), new Vector3(0.2f, wallH - 0.04f, hz * 2f - 0.65f), log, logDark);
             for (int x = -1; x <= 1; x += 2)
                 b.Beam(new Vector3(x * (hx - 0.1f), 0.1f, hz - 0.1f), new Vector3(x * (hx - 0.1f), 0.15f + wallH, hz - 0.1f), 0.13f, 6, logDark);
             b.Beam(new Vector3(-hx, 0.15f + wallH, hz - 0.1f), new Vector3(hx, 0.15f + wallH, hz - 0.1f), 0.13f, 6, logDark);
@@ -170,8 +195,6 @@ namespace VillageLife.Graphics
                 if (Mathf.Abs(x) > 1.2f) b.Box(new Vector3(x, 1.4f, hz + 0.08f), new Vector3(0.5f, 0.5f, 0.1f), win);
                 b.Box(new Vector3(x, 2.9f, hz + 0.08f), new Vector3(0.45f, 0.45f, 0.1f), win);
             }
-            b.Box(new Vector3(hx + 0.02f, 1.4f, 0f), new Vector3(0.1f, 0.5f, 0.7f), win);
-            b.Box(new Vector3(-hx - 0.02f, 2.9f, 0.6f), new Vector3(0.1f, 0.45f, 0.6f), win);
             b.Box(new Vector3(1.0f, 2.3f, hz + 0.3f), new Vector3(0.08f, 0.08f, 0.6f), logDark);   // Stage 32: a short bracket on the wall
             b.Box(new Vector3(1.0f, 2.0f, hz + 0.5f), new Vector3(0.06f, 0.5f, 0.6f), sign);
             b.Cylinder(new Vector3(1.05f, 1.85f, hz + 0.5f), 0.1f, 0.1f, 0.25f, 6, mug);

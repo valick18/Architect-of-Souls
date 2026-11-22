@@ -126,23 +126,29 @@ namespace VillageLife.Settlements
 
         public bool PlantForest(Vector3 dir, out string message)
         {
-            var rt = RuntimeNear(dir, 110f, out message);
-            if (rt == null) return false;
+            // Stage 51: allow planting trees anywhere on dry land across the planet (even far from any settlement!)
+            var rt = RuntimeNear(dir, 110f, out _);
+            Transform parent = rt != null ? NatureOf30(rt) : _planet.transform;
             var rng = new System.Random(_rng.Next());
             int planted = 0;
-            for (int i = 0; i < 30 && planted < 8; i++)
+            for (int i = 0; i < 36 && planted < 10; i++)
             {
-                Vector3 d = SphericalMath.RandomNearby(dir, 11f / _planet.Data.Radius, rng);
+                Vector3 d = SphericalMath.RandomNearby(dir, 12f / _planet.Data.Radius, rng);
                 var s = _planet.Data.Sample(d);
-                if (s.IsWater || rt.NearestNode(d, 2.8f) != null || SphericalMath.ArcDistance(d, rt.Camp, _planet.Data.Radius) < 8f) continue;
-                bool blocked = false;
-                foreach (var b in rt.Data.Buildings) if (SphericalMath.ArcDistance(d, b.Position, _planet.Data.Radius) < 5f) blocked = true;
-                if (blocked || IsBuiltUp(rt, d)) continue;   // Stage 24
+                if (s.IsWater) continue;
+                if (rt != null)
+                {
+                    if (rt.NearestNode(d, 2.8f) != null || SphericalMath.ArcDistance(d, rt.Camp, _planet.Data.Radius) < 8f) continue;
+                    bool blocked = false;
+                    foreach (var b in rt.Data.Buildings) if (SphericalMath.ArcDistance(d, b.Position, _planet.Data.Radius) < 5f) blocked = true;
+                    if (blocked || IsBuiltUp(rt, d)) continue;
+                }
                 var biome = s.Biome == Biome.Desert || s.Biome == Biome.Beach ? Biome.Grassland : s.Biome;
-                WorldDecorator.SpawnTree(NatureOf30(rt), _planet, d, rng, CreateNode(rt, ResourceType.Wood, d, 20f, 1f), biome);
+                ResourceNode node = rt != null ? CreateNode(rt, ResourceType.Wood, d, 26f, 1.4f) : null;
+                WorldDecorator.SpawnTree(parent, _planet, d, rng, node, biome);
                 planted++;
             }
-            message = planted > 0 ? "Виріс новий гай: " + planted + " дерев" : "Тут немає місця для лісу";
+            message = planted > 0 ? "Виріс новий гай: " + planted + " дерев" : "Тут немає місця для лісу (вода або забудова)";
             return planted > 0;
         }
 

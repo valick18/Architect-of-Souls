@@ -28,10 +28,11 @@ namespace VillageLife.UI
 
         InteractionController _interaction;
         SettlementManager _settlements;
-        VisualElement _win;
-        ScrollView _good, _evil;
+        VisualElement _win, _colsBox48;
+        ScrollView _good, _evil, _prayers48;
         Label _scopeLabel;
         TabBar _tabs;
+        int _tabIdx48;
         bool _onlyHere, _dirty = true;
         float _refresh;
 
@@ -62,25 +63,36 @@ namespace VillageLife.UI
         {
             var ui = UiToolkitRoot.Ensure(gameObject);
             if (ui.Root == null) return;
-            _win = UiToolkitRoot.Window("Добро і зло", () => Open = false, WinWidth);
+            _win = UiToolkitRoot.Window("Добро, зло та молитви", () => Open = false, WinWidth);
             _win.style.left = new Length(50, LengthUnit.Percent);
             _win.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
             _win.style.top = 70;
-            _win.Add(UiToolkitRoot.Label("Люди, які роблять добро, і ті, хто чинить зло. Благословіть або покарайте на свій розсуд.", 13, UiToolkitRoot.TextDim));
-            // Stage 25: real tabs; the chosen village is shown under them (it no longer squeezes the tab row)
-            _tabs = new TabBar(new[] { "Уся планета", "Поселення вибраної людини" }, 0, i => { _onlyHere = i == 1; _dirty = true; });
+            _win.Add(UiToolkitRoot.Label("Добро і зло мешканців, а також активні молитви поселень в одному вікні.", 13, UiToolkitRoot.TextDim));
+            // Stage 51: 3rd tab switches cleanly to the full original rich Prayers view inside the unified window flow
+            _tabs = new TabBar(new[] { "Вся планета", "Обране поселення", "Молитви людей" }, 0, i =>
+            {
+                if (i == 2)
+                {
+                    Open = false;
+                    if (PrayersPanel.Instance != null) PrayersPanel.Instance.OpenDirect51();
+                    return;
+                }
+                _tabIdx48 = i;
+                _onlyHere = i == 1;
+                _dirty = true;
+            });
             _tabs.style.marginTop = 8;
             _win.Add(_tabs);
             _scopeLabel = UiToolkitRoot.Label("", 13, UiToolkitRoot.TextDim);
             _scopeLabel.style.marginBottom = 6;
             _win.Add(_scopeLabel);
-            var cols = UiToolkitRoot.Row();
-            cols.style.alignItems = Align.FlexStart;
-            cols.style.justifyContent = Justify.SpaceBetween;
-            cols.style.flexShrink = 0;
-            _good = Column(cols, "Найдобріші", new Color(0.55f, 0.9f, 0.55f), _colWidth, _listHeight, out _goodCol);
-            _evil = Column(cols, "Лиходії", UiToolkitRoot.Warn, _colWidth, _listHeight, out _evilCol);
-            _win.Add(cols);
+            _colsBox48 = UiToolkitRoot.Row();
+            _colsBox48.style.alignItems = Align.FlexStart;
+            _colsBox48.style.justifyContent = Justify.SpaceBetween;
+            _colsBox48.style.flexShrink = 0;
+            _good = Column(_colsBox48, "Найдобріші", new Color(0.55f, 0.9f, 0.55f), _colWidth, _listHeight, out _goodCol);
+            _evil = Column(_colsBox48, "Лиходії", UiToolkitRoot.Warn, _colWidth, _listHeight, out _evilCol);
+            _win.Add(_colsBox48);
             ui.Add(_win);
         }
 
@@ -122,13 +134,15 @@ namespace VillageLife.UI
 
         void Fill()
         {
+            if (_colsBox48 != null) _colsBox48.style.display = DisplayStyle.Flex;
+            _tabs.Select(_onlyHere ? 1 : 0, false);
+
             int sid = -1;
             var sel = _interaction != null && _interaction.Selected != null ? _interaction.Selected.Data : null;
             if (_onlyHere && sel != null) sid = sel.SettlementId;
             var s = sid >= 0 ? _settlements.GetSettlement(sid) : null;
             _scopeLabel.text = s != null ? "Поселення «" + s.Name + "»" : _onlyHere ? "Оберіть людину на карті, щоб побачити її поселення. Поки показано всю планету." : "Усі поселення планети";
             _scopeLabel.style.color = _onlyHere && s == null ? UiToolkitRoot.Warn : UiToolkitRoot.TextDim;
-            _tabs.Select(_onlyHere ? 1 : 0, false);
             FillList(_good, _settlements.KindestPeople(sid, MaxRows), true);
             FillList(_evil, _settlements.WickedPeople(sid, MaxRows), false);
         }

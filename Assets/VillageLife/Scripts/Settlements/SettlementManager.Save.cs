@@ -200,6 +200,15 @@ namespace VillageLife.Settlements
             RestoreStage27();        // Stage 27: memorial statues
             RestoreVillageWorks();   // Stage 12: pastures and roads
             ReapplyErased30();       // Stage 30: the meteor scar of erased settlements (trees of the blast stay gone)
+            // Stage 42-43: immediately initialize monarchy/rulers & clean trees/bushes from farms/apiaries on load
+            int loadDay43 = _clock != null ? _clock.State.Day : 1;
+            foreach (var rt in _runtimes)
+            {
+                if (rt == null || rt.Data == null || rt.Data.Erased) continue;
+                if (rt.Population > 0) DailyMonarchy42(rt, loadDay43);
+                ClearBuiltGround(rt);
+                GrowTerritory6B(rt);
+            }
 
             _nextSettlementId = Mathf.Max(save.NextSettlementId, maxSettlement + 1);
             _nextNodeId = Mathf.Max(save.NextNodeId, maxNode + 1);

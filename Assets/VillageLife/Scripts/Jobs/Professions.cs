@@ -7,7 +7,9 @@ namespace VillageLife.Jobs
 {
     public enum Profession { None, Gatherer, Fisher, Woodcutter, Builder, Scholar, Explorer, Healer, Hunter, Herder,
         // Stage 14 (appended)
-        Miner }
+        Miner,
+        // Stage 46 (appended): era construction material extraction & manufacturing jobs
+        ClayDigger, Brickmaker, Glassmaker, Steelworker, ConcreteWorker }
     public enum WorkCategory { Food, Wood, Build }
     public enum TaskPriority { Low, Normal, High, Critical }
     public enum SkillType { Gathering, Fishing, Woodcutting, Building }
@@ -83,7 +85,7 @@ namespace VillageLife.Jobs
     public static class ProfessionCatalog
     {
         static Dictionary<Profession, ProfessionDefinition> _all;
-        public static readonly Profession[] Order = { Profession.None, Profession.Gatherer, Profession.Fisher, Profession.Woodcutter, Profession.Builder, Profession.Scholar, Profession.Explorer, Profession.Healer, Profession.Hunter, Profession.Herder, Profession.Miner };
+        public static readonly Profession[] Order = { Profession.None, Profession.Gatherer, Profession.Fisher, Profession.Woodcutter, Profession.Builder, Profession.Scholar, Profession.Explorer, Profession.Healer, Profession.Hunter, Profession.Herder, Profession.Miner, Profession.ClayDigger, Profession.Brickmaker, Profession.Glassmaker, Profession.Steelworker, Profession.ConcreteWorker };
 
         public static ProfessionDefinition Get(Profession p)
         {
@@ -114,6 +116,11 @@ namespace VillageLife.Jobs
             Add(Profession.Hunter, "Мисливець", "полює на звірів", false, ResourceType.Fish, WorkCategory.Food, 0f, 0);
             Add(Profession.Herder, "Пастух", "пасе худобу", false, ResourceType.Berries, WorkCategory.Food, 0f, 0);
             Add(Profession.Miner, "Каменяр", "добуває камінь", true, ResourceType.Stone, WorkCategory.Wood, 30f, 2);   // Stage 14
+            Add(Profession.ClayDigger, "Глинокоп", "добуває глину й пісок", false, ResourceType.Stone, WorkCategory.Build, 0f, 2);
+            Add(Profession.Brickmaker, "Цегельник", "випалює цеглу", false, ResourceType.Stone, WorkCategory.Build, 0f, 2);
+            Add(Profession.Glassmaker, "Склодув", "варить скло", false, ResourceType.Stone, WorkCategory.Build, 0f, 2);
+            Add(Profession.Steelworker, "Сталевар", "плавить сталь", false, ResourceType.Stone, WorkCategory.Build, 0f, 2);
+            Add(Profession.ConcreteWorker, "Бетоняр", "готує бетон", false, ResourceType.Stone, WorkCategory.Build, 0f, 2);
         }
 
         static void Add(Profession id, string name, string verb, bool harvests, ResourceType r, WorkCategory c, float minutes, int carry)

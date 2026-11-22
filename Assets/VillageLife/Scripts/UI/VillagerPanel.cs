@@ -366,10 +366,11 @@ namespace VillageLife.UI
             _nameField = NameField(row, "Ім'я", 20);
             _familyField = NameField(row, "Прізвище", 24);
             _renameBtn = UiToolkitRoot.Button("Змінити", null, DoRename);
-            _renameBtn.style.width = 82;
+            _renameBtn.style.width = 76;
+            _renameBtn.style.flexShrink = 0;
             _renameBtn.style.height = NameFieldHeight;
             _renameBtn.style.fontSize = 13;
-            _renameBtn.style.marginLeft = 0;
+            _renameBtn.style.marginLeft = 4;
             _renameBtn.style.marginRight = 0;
             row.Add(_renameBtn);
             parent.Add(row);
@@ -392,6 +393,9 @@ namespace VillageLife.UI
             cap.style.marginBottom = 1;
             col.Add(cap);
             var f = new TextField { maxLength = maxLength };
+            f.style.minWidth = 0;
+            f.style.flexShrink = 1;
+            f.style.overflow = Overflow.Hidden;
             StyleNameField(f);
             f.RegisterValueChangedCallback(_ => UpdateRenameButton());
             f.RegisterCallback<KeyDownEvent>(OnNameKey, TrickleDown.TrickleDown);
@@ -706,8 +710,20 @@ namespace VillageLife.UI
             SetLine(_place, "Поселення: " + (home != null ? home.Name : "-") + " · " + RaceBook.NameOf(v.SpeciesId) + " · покоління " + v.Generation + (v.CreatedByGod ? " · створений богом" : ""));   // Stage 27: the race
             UpdateRenameButton();
 
-            // «Стан»
-            SetLine(_now, "Зараз: " + ActionInfo.Describe(v) + (v.CarryAmount > 0f ? " (несе " + Economy.ResourceInfo.GetName(v.CarryType).ToLower() + ")" : ""));
+            // «Стан» — Stage 48: show accurate live activity (royal duty, workplace, profession, or current action)
+            string nowDesc = ActionInfo.Describe(v);
+            var vs = _settlements != null ? _settlements.GetSettlement(v.SettlementId) : null;
+            if (SettlementManager.IsRoyalFamily42(v, vs) && (v.Action == ActionType.Idle || v.Action == ActionType.Wander || v.Action == ActionType.MoveOrder))
+                nowDesc = "править державою та інспектує володіння";
+            else if (vs != null && (v.Action == ActionType.Idle || v.Action == ActionType.MoveOrder))
+            {
+                for (int bi = 0; bi < vs.Buildings.Count; bi++)
+                {
+                    var wb = vs.Buildings[bi];
+                    if (wb != null && wb.Usable && wb.WorkerId == v.Id) { nowDesc = "працює: " + wb.Name; break; }
+                }
+            }
+            SetLine(_now, "Зараз: " + nowDesc + (v.CarryAmount > 0f ? " (несе " + Economy.ResourceInfo.GetName(v.CarryType).ToLower() + ")" : ""));
             SetLine(_captive, _settlements.CaptiveStatus(v));   // prisoner of war
             Show(_captiveRow, v.IsCaptive);
             SetLine(_task, v.Task.Active ? "Завдання від бога · пріоритет " + PriorityInfo.GetName(v.Task.Priority) : null);

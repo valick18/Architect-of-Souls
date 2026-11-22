@@ -270,43 +270,158 @@ namespace VillageLife.UI
             return l;
         }
 
-        // ------------------------------------------------------------------ Stage 30: one «Дари» button, three gifts
+        // ------------------------------------------------------------------ Stage 30 + Stage 48: dynamic era «Дари» + «Випробування» picker
 
-        VisualElement _gifts30;
+        VisualElement _gifts30, _trials48, _meteorBar54;
 
         void BuildGifts30()
         {
             _gifts30 = Box();
             _gifts30.style.flexDirection = FlexDirection.Row;
+            _gifts30.style.flexWrap = Wrap.Wrap;
             _gifts30.style.marginBottom = 4;
             _gifts30.style.paddingLeft = _gifts30.style.paddingRight = 6;
             _gifts30.style.paddingTop = _gifts30.style.paddingBottom = 4;
             _gifts30.style.display = DisplayStyle.None;
-            _gifts30.Add(UiToolkitRoot.Label("Що подарувати?", 13, PowerText));
-            foreach (var g in new[] { GodPower.FoodGift, GodPower.WoodGift, GodPower.StoneGift })
+            _host.Add(_gifts30);
+            // Stage 54: adjustable blast radius bar for MeteorStrike (14 / 24 / 38 / 56m)
+            _meteorBar54 = Box();
+            _meteorBar54.style.flexDirection = FlexDirection.Row;
+            _meteorBar54.style.alignItems = Align.Center;
+            _meteorBar54.style.marginBottom = 4;
+            _meteorBar54.style.paddingLeft = _meteorBar54.style.paddingRight = 8;
+            _meteorBar54.style.paddingTop = _meteorBar54.style.paddingBottom = 4;
+            _meteorBar54.style.display = DisplayStyle.None;
+            _meteorBar54.Add(UiToolkitRoot.Label("Радіус метеорита:", 13, PowerText, true));
+            float[] radii54 = { 14f, 24f, 38f, 56f };
+            string[] rNames54 = { "Малий (14м)", "Середній (24м)", "Великий (38м)", "Катаклізм (56м)" };
+            for (int ri = 0; ri < radii54.Length; ri++)
+            {
+                float rad = radii54[ri];
+                var rb = UiToolkitRoot.Button(rNames54[ri], null, () =>
+                {
+                    GodPowerInfo.MeteorStrikeRadius54 = rad;
+                    _meteorBar54.style.display = DisplayStyle.None;
+                    if (_interaction != null) _interaction.TogglePower(GodPower.MeteorStrike);
+                    AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                });
+                rb.style.marginLeft = 6;
+                rb.style.height = 28;
+                _meteorBar54.Add(rb);
+            }
+            var mClose = new Button(() => _meteorBar54.style.display = DisplayStyle.None) { text = "✕" };
+            mClose.style.marginLeft = 6; mClose.style.height = 28;
+            _meteorBar54.Add(mClose);
+            _host.Add(_meteorBar54);
+
+            _trials48 = Box();
+            _trials48.style.flexDirection = FlexDirection.Row;
+            _trials48.style.flexWrap = Wrap.Wrap;
+            _trials48.style.marginBottom = 4;
+            _trials48.style.paddingLeft = _trials48.style.paddingRight = 6;
+            _trials48.style.paddingTop = _trials48.style.paddingBottom = 4;
+            _trials48.style.display = DisplayStyle.None;
+            _trials48.Add(UiToolkitRoot.Label("Оберіть випробування:", 13, PowerText));
+            foreach (var tk in new[] { TrialKind.WolfRaid, TrialKind.HarshWinter, TrialKind.Drought, TrialKind.Epidemic, TrialKind.Storm, TrialKind.Flood, TrialKind.Wildfire })
+            {
+                var kind = tk;
+                var tb = new Button(() =>
+                {
+                    Trials.PreferredKind48 = (int)kind;
+                    _trials48.style.display = DisplayStyle.None;
+                    _interaction.TogglePower(GodPower.Trial);
+                });
+                tb.text = TrialInfo.Name(kind);
+                tb.style.marginLeft = 5;
+                tb.style.height = 26;
+                _trials48.Add(tb);
+            }
+            var tClose = new Button(() => _trials48.style.display = DisplayStyle.None) { text = "✕" };
+            tClose.style.marginLeft = 6;
+            tClose.style.height = 26;
+            _trials48.Add(tClose);
+            _host.Add(_trials48);
+        }
+
+        void RefreshGifts48()
+        {
+            if (_gifts30 == null) return;
+            _gifts30.Clear();
+            _gifts30.style.alignItems = Align.Center;
+            var lbl = UiToolkitRoot.Label("Дари:", 13, PowerText, true);
+            lbl.style.marginRight = 8;
+            _gifts30.Add(lbl);
+            var ctx = PowerLocks.Context();
+            var list = new System.Collections.Generic.List<GodPower> { GodPower.FoodGift, GodPower.WoodGift, GodPower.StoneGift };
+            if (VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.Brickmaking)) list.Add(GodPower.BrickGift);
+            if (VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.Glassmaking)) list.Add(GodPower.GlassGift);
+            if (VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.Steelmaking)) list.Add(GodPower.SteelGift);
+            if (VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.ConcreteTech)) list.Add(GodPower.ConcreteGift);
+            foreach (var g in list)
             {
                 var gift = g;
+                // Stage 52: polished dark-blue icon cards matching the main God powers bar
                 var b = new Button(() => { _gifts30.style.display = DisplayStyle.None; OnPower(gift); });
-                b.text = GodPowerInfo.Name(gift) + " (" + Mathf.RoundToInt(GodPowerInfo.Cost(gift)) + " віри)";
-                b.style.marginLeft = 6;
-                b.style.height = 26;
+                b.style.flexDirection = FlexDirection.Row;
+                b.style.alignItems = Align.Center;
+                b.style.marginRight = 6;
+                b.style.paddingLeft = 8; b.style.paddingRight = 10;
+                b.style.paddingTop = 4; b.style.paddingBottom = 4;
+                b.style.height = 38;
+                b.style.backgroundColor = new Color(0.14f, 0.19f, 0.28f, 0.96f);
+                b.style.borderTopWidth = b.style.borderBottomWidth = b.style.borderLeftWidth = b.style.borderRightWidth = 1;
+                b.style.borderTopColor = b.style.borderBottomColor = b.style.borderLeftColor = b.style.borderRightColor = new Color(0.75f, 0.62f, 0.34f, 0.72f);
+                b.style.borderTopLeftRadius = b.style.borderTopRightRadius = b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 6;
+                var icon = UiToolkitRoot.Icon(PowerLocks.IconOf(gift), 22);
+                icon.style.marginRight = 6;
+                icon.pickingMode = PickingMode.Ignore;
+                b.Add(icon);
+                var col = new VisualElement { pickingMode = PickingMode.Ignore };
+                col.style.flexDirection = FlexDirection.Column;
+                var n = UiToolkitRoot.Label(GodPowerInfo.Name(gift).Replace("Дар ", ""), 12, PowerText, true);
+                n.pickingMode = PickingMode.Ignore;
+                var c = UiToolkitRoot.Label(Mathf.RoundToInt(GodPowerInfo.Cost(gift)) + " віри", 10, new Color(0.95f, 0.82f, 0.45f));
+                c.pickingMode = PickingMode.Ignore;
+                col.Add(n); col.Add(c);
+                b.Add(col);
                 b.RegisterCallback<MouseEnterEvent>(_ => _hovered = gift);
                 b.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == gift) _hovered = GodPower.None; });
                 _gifts30.Add(b);
             }
             var close = new Button(() => _gifts30.style.display = DisplayStyle.None) { text = "✕" };
-            close.style.marginLeft = 6;
-            close.style.height = 26;
+            close.style.marginLeft = 4;
+            close.style.width = 28; close.style.height = 28;
             _gifts30.Add(close);
-            _host.Add(_gifts30);
         }
 
         void OnPower(GodPower p)
         {
             if (_interaction == null) return;
-            if (p == GodPower.Gift30)   // Stage 30: open (or close) the choice; the chosen gift is the power that is used
+            if (p == GodPower.MeteorStrike)   // Stage 54: choose meteor blast radius (14 / 24 / 38 / 56m)
             {
-                if (_gifts30 != null) _gifts30.style.display = _gifts30.style.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_gifts30 != null) _gifts30.style.display = DisplayStyle.None;
+                if (_trials48 != null) _trials48.style.display = DisplayStyle.None;
+                if (_meteorBar54 != null) _meteorBar54.style.display = _meteorBar54.style.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None;
+                AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                return;
+            }
+            if (_meteorBar54 != null) _meteorBar54.style.display = DisplayStyle.None;
+            if (p == GodPower.Gift30)   // Stage 30 + 48: dynamic era gifts menu
+            {
+                if (_trials48 != null) _trials48.style.display = DisplayStyle.None;
+                if (_gifts30 != null)
+                {
+                    bool open = _gifts30.style.display == DisplayStyle.None;
+                    if (open) RefreshGifts48();
+                    _gifts30.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+                }
+                AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                return;
+            }
+            if (p == GodPower.Trial)    // Stage 48: choose which specific trial to send
+            {
+                if (_gifts30 != null) _gifts30.style.display = DisplayStyle.None;
+                if (_trials48 != null) _trials48.style.display = _trials48.style.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None;
                 AudioManager.Play2D(AudioManager.Sfx.UiClick);
                 return;
             }

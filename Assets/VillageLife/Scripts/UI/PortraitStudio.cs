@@ -49,8 +49,8 @@ namespace VillageLife.UI
             var stage = sp.StageOf(v.AgeYears);
             var a = v.Appearance;
             Color32 sk = a != null ? a.Skin : new Color32(), hr = a != null ? a.Hair : new Color32(), cl = a != null ? a.Clothes : new Color32();
-            return (int)stage + "_" + v.Profession + "_" + (v.Sick ? 1 : 0) + "_" + sk.r + sk.g + "_" + hr.r + hr.g + hr.b + "_" + cl.r + cl.g + "_" + (a != null ? a.HairStyle : 0) +
-                   (a != null ? "_" + a.Ears + a.Horns + a.Tail + a.EyeColor + "_" + a.HairCut + a.Beard + "_" + Mathf.RoundToInt(a.HeadScale * 100f) + "_" + Mathf.RoundToInt(a.Height * 100f) : "") + "_b" + Mathf.RoundToInt(sp.BodyScale * 100f);   // Stage 27 (Stage 30: + the size of the race, so a changed race is photographed again)
+            return (int)stage + "_" + v.Profession + "_" + v.RoyalTitle42 + "_" + (v.Sick ? 1 : 0) + "_" + sk.r + sk.g + "_" + hr.r + hr.g + hr.b + "_" + cl.r + cl.g + "_" + (a != null ? a.HairStyle : 0) +
+                   (a != null ? "_" + a.Ears + a.Horns + a.Tail + a.EyeColor + "_" + a.HairCut + a.Beard + "_" + Mathf.RoundToInt(a.HeadScale * 100f) + "_" + Mathf.RoundToInt(a.Height * 100f) : "") + "_b" + Mathf.RoundToInt(sp.BodyScale * 100f);   // Stage 27 + Stage 42: refresh portrait on royal title change
         }
 
         Texture Request(VillagerData v)
@@ -123,6 +123,12 @@ namespace VillageLife.UI
             Vector3 aim = head;
             if (above > 0.32f * k) aim += Vector3.up * Mathf.Min(above - 0.25f * k, 0.6f * k) * 0.45f;
             float dist = 0.95f * k * Mathf.Lerp(1f, headScale, 0.8f) * (above > 0.4f * k ? 1.2f : 1f);
+            // Stage 42: keep the royal crown cleanly visible above the head without overlapping the face
+            if (_rig != null && _rig.Crown41 != null)
+            {
+                aim += Vector3.up * (0.022f * k);
+                dist *= 1.07f;
+            }
             _cam.farClipPlane = Mathf.Max(6f, dist * 4f);
             _cam.transform.position = aim + _model.transform.forward * dist + Vector3.up * 0.02f * k;
             _cam.transform.LookAt(aim - Vector3.up * 0.05f * k, Vector3.up);

@@ -60,7 +60,7 @@ namespace VillageLife.UI
                 if (UiBlocker.IsGuiPointOverUi(g)) continue;
                 _style.fontSize = Mathf.RoundToInt(it.Size * (k < 0.15f ? 1f + (0.15f - k) * 3f : 1f));
                 // Stage 13: texts never pile up on each other or on the speech bubbles
-                Vector2 size = _style.CalcSize(new GUIContent(it.Text));
+                Vector2 size = UiStyles.Measure(_style, it.Text);
                 var r = new Rect(g.x - size.x * 0.5f - 3f, g.y - size.y * 0.5f, size.x + 6f, size.y);
                 if (!ScreenLabelLayout.TryPlace(ref r, size.y + 2f, 4)) continue;
                 GUI.color = new Color(0f, 0f, 0f, 0.6f * (1f - k));

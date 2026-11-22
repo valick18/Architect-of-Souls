@@ -15,6 +15,9 @@ namespace VillageLife.Animals
     {
         public const float HideDistance = 300f;
         public const float AnimationDistance = 110f;
+        const float HideDistanceSqr = HideDistance * HideDistance;
+        const float AnimationDistanceSqr = AnimationDistance * AnimationDistance;
+        const float SnapDistanceSqr = 160f * 160f;
 
         public AnimalData Data;
 
@@ -79,7 +82,7 @@ namespace VillageLife.Animals
                 _collider = gameObject.AddComponent<SphereCollider>();
                 _collider.isTrigger = true;
             }
-            _collider.radius = Mathf.Max(0.35f, info.Size * 0.55f);
+            _collider.radius = Mathf.Max(0.85f, info.Size * 1.15f);   // Stage 49: generous click radius so animals select reliably
             _collider.center = new Vector3(0f, _parts.BodyHeight, 0f);
             _visible = true;
         }
@@ -108,8 +111,8 @@ namespace VillageLife.Animals
             float alpha = _clock != null ? _clock.State.TickAlpha : 1f;
             Vector3 dir = Vector3.Slerp(Data.PreviousPosition, Data.Position, alpha).normalized;
             if (_cam == null) _cam = UnityEngine.Camera.main;
-            float camDist = _cam != null ? (_cam.transform.position - transform.position).magnitude : 0f;
-            bool visible = camDist < HideDistance;
+            float camDistSqr = _cam != null ? (_cam.transform.position - transform.position).sqrMagnitude : 0f;
+            bool visible = camDistSqr < HideDistanceSqr;
             SetVisible(visible);
             if (!visible)
             {
@@ -117,11 +120,11 @@ namespace VillageLife.Animals
                 _lastDir = dir;
                 return;
             }
-            bool animate = camDist < AnimationDistance;
+            bool animate = camDistSqr < AnimationDistanceSqr;
 
             // ground snapping (raycast) - every frame when close, a few times per second further away
             _groundTimer -= dt;
-            if (animate || _groundTimer <= 0f || (dir - _lastDir).sqrMagnitude > 1e-6f && camDist < 160f)
+            if (animate || _groundTimer <= 0f || (dir - _lastDir).sqrMagnitude > 1e-6f && camDistSqr < SnapDistanceSqr)
             {
                 _planet.TryGetGround(dir, out _ground, out _normal);
                 _groundTimer = animate ? 0f : 0.25f;
@@ -168,9 +171,9 @@ namespace VillageLife.Animals
             float bob = Mathf.Abs(Mathf.Sin(_phase)) * 0.04f * info.Size * Mathf.Min(_gait, 1.5f);
             float lunge = d.LungeTimer > 0f ? Mathf.Sin(Mathf.Clamp01(1f - d.LungeTimer / 0.6f) * Mathf.PI) : 0f;
 
-            // body: lie down / side for dead / lunge forward / breathing
-            float drop = _parts.LegLength * 0.82f * _lie;
-            float breathe = Mathf.Sin(t * 1.6f) * 0.01f * info.Size;
+            // body: lie down / side for dead (Stage 49: lift dead carcass slightly so it rests cleanly on top of terrain)
+            float drop = dead ? -Mathf.Max(0.16f, info.Size * 0.24f) * _lie : _parts.LegLength * 0.82f * _lie;
+            float breathe = dead ? 0f : Mathf.Sin(t * 1.6f) * 0.01f * info.Size;
             _model.localPosition = new Vector3(0f, -drop + bob + breathe, lunge * info.Size * 0.25f);
             float roll = dead ? 85f * _lie : 0f;
             float pitch = _gait > 1.2f ? Mathf.Sin(_phase * 2f) * 3f : 0f;

@@ -53,6 +53,10 @@ namespace VillageLife.Villagers
         LifeStage _stage;
         float _stageTimer;
         int _carryShown = -2, _toolShown = -2, _mouthShown = -1;
+        // Stage 41-42: era fashion rebuild, royal crown sync & warrior battle armor state
+        int _shownEra41 = -1;
+        int _shownRoyalTitle42 = -1;
+        bool _armorShown41;
 
         // animation state
         readonly Vector3[] _pose = new Vector3[JC];   // action / idle target (Euler degrees per joint)
@@ -142,6 +146,9 @@ namespace VillageLife.Villagers
             _carryShown = -2;
             _toolShown = -2;
             _mouthShown = -1;
+            _shownEra41 = CurrentEra41();
+            _shownRoyalTitle42 = Data.RoyalTitle42;
+            _armorShown41 = false;
 
             if (_ring == null)
             {
@@ -221,6 +228,60 @@ namespace VillageLife.Villagers
         const int ToolAxe = 0, ToolHammer = 1, ToolRod = 2, ToolSpear = 3, ToolClub = 4, ToolStaff = 5, ToolStick = 6, ToolScroll = 7, ToolShovel = 8, ToolPick = 9;
         // Stage 25: metal weapons chosen by the settlement's techs (ArmWeapon)
         const int ToolBronzeSpear = 10, ToolIronSpear = 11, ToolShortSword = 12, ToolIronSword = 13;
+        // Stage 41: fishing net (ToolHerbs34 = 14, ToolRodCarry34 = 15)
+        const int ToolFishingNet41 = 16;
+        // Stage 46: era construction tools (masonry trowel, steel wrench, modern power tool)
+        const int ToolTrowel46 = 17, ToolWrench46 = 18, ToolModernTool46 = 19;
+        bool UsesFishingNet41() => (Data.Id & 1) == 1;
+
+        int BuildToolForEra46()
+        {
+            int era = CurrentEra41();
+            if (era >= 7) return ToolModernTool46;
+            if (era >= 6) return ToolWrench46;
+            if (era >= 3) return ToolTrowel46;
+            return ToolHammer;
+        }
+
+        int CurrentEra41()
+        {
+            var root = GameRoot.Instance;
+            var s = root != null && root.SettlementSystem != null ? root.SettlementSystem.GetSettlement(Data.SettlementId) : null;
+            return VillageLife.Technologies.TechTree.EraOf(s);
+        }
+
+        void UpdateArmor41()
+        {
+            if (_rig == null || _rig.ArmorChest41 == null) return;
+            bool inBattle = Data.CampaignId != 0 || Data.Action == ActionType.Fight;
+            bool armored = false;
+            if (inBattle && _stage != LifeStage.Child)
+            {
+                var root = GameRoot.Instance;
+                var s = root != null && root.SettlementSystem != null ? root.SettlementSystem.GetSettlement(Data.SettlementId) : null;
+                if (s != null && (s.Armor41 >= 1f || VillageLife.Technologies.TechTree.Has(s, VillageLife.Technologies.TechId.Armorsmithing)))
+                    armored = true;
+            }
+            if (armored == _armorShown41) return;
+            _armorShown41 = armored;
+            if (_rig.ArmorHelmet41 != null) _rig.ArmorHelmet41.SetActive(armored);
+            if (_rig.ArmorChest41 != null) _rig.ArmorChest41.SetActive(armored);
+            if (_rig.ArmorCape41 != null) _rig.ArmorCape41.SetActive(armored);
+        }
+
+        /// <summary>Stage 44: when sitting/resting near the campfire, lift neatly onto the log bench facing the fire.</summary>
+        bool TryCampLogSeat44(Vector3 dir, ref Vector3 p, ref Vector3 face)
+        {
+            var root = GameRoot.Instance;
+            var s = root != null && root.SettlementSystem != null ? root.SettlementSystem.GetSettlement(Data.SettlementId) : null;
+            if (s == null || s.HearthState == VillageLife.Settlements.SettlementManager.HearthCleared) return false;
+            float dist = SphericalMath.ArcDistance(dir, s.Center, _planet.Data.Radius);
+            if (dist < 1.3f || dist > 3.6f) return false;
+            p += dir * 0.24f;
+            Vector3 toFire = SphericalMath.ProjectTangent(_planet.ApproxSurfacePoint(s.Center) - p, dir, face);
+            if (toFire.sqrMagnitude > 1e-6f) face = toFire.normalized;
+            return true;
+        }
 
         /// <summary>0 axe, 1 hammer, 2 fishing rod, 3 spear, 4 club, 5 shepherd's staff, 6 walking stick, 7 scroll, -1 none.</summary>
         void SetTool(int tool)
@@ -240,6 +301,11 @@ namespace VillageLife.Villagers
             if (r.Pick != null) r.Pick.SetActive(tool == ToolPick);
             if (r.Herbs34 != null) r.Herbs34.SetActive(tool == ToolHerbs34);         // Stage 34
             if (r.RodCarry34 != null) r.RodCarry34.SetActive(tool == ToolRodCarry34);
+            if (r.FishingNet41 != null) r.FishingNet41.SetActive(tool == ToolFishingNet41);   // Stage 41
+            if (r.Trowel46 != null) r.Trowel46.SetActive(tool == ToolTrowel46);               // Stage 46
+            if (r.Wrench46 != null) r.Wrench46.SetActive(tool == ToolWrench46);
+            if (r.ModernTool46 != null) r.ModernTool46.SetActive(tool == ToolModernTool46);
+            if (r.HardHat46 != null) r.HardHat46.SetActive((tool == ToolModernTool46 || Data.Profession == Profession.ConcreteWorker) && _stage != LifeStage.Child && (r.Crown41 == null || !r.Crown41.activeSelf) && !_armorShown41);
             if (r.BronzeSpear != null) r.BronzeSpear.SetActive(tool == ToolBronzeSpear);   // Stage 25
             if (r.IronSpear != null) r.IronSpear.SetActive(tool == ToolIronSpear);
             if (r.ShortSword != null) r.ShortSword.SetActive(tool == ToolShortSword);
@@ -305,12 +371,21 @@ namespace VillageLife.Villagers
             if (!performing && d.CarryAmount <= 0f && (action == ActionType.Work || action == ActionType.Build)) { int wt = WorkTool33(action); if (wt >= 0) return wt; }
             if (performing)
             {
-                if (action == ActionType.Build) return ToolHammer;
-                if (action == ActionType.Work) return d.WorkType == ResourceType.Wood ? ToolAxe : d.WorkType == ResourceType.Stone ? ToolPick : d.WorkType == ResourceType.Fish ? ToolRod : -1;
+                if (action == ActionType.Build) return BuildToolForEra46();
+                if (action == ActionType.Work) return d.WorkType == ResourceType.Wood ? ToolAxe : d.WorkType == ResourceType.Stone ? ToolPick : d.WorkType == ResourceType.Fish ? (UsesFishingNet41() ? ToolFishingNet41 : ToolRod) : -1;
                 if (action == ActionType.Study) return ToolScroll;
                 if (!IdleLike(action)) return -1;
             }
-            if (IdleLike(action) && d.CarryAmount <= 0f) { int pt = ProfessionTool33(); if (pt >= 0) return pt; }   // Stage 33: the trade's tool in hand
+            if (IdleLike(action) && d.CarryAmount <= 0f)
+            {
+                if (d.Profession == Profession.ClayDigger) return ToolShovel;
+                if (d.Profession == Profession.Brickmaker) return ToolTrowel46;
+                if (d.Profession == Profession.Glassmaker || d.Profession == Profession.Steelworker) return ToolWrench46;
+                if (d.Profession == Profession.ConcreteWorker) return ToolModernTool46;
+                if (d.Profession == Profession.Builder) return BuildToolForEra46();
+                int pt = ProfessionTool33();
+                if (pt >= 0) return pt;
+            }
             if (_stage == LifeStage.Elder && _tLie < 0.5f && _tSit < 0.5f && _waveTimer <= 0f &&
                 _carryShown != (int)ResourceType.Wood && _carryShown != (int)ResourceType.Fish) return ToolStick;
             return -1;
@@ -329,9 +404,11 @@ namespace VillageLife.Villagers
             {
                 _stageTimer = 1f;
                 var stage = _species.StageOf(Data.AgeYears);
-                if (stage != _stage) BuildModel();   // proportions, clothes and hair change with the life stage (grey hair for elders)
+                int era41 = CurrentEra41();
+                if (stage != _stage || (era41 != _shownEra41 && _shownEra41 >= 0) || Data.RoyalTitle42 != _shownRoyalTitle42) BuildModel();   // proportions, clothes, era fashion, crown & hair
                 else if (_stage == LifeStage.Child || _stage == LifeStage.Teen) ApplyStageScale();
                 if (_rig.Belly != null && _rig.Belly.activeSelf != Data.Pregnant) _rig.Belly.SetActive(Data.Pregnant);
+                UpdateArmor41();
             }
 
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
@@ -390,6 +467,7 @@ namespace VillageLife.Villagers
             }
             else if (VillageLife.Buildings.BuildingView.TryGuardSpot34(Data, p, out var deckPos))
                 p = deckPos;                                              // Stage 34: the sentry on the platform of the tower
+            else if (_sit > 0.35f && TryCampLogSeat44(dir, ref p, ref face)) { }   // Stage 44: sit neatly ON the campfire log bench
             if (InDeepWater(dir, p)) { SwimFrame(dir, face, moving, dt, camDist); return; }   // Stage 24: swims at the surface
             transform.SetPositionAndRotation(p, Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face, dir), MathUtil.Damp(10f, dt)));
 
@@ -1302,13 +1380,26 @@ namespace VillageLife.Villagers
                     Arm(a, 0, -30f, 12f, -40f, -6f);
                     break;
                 }
-                case ResourceType.Fish:   // rod held out in front, watching the float
+                case ResourceType.Fish:   // Stage 41: dipping a fishing net OR casting a rod standing by the water
                 {
-                    float bob = Mathf.Sin(t * 1.5f);
-                    IdlePose(t, false);
-                    Arm(a, 1, -42f + bob * 3f, 4f, -48f, -12f, 6f);
-                    Arm(a, 0, -32f, -6f, -60f, -30f, 0f);
-                    Torso(a, 4f, 2f, 4f, 12f);
+                    if (UsesFishingNet41())
+                    {
+                        float dip = 0.5f + 0.5f * Mathf.Sin(t * 1.4f);
+                        float sweep = Mathf.Sin(t * 2.2f);
+                        for (int side = 0; side < 2; side++) LegFlat(a, side, side == 0 ? -12f : 6f, 8f, 14f + dip * 8f);
+                        Torso(a, 14f + dip * 14f, 6f + dip * 6f, 2f, 8f, sweep * 14f);
+                        Arm(a, 1, -55f - dip * 24f, 8f + sweep * 12f, -26f + dip * 14f, -10f + sweep * 16f, 10f);
+                        Arm(a, 0, -48f - dip * 18f, 4f, -38f + dip * 10f, -22f + sweep * 10f, 0f);
+                    }
+                    else
+                    {
+                        float bob = Mathf.Sin(t * 1.5f);
+                        float cast = Mathf.Max(0f, Mathf.Sin(t * 0.55f) - 0.85f) * 6.5f;
+                        IdlePose(t, false);
+                        Arm(a, 1, -44f + bob * 4f - cast * 26f, 4f, -46f + cast * 16f, -12f, 6f);
+                        Arm(a, 0, -34f - cast * 10f, -6f, -60f, -30f, 0f);
+                        Torso(a, 4f + cast * 6f, 2f, 4f, 12f - cast * 4f);
+                    }
                     break;
                 }
                 default:

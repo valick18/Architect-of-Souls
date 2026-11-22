@@ -81,22 +81,23 @@ namespace VillageLife.Graphics
         {
             var b = new MeshBuilder();
             int s = b.Col(GraveStone, 0.2f), d = b.Col(GraveStoneDark, 0.2f), fill = b.Col(v == 1 ? GraveEarthTop : new Color(0.58f, 0.56f, 0.52f));
-            b.Box(new Vector3(0f, -0.12f, 0f), new Vector3(1.0f, 0.42f, 2.05f), d, s);      // kerb, 0.33 below ground
-            b.Box(new Vector3(0f, 0.1f, 0.08f), new Vector3(0.78f, 0.04f, 1.7f), fill);    // inner bed
+            // Stage 43: taller stone kerb rising cleanly above uneven slopes + deep foundation below ground
+            b.Box(new Vector3(0f, -0.14f, 0f), new Vector3(1.02f, 0.64f, 2.08f), d, s);
+            b.Box(new Vector3(0f, 0.20f, 0.08f), new Vector3(0.80f, 0.05f, 1.72f), fill);
             float hz = -0.88f;
-            b.Box(new Vector3(0f, 0.16f, hz), new Vector3(0.9f, 0.16f, 0.36f), d, s);       // pedestal steps
-            b.Box(new Vector3(0f, 0.3f, hz), new Vector3(0.62f, 0.14f, 0.28f), s, s);
+            b.Box(new Vector3(0f, 0.25f, hz), new Vector3(0.92f, 0.18f, 0.38f), d, s);
+            b.Box(new Vector3(0f, 0.39f, hz), new Vector3(0.64f, 0.15f, 0.30f), s, s);
             if (v == 1)
             {
-                b.Box(new Vector3(0f, 0.75f, hz), new Vector3(0.56f, 0.8f, 0.14f), s, d);   // headstone
-                b.Box(new Vector3(0f, 1.25f, hz), new Vector3(0.1f, 0.3f, 0.1f), s, d);
-                b.Box(new Vector3(0f, 1.3f, hz), new Vector3(0.3f, 0.08f, 0.1f), s, d);
+                b.Box(new Vector3(0f, 0.84f, hz), new Vector3(0.56f, 0.8f, 0.14f), s, d);
+                b.Box(new Vector3(0f, 1.34f, hz), new Vector3(0.1f, 0.3f, 0.1f), s, d);
+                b.Box(new Vector3(0f, 1.39f, hz), new Vector3(0.3f, 0.08f, 0.1f), s, d);
             }
             else
             {
                 float h = v == 2 ? 1.5f : 1.1f;
-                b.Box(new Vector3(0f, 0.37f + h * 0.5f, hz), new Vector3(0.14f, h, 0.14f), s, d);
-                b.Box(new Vector3(0f, 0.37f + h * 0.78f, hz), new Vector3(0.6f, 0.13f, 0.13f), s, d);
+                b.Box(new Vector3(0f, 0.46f + h * 0.5f, hz), new Vector3(0.14f, h, 0.14f), s, d);
+                b.Box(new Vector3(0f, 0.46f + h * 0.78f, hz), new Vector3(0.6f, 0.13f, 0.13f), s, d);
             }
             return b.Build("StoneGrave" + v);
         });

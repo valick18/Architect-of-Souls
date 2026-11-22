@@ -256,10 +256,27 @@ namespace VillageLife.UI
 
         VisualElement GraveRow(SettlementManager sm, SettlementData s, GraveData g, float cost, bool afford)
         {
+            var outer = UiToolkitRoot.Row();
+            outer.style.width = RowWidth;
+            outer.style.flexShrink = 0;
+            outer.style.marginBottom = 8;
+            outer.style.alignItems = Align.Center;
+            // Stage 48: portrait thumbnail for every buried person in the cemetery list
+            var pic = new Image();
+            pic.style.width = 44; pic.style.height = 44; pic.style.marginRight = 8; pic.style.flexShrink = 0;
+            if (!string.IsNullOrEmpty(g.Json))
+            {
+                if (!_dataCache.TryGetValue(g.Json, out var vd))
+                {
+                    try { vd = JsonUtility.FromJson<VillagerData>(g.Json); } catch { vd = null; }
+                    _dataCache[g.Json] = vd;
+                }
+                if (vd != null) { var tex = PortraitStudio.Get(vd); if (tex != null) { pic.image = tex; pic.scaleMode = ScaleMode.ScaleAndCrop; } }
+            }
+            outer.Add(pic);
+
             var box = new VisualElement();
-            box.style.width = RowWidth;
-            box.style.flexShrink = 0;
-            box.style.marginBottom = 8;
+            box.style.flexGrow = 1;
             box.Add(Line(g.Name + " (" + Mathf.FloorToInt(g.AgeYears) + " р.)", 15, UiToolkitRoot.Text));
             string cause = string.IsNullOrEmpty(g.Cause) ? "невідомої причини" : g.Cause;
             box.Add(Line((g.Female ? "померла" : "помер") + " від " + cause + " · похован" + (g.Female ? "а" : "ий") + " у день " + g.BuriedDay +
@@ -272,11 +289,11 @@ namespace VillageLife.UI
             card.SetEnabled(!string.IsNullOrEmpty(g.Json));
             if (string.IsNullOrEmpty(g.Json)) card.style.opacity = 0.5f;
             row.Add(card);
-            if (g.Raised) row.Add(Line(g.Female ? "Воскресла, могила порожня" : "Воскрес, могила порожня", 13, UiToolkitRoot.TextDim, false));
-            else if (string.IsNullOrEmpty(g.Json)) row.Add(Line("Давня могила: воскресити не можна", 13, UiToolkitRoot.TextDim, false));
+            if (string.IsNullOrEmpty(g.Json)) row.Add(Line("Давня могила: воскресити не можна", 13, UiToolkitRoot.TextDim, false));
             else row.Add(RaiseButton(cost, afford, () => Raise(sm, s, chosen, cost)));
             box.Add(row);
-            return box;
+            outer.Add(box);
+            return outer;
         }
 
         VisualElement CorpseRow(SettlementManager sm, SettlementData s, CorpseRecord c, float cost, bool afford)

@@ -716,5 +716,49 @@ namespace VillageLife.Audio
             FadeEdges(buf, rate, 0.01f, 0.01f);
             return ToClip((night ? "VL_MusicNight_" : "VL_MusicDay_") + index, buf, rate);
         }
+
+        /// <summary>Stage 54: serene celestial/cosmic soundscape for Universe Creation &amp; Main Menu (replaces earthly birds/water).</summary>
+        public static AudioClip CosmicAmbience54(int seed)
+        {
+            const int rate = 22050;
+            const float seconds = 16f;
+            int n = (int)(rate * seconds);
+            var buf = new float[n];
+            // Deep cosmic D-major9 shimmer pad (D2, A2, D3, F#3, A3, E4) with slow breathing swell & gentle star chimes
+            float[] freqs = { 73.42f, 110.00f, 146.83f, 185.00f, 220.00f, 329.63f };
+            float[] amps = { 0.34f, 0.24f, 0.22f, 0.14f, 0.12f, 0.08f };
+            float[] chimeTimes = { 1.8f, 5.2f, 8.9f, 12.4f };
+            float[] chimeFreqs = { 587.33f, 880.00f, 659.25f, 1174.66f };
+            var rng = new System.Random(seed);
+            float[] phases = new float[freqs.Length];
+            for (int v = 0; v < freqs.Length; v++) phases[v] = (float)rng.NextDouble() * TwoPi;
+
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)rate;
+                float pad = 0f;
+                for (int v = 0; v < freqs.Length; v++)
+                {
+                    float swell = 0.65f + 0.35f * Mathf.Sin(TwoPi * (0.0625f * (v % 3 + 1)) * t + phases[v]);
+                    float detune = 1f + 0.0022f * Mathf.Sin(TwoPi * 0.125f * t + v);
+                    pad += amps[v] * swell * Mathf.Sin(TwoPi * freqs[v] * detune * t + phases[v]);
+                }
+                // Soft shimmering star bells
+                float chimes = 0f;
+                for (int c = 0; c < chimeTimes.Length; c++)
+                {
+                    float dt = t - chimeTimes[c];
+                    if (dt > 0f && dt < 3.6f)
+                    {
+                        float env = Mathf.Exp(-dt * 1.15f) * Smooth01(dt / 0.08f);
+                        chimes += 0.14f * env * (Mathf.Sin(TwoPi * chimeFreqs[c] * dt) + 0.35f * Mathf.Sin(TwoPi * chimeFreqs[c] * 2.002f * dt));
+                    }
+                }
+                buf[i] = pad + chimes;
+            }
+            Normalize(buf, 0.55f);
+            FadeEdges(buf, rate, 0.18f, 0.18f);
+            return ToClip("VL_CosmicAmbience54", buf, rate);
+        }
     }
 }

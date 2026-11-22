@@ -52,17 +52,37 @@ namespace VillageLife.Settlements
                 if (StartUpgrade(rt, upgradable)) s.Stock.Stone -= 10f;   // Stage 14: stone from the quarry
                 Notifications.Post("«" + s.Name + "»: мешканці зводять кам'яний будинок на місці дерев'яного");
             }
+            else if (upgradable != null && upgradable.Level == 3 && s.Stock.Wood >= 35f && s.Stock.Stone >= 18f && pop >= 20 && Technologies.TechTree.Has(s, Technologies.TechId.GrandArchitecture))
+            {
+                if (StartUpgrade(rt, upgradable)) s.Stock.Stone -= 18f;   // Stage 41: grand manor upgrade
+                Notifications.Post("«" + s.Name + "»: мешканці розбудовують кам'яний будинок у Фахверкову садибу");
+            }
+            else if (upgradable != null && upgradable.Level >= 4 && upgradable.Level < BuildingCatalog.MaxLevel(BuildingType.Hut, s) && pop >= 22)
+            {
+                int nextLv = upgradable.Level + 1;
+                float woodNeed = Mathf.Min(55f, 22f + (upgradable.Level - 3) * 1.5f);
+                if (s.Stock.Wood >= woodNeed && HasEraMaterials46(s, nextLv) && StartUpgrade(rt, upgradable))
+                {
+                    TryConsumeEraMaterials46(s, nextLv);
+                    Notifications.Post("«" + s.Name + "»: мешканці модернізують «" + BuildingCatalog.Name(BuildingType.Hut, upgradable.Level) + "» у «" + BuildingCatalog.Name(BuildingType.Hut, nextLv) + "»");
+                }
+            }
         }
 
         /// <summary>
-        /// Stage 30 (bug report): a new home was always laid out as a hut and later rebuilt into a wooden and then a stone
-        /// house (146 rebuilds in the report). A new home is now built at once as the best house the village knows:
-        /// a stone house with masonry (10 stone are taken, as for the upgrade), a wooden house with construction.
+        /// Stage 30 + Stage 45 + Stage 46: a new home is built at the highest unlocked residential tier (1..21)
+        /// for which the settlement has the era construction materials (Wood -> Stone -> Brick -> Glass/Steel -> Concrete).
         /// </summary>
         int HomeLevel30(SettlementRuntime rt)
         {
             var s = rt.Data;
             int pop = rt.Population;
+            int maxLv = BuildingCatalog.MaxLevel(BuildingType.Hut, s);
+            if (pop >= 20)
+            {
+                for (int lv = maxLv; lv >= 4; lv--)
+                    if (TryConsumeEraMaterials46(s, lv)) return lv;
+            }
             if (Technologies.TechTree.Has(s, Technologies.TechId.Masonry) && pop >= 10 && s.Stock.Stone >= 10f) { s.Stock.Stone -= 10f; return 3; }
             if (Technologies.TechTree.Has(s, Technologies.TechId.Construction) && pop >= 6) return 2;
             return 1;
@@ -165,6 +185,7 @@ namespace VillageLife.Settlements
         {
             dir.Normalize();
             float foot = BuildingCatalog.Footprint(type);
+            ClearTreesNearBuilding48(rt, dir, foot);   // Stage 48: trees never clip into houses
             var b = new BuildingData
             {
                 Id = _nextBuildingId++,
@@ -194,7 +215,7 @@ namespace VillageLife.Settlements
         public BuildingData OrderBuilding(Vector3 dir, BuildingType type, out string reason)
         {
             reason = null;
-            var s = NearestSettlement(dir, 70f);
+            var s = NearestSettlement(dir, 130f);   // Stage 52: generous radius so large cities' suburbs can always be built in
             if (s == null) { reason = "Будувати можна лише поруч із поселенням"; return null; }
             var rt = GetRuntime(s.Id);
             if (!BuildingCatalog.Unlocked(type, s))
@@ -217,6 +238,7 @@ namespace VillageLife.Settlements
             Notifications.Post("«" + rt.Data.Name + "»: збудовано " + b.Name + "! Будівельник: " + builder.FirstName);
             Karma.Good(builder, 1, "добудував(ла) " + b.Name.ToLower());   // Stage 23
             if (b.Type == BuildingType.Hut) AssignHomes(rt);
+            if (b.Type == BuildingType.Castle) MoveRulingFamilyToCastle41(rt, b, true);
             OnTechBuildingCompleted(rt, b);
         }
 

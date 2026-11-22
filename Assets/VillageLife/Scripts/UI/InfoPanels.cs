@@ -22,9 +22,14 @@ namespace VillageLife.UI
     {
         public static TechPanel Instance { get; private set; }
 
-        const float WinWidth = 720f, WinHeight = 660f, ContentWidth = 668f;
-        const float TechButtonWidth = 200f;
+        const float WinWidth = 1160f, WinHeight = 760f, ContentWidth = 1108f;
+        const float TechButtonWidth = 152f;
         static readonly Color ResearchColor = new Color(0.55f, 0.75f, 1f);
+
+        struct TechEdge51 { public TechId From, To; public VisualElement A, B, C; }
+        readonly List<TechEdge51> _edges51 = new List<TechEdge51>();
+        int _catTab52;
+        VisualElement _treeCanvas52, _treeLines52;
 
         sealed class TechRow
         {
@@ -93,26 +98,80 @@ namespace VillageLife.UI
             _known = InfoPanelsToolkitUi.Text("", 13, InfoPanelsToolkitUi.SmallColor, ContentWidth);
             _body.Add(_known);
 
-            var scroll = UiToolkitRoot.Scroll(440f);
-            scroll.style.flexGrow = 1;
-            scroll.style.marginTop = 4;
-            int maxTier = TechTree.MaxTier;
-            for (int tier = 0; tier <= maxTier; tier++)
+            // Stage 52: RimWorld-style categorized research tree with top category tabs & straight branching connectors
+            var catTabs = new TabBar(new[] { "Усі", "Основи", "Господарство", "Будівництво", "Наука", "Військо й море" }, 0, i =>
             {
-                var head = InfoPanelsToolkitUi.Text(TierName(tier), 15, InfoPanelsToolkitUi.HeaderColor, ContentWidth - 12f, true);
-                head.style.marginTop = tier == 0 ? 0 : 8;
-                head.style.marginBottom = 2;
-                scroll.Add(head);
-                foreach (var d in TechTree.Defs)
+                _catTab52 = i;
+                RebuildTreeCanvas52();
+                Fill();
+            });
+            catTabs.style.marginTop = 4;
+            catTabs.style.marginBottom = 4;
+            _body.Add(catTabs);
+
+            var scroll = new ScrollView(ScrollViewMode.VerticalAndHorizontal);
+            scroll.style.flexGrow = 1;
+            scroll.style.minHeight = 320;
+            scroll.style.backgroundColor = new Color(0.11f, 0.12f, 0.14f, 0.94f);
+            scroll.style.borderTopWidth = scroll.style.borderBottomWidth = scroll.style.borderLeftWidth = scroll.style.borderRightWidth = 1;
+            scroll.style.borderTopColor = scroll.style.borderBottomColor = scroll.style.borderLeftColor = scroll.style.borderRightColor = new Color(0.26f, 0.30f, 0.36f, 0.7f);
+            scroll.style.borderTopLeftRadius = scroll.style.borderTopRightRadius = scroll.style.borderBottomLeftRadius = scroll.style.borderBottomRightRadius = 6;
+            // Stage 54: direct click-and-drag panning anywhere on the Tech Tree canvas!
+            bool panActive = false;
+            Vector2 panStart = Vector2.zero, panScrollStart = Vector2.zero;
+            scroll.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button == 0 || e.button == 1 || e.button == 2)
                 {
-                    if (d.Tier != tier) continue;
-                    scroll.Add(BuildRow(d));
+                    panActive = true;
+                    panStart = e.position;
+                    panScrollStart = scroll.scrollOffset;
                 }
-            }
-            _bonuses = InfoPanelsToolkitUi.Text("", 13, InfoPanelsToolkitUi.SmallColor, ContentWidth - 12f);
-            _bonuses.style.marginTop = 8;
-            scroll.Add(_bonuses);
+            }, TrickleDown.TrickleDown);
+            scroll.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (!panActive) return;
+                Vector2 delta = (Vector2)e.position - panStart;
+                if (delta.sqrMagnitude > 16f)
+                    scroll.scrollOffset = new Vector2(Mathf.Max(0f, panScrollStart.x - delta.x), Mathf.Max(0f, panScrollStart.y - delta.y));
+            }, TrickleDown.TrickleDown);
+            scroll.RegisterCallback<PointerUpEvent>(_ => panActive = false, TrickleDown.TrickleDown);
+            scroll.RegisterCallback<PointerLeaveEvent>(_ => panActive = false);
+
+            _treeCanvas52 = new VisualElement();
+            _treeCanvas52.style.position = Position.Relative;
+            _treeLines52 = new VisualElement();
+            _treeLines52.style.position = Position.Absolute;
+            _treeLines52.style.left = 0; _treeLines52.style.top = 0;
+            _treeLines52.pickingMode = PickingMode.Ignore;
+            _treeCanvas52.Add(_treeLines52);
+            scroll.Add(_treeCanvas52);
             _body.Add(scroll);
+            RebuildTreeCanvas52();
+
+            // Stage 48: Selected technology details card (clicking any node shows full info + "Досліджувати" button)
+            var detailBox = new VisualElement();
+            detailBox.style.marginTop = 6;
+            detailBox.style.paddingLeft = detailBox.style.paddingRight = 8;
+            detailBox.style.paddingTop = detailBox.style.paddingBottom = 6;
+            detailBox.style.backgroundColor = new Color(0.10f, 0.13f, 0.18f, 0.92f);
+            detailBox.style.borderTopWidth = detailBox.style.borderBottomWidth = detailBox.style.borderLeftWidth = detailBox.style.borderRightWidth = 1;
+            detailBox.style.borderTopColor = detailBox.style.borderBottomColor = detailBox.style.borderLeftColor = detailBox.style.borderRightColor = new Color(0.35f, 0.45f, 0.58f, 0.6f);
+            detailBox.style.borderTopLeftRadius = detailBox.style.borderTopRightRadius = detailBox.style.borderBottomLeftRadius = detailBox.style.borderBottomRightRadius = 6;
+            detailBox.style.flexShrink = 0;
+            _detailTitle48 = InfoPanelsToolkitUi.Text("Натисніть на будь-яку технологію у дереві, щоб побачити деталі.", 14, InfoPanelsToolkitUi.HeaderColor, ContentWidth - 20f, true);
+            _detailBody48 = InfoPanelsToolkitUi.Text("", 13, UiToolkitRoot.Text, ContentWidth - 20f);
+            _detailResearchBtn48 = UiToolkitRoot.Button("Вивчати першою", null, OnResearchSelected48);
+            _detailResearchBtn48.style.marginTop = 4;
+            _detailResearchBtn48.style.display = DisplayStyle.None;
+            detailBox.Add(_detailTitle48);
+            detailBox.Add(_detailBody48);
+            detailBox.Add(_detailResearchBtn48);
+            _body.Add(detailBox);
+
+            _bonuses = InfoPanelsToolkitUi.Text("", 12, InfoPanelsToolkitUi.SmallColor, ContentWidth - 12f);
+            _bonuses.style.marginTop = 4;
+            _body.Add(_bonuses);
             _win.Add(_body);
 
             _win.Add(InfoPanelsToolkitUi.Spacer());
@@ -123,58 +182,248 @@ namespace VillageLife.UI
             ui.Add(_win);
         }
 
+        TechId? _selectedTech48;
+        Label _detailTitle48, _detailBody48;
+        Button _detailResearchBtn48;
+
+        static int TechCategory52(TechId id)
+        {
+            switch (id)
+            {
+                case TechId.Gathering: case TechId.Fishing: case TechId.StoneTools: case TechId.Cooking: case TechId.Pottery: case TechId.Weaving: case TechId.Medicine: case TechId.Herbalism: return 1; // Основи
+                case TechId.Farming: case TechId.Hunting: case TechId.Taming: case TechId.Herding: case TechId.Irrigation: case TechId.Beekeeping: case TechId.Winemaking: case TechId.Baking: case TechId.Cheesemaking: case TechId.Smoking: case TechId.Orchards: case TechId.Floriculture: return 2; // Господарство
+                case TechId.Construction: case TechId.Storage: case TechId.Wells: case TechId.Architecture: case TechId.Masonry: case TechId.Bronze: case TechId.Iron: case TechId.Wheel: case TechId.Brickmaking: case TechId.Glassmaking: case TechId.Steelmaking: case TechId.ConcreteTech: case TechId.UrbanPlanning: return 3; // Будівництво
+                case TechId.Writing: case TechId.Mathematics: case TechId.Astronomy: case TechId.Philosophy: case TechId.Currency: case TechId.Diplomacy: case TechId.Law: case TechId.Cartography: return 4; // Наука
+                default: return 5; // Військо й море (Defense, Weaponry, Armor, Shipbuilding, etc.)
+            }
+        }
+
+        void RebuildTreeCanvas52()
+        {
+            if (_treeCanvas52 == null || _treeLines52 == null) return;
+            _treeCanvas52.Clear();
+            _treeLines52.Clear();
+            _treeCanvas52.Add(_treeLines52);
+            _rows.Clear();
+            _edges51.Clear();
+
+            const float nodeW = 152f, nodeH = 42f, colGap = 42f, rowGap = 12f, topPad = 14f, leftPad = 14f;
+            var filtered = new List<TechDef>();
+            foreach (var d in TechTree.Defs)
+                if (_catTab52 == 0 || TechCategory52(d.Id) == _catTab52) filtered.Add(d);
+
+            // Compact columns (only tiers present in this category!) and sort rows by parent Y so branches stay clean!
+            var tierList = new List<int>();
+            foreach (var d in filtered) if (!tierList.Contains(d.Tier)) tierList.Add(d.Tier);
+            tierList.Sort();
+
+            var nodePos = new Dictionary<TechId, Vector2>();
+            float maxY = 260f;
+            for (int ci = 0; ci < tierList.Count; ci++)
+            {
+                int tier = tierList[ci];
+                float colX = leftPad + ci * (nodeW + colGap);
+                var colDefs = new List<TechDef>();
+                foreach (var d in filtered) if (d.Tier == tier) colDefs.Add(d);
+                // Sort by average Y of already-placed prerequisites (RimWorld parent-aligned rows!)
+                colDefs.Sort((a, b) =>
+                {
+                    float ya = AvgParentY52(a, nodePos), yb = AvgParentY52(b, nodePos);
+                    return ya.CompareTo(yb);
+                });
+                for (int ri = 0; ri < colDefs.Count; ri++)
+                {
+                    var d = colDefs[ri];
+                    float y = topPad + ri * (nodeH + rowGap);
+                    nodePos[d.Id] = new Vector2(colX, y);
+                    var el = BuildRow(d);
+                    el.style.position = Position.Absolute;
+                    el.style.left = colX;
+                    el.style.top = y;
+                    el.style.width = nodeW;
+                    el.style.height = nodeH;
+                    _treeCanvas52.Add(el);
+                    if (y + nodeH + 20f > maxY) maxY = y + nodeH + 20f;
+                }
+            }
+            float totalW = leftPad * 2f + Mathf.Max(1, tierList.Count) * (nodeW + colGap);
+            _treeCanvas52.style.width = totalW;
+            _treeCanvas52.style.height = maxY;
+            _treeLines52.style.width = totalW;
+            _treeLines52.style.height = maxY;
+
+            // Straight RimWorld-style angled/horizontal connector lines from parent right-center to child left-center
+            Color lineCol = new Color(0.50f, 0.56f, 0.62f, 0.45f);
+            foreach (var d in filtered)
+            {
+                if (d.Requires == null || !nodePos.TryGetValue(d.Id, out var to)) continue;
+                float x2 = to.x;
+                float y2 = to.y + nodeH * 0.5f;
+                for (int ri = 0; ri < d.Requires.Length; ri++)
+                {
+                    if (!nodePos.TryGetValue(d.Requires[ri], out var from)) continue;
+                    float x1 = from.x + nodeW;
+                    float y1 = from.y + nodeH * 0.5f;
+                    var seg = AddStraightLine52(_treeLines52, x1, y1, x2, y2, lineCol);
+                    _edges51.Add(new TechEdge51 { From = d.Requires[ri], To = d.Id, A = seg });
+                }
+            }
+        }
+
+        static float AvgParentY52(TechDef d, Dictionary<TechId, Vector2> pos)
+        {
+            if (d.Requires == null || d.Requires.Length == 0) return 0f;
+            float sum = 0f; int n = 0;
+            for (int i = 0; i < d.Requires.Length; i++)
+                if (pos.TryGetValue(d.Requires[i], out var p)) { sum += p.y; n++; }
+            return n > 0 ? sum / n : 9999f;
+        }
+
+        static VisualElement AddStraightLine52(VisualElement parent, float x0, float y0, float x1, float y1, Color color)
+        {
+            float dx = x1 - x0, dy = y1 - y0;
+            float len = Mathf.Sqrt(dx * dx + dy * dy);
+            float ang = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+            var seg = new VisualElement();
+            seg.pickingMode = PickingMode.Ignore;
+            seg.style.position = Position.Absolute;
+            seg.style.left = (x0 + x1) * 0.5f - len * 0.5f;
+            seg.style.top = (y0 + y1) * 0.5f - 1f;
+            seg.style.width = Mathf.Max(2f, len);
+            seg.style.height = 2f;
+            seg.style.backgroundColor = color;
+            seg.style.rotate = new Rotate(new Angle(ang, AngleUnit.Degree));
+            parent.Add(seg);
+            return seg;
+        }
+
+        static VisualElement AddTreeLine49(VisualElement parent, float x0, float y0, float x1, float y1, Color color)
+        {
+            var seg = new VisualElement();
+            seg.pickingMode = PickingMode.Ignore;
+            seg.style.position = Position.Absolute;
+            float left = Mathf.Min(x0, x1);
+            float top = Mathf.Min(y0, y1);
+            float w = Mathf.Max(2f, Mathf.Abs(x1 - x0));
+            float h = Mathf.Max(2f, Mathf.Abs(y1 - y0));
+            seg.style.left = left;
+            seg.style.top = top;
+            seg.style.width = w;
+            seg.style.height = h;
+            seg.style.backgroundColor = color;
+            parent.Add(seg);
+            return seg;
+        }
+
         VisualElement BuildRow(TechDef d)
         {
             var r = new TechRow { Def = d };
-            var line = UiToolkitRoot.Row();
-            line.style.alignItems = Align.FlexStart;
-            line.style.width = ContentWidth - 12f;
-            line.style.flexShrink = 0;
-            line.style.marginBottom = 4;
-
             var id = d.Id;
             r.Button = UiToolkitRoot.Button("", null, () => OnTechClicked(id));
-            r.Button.style.width = TechButtonWidth;
-            r.Button.style.height = 28;
+            r.Button.style.width = 172;
+            r.Button.style.height = 38;
+            r.Button.style.marginBottom = 5;
             r.Button.style.justifyContent = Justify.FlexStart;
-            r.Button.style.paddingLeft = 4;
-            r.Button.style.paddingRight = 4;
+            r.Button.style.paddingLeft = 5;
+            r.Button.style.paddingRight = 5;
             r.Button.style.overflow = Overflow.Hidden;
-            r.Icon = UiToolkitRoot.Icon(PowerLocks.IconOf(d.Id), 22);   // Stage 19: an icon per technology, a padlock while it is out of reach
+            r.Icon = UiToolkitRoot.Icon(PowerLocks.IconOf(d.Id), 20);
             r.Icon.style.marginRight = 6;
             r.Icon.style.flexShrink = 0;
             r.Button.Add(r.Icon);
-            var name = UiToolkitRoot.Label(d.Name, 14);
+            var textCol = new VisualElement();
+            textCol.pickingMode = PickingMode.Ignore;
+            textCol.style.flexDirection = FlexDirection.Column;
+            textCol.style.flexGrow = 1;
+            var name = UiToolkitRoot.Label(d.Name, 12);
             name.pickingMode = PickingMode.Ignore;
             name.style.whiteSpace = WhiteSpace.NoWrap;
             name.style.overflow = Overflow.Hidden;
-            r.Button.Add(name);
-            r.Lock = UiToolkitRoot.Icon("lock", 13);
+            r.State = UiToolkitRoot.Label("", 10, InfoPanelsToolkitUi.SmallColor);
+            r.State.pickingMode = PickingMode.Ignore;
+            r.State.style.whiteSpace = WhiteSpace.NoWrap;
+            textCol.Add(name);
+            textCol.Add(r.State);
+            r.Button.Add(textCol);
+            r.Lock = UiToolkitRoot.Icon("lock", 12);
             r.Lock.style.position = Position.Absolute;
             r.Lock.style.right = 2;
             r.Lock.style.top = 2;
             r.Button.Add(r.Lock);
-            line.Add(r.Button);
-
-            var col = new VisualElement();
-            col.style.width = ContentWidth - 12f - TechButtonWidth - 14f;
-            col.style.flexShrink = 0;
-            col.style.marginLeft = 8;
-            r.State = UiToolkitRoot.Label("", 15);
-            col.Add(r.State);
-            col.Add(UiToolkitRoot.Label("Ефект: " + d.Effect, 13, InfoPanelsToolkitUi.SmallColor));
-            line.Add(col);
             _rows.Add(r);
-            return line;
+            return r.Button;
         }
 
         void OnTechClicked(TechId id)
         {
-            var s = _current;
-            if (s == null || _settlements == null) return;
-            if (TechTree.Has(s, id) || !TechTree.Available(s, id)) return;
-            _settlements.SetResearch(s, id);
+            _selectedTech48 = id;
             _next = 0f;
+            FillDetail48();
+            // Stage 51: highlight incoming prerequisite lines (cyan) and outgoing unlocked lines (gold) for selected tech
+            Color dimCol = _selectedTech48.HasValue ? new Color(0.45f, 0.55f, 0.68f, 0.14f) : new Color(0.58f, 0.74f, 0.90f, 0.36f);
+            Color inCol = new Color(0.32f, 0.88f, 1.0f, 0.95f);
+            Color outCol = new Color(1.0f, 0.82f, 0.25f, 0.95f);
+            for (int ei = 0; ei < _edges51.Count; ei++)
+            {
+                var e = _edges51[ei];
+                Color col = dimCol;
+                if (_selectedTech48.HasValue)
+                {
+                    if (e.To == _selectedTech48.Value) col = inCol;
+                    else if (e.From == _selectedTech48.Value) col = outCol;
+                }
+                if (e.A != null) e.A.style.backgroundColor = col;
+                if (e.B != null) e.B.style.backgroundColor = col;
+                if (e.C != null) e.C.style.backgroundColor = col;
+            }
+        }
+
+        void OnResearchSelected48()
+        {
+            if (!_selectedTech48.HasValue || _current == null || _settlements == null) return;
+            var id = _selectedTech48.Value;
+            if (TechTree.Has(_current, id) || !TechTree.Available(_current, id)) return;
+            _settlements.SetResearch(_current, id);
+            _next = 0f;
+            FillDetail48();
+            // Stage 51: highlight incoming prerequisite lines (cyan) and outgoing unlocked lines (gold) for selected tech
+            Color dimCol = _selectedTech48.HasValue ? new Color(0.45f, 0.55f, 0.68f, 0.14f) : new Color(0.58f, 0.74f, 0.90f, 0.36f);
+            Color inCol = new Color(0.32f, 0.88f, 1.0f, 0.95f);
+            Color outCol = new Color(1.0f, 0.82f, 0.25f, 0.95f);
+            for (int ei = 0; ei < _edges51.Count; ei++)
+            {
+                var e = _edges51[ei];
+                Color col = dimCol;
+                if (_selectedTech48.HasValue)
+                {
+                    if (e.To == _selectedTech48.Value) col = inCol;
+                    else if (e.From == _selectedTech48.Value) col = outCol;
+                }
+                if (e.A != null) e.A.style.backgroundColor = col;
+                if (e.B != null) e.B.style.backgroundColor = col;
+                if (e.C != null) e.C.style.backgroundColor = col;
+            }
+        }
+
+        void FillDetail48()
+        {
+            if (_detailTitle48 == null || _current == null || !_selectedTech48.HasValue) return;
+            var d = TechTree.Get(_selectedTech48.Value);
+            if (d == null) return;
+            bool has = TechTree.Has(_current, d.Id);
+            bool avail = TechTree.Available(_current, d.Id);
+            bool active = _current.Researching == (int)d.Id;
+            string req = "";
+            if (d.Requires != null)
+                foreach (var q in d.Requires)
+                {
+                    var rd = TechTree.Get(q);
+                    if (rd != null) req += (req.Length > 0 ? ", " : "") + rd.Name + (TechTree.Has(_current, q) ? " ✓" : "");
+                }
+            string status = has ? "ВІДКРИТО ✓" : active ? "ВИВЧАЄТЬСЯ ЗАРАЗ" : avail ? "ДОСТУПНО (" + d.Cost.ToString("0") + " знань)" : "ЗАБЛОКОВАНО (" + d.Cost.ToString("0") + " знань)";
+            _detailTitle48.text = d.Name + "  ·  " + status;
+            _detailBody48.text = d.Description + "\nЕфект: " + d.Effect + (req.Length > 0 ? "\nПотрібні гілки: " + req : "\nБазова технологія (гілка 1)");
+            InfoPanelsToolkitUi.Show(_detailResearchBtn48, avail && !has && !active);
         }
 
         void Fill()
@@ -206,16 +455,44 @@ namespace VillageLife.UI
                     var rd = TechTree.Get(q);
                     if (rd != null) req += (req.Length > 0 ? ", " : "") + rd.Name;
                 }
-                string state = has ? "відкрито" : active ? "вивчається" : avail ? d.Cost.ToString("0") + " знань" :
-                    "потрібно: " + req + " (" + d.Cost.ToString("0") + " знань)";
-                r.State.text = state + " · " + d.Description;
-                r.State.style.fontSize = has ? 13 : 15;
-                r.State.style.color = has ? InfoPanelsToolkitUi.SmallColor : UiToolkitRoot.Text;
+                string state = has ? "відкрито ✓" : active ? "вивчається..." : avail ? d.Cost.ToString("0") + " знань" : "потрібна гілка";
+                r.State.text = state;
+                r.State.style.color = has ? new Color(0.55f, 0.90f, 0.55f) : active ? new Color(1f, 0.85f, 0.35f) : InfoPanelsToolkitUi.SmallColor;
                 bool locked = !has && !avail;
-                UiToolkitRoot.SetOn(r.Button, active);
-                InfoPanelsToolkitUi.SetEnabledLook(r.Button, avail && !has);
+                bool sel = _selectedTech48.HasValue && _selectedTech48.Value == d.Id;
+                // Stage 52: RimWorld-style card colours (dark forest green = researched, dark navy = available, dark slate = locked)
+                Color bg = has ? new Color(0.08f, 0.24f, 0.11f, 0.96f)
+                         : active ? new Color(0.28f, 0.22f, 0.08f, 0.96f)
+                         : avail ? new Color(0.10f, 0.16f, 0.28f, 0.96f)
+                         : new Color(0.15f, 0.16f, 0.19f, 0.92f);
+                Color border = sel ? new Color(1.0f, 0.85f, 0.30f, 1f)
+                             : has ? new Color(0.22f, 0.52f, 0.26f, 0.85f)
+                             : avail ? new Color(0.32f, 0.48f, 0.72f, 0.8f)
+                             : new Color(0.28f, 0.30f, 0.34f, 0.6f);
+                r.Button.style.backgroundColor = bg;
+                r.Button.style.borderTopWidth = r.Button.style.borderBottomWidth = r.Button.style.borderLeftWidth = r.Button.style.borderRightWidth = sel ? 2 : 1;
+                r.Button.style.borderTopColor = r.Button.style.borderBottomColor = r.Button.style.borderLeftColor = r.Button.style.borderRightColor = border;
+                r.Button.style.opacity = locked ? 0.70f : 1f;
                 r.Icon.tintColor = locked ? new Color(0.55f, 0.55f, 0.6f, 0.55f) : Color.white;
                 InfoPanelsToolkitUi.Show(r.Lock, locked);
+            }
+            FillDetail48();
+            // Stage 51: highlight incoming prerequisite lines (cyan) and outgoing unlocked lines (gold) for selected tech
+            Color dimCol = _selectedTech48.HasValue ? new Color(0.45f, 0.55f, 0.68f, 0.14f) : new Color(0.58f, 0.74f, 0.90f, 0.36f);
+            Color inCol = new Color(0.32f, 0.88f, 1.0f, 0.95f);
+            Color outCol = new Color(1.0f, 0.82f, 0.25f, 0.95f);
+            for (int ei = 0; ei < _edges51.Count; ei++)
+            {
+                var e = _edges51[ei];
+                Color col = dimCol;
+                if (_selectedTech48.HasValue)
+                {
+                    if (e.To == _selectedTech48.Value) col = inCol;
+                    else if (e.From == _selectedTech48.Value) col = outCol;
+                }
+                if (e.A != null) e.A.style.backgroundColor = col;
+                if (e.B != null) e.B.style.backgroundColor = col;
+                if (e.C != null) e.C.style.backgroundColor = col;
             }
 
             _bonuses.text = "Зараз діє: робота ×" + TechTree.GeneralWorkBonus(s).ToString("0.00") +
@@ -281,9 +558,21 @@ namespace VillageLife.UI
         {
             var ui = UiToolkitRoot.Ensure(gameObject);
             if (ui == null || ui.Root == null) return;
-            _win = UiToolkitRoot.Window("Літопис світу", () => Visible = false, WinWidth);
+            _win = UiToolkitRoot.Window("Літопис і пам'ять", () => Visible = false, WinWidth);
             InfoPanelsToolkitUi.CenterTop(_win, 70f);
             _win.style.height = WinHeight;
+            // Stage 50: unified Chronicle bar linking Events, Memorial Statues & Missing People in one hub
+            var nav = UiToolkitRoot.Row();
+            nav.style.marginBottom = 6;
+            var bEvents = UiToolkitRoot.Button("Події", null, () => { StatuePanel.Close(); if (MissingPanel.IsOpen) MissingPanel.Toggle(); });
+            var bStatues = UiToolkitRoot.Button("Статуї пам'яті", null, () => { Visible = false; StatuePanel.OpenList(); });
+            var bMissing = UiToolkitRoot.Button("Зниклі люди", null, () => { Visible = false; if (!MissingPanel.IsOpen) MissingPanel.Toggle(); });
+            bEvents.style.marginRight = 6;
+            bStatues.style.marginRight = 6;
+            nav.Add(bEvents);
+            nav.Add(bStatues);
+            nav.Add(bMissing);
+            _win.Add(nav);
             _empty = InfoPanelsToolkitUi.Text("Історія ще не почалася.", 15, UiToolkitRoot.Text, ContentWidth);
             _win.Add(_empty);
             _scroll = UiToolkitRoot.Scroll(520f);
@@ -379,7 +668,7 @@ namespace VillageLife.UI
         float _next, _nextPeople;
 
         VisualElement _win, _buildBar, _buildFill, _woodBar, _woodFill, _peopleBox;
-        Label _title, _describe, _stoneHint, _peopleHead, _peopleEmpty;
+        Label _title, _describe, _stoneHint, _peopleHead, _peopleEmpty, _helpHeader;
         Button _speed, _priority, _upgrade, _peek;
         ScrollView _peopleScroll;
 
@@ -466,10 +755,10 @@ namespace VillageLife.UI
             _peopleBox.Add(_peopleScroll);
             _win.Add(_peopleBox);
 
-            var help = InfoPanelsToolkitUi.Text("Допомога бога", 15, InfoPanelsToolkitUi.HeaderColor, ContentWidth, true);
-            help.style.marginTop = 8;
-            help.style.marginBottom = 2;
-            _win.Add(help);
+            _helpHeader = InfoPanelsToolkitUi.Text("Допомога бога", 15, InfoPanelsToolkitUi.HeaderColor, ContentWidth, true);
+            _helpHeader.style.marginTop = 8;
+            _helpHeader.style.marginBottom = 2;
+            _win.Add(_helpHeader);
             _speed = UiToolkitRoot.Button("Прискорити будову (10 віри)", null, SpeedUp);
             _speed.style.marginBottom = 3;
             _win.Add(_speed);
@@ -478,6 +767,9 @@ namespace VillageLife.UI
             _win.Add(_priority);
             _upgrade = UiToolkitRoot.Button("", null, Upgrade);
             _upgrade.style.marginBottom = 3;
+            _upgrade.style.whiteSpace = WhiteSpace.Normal;
+            _upgrade.style.height = StyleKeyword.Auto;
+            _upgrade.style.minHeight = 28;
             _win.Add(_upgrade);
             _stoneHint = InfoPanelsToolkitUi.Text("Кам'яний будинок відкриє технологія «Кам'яна кладка».", 13, InfoPanelsToolkitUi.SmallColor, ContentWidth);
             _win.Add(_stoneHint);
@@ -537,12 +829,21 @@ namespace VillageLife.UI
             var b = Current();
             var god = _interaction != null ? _interaction.God : null;
             if (god == null || !CanUpgrade(b, out var hrt)) return;
+            int nextLv = b.Level + 1;
             bool stone = b.Level >= 2;
             float price = stone ? 12f : 8f;
+            if (!SettlementManager.HasEraMaterials46(hrt.Data, nextLv))
+            {
+                string req = BuildingCatalog.EraMaterialSummary46(b.Type, nextLv);
+                Notifications.Post("«" + hrt.Data.Name + "»: бракує матеріалів для «" + BuildingCatalog.Name(b.Type, nextLv) + "» (потрібно: " + req + ")");
+                return;
+            }
             if (god.Faith >= price && _settlements.StartUpgrade(hrt, b) && god.TrySpend(price))
             {
+                SettlementManager.TryConsumeEraMaterials46(hrt.Data, nextLv);
                 b.OrderedByGod = true;
-                Notifications.Post(b.Name + ": за божою волею почалася перебудова");
+                string req = BuildingCatalog.EraMaterialSummary46(b.Type, nextLv);
+                Notifications.Post(b.Name + ": за божою волею почалася перебудова" + (string.IsNullOrEmpty(req) ? "" : " (витрачено: " + req + ")"));
             }
             _next = 0f;
         }
@@ -561,10 +862,9 @@ namespace VillageLife.UI
                 InfoPanelsToolkitUi.SetBar(_buildFill, b.Progress01);
                 InfoPanelsToolkitUi.SetBar(_woodFill, b.WoodDelivered / Mathf.Max(1f, b.WoodRequired));
             }
-            bool canPeek = HousePeek.CanPeek(b);
-            if (!canPeek && HousePeek.IsPeeking(b.Id)) HousePeek.Clear();
-            InfoPanelsToolkitUi.Show(_peek, canPeek);
-            if (canPeek) UiToolkitRoot.SetOn(_peek, HousePeek.IsPeeking(b.Id));
+            // Stage 48: remove "Зазирнути всередину" button so buildings are never sliced open
+            if (HousePeek.IsPeeking(b.Id)) HousePeek.Clear();
+            InfoPanelsToolkitUi.Show(_peek, false);
 
             InfoPanelsToolkitUi.Show(_speed, uc);
             InfoPanelsToolkitUi.Show(_priority, uc);
@@ -575,16 +875,34 @@ namespace VillageLife.UI
                 _priority.text = high ? "Пріоритет: високий" : "Зробити пріоритетною";
                 UiToolkitRoot.SetOn(_priority, high);
             }
-            bool up = CanUpgrade(b, out _);
+            bool up = CanUpgrade(b, out var upRt);
             InfoPanelsToolkitUi.Show(_upgrade, up);
+            InfoPanelsToolkitUi.Show(_helpHeader, uc || up);
             if (up)
             {
+                int nextLv = b.Level + 1;
                 bool stone = b.Level >= 2;
                 float price = stone ? 12f : 8f;
-                _upgrade.text = (stone ? "Перебудувати на кам'яний будинок (" : "Перебудувати на дерев'яний будинок (") + price.ToString("0") + " віри)";
-                InfoPanelsToolkitUi.SetEnabledLook(_upgrade, god != null && god.Faith >= price);
+                string nextName = BuildingCatalog.Name(b.Type, nextLv);
+                string req = BuildingCatalog.EraMaterialSummary46(b.Type, nextLv);
+                bool hasMats = upRt != null && SettlementManager.HasEraMaterials46(upRt.Data, nextLv);
+                _upgrade.text = "Перебудувати на «" + nextName + "» (" + price.ToString("0") + " віри)";
+                InfoPanelsToolkitUi.SetEnabledLook(_upgrade, god != null && god.Faith >= price && hasMats);
+                if (!string.IsNullOrEmpty(req))
+                {
+                    _stoneHint.text = (hasMats ? "Матеріали зі складу: " : "Бракує матеріалів на складі: ") + req + ".";
+                    InfoPanelsToolkitUi.Show(_stoneHint, true);
+                }
+                else
+                {
+                    InfoPanelsToolkitUi.Show(_stoneHint, false);
+                }
             }
-            InfoPanelsToolkitUi.Show(_stoneHint, !uc && !up && b.Type == BuildingType.Hut && b.Level == 2);
+            else
+            {
+                _stoneHint.text = "Кам'яний будинок відкриє технологія «Кам'яна кладка».";
+                InfoPanelsToolkitUi.Show(_stoneHint, !uc && b.Type == BuildingType.Hut && b.Level == 2);
+            }
         }
 
         // ---------------------------------------------------------------- «Зазирнути всередину»

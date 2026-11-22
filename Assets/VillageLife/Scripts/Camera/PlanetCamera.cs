@@ -208,7 +208,8 @@ namespace VillageLife.CameraSystem
             transform.position = pos;
             Vector3 look = focusPoint - pos;
             if (look.sqrMagnitude > 1e-6f) transform.rotation = Quaternion.LookRotation(look.normalized, up);
-            _cam.nearClipPlane = Mathf.Clamp(alt * 0.01f, 0.05f, 30f);
+            // Stage 44: stronger dynamic nearClipPlane eliminates depth-buffer z-fighting on water shallows & roofs
+            _cam.nearClipPlane = Mathf.Clamp(alt * 0.045f, 0.28f, 35f);
             _cam.farClipPlane = alt + r * 2.2f;
         }
     }

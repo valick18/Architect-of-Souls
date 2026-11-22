@@ -21,7 +21,7 @@ namespace VillageLife.Villagers
         {
             if (action == ActionType.Build) return ToolHammer;
             var w = Data.WorkType;
-            return w == ResourceType.Wood ? ToolAxe : w == ResourceType.Stone ? ToolPick : -1;
+            return w == ResourceType.Wood ? ToolAxe : w == ResourceType.Stone ? ToolPick : w == ResourceType.Fish ? (UsesFishingNet41() ? ToolFishingNet41 : ToolRodCarry34) : -1;
         }
 
         int ProfessionTool33()
@@ -36,7 +36,7 @@ namespace VillageLife.Villagers
                 case Profession.Herder: return ToolStaff;
                 case Profession.Scholar: return ToolScroll;
                 case Profession.Explorer: return ToolStick;
-                case Profession.Fisher: return ToolRodCarry34;   // Stage 34
+                case Profession.Fisher: return UsesFishingNet41() ? ToolFishingNet41 : ToolRodCarry34;   // Stage 34 + Stage 41
                 case Profession.Healer: return ToolHerbs34;
             }
             return -1;

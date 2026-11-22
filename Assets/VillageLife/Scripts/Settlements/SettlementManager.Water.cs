@@ -141,10 +141,19 @@ namespace VillageLife.Settlements
             float R = pd.Radius;
             float len = SphericalMath.ArcDistance(a, b, R);
             if (len < 1f) return;
-            Vector3 mid = (a.normalized + b.normalized).normalized;
-            Vector3 pa = _planet.Center + a.normalized * (R + h - 0.06f), pb = _planet.Center + b.normalized * (R + h - 0.06f);
-            var board = PrimitiveFactory.Create("Pier", PrimitiveType.Cube, parent, Vector3.zero, new Vector3(width, 0.12f, len), plank);
-            board.transform.SetPositionAndRotation((pa + pb) * 0.5f, Quaternion.LookRotation(SphericalMath.ProjectTangent(pb - pa, mid, Vector3.forward), mid));
+            // Stage 47: build pier in short segments and skip segments over elevated dry land so piers never slice through houses or hillsides
+            int segs = Mathf.Max(1, Mathf.CeilToInt(len / 2.2f));
+            for (int i = 0; i < segs; i++)
+            {
+                Vector3 da = Vector3.Slerp(a.normalized, b.normalized, i / (float)segs).normalized;
+                Vector3 db = Vector3.Slerp(a.normalized, b.normalized, (i + 1) / (float)segs).normalized;
+                Vector3 mid = (da + db).normalized;
+                if (!pd.IsWaterRaw(da) && !pd.IsWaterRaw(db) && !pd.IsWaterRaw(mid)) continue;
+                float segLen = SphericalMath.ArcDistance(da, db, R);
+                Vector3 pa = _planet.Center + da * (R + h - 0.06f), pb = _planet.Center + db * (R + h - 0.06f);
+                var board = PrimitiveFactory.Create("Pier", PrimitiveType.Cube, parent, Vector3.zero, new Vector3(width, 0.12f, segLen + 0.08f), plank);
+                board.transform.SetPositionAndRotation((pa + pb) * 0.5f, Quaternion.LookRotation(SphericalMath.ProjectTangent(pb - pa, mid, Vector3.forward), mid));
+            }
             int steps = Mathf.Max(1, Mathf.FloorToInt(len / 2.5f));
             for (int i = 0; i <= steps; i++)
             {

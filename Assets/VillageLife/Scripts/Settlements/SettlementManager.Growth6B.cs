@@ -150,22 +150,20 @@ namespace VillageLife.Settlements
 
         // ---------- growth ----------
 
-        /// <summary>The territory widens with the population: 35 units up to 20 people, then +0.5 per person up to 100
-        /// people and +0.3 per person beyond (Stage 26: no upper limit: 200 people about 105 units, 300 about 135).
-        /// It never shrinks and never swallows a neighbour's centre: it stops 25 units short of the nearest other village
-        /// (which the two can then unite with or conquer). Grows by 0.5 a game hour.</summary>
+        /// <summary>Stage 43: compact territory radius proportional to actual settlement size (small villages no longer claim huge circles).</summary>
         void GrowTerritory6B(SettlementRuntime rt)
         {
             int pop = rt.Population;
-            float want = 35f + Mathf.Clamp(pop - 20, 0, 80) * 0.5f + Mathf.Max(0, pop - 100) * 0.3f;
+            float want = Mathf.Clamp(16f + pop * 0.55f, 16f, 68f);
             float R = _planet.Data.Radius;
-            foreach (var o in _settlements)   // Stage 26: borders meet, they do not overlap
+            foreach (var o in _settlements)
             {
                 if (o == null || o.Id == rt.Data.Id || o.Erased || (o.Population == 0 && o.Buildings.Count == 0)) continue;
                 float d = SphericalMath.ArcDistance(rt.Data.Center, o.Center, R);
-                want = Mathf.Min(want, Mathf.Max(35f, d - 25f));
+                want = Mathf.Min(want, Mathf.Max(16f, d * 0.48f));
             }
             if (rt.Data.Radius < want) rt.Data.Radius = Mathf.Min(want, rt.Data.Radius + 0.5f);
+            else if (rt.Data.Radius > want + 4f) rt.Data.Radius = Mathf.Max(want, rt.Data.Radius - 0.5f);
         }
 
         /// <summary>Rings of FindBuildingSpot (9 + 4.5 per ring): 5 (27 units) for a small village, out to the territory

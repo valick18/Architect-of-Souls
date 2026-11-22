@@ -21,9 +21,12 @@ namespace VillageLife.Animals
         /// <summary>Stage 14: every finished pen of the village; each kind of animal gets its own (big herds share out).</summary>
         public readonly List<Vector3> Pens = new List<Vector3>();
         public readonly Dictionary<int, int> PenOf = new Dictionary<int, int>();
+        public readonly List<Vector3> Coops = new List<Vector3>();
+        public bool HasCoop => Coops.Count > 0;
 
         public int PenIndex(AnimalData a) => HasPen && PenOf.TryGetValue(a.Id, out var i) && i >= 0 && i < Pens.Count ? i : 0;
         public Vector3 PenFor(AnimalData a) => HasPen && Pens.Count > 0 ? Pens[PenIndex(a)] : Pen;
+        public Vector3 CoopFor(AnimalData a) => Coops.Count > 0 ? Coops[Mathf.Abs(a.Id) % Coops.Count] : PenFor(a);
         /// <summary>Stage 12: the fenced pasture of the village (tame animals graze there by day).</summary>
         public Vector3 Pasture;
         public bool HasPasture;
@@ -190,8 +193,8 @@ namespace VillageLife.Animals
             ChooseLeisure(a, info, area);
         }
 
-        /// <summary>Stage 17: how far wild animals keep from an inhabited village (houses, fields, pens and all).</summary>
-        float WildKeep(AnimalArea area) => area.Runtime != null && area.Runtime.Population > 0 ? area.Radius * 1.6f + 4f : 0f;
+        /// <summary>Wild animals fear humans and keep well outside every inhabited settlement.</summary>
+        float WildKeep(AnimalArea area) => area.Runtime != null && area.Runtime.Population > 0 ? area.Radius * 2.0f + 12f : 0f;
 
         /// <summary>Stage 30: an animal the god drove away keeps much farther from that village for a few days.</summary>
         float WildKeep(AnimalArea area, AnimalData a) => Shooed(a, area) ? Mathf.Max(WildKeep(area), area.Radius * 4f + 20f) : WildKeep(area);
@@ -256,12 +259,12 @@ namespace VillageLife.Animals
 
         void ChooseLeisure(AnimalData a, AnimalKindInfo info, AnimalArea area)
         {
-            // Stage 40: out of any village first, then the usual choice
-            if (!a.Tame && InVillage40(a.Position, a, out var vcamp, out float vkeep))
+            // Stage 40+: wild animals strictly flee out of any inhabited village (never linger inside)
+            if (!a.Tame && !a.Raider && InVillage40(a.Position, a, out var vcamp, out float vkeep))
             {
                 float inside0 = Dist(a.Position, vcamp);
-                Vector3 out0 = SphericalMath.MoveTowards(a.Position, vcamp, -(vkeep - inside0 + Rand(4f, 12f)) / R);
-                if (!_planet.IsWater(out0)) { SetState(a, AnimalState.Wander, out0, 40f); return; }
+                Vector3 out0 = SphericalMath.MoveTowards(a.Position, vcamp, -(vkeep - inside0 + Rand(6f, 14f)) / R);
+                if (!_planet.IsWater(out0)) { SetState(a, AnimalState.Flee, out0, 50f); return; }
             }
             // Stage 17: a wild animal that strayed into the village leaves it instead of grazing between the houses
             float keep = a.Tame ? 0f : WildKeep(area, a);   // Stage 30
@@ -273,17 +276,18 @@ namespace VillageLife.Animals
             }
             double roll = _rng.NextDouble();
             bool grazer = info.Diet != AnimalDiet.Predator;
-            if (grazer && (a.Hunger < 70f ? roll < 0.6 : roll < 0.3))
+            // Stage 49: wild animals actively roam and migrate across the planet instead of standing still in one spot
+            if (roll < 0.78)
             {
-                SetState(a, AnimalState.Graze, a.Position, Rand(8f, 25f));
+                SetState(a, AnimalState.Wander, WildTarget(a, area), 45f);
                 return;
             }
-            if (roll < 0.75)
+            if (grazer && roll < 0.92)
             {
-                SetState(a, AnimalState.Wander, WildTarget(a, area), 40f);
+                SetState(a, AnimalState.Graze, a.Position, Rand(5f, 12f));
                 return;
             }
-            SetState(a, AnimalState.Idle, a.Position, Rand(4f, 14f));
+            SetState(a, AnimalState.Idle, a.Position, Rand(2f, 6f));
         }
 
         Vector3 WildTarget(AnimalData a, AnimalArea area)
@@ -299,10 +303,12 @@ namespace VillageLife.Animals
             }
             else
             {
-                t = SphericalMath.RandomNearby(a.Home, 13f / R, _rng);
-                a.Home = Vector3.Slerp(a.Home, t, 0.12f).normalized;
-                if (area.Runtime != null && Dist(a.Home, area.Camp) > Mathf.Max(area.Radius * 5.5f, WildKeep(area, a) + 25f))
-                    a.Home = Vector3.Slerp(a.Home, area.Camp, 0.1f).normalized;
+                // Stage 49: wider roaming & free planetary migration across continents
+                float hop = area.Runtime == null ? 34f : 24f;
+                t = SphericalMath.RandomNearby(a.Home, hop / R, _rng);
+                a.Home = Vector3.Slerp(a.Home, t, area.Runtime == null ? 0.55f : 0.30f).normalized;
+                if (area.Runtime != null && Dist(a.Home, area.Camp) > Mathf.Max(area.Radius * 8.5f, WildKeep(area, a) + 45f))
+                    a.Home = Vector3.Slerp(a.Home, area.Camp, 0.08f).normalized;
             }
             // Stage 17: wild animals live around the village, not in it: targets and homes stay outside its edge
             float keep = WildKeep(area, a);   // Stage 30: farther while banished
@@ -335,37 +341,45 @@ namespace VillageLife.Animals
 
         void ThinkTame(AnimalData a, AnimalKindInfo info, AnimalArea area, bool night)
         {
-            var herder = area.Herder;
-            if (herder != null && herder.Alive && !night && !area.HasPen && !area.HasPasture && Dist(herder.Position, a.Position) < 70f)   // Stage 30: a fenced herd is never led out
+            // Poultry (chickens & ducks) stay neatly in/around their Coop if the settlement has one
+            if (info.Bird && area.HasCoop)
             {
-                if (a.Hunger < 60f && _rng.NextDouble() < 0.5) { SetState(a, AnimalState.Graze, a.Position, Rand(6f, 14f)); a.Hunger = Mathf.Min(100f, a.Hunger + 2f); return; }
-                SetState(a, AnimalState.Follow, Ring(herder.Position, 2f, 6f), 20f);
+                Vector3 coop = area.CoopFor(a);
+                float cDist = Dist(a.Position, coop);
+                if (night)
+                {
+                    if (cDist > 2.2f) { SetState(a, AnimalState.Follow, Ring(coop, 0.3f, 1.6f), 40f); return; }
+                    if (a.State != AnimalState.Sleep) SetState(a, AnimalState.Sleep, a.Position, Rand(60f, 160f));
+                    return;
+                }
+                if (cDist > 2.6f && a.State != AnimalState.Wander) { SetState(a, AnimalState.Wander, Ring(coop, 0.4f, 1.9f), 25f); return; }
+                if (a.State == AnimalState.Follow || a.State == AnimalState.Wander) return;
+                double rB = _rng.NextDouble();
+                if (rB < 0.5) SetState(a, AnimalState.Graze, a.Position, Rand(8f, 20f));
+                else if (rB < 0.85) SetState(a, AnimalState.Wander, Ring(coop, 0.4f, 2.0f), 20f);
+                else SetState(a, AnimalState.Idle, a.Position, Rand(4f, 12f));
                 return;
             }
-            float penDist = Dist(a.Position, area.HasPen || !area.HasPasture ? area.PenFor(a) : area.Pasture);
-            float penR = area.HasPen ? 3.5f : area.HasPasture ? area.PastureRadius - 1f : 0f;
+            // Livestock stay strictly in their Barn / Pen (or Pasture if no barn/pen yet)
+            bool hasEnclosure = area.HasPen;
+            Vector3 homeSpot = hasEnclosure ? area.PenFor(a) : (area.HasPasture ? area.Pasture : area.Camp);
+            float homeDist = Dist(a.Position, homeSpot);
+            float homeR = hasEnclosure ? 3.2f : (area.HasPasture ? area.PastureRadius - 1.0f : 4.0f);
             if (night)
             {
-                if (penDist > penR + 6f) { SetState(a, AnimalState.Follow, PenSpot(a, area), 60f); return; }
+                if (homeDist > homeR + 1.5f) { SetState(a, AnimalState.Follow, hasEnclosure ? PenSpot(a, area) : PastureSpot(a, area), 60f); return; }
                 if (a.State != AnimalState.Sleep) SetState(a, AnimalState.Sleep, a.Position, Rand(60f, 160f));
                 return;
             }
-            // Stage 30: a herd with a pen but no pasture stays inside the pen by day too
-            if (!area.HasPasture && area.HasPen && penDist > penR + 0.5f && a.State != AnimalState.Wander)
+            if (homeDist > homeR + 0.4f && a.State != AnimalState.Wander)
             {
-                SetState(a, AnimalState.Wander, PenSpot(a, area), 30f);
+                SetState(a, AnimalState.Wander, hasEnclosure ? PenSpot(a, area) : PastureSpot(a, area), 30f);
                 return;
             }
             if (a.State == AnimalState.Follow || a.State == AnimalState.Wander) return;
-            // Stage 12: by day the herd stays inside its pasture (Stage 14: each kind in its own part of it)
-            if (area.HasPasture && Dist(a.Position, area.Pasture) > area.PastureRadius - 0.8f)
-            {
-                SetState(a, AnimalState.Wander, PastureSpot(a, area), 40f);
-                return;
-            }
             double roll = _rng.NextDouble();
             if (roll < 0.5) SetState(a, AnimalState.Graze, a.Position, Rand(8f, 25f));
-            else if (roll < 0.85) SetState(a, AnimalState.Wander, PenSpot(a, area), 30f);
+            else if (roll < 0.85) SetState(a, AnimalState.Wander, hasEnclosure ? PenSpot(a, area) : PastureSpot(a, area), 30f);
             else SetState(a, AnimalState.Idle, a.Position, Rand(4f, 12f));
         }
 

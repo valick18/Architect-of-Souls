@@ -401,7 +401,8 @@ namespace VillageLife.Graphics
             var rng = new System.Random(950 + flora * 41 + v);
             int col = b.Col(FruitColor(flora), 0.55f);
             Vector3 crown = new Vector3(0f, GardenCrownY(flora), 0f);
-            Vector3 size = flora == (int)FloraKind.GardenPear ? new Vector3(0.97f, 1.22f, 0.97f) : flora == (int)FloraKind.GardenWalnut ? new Vector3(1.42f, 1.02f, 1.42f) : new Vector3(1.12f, 0.87f, 1.12f);
+            // Stage 44: seat garden fruit tightly inside the crown foliage surface (never floating in air!)
+            Vector3 size = flora == (int)FloraKind.GardenPear ? new Vector3(0.76f, 0.96f, 0.76f) : flora == (int)FloraKind.GardenWalnut ? new Vector3(1.12f, 0.80f, 1.12f) : new Vector3(0.88f, 0.68f, 0.88f);
             float r = flora == (int)FloraKind.GardenCherry ? 0.05f : 0.085f;
             int n = flora == (int)FloraKind.GardenCherry ? 22 : 14;
             for (int i = 0; i < n; i++)

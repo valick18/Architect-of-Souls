@@ -34,17 +34,17 @@ namespace VillageLife.World
                 switch (s.Biome)
                 {
                     case Biome.Forest:
-                        if (!clearing && roll < 0.42) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 20f, 1f), s.Biome);
-                        else if (!clearing && roll < 0.54) BerryIf(root, planet, d, rng, createNode(ResourceType.Berries, d, 8f, 5f));
-                        else if (roll < 0.6) Bush(root, planet, d, rng);
-                        else if (roll < 0.64) Rock(root, planet, d, rng, false);
-                        else if (!clearing && roll < 0.65) StoneIf(root, planet, d, rng, createNode(ResourceType.Stone, d, 30f, 0.4f));
+                        if (!clearing && roll < 0.56) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 28f, 1.5f), s.Biome);
+                        else if (!clearing && roll < 0.66) BerryIf(root, planet, d, rng, createNode(ResourceType.Berries, d, 8f, 5f));
+                        else if (roll < 0.72) Bush(root, planet, d, rng);
+                        else if (roll < 0.76) Rock(root, planet, d, rng, false);
+                        else if (!clearing && roll < 0.77) StoneIf(root, planet, d, rng, createNode(ResourceType.Stone, d, 30f, 0.4f));
                         break;
                     case Biome.Grassland:
-                        if (!clearing && roll < 0.06) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 20f, 1f), s.Biome);
-                        else if (!clearing && roll < 0.14) BerryIf(root, planet, d, rng, createNode(ResourceType.Berries, d, 8f, 5f));
-                        else if (roll < 0.17) Rock(root, planet, d, rng, false);
-                        else if (!clearing && roll < 0.18) StoneIf(root, planet, d, rng, createNode(ResourceType.Stone, d, 30f, 0.4f));
+                        if (!clearing && roll < 0.14) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 28f, 1.5f), s.Biome);
+                        else if (!clearing && roll < 0.22) BerryIf(root, planet, d, rng, createNode(ResourceType.Berries, d, 8f, 5f));
+                        else if (roll < 0.25) Rock(root, planet, d, rng, false);
+                        else if (!clearing && roll < 0.26) StoneIf(root, planet, d, rng, createNode(ResourceType.Stone, d, 30f, 0.4f));
                         break;
                     case Biome.Beach:
                         if (roll < 0.04) Rock(root, planet, d, rng, true);
@@ -53,13 +53,13 @@ namespace VillageLife.World
                         if (roll < 0.04) Cactus(root, planet, d, rng); else if (roll < 0.09) Rock(root, planet, d, rng, true);
                         break;
                     case Biome.Tundra:
-                        if (!clearing && roll < 0.09) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 15f, 0.8f), s.Biome);
-                        else if (roll < 0.17) Rock(root, planet, d, rng, false);
+                        if (!clearing && roll < 0.16) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 26f, 1.4f), s.Biome);
+                        else if (roll < 0.22) Rock(root, planet, d, rng, false);
                         break;
                     case Biome.Mountain:
                         if (!clearing && roll < 0.04) StoneIf(root, planet, d, rng, createNode(ResourceType.Stone, d, 40f, 0.5f));
                         else if (roll < 0.22) Rock(root, planet, d, rng, false);
-                        else if (!clearing && roll < 0.28) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 15f, 0.8f), s.Biome);
+                        else if (!clearing && roll < 0.34) TreeIf(root, planet, d, rng, createNode(ResourceType.Wood, d, 26f, 1.4f), s.Biome);
                         break;
                     case Biome.Snow:
                         if (roll < 0.06) Rock(root, planet, d, rng, false);
@@ -287,13 +287,16 @@ namespace VillageLife.World
                 Vector3 w = SphericalMath.ProjectTangent(toWater, up, toWater);
                 t.rotation = Quaternion.LookRotation(Vector3.Cross(w, up), up);   // the dock's +X (posts, rod) over the water
             }
-            // Stage 25: the dock stands above the sand on shore posts instead of lying flat in it
-            AssetLibrary.FishingDock().Spawn("Dock", t, new Vector3(0f, 0.35f, 0f), Quaternion.identity, Vector3.one);
-            var post = AssetLibrary.LogPiece();
-            for (int s = -1; s <= 1; s += 2)
-                post.Spawn("ShorePost", t, new Vector3(-1.0f, 0.15f, 0.5f * s), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.7f, 0.6f, 0.6f));
-            var fish = AssetLibrary.FishProp().Spawn("Fish", t, new Vector3(-0.6f, 0.71f, 0.2f), Quaternion.Euler(0f, 30f, 0f), Vector3.one);
-            t.gameObject.AddComponent<ResourceNodeView>().Bind(node, new[] { fish }, null, 1.4f, 0.4f);
+            // Stage 52: larger school of 5 lively fish swimming further out into open water along organic figure-8 paths
+            var school = new GameObject[5];
+            for (int fi = 0; fi < 5; fi++)
+            {
+                float distOut = 2.8f + fi * 0.95f;
+                var fish = AssetLibrary.FishProp().Spawn("Fish" + fi, t, new Vector3(distOut, -0.18f, (fi - 2) * 0.7f), Quaternion.identity, Vector3.one * (0.95f + (fi % 3) * 0.14f));
+                fish.AddComponent<SwimmingFish49>().Init(new Vector3(distOut + 0.8f, -0.18f, (fi - 2) * 0.65f), 1.35f + fi * 0.45f, 0.75f + (fi % 3) * 0.22f, fi * 1.45f);
+                school[fi] = fish;
+            }
+            t.gameObject.AddComponent<ResourceNodeView>().Bind(node, school, null, 1.4f, 0.4f);
         }
 
         public static GameObject CreateDen(Transform parent, Planet planet, Vector3 dir, System.Random rng)
@@ -318,6 +321,35 @@ namespace VillageLife.World
             light.shadows = LightShadows.None;
             flame.AddComponent<FireFlicker>().Init(light);
             return t;
+        }
+    }
+
+    /// <summary>Stage 49: gently orbits a fish offshore in the water so players see live swimming fish instead of a fish on the beach.</summary>
+    public sealed class SwimmingFish49 : MonoBehaviour
+    {
+        Vector3 _center;
+        float _radius, _speed, _phase;
+
+        public void Init(Vector3 center, float radius, float speed, float phase)
+        {
+            _center = center;
+            _radius = radius;
+            _speed = speed;
+            _phase = phase;
+        }
+
+        void Update()
+        {
+            // Stage 52: organic figure-8 / meandering swim path further out in the water
+            float a = Time.time * _speed + _phase;
+            float x = _center.x + Mathf.Cos(a) * _radius;
+            float z = _center.z + Mathf.Sin(a * 0.7f) * _radius * 1.15f + Mathf.Sin(a * 1.4f) * (_radius * 0.32f);
+            float y = _center.y + Mathf.Sin(a * 2.1f) * 0.03f;
+            transform.localPosition = new Vector3(x, y, z);
+            float dx = -Mathf.Sin(a) * _radius;
+            float dz = Mathf.Cos(a * 0.7f) * 0.7f * _radius * 1.15f + Mathf.Cos(a * 1.4f) * 1.4f * (_radius * 0.32f);
+            if (dx * dx + dz * dz > 1e-5f)
+                transform.localRotation = Quaternion.LookRotation(new Vector3(dx, 0f, dz).normalized, Vector3.up) * Quaternion.Euler(0f, -90f, 0f);
         }
     }
 }

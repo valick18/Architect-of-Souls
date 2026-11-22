@@ -66,6 +66,17 @@ namespace VillageLife.UI
                 case GodPower.BuildWinery: return BuildingType.Winery;
                 case GodPower.BuildSchool: return BuildingType.School;   // Fix pack 6B
                 case GodPower.BuildGarden: return BuildingType.Garden;   // Stage 27
+                case GodPower.BuildCoop: return BuildingType.Coop;       // Stage 41
+                case GodPower.BuildCastle: return BuildingType.Castle;   // Stage 41
+                case GodPower.BuildClayPit: return BuildingType.ClayPit;
+                case GodPower.BuildBrickworks: return BuildingType.Brickworks;
+                case GodPower.BuildSandQuarry: return BuildingType.SandQuarry;
+                case GodPower.BuildGlassworks: return BuildingType.Glassworks;
+                case GodPower.BuildSteelMill: return BuildingType.SteelMill;
+                case GodPower.BuildConcretePlant: return BuildingType.ConcretePlant;
+                case GodPower.BuildWoodYard: return BuildingType.WoodYard;
+                case GodPower.BuildMaterialYard: return BuildingType.MaterialYard;
+                case GodPower.BuildShipyard: return BuildingType.Shipyard;
             }
             return null;
         }
@@ -151,6 +162,21 @@ namespace VillageLife.UI
                 case GodPower.BuildWinery: return "winery";
                 case GodPower.BuildSchool: return "study";   // Fix pack 6B: the existing book icon
                 case GodPower.BuildGarden: return "garden";   // Stage 27
+                case GodPower.BuildCoop: return "barn";       // Stage 41
+                case GodPower.BuildCastle: return "tower";    // Stage 41
+                case GodPower.BuildClayPit: return "clay";
+                case GodPower.BuildBrickworks: return "brick";
+                case GodPower.BuildSandQuarry: return "sand";
+                case GodPower.BuildGlassworks: return "glass";
+                case GodPower.BuildSteelMill: return "steel";
+                case GodPower.BuildConcretePlant: return "concrete";
+                case GodPower.BrickGift: return "brick";
+                case GodPower.GlassGift: return "glass";
+                case GodPower.SteelGift: return "steel";
+                case GodPower.ConcreteGift: return "concrete";
+                case GodPower.BuildWoodYard: return "woodyard";
+                case GodPower.BuildMaterialYard: return "materials";
+                case GodPower.BuildShipyard: return "shipyard";
                 // Fix pack 6 (existing Icons.cs keys)
                 case GodPower.Matchmaker: return "matchmake";
                 case GodPower.BlessMarriage: return "reconcile";

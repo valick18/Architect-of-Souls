@@ -47,10 +47,14 @@ namespace VillageLife.UI
         Op _pendingOp = Op.None;
         int _pendingSlot = -1;
 
-        // ---- UI Toolkit elements
+        // ---- UI Toolkit elements (Stage 53: 6-tab Pause Menu with dedicated Load & Save tabs + custom save name)
         VisualElement _overlay, _win, _mainRow, _confirmRow;
-        Button _continue;
+        VisualElement _paneLoad53, _paneSave53;
+        Button _continue, _tabLoad53, _tabSave53;
+        TextField _saveNameField53;
+        int _menuTab53 = -1;   // Stage 54: -1 = clean 6-button menu only; 0 = Load tab; 1 = Save tab
         readonly Label[] _slotLabels = new Label[SaveSystem.SlotCount];
+        readonly Label[] _saveSlotLabels53 = new Label[SaveSystem.SlotCount];
         readonly Button[] _loadButtons = new Button[SaveSystem.SlotCount];
         Label _statusLabel;
         bool _shown;
@@ -108,6 +112,7 @@ namespace VillageLife.UI
             if (!t.IsPaused) t.SetSpeedIndex(0);
             _open = true;
             _startup = startup;
+            _menuTab53 = -1;   // Stage 54: open cleanly with just the 6 buttons (no extra fields until Load/Save clicked)
             _confirmNewGame = false;
             _status = null;
             RefreshInfos();
@@ -347,81 +352,137 @@ namespace VillageLife.UI
             if (closeX != null) closeX.focusable = false;
 
             // Main row
-            float half = Mathf.Floor((Inner - 10f) * 0.5f);
-            _mainRow = FixedRow(Inner, RowHeight);
-            _mainRow.style.marginBottom = RowGap;
-            _continue = Btn("Продовжити гру", half, RowHeight, () => Queue(Op.Continue, -1));
+            // Stage 53: clean 2-column Pause Menu with 6 sidebar buttons + dedicated Load/Save content panes
+            var layout = UiToolkitRoot.Row();
+            layout.style.width = Inner;
+            layout.style.alignItems = Align.FlexStart;
+            layout.style.marginBottom = 8;
+
+            // Left sidebar (6 clearly ordered menu buttons)
+            var nav = new VisualElement();
+            nav.style.width = 210f;
+            nav.style.flexShrink = 0;
+            nav.style.marginRight = 14f;
+
+            _continue = Btn("Продовжити гру", 210f, RowHeight, () => Queue(Op.Continue, -1));
             UiToolkitRoot.SetOn(_continue, true);
-            _mainRow.Add(_continue);
-            var newGame = Btn("Нова гра", half, RowHeight, () => Queue(Op.NewGame, -1));
-            newGame.style.marginLeft = 10;
-            _mainRow.Add(newGame);
-            _win.Add(_mainRow);
+            _continue.style.marginBottom = 6;
+            nav.Add(_continue);
 
-            _confirmRow = FixedRow(Inner, RowHeight);
-            _confirmRow.style.marginBottom = RowGap;
-            _confirmRow.Add(Text("Почати нову гру? Незбережений прогрес буде втрачено.", Inner - 2f * 130f - 20f, 14, WarningColor));
-            var yes = Btn("Так, нова гра", 130f, RowHeight, () => Queue(Op.ConfirmNewGame, -1));
-            yes.style.marginLeft = 10;
-            UiToolkitRoot.SetOn(yes, true);
-            _confirmRow.Add(yes);
-            var cancel = Btn("Скасувати", 130f, RowHeight, () => Queue(Op.CancelNewGame, -1));
-            cancel.style.marginLeft = 10;
-            _confirmRow.Add(cancel);
-            _confirmRow.style.display = DisplayStyle.None;
-            _win.Add(_confirmRow);
+            _tabLoad53 = Btn("Завантажити гру", 210f, RowHeight, () => { _menuTab53 = 0; Fill(); });
+            _tabLoad53.style.marginBottom = 6;
+            nav.Add(_tabLoad53);
 
-            var header = Text("Збереження", Inner, 15, HeaderColor, true);
-            header.style.height = 24;
-            header.style.marginTop = 4;
-            header.style.marginBottom = 4;
-            header.style.unityTextAlign = TextAnchor.MiddleLeft;
-            header.style.flexShrink = 0;
-            _win.Add(header);
+            _tabSave53 = Btn("Зберегти гру", 210f, RowHeight, () => { _menuTab53 = 1; Fill(); });
+            _tabSave53.style.marginBottom = 6;
+            nav.Add(_tabSave53);
 
-            float labelWidth = Inner - ButtonWidth * 2f - 20f;
+            var settingsBtn = Btn("Налаштування", 210f, RowHeight, () =>
+            {
+                Close(false);
+                if (SettingsPanel.Instance != null) SettingsPanel.Instance.Visible = true;
+            });
+            settingsBtn.style.marginBottom = 6;
+            nav.Add(settingsBtn);
+
+            var mainMenuBtn = Btn("До головного меню", 210f, RowHeight, () =>
+            {
+                Close(false);
+                if (MainMenuPanel.Instance != null) MainMenuPanel.Instance.Open();
+            });
+            mainMenuBtn.style.marginBottom = 6;
+            nav.Add(mainMenuBtn);
+
+            var quit = Btn("Вийти з гри", 210f, RowHeight, () => Queue(Op.Quit, -1));
+            nav.Add(quit);
+            layout.Add(nav);
+
+            // Right content pane (switches cleanly between Load tab & Save tab)
+            float paneW = Inner - 224f;
+            var right = new VisualElement();
+            right.style.width = paneW;
+            right.style.flexShrink = 0;
+
+            _mainRow = new VisualElement { style = { display = DisplayStyle.None } };
+            _confirmRow = new VisualElement { style = { display = DisplayStyle.None } };
+
+            // --- TAB 0: LOAD GAME ---
+            _paneLoad53 = new VisualElement();
+            _paneLoad53.Add(Text("Завантажити збереження", paneW, 16, HeaderColor, true));
+            float loadLblW = paneW - ButtonWidth - 12f;
             for (int i = 1; i < SaveSystem.SlotCount; i++)
             {
                 int slot = i;
-                var row = FixedRow(Inner, RowHeight);
-                row.style.marginBottom = RowGap;
-                var label = Text("", labelWidth, 15, LabelColor);
+                var row = FixedRow(paneW, RowHeight);
+                row.style.marginTop = 6;
+                var label = Text("", loadLblW, 14, LabelColor);
                 row.Add(label);
-                var save = Btn("Зберегти", ButtonWidth, RowHeight, () => Queue(Op.Save, slot));
-                save.style.marginLeft = 10;
-                row.Add(save);
                 var load = Btn("Завантажити", ButtonWidth, RowHeight, () => Queue(Op.Load, slot));
-                load.style.marginLeft = 10;
+                load.style.marginLeft = 8;
                 row.Add(load);
                 _slotLabels[i] = label;
                 _loadButtons[i] = load;
-                _win.Add(row);
+                _paneLoad53.Add(row);
             }
-
             {
-                var row = FixedRow(Inner, RowHeight);
-                row.style.marginBottom = RowGap;
-                var label = Text("", labelWidth + ButtonWidth + 10f, 15, LabelColor);
+                var row = FixedRow(paneW, RowHeight);
+                row.style.marginTop = 6;
+                var label = Text("", loadLblW, 14, LabelColor);
                 row.Add(label);
                 var load = Btn("Завантажити", ButtonWidth, RowHeight, () => Queue(Op.Load, SaveSystem.AutoSaveSlot));
-                load.style.marginLeft = 10;
+                load.style.marginLeft = 8;
                 row.Add(load);
                 _slotLabels[SaveSystem.AutoSaveSlot] = label;
                 _loadButtons[SaveSystem.AutoSaveSlot] = load;
-                _win.Add(row);
+                _paneLoad53.Add(row);
             }
+            right.Add(_paneLoad53);
+
+            // --- TAB 1: SAVE GAME (with custom save name TextField!) ---
+            _paneSave53 = new VisualElement();
+            _paneSave53.Add(Text("Зберегти гру", paneW, 16, HeaderColor, true));
+            var nameLbl = Text("Назва збереження (необов'язково):", paneW, 13, SmallColor);
+            nameLbl.style.marginTop = 4;
+            _paneSave53.Add(nameLbl);
+            _saveNameField53 = new TextField();
+            _saveNameField53.value = "";
+            _saveNameField53.style.width = paneW;
+            _saveNameField53.style.marginTop = 4;
+            _saveNameField53.style.marginBottom = 8;
+            _paneSave53.Add(_saveNameField53);
+
+            float saveLblW = paneW - ButtonWidth - 12f;
+            for (int i = 1; i < SaveSystem.SlotCount; i++)
+            {
+                int slot = i;
+                var row = FixedRow(paneW, RowHeight);
+                row.style.marginTop = 6;
+                var label = Text("", saveLblW, 14, LabelColor);
+                row.Add(label);
+                var save = Btn("Зберегти", ButtonWidth, RowHeight, () =>
+                {
+                    string custom = _saveNameField53 != null ? (_saveNameField53.value ?? "").Trim() : "";
+                    if (!string.IsNullOrEmpty(custom))
+                    {
+                        PlayerPrefs.SetString("VL_SaveName53_" + slot, custom);
+                        PlayerPrefs.Save();
+                    }
+                    Queue(Op.Save, slot);
+                });
+                save.style.marginLeft = 8;
+                row.Add(save);
+                _saveSlotLabels53[i] = label;
+                _paneSave53.Add(row);
+            }
+            right.Add(_paneSave53);
+            layout.Add(right);
+            _win.Add(layout);
 
             _statusLabel = Text("", Inner, 13, SmallColor);
-            _statusLabel.style.minHeight = 24;
-            _statusLabel.style.marginTop = 2;
-            _statusLabel.style.marginBottom = 8;
+            _statusLabel.style.minHeight = 22;
+            _statusLabel.style.marginBottom = 6;
             _statusLabel.style.flexShrink = 0;
             _win.Add(_statusLabel);
-
-            var quit = Btn("Вийти з гри", Inner, RowHeight, () => Queue(Op.Quit, -1));
-            quit.style.marginBottom = 10;
-            quit.style.flexShrink = 0;
-            _win.Add(quit);
 
             var hint = Text("F5 — швидке збереження (слот 1) · F9 — завантажити останнє · F10 / Esc — закрити меню", Inner, 13, SmallColor);
             hint.style.flexShrink = 0;
@@ -434,15 +495,19 @@ namespace VillageLife.UI
 
         void Fill()
         {
-            SetDisplay(_confirmRow, _confirmNewGame);
-            SetDisplay(_mainRow, !_confirmNewGame);
             SetText(_continue, _startup && _latestSlot >= 0 ? "Продовжити: " + SlotName(_latestSlot) : "Продовжити гру");
+            bool showPane = _menuTab53 == 0 || _menuTab53 == 1;
+            if (_win != null) _win.style.width = showPane ? WindowWidth : 260f;
+            SetDisplay(_paneLoad53, _menuTab53 == 0);
+            SetDisplay(_paneSave53, _menuTab53 == 1);
+            if (_tabLoad53 != null) UiToolkitRoot.SetOn(_tabLoad53, _menuTab53 == 0);
+            if (_tabSave53 != null) UiToolkitRoot.SetOn(_tabSave53, _menuTab53 == 1);
             for (int i = 0; i < _slotLabels.Length; i++)
             {
-                var label = _slotLabels[i];
-                if (label == null) continue;
                 var info = _infos[i];
-                SetText(label, SlotName(i) + ": " + (info != null ? info.Summary : "порожньо"));
+                string line = SlotName(i) + ": " + (info != null ? info.Summary : "порожньо");
+                if (_slotLabels[i] != null) SetText(_slotLabels[i], line);
+                if (_saveSlotLabels53[i] != null) SetText(_saveSlotLabels53[i], line);
                 bool canLoad = info != null && info.Exists && !info.Corrupt;
                 if (_loadButtons[i] != null) SetEnabledLook(_loadButtons[i], canLoad);
             }
@@ -524,6 +589,11 @@ namespace VillageLife.UI
             GUI.Button(new Rect(0f, 0f, UiScale.VirtualWidth, UiScale.VirtualHeight), GUIContent.none, GUIStyle.none);
         }
 
-        static string SlotName(int slot) => slot == SaveSystem.AutoSaveSlot ? "Автозбереження" : "Слот " + slot;
+        static string SlotName(int slot)
+        {
+            if (slot == SaveSystem.AutoSaveSlot) return "Автозбереження";
+            string custom = PlayerPrefs.GetString("VL_SaveName53_" + slot, "");
+            return string.IsNullOrEmpty(custom) ? "Слот " + slot : custom;
+        }
     }
 }

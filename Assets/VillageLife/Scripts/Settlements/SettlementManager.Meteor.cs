@@ -39,14 +39,22 @@ namespace VillageLife.Settlements
             int people = 0, houses = 0, trees = 0, beasts = 0, yards = 0, graves = 0, dens = 0, pens = 0, fences = 0;
             var names = new List<string>();
 
-            // people (not the god's own body)
+            // people (not the god's own body) — Stage 54: check BOTH v.Position and home building position for indoor sleepers!
             var everyone = _villagerList.ToArray();
             for (int i = 0; i < everyone.Length; i++)
             {
                 var v = everyone[i];
-                if (v == null || !v.Alive || v.Possessed || SphericalMath.ArcDistance(v.Position, dir, rp) > radius) continue;
+                if (v == null || !v.Alive || v.Possessed) continue;
                 var rt = GetRuntime(v.SettlementId);
                 if (rt == null) continue;
+                bool inBlast = SphericalMath.ArcDistance(v.Position, dir, rp) <= radius + 2.5f;
+                if (!inBlast && v.HomeBuildingId >= 0)
+                {
+                    var hb = rt.GetBuilding(v.HomeBuildingId);
+                    if (hb != null && SphericalMath.ArcDistance(hb.Position, dir, rp) <= radius + BuildingCatalog.Footprint(hb.Type) * 0.5f)
+                        inBlast = true;
+                }
+                if (!inBlast) continue;
                 _vaporized.Add(v.Id);
                 if (names.Count < 3) names.Add(v.FirstName);
                 _brain.Kill(v, rt, "падіння метеорита");
@@ -116,6 +124,26 @@ namespace VillageLife.Settlements
                 EnsureFuneralLists(s);
                 yards += MeteorWipeYards29(rt, dir, radius, out int lostGraves);
                 graves += lostGraves;
+                // Stage 54: destroy memorial statues inside the meteor blast radius too!
+                if (s.Statues != null)
+                {
+                    bool anyDestroyed = false;
+                    for (int si = s.Statues.Count - 1; si >= 0; si--)
+                    {
+                        var st = s.Statues[si];
+                        if (st == null || SphericalMath.ArcDistance(st.Position, dir, rp) > radius + 2f) continue;
+                        s.Statues.RemoveAt(si);
+                        anyDestroyed = true;
+                    }
+                    if (anyDestroyed)
+                    {
+                        foreach (var sv in FindObjectsByType<VillageLife.Graphics.StatueView>(FindObjectsSortMode.None))
+                            if (sv != null && sv.Record != null && SphericalMath.ArcDistance(sv.Record.Position, dir, rp) <= radius + 2f)
+                                Destroy(sv.gameObject);
+                    }
+                }
+                // Stage 54: clean up any dead villager references so population count updates immediately (even while paused)
+                rt.Residents.RemoveAll(rv => rv == null || !rv.Alive);
                 _roadsDirty = true;
             }
 
@@ -411,7 +439,7 @@ namespace VillageLife.Settlements
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             go.AddComponent<RoadMeshOwner>().Mesh = mesh;   // the mesh is freed with the object
-            go.AddComponent<ScorchFade40>().Init(mat, groundColor, 150f);
+            go.AddComponent<ScorchFade40>().Init(mat, groundColor, 32f);   // Stage 54: scorch fades cleanly in 32s instead of lingering black
         }
     }
 

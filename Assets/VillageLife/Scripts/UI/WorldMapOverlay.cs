@@ -17,6 +17,7 @@ namespace VillageLife.UI
     public sealed class WorldMapOverlay : MonoBehaviour, IUiPanel
     {
         public bool Visible = true;
+        public static bool ShowLinks48 = false;   // Stage 51: off by default for a clean planet view; toggleable in legend
         public float LiftAboveSurface = 4f;
 
         const int RingSegments = 48;
@@ -102,10 +103,21 @@ namespace VillageLife.UI
                 var a = list[i];
                 if (a == null || a.Erased) continue;   // Stage 40: an erased village has no ring and no lines
 
-                // Circle of influence.
+                // Stage 44: territory ring tightly encloses the actual furthest buildings of the settlement (neither too small nor giant!)
                 if (a.Population > 0)
                 {
-                    float ring = a.Radius * (1f + a.Population / 20f);
+                    float maxB = 14f;
+                    if (a.Buildings != null)
+                    {
+                        for (int bi = 0; bi < a.Buildings.Count; bi++)
+                        {
+                            var b = a.Buildings[bi];
+                            if (b == null || b.Burned) continue;
+                            float bd = SphericalMath.ArcDistance(a.Center, b.Position, radius) + Buildings.BuildingCatalog.Footprint(b.Type) + 4f;
+                            if (bd > maxB) maxB = bd;
+                        }
+                    }
+                    float ring = Mathf.Max(maxB, Mathf.Clamp(15f + a.Population * 0.45f, 16f, 60f));
                     var pts = Buffer(RingSegments);
                     SphericalMath.TangentBasis(a.Center, out var t1, out var t2);
                     for (int k = 0; k < RingSegments; k++)
@@ -118,8 +130,8 @@ namespace VillageLife.UI
                     UseLine(pts, true, banner);
                 }
 
-                // Contacts (each pair once).
-                if (a.Contacts == null) continue;
+                // Contacts (each pair once) — Stage 48: toggleable via ShowLinks48
+                if (!ShowLinks48 || a.Contacts == null) continue;
                 for (int c = 0; c < a.Contacts.Count; c++)
                 {
                     if (a.Contacts[c] <= a.Id) continue;
@@ -261,7 +273,12 @@ namespace VillageLife.UI
             GUI.Box(_legend, GUIContent.none, UiStyles.Panel);
             if (UiPanels.CloseButton(_legend, "map")) return;
             float x = _legend.x + 10f, y = _legend.y + 6f;
-            GUI.Label(new Rect(x, y, 280f, 24f), "Карта світу", UiStyles.Header);
+            GUI.Label(new Rect(x, y, 160f, 24f), "Карта світу", UiStyles.Header);
+            if (GUI.Button(new Rect(x + 150f, y, 114f, 22f), ShowLinks48 ? "Зв'язки: є" : "Зв'язки: ні", ShowLinks48 ? UiStyles.ButtonActive : UiStyles.Button))
+            {
+                ShowLinks48 = !ShowLinks48;
+                _rebuildTimer = 0f;
+            }
             y += 26f;
             GUI.Label(new Rect(x, y, 120f, 20f), "Поселення", _cell);
             GUI.Label(new Rect(x + 126f, y, 38f, 20f), "Люди", _cell);

@@ -158,11 +158,13 @@ namespace VillageLife.Settlements
             {
                 SocialUtil.Change(v, victim, -(8f + (float)_rng.NextDouble() * 8f));
                 v.Misdeeds += t == PrankType.StealFood ? 2 : 1;
-                Karma.Bad(v, PrankInfo.Verb(t) + " (постраждав(ла) " + victim.FirstName + ")");   // Stage 23
+                string verb = PrankInfo.Verb(t, v.Gender == Gender.Female);
+                string vicWord = victim.Gender == Gender.Female ? "постраждала " : "постраждав ";
+                Karma.Bad(v, verb + " (" + vicWord + victim.FirstName + ")");   // Stage 23 + Stage 48 gendered
                 bool brawl = victim.Traits != null && !IsChild(victim) && victim.Traits.Aggression > 0.55f && _rng.NextDouble() < 0.5;
                 if (brawl) { Brawl(rt, victim, v, "пакості"); return; }
                 if ((t == PrankType.StealFood || _rng.NextDouble() < 0.35) && CanPostSocial(s))
-                    Notifications.Post("«" + s.Name + "»: " + v.FirstName + " " + PrankInfo.Verb(t) + ", постраждав(ла) " + victim.FirstName + ". Винуватця спіймали.");
+                    Notifications.Post("«" + s.Name + "»: " + v.FirstName + " " + verb + ", " + vicWord + victim.FirstName + ". Винуватця спіймали.");
             }
             else
             {
@@ -548,9 +550,11 @@ namespace VillageLife.Settlements
                 v.Health = Mathf.Max(3f, v.Health - 6f);
                 SocialUtil.Change(v, o, -10f);
                 LastAvatarPrankAngry = true;
-                message = "Ви " + PrankInfo.Verb(t) + ". " + o.FirstName + " розлютився(лась) і штовхнув(ла) вас!";
+                string pVerb = PrankInfo.Verb(t, v.Gender == Gender.Female);
+                string angry = o.Gender == Gender.Female ? " розлютилася і штовхнула вас!" : " розлютився і штовхнув вас!";
+                message = "Ви " + pVerb + ". " + o.FirstName + angry;
             }
-            else message = "Ви " + PrankInfo.Verb(t) + ". " + o.FirstName + ": " + SocialUtil.Label(SocialUtil.ValueOf(o, v.Id));
+            else message = "Ви " + PrankInfo.Verb(t, v.Gender == Gender.Female) + ". " + o.FirstName + ": " + SocialUtil.Label(SocialUtil.ValueOf(o, v.Id));
             var sv = GetSettlement(v.SettlementId);
             var so = GetSettlement(o.SettlementId);
             if (sv != null && so != null && sv != so)

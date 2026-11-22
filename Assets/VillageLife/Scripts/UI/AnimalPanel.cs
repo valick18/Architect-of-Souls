@@ -71,6 +71,17 @@ namespace VillageLife.UI
             acts.Add(shoo);
             _win.Add(acts);
             var row = UiToolkitRoot.Row();
+            row.Add(UiToolkitRoot.Button("Вселитися / Вийти", null, () =>
+            {
+                var cur = _interaction.SelectedAnimal;
+                if (cur != null && cur.Data != null && AnimalManager.Instance != null)
+                {
+                    AnimalManager.Instance.TogglePossessAnimal48(cur.Data);
+                    bool on = AnimalManager.Instance.PossessedAnimalId48 == cur.Data.Id;
+                    if (on) _interaction.FocusOnSelectedAnimal();
+                    Notifications.Post(on ? "Ви вселилися у тварину (керуйте WASD, Esc — вийти)" : "Ви залишили тіло тварини");
+                }
+            }));
             row.Add(UiToolkitRoot.Button("Слідувати камерою", null, () => _interaction.FocusOnSelectedAnimal()));
             row.Add(UiToolkitRoot.Button("Закрити", null, Close));
             _win.Add(row);

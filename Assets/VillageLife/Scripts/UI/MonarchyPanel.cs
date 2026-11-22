@@ -1,0 +1,291 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using VillageLife.CameraSystem;
+using VillageLife.Core;
+using VillageLife.Settlements;
+using VillageLife.Villagers;
+
+namespace VillageLife.UI
+{
+    /// <summary>
+    /// Stage 42: Dedicated Monarchy & Kingdom information panel (hotkey K or «Вікна» menu).
+    /// Displays ruler portrait & title, government form, dynasty, age, reign duration, heir,
+    /// ruling style, taxes, popularity, stability, unrest/revolution stage, achievements,
+    /// and scrollable history of past rulers for every independent kingdom on the planet.
+    /// </summary>
+    public sealed class MonarchyPanel : MonoBehaviour, IUiPanel
+    {
+        public static MonarchyPanel Instance { get; private set; }
+        public bool Visible;
+
+        SettlementManager _settlements;
+        PlanetCamera _camera;
+        SimulationClock _clock;
+        Rect _win;
+        Vector2 _scroll;
+        Vector2 _tabScroll49;
+        int _selectedSettlementId = -1;
+
+        public void Init(SettlementManager settlements, PlanetCamera camera, SimulationClock clock)
+        {
+            Instance = this;
+            _settlements = settlements;
+            _camera = camera;
+            _clock = clock;
+        }
+
+        public void Toggle() => Visible = !Visible;
+
+        void OnEnable() => UiBlocker.Register(this);
+        void OnDisable() => UiBlocker.Unregister(this);
+
+        public bool ContainsPointer(Vector2 p) => Visible && _win.Contains(p);
+
+        void Update()
+        {
+            if (MainMenuPanel.IsBlocking) return;
+            var kb = Keyboard.current;
+            if (kb != null && kb.kKey.wasPressedThisFrame && GUIUtility.keyboardControl == 0)
+                Toggle();
+            if (Visible && kb != null && kb.escapeKey.wasPressedThisFrame)
+                Visible = false;
+        }
+
+        void OnGUI()
+        {
+            if (!Visible || MainMenuPanel.IsBlocking || _settlements == null) return;
+            UiStyles.Ensure();
+            UiScale.Apply();
+            GUI.depth = -10;
+
+            float vw = UiScale.VirtualWidth, vh = UiScale.VirtualHeight;
+            float w = Mathf.Min(720f, vw - 40f);
+            float h = Mathf.Min(650f, vh - 90f);
+            _win = new Rect((vw - w) * 0.5f, Mathf.Max(56f, (vh - h) * 0.5f), w, h);
+
+            GUI.Box(_win, GUIContent.none, UiStyles.Panel);
+            GUI.Label(new Rect(_win.x + 16f, _win.y + 10f, w - 180f, 28f), "Королівство і влада (K)", UiStyles.Title);
+            if (DiplomacyPanel.Instance != null && GUI.Button(new Rect(_win.xMax - 160f, _win.y + 10f, 120f, 24f), "Дипломатія (L)", UiStyles.Button))
+            {
+                Visible = false;
+                DiplomacyPanel.Instance.Toggle();
+                return;
+            }
+            if (GUI.Button(new Rect(_win.xMax - 34f, _win.y + 10f, 24f, 24f), "✕", UiStyles.Button))
+            {
+                Visible = false;
+                return;
+            }
+
+            // Kingdom selector bar (supports multiple independent kingdoms)
+            var list = _settlements.Settlements;
+            SettlementData current = null;
+            if (_selectedSettlementId > 0)
+            {
+                var found = _settlements.GetSettlement(_selectedSettlementId);
+                if (found != null && !found.Erased && found.Population > 0) current = found;
+            }
+            if (current == null && _camera != null)
+                current = _settlements.NearestSettlement(_camera.FocusDirection, 250f);
+            if (current == null)
+            {
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i] != null && !list[i].Erased && list[i].Population > 0) { current = list[i]; break; }
+            }
+
+            float y = _win.y + 44f;
+            GUILayout.BeginArea(new Rect(_win.x + 14f, y, w - 28f, h - 56f));
+
+            if (current == null)
+            {
+                GUILayout.Label("На планеті ще немає активних поселень чи королівств.", UiStyles.Small);
+                GUILayout.EndArea();
+                return;
+            }
+            _selectedSettlementId = current.Id;
+
+            // Stage 49: scrollable horizontal selector for ALL living kingdoms/settlements
+            _tabScroll49 = GUILayout.BeginScrollView(_tabScroll49, true, false, GUILayout.Height(42f));
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                if (s == null || s.Erased || s.Population <= 0) continue;
+                var st = s.Id == current.Id ? UiStyles.ButtonActive : UiStyles.Button;
+                if (GUILayout.Button(s.Name, st, GUILayout.Height(24f), GUILayout.MinWidth(92f)))
+                {
+                    _selectedSettlementId = s.Id;
+                    current = s;
+                }
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndScrollView();
+            GUILayout.Space(4f);
+
+            var m = _settlements.EnsureMonarchy42(current);
+            var ruler = _settlements.GetVillager(m.RulerId);
+            if (ruler == null || !ruler.Alive) ruler = _settlements.GetVillager(current.LeaderId);
+            int curDay = _clock != null ? _clock.State.Day : 1;
+
+            // Top card: portrait + core ruler & dynasty info
+            GUILayout.BeginHorizontal();
+            // Portrait box (96x96)
+            Rect portRect = GUILayoutUtility.GetRect(96f, 96f, GUILayout.Width(96f), GUILayout.Height(96f));
+            GUI.Box(portRect, GUIContent.none, UiStyles.Panel);
+            Texture portrait = ruler != null ? PortraitStudio.Get(ruler) : null;
+            if (portrait != null)
+                GUI.DrawTexture(new Rect(portRect.x + 3f, portRect.y + 3f, portRect.width - 6f, portRect.height - 6f), portrait, ScaleMode.ScaleToFit);
+            else
+                GUI.Label(portRect, "👑", UiStyles.Title);
+
+            GUILayout.Space(12f);
+            GUILayout.BeginVertical();
+            bool hasCastle = SettlementManager.HasUsableCastle42(current);
+            bool isCrownedMonarchy = m.Government == (int)GovernmentType42.Monarchy && hasCastle;
+            string govName = m.Government == (int)GovernmentType42.Monarchy && !hasCastle
+                ? "Вождівство (потрібен Замок для коронації)"
+                : MonarchyNames42.Government(m.Government);
+            string title = ruler == null ? "Правитель"
+                : (m.Government == (int)GovernmentType42.Monarchy && !hasCastle
+                    ? (ruler.Gender == Gender.Female ? "Вождиня" : "Вождь")
+                    : MonarchyNames42.RulerTitle(m.Government, ruler.Gender == Gender.Female));
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(title + ": " + (ruler != null ? ruler.FullName : "немає"), UiStyles.Header);
+            if (ruler != null && ruler.Alive && _camera != null && GUILayout.Button("Знайти", UiStyles.Button, GUILayout.Width(76f), GUILayout.Height(22f)))
+                _camera.FocusOn(ruler.Position, _camera.SettlementAltitude * 0.65f);
+            GUILayout.EndHorizontal();
+            GUILayout.Label("Устрій: " + govName + (isCrownedMonarchy ? "   ·   Династія: " + (string.IsNullOrEmpty(m.DynastyName) ? "—" : m.DynastyName) : ""), UiStyles.Small);
+
+            int age = ruler != null ? Mathf.FloorToInt(ruler.AgeYears) : 0;
+            int reignDays = Mathf.Max(0, curDay - m.ReignStartDay);
+            float reignYears = reignDays / (float)SimulationTime.DaysPerYear;
+            GUILayout.Label("Вік правителя: " + (ruler != null ? age + " р." : "—") +
+                            "   ·   На троні: " + reignYears.ToString("0.0") + " р. (" + reignDays + " дн.)", UiStyles.Small);
+
+            var heir = _settlements.GetHeir42(current, out string heirRel);
+            string heirLine = heir != null ? (heir.FullName + " (" + heirRel + ", " + Mathf.FloorToInt(heir.AgeYears) + " р.)") : heirRel;
+            GUILayout.Label("Спадкоємець: " + heirLine, UiStyles.Small);
+
+            GUILayout.Label("Стиль правління: " + MonarchyNames42.Style(m.RuleStyle) +
+                            "   ·   Податок: " + Mathf.RoundToInt(m.TaxRate * 100f) + "%" +
+                            "   ·   Заслуги: " + m.Achievements + "/5" + (m.StatueErected ? " (статуя встановлена)" : ""), UiStyles.Small);
+            GUILayout.EndVertical();
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(10f);
+
+            // Realm state progress bars
+            DrawMetricBar("Популярність", m.Popularity, new Color(0.35f, 0.80f, 0.45f));
+            DrawMetricBar("Стабільність", m.Stability, new Color(0.35f, 0.68f, 0.95f));
+            Color unrestCol = m.Unrest >= 70f ? new Color(0.92f, 0.22f, 0.20f) :
+                              m.Unrest >= 35f ? new Color(0.95f, 0.65f, 0.20f) : new Color(0.55f, 0.72f, 0.50f);
+            DrawMetricBar("Невдоволення (" + MonarchyNames42.RevStage(m.RevStage) + ")", m.Unrest, unrestCol);
+
+            if (m.RevStage >= (int)RevolutionStage42.Uprising && m.RebelLeaderId >= 0)
+            {
+                var rl = _settlements.GetVillager(m.RebelLeaderId);
+                GUILayout.Label("Лідер повстання: " + (rl != null ? rl.FullName : "невідомий") +
+                                (m.RevStage == (int)RevolutionStage42.CivilWar
+                                    ? "  |  Сили: повстанці " + m.RebelStrength.ToString("0") + " vs лоялісти " + m.LoyalistStrength.ToString("0")
+                                    : ""), UiStyles.Small);
+            }
+            if (!string.IsNullOrEmpty(m.ExiledDynastyName) && m.ClaimantId >= 0)
+            {
+                var cl = _settlements.GetVillager(m.ClaimantId);
+                if (cl != null && cl.Alive)
+                    GUILayout.Label("Претендент у вигнанні: " + cl.FullName + " (" + m.ExiledDynastyName + ")", UiStyles.Small);
+            }
+
+            GUILayout.Space(8f);
+            // Stage 49: Visual Succession Tree (Дерево спадкоємців)
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Дерево спадкоємців", UiStyles.Header);
+            if (ruler != null && GUILayout.Button("Родинне дерево", UiStyles.Button, GUILayout.Width(140f), GUILayout.Height(22f)))
+                FamilyTreePanel.Open(ruler.Id);
+            GUILayout.EndHorizontal();
+
+            _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.ExpandHeight(true));
+            if (ruler != null)
+            {
+                var spouse = ruler.SpouseId >= 0 ? _settlements.GetVillager(ruler.SpouseId) : null;
+                string rootLine = "👑 " + ruler.FullName + " (" + Mathf.FloorToInt(ruler.AgeYears) + " р.)" +
+                                  (spouse != null && spouse.Alive ? "  ❤  " + spouse.FullName + " (" + Mathf.FloorToInt(spouse.AgeYears) + " р.)" : "");
+                GUILayout.Label(rootLine, UiStyles.Small);
+
+                var kids = new List<VillagerData>();
+                foreach (var cid in GenealogyBook.Children(ruler.Id))
+                {
+                    var kv = _settlements.GetVillager(cid);
+                    if (kv != null && kv.Alive) kids.Add(kv);
+                }
+                kids.Sort((a, b) => b.AgeYears.CompareTo(a.AgeYears));
+                if (kids.Count == 0)
+                {
+                    GUILayout.Label("  └── Прямих нащадків поки немає" + (heir != null ? " · Спадкоємець: " + heir.FullName : ""), UiStyles.Small);
+                }
+                else
+                {
+                    for (int ki = 0; ki < kids.Count; ki++)
+                    {
+                        var k = kids[ki];
+                        bool last = ki == kids.Count - 1;
+                        string branch = last ? "  └── " : "  ├── ";
+                        string badge = (heir != null && k.Id == heir.Id) ? " [Спадкоємець #1]" : " [#" + (ki + 1) + "]";
+                        GUILayout.BeginHorizontal();
+                        GUILayout.Label(branch + k.FullName + " (" + Mathf.FloorToInt(k.AgeYears) + " р.)" + badge, UiStyles.Small);
+                        if (_camera != null && GUILayout.Button("Знайти", UiStyles.Button, GUILayout.Width(64f), GUILayout.Height(20f)))
+                            _camera.FocusOn(k.Position, _camera.SettlementAltitude * 0.65f);
+                        GUILayout.EndHorizontal();
+                        // Grandchildren
+                        var gkids = GenealogyBook.Children(k.Id);
+                        for (int gi = 0; gi < gkids.Count; gi++)
+                        {
+                            var gv = _settlements.GetVillager(gkids[gi]);
+                            if (gv == null || !gv.Alive) continue;
+                            string gPrefix = (last ? "        " : "  │     ") + (gi == gkids.Count - 1 ? "└── " : "├── ");
+                            GUILayout.Label(gPrefix + gv.FullName + " (" + Mathf.FloorToInt(gv.AgeYears) + " р., онук/онука)", UiStyles.Small);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                GUILayout.Label("Правителя ще не обрано.", UiStyles.Small);
+            }
+
+            GUILayout.Space(8f);
+            GUILayout.Label("Історія правителів (" + m.History.Count + ")", UiStyles.Header);
+            if (m.History.Count == 0)
+            {
+                GUILayout.Label("Це перший правитель в історії «" + current.Name + "».", UiStyles.Small);
+            }
+            else
+            {
+                for (int i = m.History.Count - 1; i >= 0; i--)
+                {
+                    var e = m.History[i];
+                    string line = "• " + e.Name + " (" + e.Dynasty + ") — " + MonarchyNames42.Government(e.Government) +
+                                  ", " + MonarchyNames42.Style(e.RuleStyle) +
+                                  " · дні " + e.StartDay + "–" + e.EndDay +
+                                  (e.HadStatue ? " · [Статуя]" : "") +
+                                  " · " + e.EndReason;
+                    GUILayout.Label(line, UiStyles.Small);
+                }
+            }
+            GUILayout.EndScrollView();
+
+            GUILayout.EndArea();
+        }
+
+        static void DrawMetricBar(string label, float value0100, Color color)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, UiStyles.Small, GUILayout.Width(240f));
+            Rect r = GUILayoutUtility.GetRect(220f, 16f, GUILayout.ExpandWidth(true), GUILayout.Height(16f));
+            UiStyles.Bar(new Rect(r.x, r.y + 3f, r.width, 12f), Mathf.Clamp01(value0100 / 100f), color);
+            GUILayout.Label(Mathf.RoundToInt(value0100) + "%", UiStyles.Small, GUILayout.Width(42f));
+            GUILayout.EndHorizontal();
+        }
+    }
+}

@@ -572,7 +572,7 @@ namespace VillageLife.Settlements
                                 var b = Bearer(c, h);
                                 if (b != null) StepToward(b, GraveRingSpot(c.Position, 0.8f + h * 1.7f, 1.4f), 1.8f * minutes, 0.4f);
                             }
-                            if (StepToward(u, c.Position, 1.8f * minutes, 0.8f) || c.PhaseMinutes > 180f)
+                            if (StepToward(u, c.Position, 1.8f * minutes, 0.8f) || c.PhaseMinutes > 60f)
                             {
                                 if (!c.HasPlot && !ReservePlot(rt, c)) { ReleaseUndertaker(c); break; }   // no room anywhere yet (Stage 17: keep the plot being dug)
                                 c.Phase = 1;
@@ -611,8 +611,22 @@ namespace VillageLife.Settlements
                             bool there = false;
                             if (ready) there = StepToward(u, grave, 1.1f * minutes, 1.8f);
                             else { u.Action = ActionType.Idle; u.Phase = ActionPhase.Performing; u.Destination = u.Position; }
-                            // Safety valve: if the leader is somehow trapped by fences/buildings for > 160 game minutes, finish the walk smoothly
-                            if (c.PhaseMinutes > 160f) there = true;
+                            // Stage 46 safety valve: if the leader is trapped by fences/buildings for > 45 game minutes, arrive smoothly at the grave edge
+                            if (c.PhaseMinutes > 45f)
+                            {
+                                there = true;
+                                u.Position = LeaderPitSpot(s, c, grave);
+                                u.PreviousPosition = u.Position;
+                                for (int h = 0; h < BearerCount(c); h++)
+                                {
+                                    var b = Bearer(c, h);
+                                    if (b != null)
+                                    {
+                                        b.Position = h == 0 ? FootPitSpot(s, c, grave) : YardRingSpot(s, c, grave, 1.2f + h * 2.1f, 2.4f);
+                                        b.PreviousPosition = b.Position;
+                                    }
+                                }
+                            }
                             Vector3 up = u.Position.normalized;
                             Vector3 fwd = Tangent(up, grave - u.Position, c.Fwd);
                             Vector3 right = Vector3.Cross(up, fwd).normalized;
@@ -1055,8 +1069,15 @@ namespace VillageLife.Settlements
         public bool ResurrectNear(Vector3 dir, float radius, out string message)
         {
             var c = NearestCorpse(dir, radius, out var s);
-            if (c == null) return ResurrectFromGrave(dir, radius, out message);   // Stage 15: or someone already buried
-            return Resurrect(c, s, out message);
+            if (c != null) return Resurrect(c, s, out message);
+            if (ResurrectFromGrave(dir, radius, out message)) return true;   // Stage 15: or someone already buried
+            // Stage 48: God can also resurrect dead animal carcasses!
+            if (Animals.AnimalManager.Instance != null && Animals.AnimalManager.Instance.ResurrectAnimal48(dir, radius, out var aMsg))
+            {
+                message = aMsg;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>Stage 15: the nearest closed grave within radius opens and its dead rises (old graves without data cannot).</summary>
@@ -1123,9 +1144,11 @@ namespace VillageLife.Settlements
                 s.Corpses.Remove(rec);
                 return false;
             }
+            // Stage 48: remove resurrected person from cemetery completely (no leftover grave, pit, or menu entry)
+            s.Graves.Remove(g);
             var rt = GetRuntime(s.Id);
             if (rt != null) EnsureCemetery(rt);
-            message = "Могила розкрилася! " + message;
+            message = "Воскресіння! " + message;
             return true;
         }
 

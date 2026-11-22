@@ -74,7 +74,7 @@ namespace VillageLife.Possession
                 {
                     var s = list[i];
                     if (SphericalMath.ArcDistance(p, s.Center, R) > s.Radius * 4f + 15f) continue;
-                    if (!airborne) Push(ref p, from, s.Center, 0.75f, R); // campfire
+                    if (!airborne && s.HearthState != SettlementManager.HearthCleared) Push(ref p, from, s.Center, 0.75f, R); // Stage 44: cleared campfire no longer blocks walking on plazas
                     foreach (var b in s.Buildings)
                     {
                         if (b == null || b.Type == BuildingType.Farm || b.Type == BuildingType.Pen) continue;   // fields and pens: below

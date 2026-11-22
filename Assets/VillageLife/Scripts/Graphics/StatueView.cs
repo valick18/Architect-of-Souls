@@ -38,10 +38,12 @@ namespace VillageLife.Graphics
             figure.localScale = Vector3.one * scale;
             data.Sick = false;
             data.Pregnant = false;
+            bool isRoyalStatue = rec.Kind >= 7 && rec.Kind <= 10;
+            if (isRoyalStatue) data.RoyalTitle42 = (int)RoyalStatus42.Monarch;
             _rig = CharacterBuilder.Build(figure, data, stage, sp);
             Pose(rec.Kind);
-            Petrify(figure);
-            if (rec.Kind >= 3 && _rig != null && _rig.Joints[CharacterRig.JHead] != null)   // Stage 34: the messiah's golden halo
+            Petrify(figure, isRoyalStatue ? _rig?.Crown41 : null);
+            if (rec.Kind >= 3 && rec.Kind <= 6 && _rig != null && _rig.Joints[CharacterRig.JHead] != null)   // Stage 34: the messiah's golden halo
                 AssetLibrary.Halo34().Spawn("Halo", _rig.Joints[CharacterRig.JHead], new Vector3(0f, 0.3f, -0.04f), Quaternion.Euler(-12f, 0f, 0f), Vector3.one, false);
 
             var col = gameObject.AddComponent<BoxCollider>();
@@ -64,19 +66,19 @@ namespace VillageLife.Graphics
         {
             var r = _rig;
             if (r == null) return;
-            GameObject[] props = { r.Axe, r.Hammer, r.Rod, r.Spear, r.Club, r.Staff, r.Stick, r.Scroll, r.Shovel, r.Pick, r.BronzeSpear, r.IronSpear, r.ShortSword, r.IronSword, r.Shield, r.Belly };
+            GameObject[] props = { r.Axe, r.Hammer, r.Rod, r.Spear, r.Club, r.Staff, r.Stick, r.Scroll, r.Shovel, r.Pick, r.BronzeSpear, r.IronSpear, r.ShortSword, r.IronSword, r.Shield, r.Belly, r.FishingNet41, r.ArmorHelmet41, r.ArmorChest41, r.ArmorCape41, r.Trowel46, r.Wrench46, r.ModernTool46, r.HardHat46 };
             foreach (var p in props) if (p != null) p.SetActive(false);
             var J = r.Joints;
             J[CharacterRig.JHead].localRotation = Quaternion.Euler(-8f, 0f, 0f);
             if (r.Eyelids != null) r.Eyelids.localRotation = Quaternion.Euler(CharacterRig.LidOpen, 0f, 0f);
             switch (kind)
             {
-                case 0:   // a discoverer: the scroll held up high, the other hand on the hip
+                case 0:   // a discoverer: the scroll held up high, facing forward
                     J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-165f, 0f, 12f);
                     J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-15f, 0f, 0f);
                     J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(0f, 0f, -38f);
                     J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-20f, 0f, 82f);
-                    if (r.Scroll != null) r.Scroll.SetActive(true);
+                    if (r.Scroll != null) { r.Scroll.SetActive(true); r.Scroll.transform.localRotation *= Quaternion.Euler(0f, 180f, 0f); }
                     break;
                 case 1:   // a defender: sword raised, the shield before the body
                     J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-70f, 0f, 10f);
@@ -114,6 +116,37 @@ namespace VillageLife.Graphics
                     J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-55f, 0f, -12f);
                     J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-45f, 0f, 0f);
                     break;
+                case 7:   // Stage 42: King-Conqueror (raised sword, shield, royal crown)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-145f, 0f, 16f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-18f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-38f, 0f, -10f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-60f, 0f, 0f);
+                    if (r.IronSword != null) r.IronSword.SetActive(true); else if (r.ShortSword != null) r.ShortSword.SetActive(true);
+                    if (r.Shield != null) r.Shield.SetActive(true);
+                    if (r.ArmorCape41 != null) r.ArmorCape41.SetActive(true);
+                    break;
+                case 8:   // Stage 42: King-Reformer / Builder / Scholar (scroll held high, royal crown)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-155f, 0f, 12f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-20f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-18f, 0f, -24f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-65f, 0f, 35f);
+                    if (r.Scroll != null) r.Scroll.SetActive(true);
+                    break;
+                case 9:   // Stage 42: King-Defender / Savior (spear & shield, royal crown)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-35f, 0f, 14f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-60f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-35f, 0f, -10f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-65f, 0f, 0f);
+                    if (r.IronSpear != null) r.IronSpear.SetActive(true); else if (r.Spear != null) r.Spear.SetActive(true);
+                    if (r.Shield != null) r.Shield.SetActive(true);
+                    break;
+                case 10:  // Stage 42: King-Peacemaker / Wise Ruler (royal staff & open palm, royal crown)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-40f, 0f, 12f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-50f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-65f, 0f, -20f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-15f, 0f, 0f);
+                    if (r.Staff != null) r.Staff.SetActive(true);
+                    break;
                 default:  // valour: leaning on a spear, the free hand on the chest
                     J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-25f, 0f, 14f);
                     J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-70f, 0f, 0f);
@@ -124,11 +157,18 @@ namespace VillageLife.Graphics
             }
         }
 
-        /// <summary>Every material of the figure becomes stone of the same lightness (the face and clothes stay readable).</summary>
-        static void Petrify(Transform figure)
+        /// <summary>Every material of the figure becomes stone of the same lightness (royal crown keeps a gilded bronze sheen).</summary>
+        static void Petrify(Transform figure, GameObject keepGildedCrown = null)
         {
             foreach (var mr in figure.GetComponentsInChildren<Renderer>(true))
             {
+                if (keepGildedCrown != null && (mr.gameObject == keepGildedCrown || mr.transform.IsChildOf(keepGildedCrown.transform)))
+                {
+                    var gmats = mr.sharedMaterials;
+                    for (int i = 0; i < gmats.Length; i++) gmats[i] = MaterialFactory.Get(new Color(0.84f, 0.68f, 0.28f), 0.55f);
+                    mr.sharedMaterials = gmats;
+                    continue;
+                }
                 var mats = mr.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++)
                 {

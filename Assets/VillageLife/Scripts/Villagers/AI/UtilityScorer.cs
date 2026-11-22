@@ -244,6 +244,7 @@ namespace VillageLife.Villagers.AI
                 }
                 case ActionType.Work:
                 {
+                    if (IsRoyalty47(v)) { reason = who + " належить до королівської родини: вони правлять і віддають накази, а не працюють"; return false; }
                     if (stage == LifeStage.Child) { reason = who + " ще дитина і не може працювати"; return false; }
                     ResourceNode node = targetId >= 0 ? c.GetNode(targetId) : null;
                     if (node == null)
@@ -258,6 +259,7 @@ namespace VillageLife.Villagers.AI
                 }
                 case ActionType.Build:
                 {
+                    if (IsRoyalty47(v)) { reason = who + " належить до королівської родини: вони правлять і віддають накази, а не будують власноруч"; return false; }
                     if (stage == LifeStage.Child) { reason = who + " ще дитина і не може будувати"; return false; }
                     var site = targetId >= 0 ? c.GetBuilding(targetId) : c.FindBuildSite(v);
                     if (site == null || !site.UnderConstruction) { reason = "У поселенні немає будов, які треба будувати"; return false; }
@@ -447,8 +449,11 @@ namespace VillageLife.Villagers.AI
             return ch;
         }
 
+        static bool IsRoyalty47(VillagerData v) => v != null && v.RoyalTitle42 != 0 && v.RoyalTitle42 != (int)VillageLife.Settlements.RoyalStatus42.DeceasedMonarch;
+
         float WorkFactor(VillagerData v, IVillageContext c, SpeciesDefinition sp)
         {
+            if (IsRoyalty47(v)) return 0f;   // Stage 47: royal family rules & issues orders, never performs manual labor
             var stage = sp.StageOf(v.AgeYears);
             if (stage == LifeStage.Child) return 0f;
             float s = WorkBase(v) * (v.Need(NeedType.Rest) > 25f ? 1f : 0.3f);
@@ -504,7 +509,7 @@ namespace VillageLife.Villagers.AI
             foreach (var res in HarvestTypes)
             {
                 bool wood = res == ResourceType.Wood || res == ResourceType.Stone;
-                float need = res == ResourceType.Wood ? woodNeed : res == ResourceType.Stone ? stoneNeed * 0.7f : foodNeed;
+                float need = res == ResourceType.Wood ? woodNeed : res == ResourceType.Stone ? Mathf.Max(stoneNeed * 1.15f, c.Stock.Stone < 35f ? 0.85f : stoneNeed) : foodNeed;
                 var cat = wood ? WorkCategory.Wood : WorkCategory.Food;
                 float skill = SkillInfo.SpeedFactor(v.SkillLevel(SkillInfo.ForResource(res)));
                 float s = s0 * (0.2f + 1.1f * need) * PriorityInfo.Multiplier(c.PriorityFor(cat)) * ProfessionBias(v, res) * skill;
@@ -711,7 +716,7 @@ namespace VillageLife.Villagers.AI
         {
             var ch = ActionChoice.None(ActionType.Hunt, v.Position);
             var stage = sp.StageOf(v.AgeYears);
-            if (stage == LifeStage.Child || stage == LifeStage.Elder || v.Sick || v.Health < 40f) return ch;
+            if (IsRoyalty47(v) || stage == LifeStage.Child || stage == LifeStage.Elder || v.Sick || v.Health < 40f) return ch;
             bool hunter = v.Profession == Profession.Hunter;
             bool tech = c.KnowsTech(TechId.Hunting);
             float s0 = WorkFactor(v, c, sp);
@@ -756,7 +761,7 @@ namespace VillageLife.Villagers.AI
         {
             var ch = ActionChoice.None(ActionType.Herd, v.Position);
             var stage = sp.StageOf(v.AgeYears);
-            if (stage == LifeStage.Child || v.Sick || c.TameAnimalCount == 0) return ch;
+            if (IsRoyalty47(v) || stage == LifeStage.Child || v.Sick || c.TameAnimalCount == 0) return ch;
             bool herder = v.Profession == Profession.Herder;
             float s0 = WorkFactor(v, c, sp);
             if (s0 <= 0f) return ch;

@@ -272,7 +272,10 @@ namespace VillageLife.Graphics
             }
             b.Beam(new Vector3(-3f, 0.5f, -2.4f), new Vector3(3f, 0.5f, -2.4f), 0.035f, 4, fence);
             b.Beam(new Vector3(-3f, 0.5f, 2.4f), new Vector3(3f, 0.5f, 2.4f), 0.035f, 4, fence);
+            // Stage 43: beekeeper bench with grounded legs (was floating plank without legs!)
             b.Box(new Vector3(2.2f, 0.4f, 1.6f), new Vector3(1.1f, 0.08f, 0.35f), stand);
+            b.Box(new Vector3(1.78f, 0.14f, 1.6f), new Vector3(0.10f, 0.52f, 0.28f), fence);
+            b.Box(new Vector3(2.62f, 0.14f, 1.6f), new Vector3(0.10f, 0.52f, 0.28f), fence);
             return b.Build("Apiary");
         });
 

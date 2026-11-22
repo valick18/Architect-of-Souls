@@ -394,9 +394,25 @@ namespace VillageLife.Settlements
                 PartnerRt = to
             };
             if (!AssignEscorts30(c, from, CaravanEscorts30)) { AddGoods(from.Stock, cargo); return false; }   // Stage 30: nobody can go
-            StartLeg(c, from.Camp, to.Camp);
+            StartLeg(c, CaravanParkSpot53(from, c.Id), CaravanParkSpot53(to, c.Id));
             _caravans.Add(c); // announced on arrival (one toast per trade)
             return true;
+        }
+
+        /// <summary>Stage 53: spreads caravan departure/arrival spots around the settlement perimeter so caravans never clump in the center.</summary>
+        Vector3 CaravanParkSpot53(SettlementRuntime rt, int caravanId)
+        {
+            if (rt == null || _planet == null || _planet.Data == null) return Vector3.up;
+            float R = _planet.Data.Radius;
+            float dist = Mathf.Clamp(rt.Radius * 0.65f, 7.5f, 13.5f);
+            SphericalMath.TangentBasis(rt.Camp, out var t1, out var t2);
+            for (int k = 0; k < 8; k++)
+            {
+                float ang = (caravanId * 1.618f + k * 0.785f) * Mathf.PI * 2f;
+                Vector3 cand = SphericalMath.Rotate(rt.Camp, t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang), dist / R);
+                if (!_planet.Data.IsWater(cand)) return cand;
+            }
+            return rt.Camp;
         }
 
         void StartLeg(Caravan c, Vector3 from, Vector3 to)

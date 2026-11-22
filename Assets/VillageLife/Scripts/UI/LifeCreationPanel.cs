@@ -131,8 +131,8 @@ namespace VillageLife.UI
             _slider.style.height = 22;
             _slider.style.flexShrink = 0;
             _slider.style.marginLeft = _slider.style.marginRight = 0;
-            _slider.style.marginTop = 2;
-            _slider.style.marginBottom = 2;
+            _slider.style.marginTop = 10;
+            _slider.style.marginBottom = 8;
             StyleSlider(_slider);
             _slider.SetValueWithoutNotify(_count);
             _slider.RegisterValueChangedCallback(e => { _count = e.newValue; ShowCount(); });

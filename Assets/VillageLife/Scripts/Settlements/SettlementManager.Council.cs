@@ -28,7 +28,7 @@ namespace VillageLife.Settlements
                 if (rt.Population == 0) continue;
                 EnsureCiv(rt.Data);
                 EnsureDiplomacy(rt.Data);
-                ElectLeader(rt, day);
+                DailyMonarchy42(rt, day);   // Stage 42: monarchy succession, rule styles, autonomous decisions, statues, revolutions & governments
                 ChoosePolicy(rt);
                 ApplyEconomy(rt);
                 UpdateEra(rt);

@@ -5,9 +5,17 @@ namespace VillageLife.UI
     /// <summary>Shared IMGUI styles (functional Stage 1 UI; to be migrated to UI Toolkit in the polish stage).</summary>
     public static class UiStyles
     {
-        public static GUIStyle Panel, Title, Label, Small, Header, Button, ButtonActive, Toast, Warning, PowerButton;
+        public static GUIStyle Panel, Title, Label, Small, SmallRight, Header, Button, ButtonActive, Toast, Warning, PowerButton;
         public static GUIStyle TopInfo, TopInfoSmall;   // Fix pack (UI): the info text of the top bar
+        static readonly GUIContent _measureContent50 = new GUIContent();
         static Texture2D _white;
+
+        /// <summary>Stage 50: zero-allocation text measurement helper (avoids per-frame new GUIContent).</summary>
+        public static Vector2 Measure(GUIStyle style, string text)
+        {
+            _measureContent50.text = text ?? "";
+            return style.CalcSize(_measureContent50);
+        }
 
         public static void Ensure()
         {
@@ -22,6 +30,7 @@ namespace VillageLife.UI
             Label.normal.textColor = new Color(0.92f, 0.94f, 0.96f);
             Small = new GUIStyle(Label) { fontSize = 13 };
             Small.normal.textColor = new Color(0.79f, 0.83f, 0.87f);   // Fix pack (UI): was 0.70/0.75/0.80, too dim on the dark panels
+            SmallRight = new GUIStyle(Small) { alignment = TextAnchor.MiddleRight };
             Warning = new GUIStyle(Label) { fontSize = 14 };
             Warning.normal.textColor = new Color(1f, 0.55f, 0.45f);
             Button = new GUIStyle(GUI.skin.button) { fontSize = 14 };

@@ -27,6 +27,7 @@ namespace VillageLife.Settlements
     {
         readonly Dictionary<int, int> _groundSig = new Dictionary<int, int>();   // fix pack: when the grass was last cleared
         readonly HashSet<int> _groundRegrow = new HashSet<int>();   // Fix pack 3: the paving shrank: grass may grow back there
+        readonly HashSet<int> _sceneryCleared44 = new HashSet<int>();   // Stage 44: decorative trees/bushes cleared per building id
 
         static readonly float[] PlazaBaseRadius = { 0f, 4.5f, 6f, 7.5f, 9.5f };
         static readonly string[] PlazaNames = { "", "утоптана земля", "вимощена каменем площа", "брукована площа з лавками й ліхтарями", "головна площа з візерунком і квітниками" };
@@ -159,14 +160,18 @@ namespace VillageLife.Settlements
                 var n = rt.Nodes[i];
                 if (n == null || n.Type == ResourceType.Water || n.Type == ResourceType.Fish) continue;
                 if (FloraInfo.IsGarden(n.Flora)) continue;   // Stage 30: the plots of a garden are not "built ground" (they were removed an hour after the garden was fenced)
-                if (IsGrovePlot40(s, n.Id)) continue;        // Stone-ringed trees planted beside houses stay on the plaza
                 BuildingData on = null;
                 foreach (var b in s.Buildings)
                 {
                     if (b == null) continue;
-                    float r = b.Type == BuildingType.Farm ? FieldHalf * 1.3f : BuildingCatalog.Footprint(b.Type) * 0.9f + 0.6f;
+                    // Stage 43: clear full farm diagonal (no trees on fields) and generous margin around apiaries & buildings (no bushes clipping fences)
+                    float r = b.Type == BuildingType.Farm ? FieldHalf * 1.50f + 0.9f
+                            : b.Type == BuildingType.Apiary ? Mathf.Max(4.4f, BuildingCatalog.Footprint(b.Type) + 1.3f)
+                            : BuildingCatalog.Footprint(b.Type) + 1.05f;
+                    if (n.Type == ResourceType.Berries) r += 0.85f;
                     if (SphericalMath.ArcDistance(n.Position, b.Position, R) < r) { on = b; break; }
                 }
+                if (IsGrovePlot40(s, n.Id) && on == null) continue;   // Stage 44: never allow grove trees inside ANY building or house!
                 bool square = plazaR > 0f && SphericalMath.ArcDistance(n.Position, s.Center, R) < plazaR + 0.5f
                               || n.Type != ResourceType.Stone && IsPaved(rt, n.Position);   // Stage 25: nothing grows on the paving
                 bool deck = Walkways.Covers(n.Position, R) || (n.Type != ResourceType.Stone && InCemetery32(s, n.Position, 1.2f));   // Stage 32: trees in the cemetery go
@@ -183,6 +188,17 @@ namespace VillageLife.Settlements
                 Vector3 at = n.Position;
                 rt.RemoveNode(n);
                 ClearSceneryAt(at, 0.9f);
+            }
+            // Stage 43-44: sweep decorative (non-node) trees/bushes inside all buildings, farms & apiaries (once per building id)
+            for (int bi = 0; bi < s.Buildings.Count; bi++)
+            {
+                var b = s.Buildings[bi];
+                if (b == null || b.Burned || _sceneryCleared44.Contains(b.Id)) continue;
+                _sceneryCleared44.Add(b.Id);
+                float sr = b.Type == BuildingType.Farm ? FieldHalf * 1.48f + 0.6f
+                         : b.Type == BuildingType.Apiary ? 4.2f
+                         : BuildingCatalog.Footprint(b.Type) + 0.85f;
+                ClearSceneryAt(b.Position, sr);
             }
             foreach (var kv in felledFor)
             {

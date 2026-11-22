@@ -1,0 +1,266 @@
+using UnityEngine;
+using VillageLife.Buildings;
+using VillageLife.Core;
+using VillageLife.Jobs;
+using VillageLife.Technologies;
+using VillageLife.Villagers;
+using VillageLife.World;
+
+namespace VillageLife.Settlements
+{
+    /// <summary>
+    /// Stage 46: Era-based construction material production chains (Clay -> Brick, Sand -> Glass,
+    /// Steel, Concrete), auto-planning of industrial plants, worker job assignments, and staged
+    /// material requirements for residential tiers 5..21.
+    /// </summary>
+    public sealed partial class SettlementManager
+    {
+        void HourlyStage46(SettlementRuntime rt)
+        {
+            var s = rt.Data;
+            if (s == null || s.Erased || rt.Population <= 0) return;
+
+            bool hasClayPit = false, hasBrickworks = false;
+            bool hasSandQuarry = false, hasGlassworks = false;
+            bool hasSteelMill = false, hasConcretePlant = false;
+            bool busyProject = false;
+
+            for (int i = 0; i < s.Buildings.Count; i++)
+            {
+                var b = s.Buildings[i];
+                if (b == null || b.Burned) continue;
+                if (b.UnderConstruction && !b.OrderedByGod && b.OwnerFamilyId < 0) busyProject = true;
+                switch (b.Type)
+                {
+                    case BuildingType.ClayPit: hasClayPit = true; break;
+                    case BuildingType.Brickworks: hasBrickworks = true; break;
+                    case BuildingType.SandQuarry: hasSandQuarry = true; break;
+                    case BuildingType.Glassworks: hasGlassworks = true; break;
+                    case BuildingType.SteelMill: hasSteelMill = true; break;
+                    case BuildingType.ConcretePlant: hasConcretePlant = true; break;
+                }
+                if (b.Usable && IsStage46Plant(b.Type))
+                    RunStage46Plant(rt, b);
+                // Stage 53: automatically upgrade Workshops to the settlement's newly unlocked architectural era!
+                if (b.Usable && b.Type == BuildingType.Workshop && !b.UnderConstruction && b.Level < BuildingCatalog.MaxLevel(BuildingType.Workshop, s) && s.Stock.Wood >= 14f)
+                {
+                    b.StartUpgrade();
+                    Notifications.Post("«" + s.Name + "»: майстерню модернізують у «" + BuildingCatalog.Name(BuildingType.Workshop, b.TargetLevel) + "»!", b.Position);
+                }
+            }
+
+            if (busyProject) return;
+
+            // Auto-plan era construction material buildings in logical production-chain order
+            if (!hasClayPit && rt.Population >= 12 && s.Stock.Wood >= 12f && BuildingCatalog.Unlocked(BuildingType.ClayPit, s))
+            {
+                TryAutoBuildStage46(rt, BuildingType.ClayPit, "закладено Глиняний кар'єр для видобутку глини");
+                return;
+            }
+            if (hasClayPit && !hasBrickworks && rt.Population >= 14 && s.Stock.Wood >= 22f && BuildingCatalog.Unlocked(BuildingType.Brickworks, s))
+            {
+                TryAutoBuildStage46(rt, BuildingType.Brickworks, "закладено Цегельню для випалювання цегли");
+                return;
+            }
+            if (!hasSandQuarry && rt.Population >= 16 && s.Stock.Wood >= 12f && BuildingCatalog.Unlocked(BuildingType.SandQuarry, s))
+            {
+                TryAutoBuildStage46(rt, BuildingType.SandQuarry, "закладено Піщаний кар'єр для видобутку кварцового піску");
+                return;
+            }
+            if (hasSandQuarry && !hasGlassworks && rt.Population >= 18 && s.Stock.Wood >= 24f && BuildingCatalog.Unlocked(BuildingType.Glassworks, s))
+            {
+                TryAutoBuildStage46(rt, BuildingType.Glassworks, "закладено Склозавод для варіння скла");
+                return;
+            }
+            if (!hasSteelMill && rt.Population >= 22 && s.Stock.Wood >= 32f && BuildingCatalog.Unlocked(BuildingType.SteelMill, s))
+            {
+                TryAutoBuildStage46(rt, BuildingType.SteelMill, "закладено Сталеварню для виплавки сталі");
+                return;
+            }
+            if (!hasConcretePlant && rt.Population >= 24 && s.Stock.Wood >= 34f && BuildingCatalog.Unlocked(BuildingType.ConcretePlant, s))
+            {
+                TryAutoBuildStage46(rt, BuildingType.ConcretePlant, "закладено Бетонний завод для виробництва бетону");
+            }
+        }
+
+        static bool IsStage46Plant(BuildingType t) =>
+            t == BuildingType.ClayPit || t == BuildingType.Brickworks ||
+            t == BuildingType.SandQuarry || t == BuildingType.Glassworks ||
+            t == BuildingType.SteelMill || t == BuildingType.ConcretePlant;
+
+        static Profession ProfessionForPlant46(BuildingType t)
+        {
+            switch (t)
+            {
+                case BuildingType.ClayPit:
+                case BuildingType.SandQuarry: return Profession.ClayDigger;
+                case BuildingType.Brickworks: return Profession.Brickmaker;
+                case BuildingType.Glassworks: return Profession.Glassmaker;
+                case BuildingType.SteelMill: return Profession.Steelworker;
+                case BuildingType.ConcretePlant: return Profession.ConcreteWorker;
+                default: return Profession.Builder;
+            }
+        }
+
+        void TryAutoBuildStage46(SettlementRuntime rt, BuildingType type, string msg)
+        {
+            var spot = FindBuildingSpot(rt, type);
+            if (!spot.HasValue) return;
+            PlaceBuilding(rt, type, spot.Value, false);
+            Notifications.Post("«" + rt.Data.Name + "»: " + msg, spot.Value);
+        }
+
+        void RunStage46Plant(SettlementRuntime rt, BuildingData b)
+        {
+            var s = rt.Data;
+            var st = s.Stock;
+            b.Producing = false;
+
+            // Keep an adult worker assigned to this industrial plant
+            VillagerData worker = b.WorkerId >= 0 ? GetVillager(b.WorkerId) : null;
+            if (worker == null || !worker.Alive || worker.SettlementId != s.Id || worker.Possessed || worker.Carried || worker.CampaignId != 0)
+            {
+                worker = PickPlantWorker46(rt, b);
+                b.WorkerId = worker != null ? worker.Id : -1;
+            }
+            if (worker == null) return;
+
+            Profession prof = ProfessionForPlant46(b.Type);
+            if (worker.Profession != prof) worker.Profession = prof;
+
+            // Send idle/wandering plant worker visually near their plant during daytime
+            float localH = SphericalMath.LocalSolarHour(_clock.State.HourOfDay, s.Center);
+            bool workHours = localH >= 6f && localH <= 20f;
+            if (workHours && (worker.Action == ActionType.Idle || worker.Action == ActionType.Wander) &&
+                !worker.Brawling && !worker.Undertaker && worker.HoldUntil <= _clock.State.TotalMinutes)
+            {
+                float d = SphericalMath.ArcDistance(worker.Position, b.DoorPosition, _planet.Data.Radius);
+                if (d > 2.2f)
+                {
+                    worker.Destination = b.DoorPosition;
+                    worker.Action = ActionType.MoveOrder;
+                    worker.Phase = ActionPhase.Moving;
+                }
+            }
+
+            float cap = Mathf.Max(40f, rt.Population * 1.6f);
+            float craftMul = s.CraftPriority51 == TaskPriority.Low ? 0.65f : s.CraftPriority51 == TaskPriority.High ? 1.4f : (int)s.CraftPriority51 >= 3 ? 1.75f : 1f;
+            float bonus = TechTree.GeneralWorkBonus(s) * craftMul;
+            // Stage 52: StonePriority51 also boosts local stone quarrying output
+            if (b.Type == BuildingType.ClayPit && s.StonePriority51 >= TaskPriority.High && st.Stone < cap)
+                st.Stone += ((int)s.StonePriority51 >= 3 ? 1.4f : 0.8f) * TechTree.GeneralWorkBonus(s);
+
+            switch (b.Type)
+            {
+                case BuildingType.ClayPit:
+                    if (st.Clay < cap) { st.Clay = Mathf.Min(cap, st.Clay + 2.8f * bonus); b.Producing = true; }
+                    break;
+                case BuildingType.Brickworks:
+                    if (st.Brick < cap && st.Clay >= 1.2f && st.Wood >= 0.4f)
+                    {
+                        st.Clay -= 1.2f; st.Wood -= 0.4f;
+                        st.Brick = Mathf.Min(cap, st.Brick + 2.6f * bonus);
+                        b.Producing = true;
+                    }
+                    break;
+                case BuildingType.SandQuarry:
+                    if (st.Sand < cap) { st.Sand = Mathf.Min(cap, st.Sand + 2.8f * bonus); b.Producing = true; }
+                    break;
+                case BuildingType.Glassworks:
+                    if (st.Glass < cap && st.Sand >= 1.2f && st.Wood >= 0.4f)
+                    {
+                        st.Sand -= 1.2f; st.Wood -= 0.4f;
+                        st.Glass = Mathf.Min(cap, st.Glass + 2.2f * bonus);
+                        b.Producing = true;
+                    }
+                    break;
+                case BuildingType.SteelMill:
+                    if (st.Steel < cap && st.Stone >= 1.0f && st.Wood >= 0.5f)
+                    {
+                        st.Stone -= 1.0f; st.Wood -= 0.5f;
+                        st.Steel = Mathf.Min(cap, st.Steel + 2.0f * bonus);
+                        b.Producing = true;
+                    }
+                    break;
+                case BuildingType.ConcretePlant:
+                    if (st.Concrete < cap && st.Stone >= 0.8f && st.Sand >= 0.8f && st.Clay >= 0.4f)
+                    {
+                        st.Stone -= 0.8f; st.Sand -= 0.8f; st.Clay -= 0.4f;
+                        st.Concrete = Mathf.Min(cap, st.Concrete + 2.4f * bonus);
+                        b.Producing = true;
+                    }
+                    break;
+            }
+        }
+
+        VillagerData PickPlantWorker46(SettlementRuntime rt, BuildingData b)
+        {
+            var s = rt.Data;
+            VillagerData best = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < rt.Residents.Count; i++)
+            {
+                var v = rt.Residents[i];
+                if (v == null || !v.Alive || v.Possessed || v.Carried || v.CampaignId != 0) continue;
+                var sp = SpeciesRegistry.Get(v.SpeciesId);
+                if (sp.StageOf(v.AgeYears) != LifeStage.Adult) continue;
+                if (v.Id == s.LeaderId || IsRoyalFamily42(v, s)) continue;
+                // Do not steal a worker already assigned to another plant or watchtower
+                bool taken = false;
+                for (int j = 0; j < s.Buildings.Count; j++)
+                {
+                    var ob = s.Buildings[j];
+                    if (ob != null && ob.Id != b.Id && ob.WorkerId == v.Id) { taken = true; break; }
+                }
+                if (taken) continue;
+                float d = SphericalMath.ArcDistance(v.Position, b.DoorPosition, _planet.Data.Radius);
+                if (d < bestDist) { bestDist = d; best = v; }
+            }
+            return best;
+        }
+
+        /// <summary>Stage 46 + 48: checks whether the settlement has the era-appropriate construction materials (Glass from L7+).</summary>
+        public static bool HasEraMaterials46(SettlementData s, int level)
+        {
+            if (s == null) return false;
+            var st = s.Stock;
+            if (level <= 2) return true;
+            if (level == 3) return st.Stone >= 10f;
+            if (level == 4) return st.Stone >= 18f;
+            if (level <= 6) return st.Brick >= 8f + (level - 5) * 2f && st.Stone >= 6f;
+            if (level <= 10) return st.Brick >= 10f + (level - 6) * 2f && st.Glass >= 4f + (level - 7) * 2f;
+            if (level <= 15) return st.Brick >= 14f + (level - 11) * 2f && st.Glass >= 8f + (level - 11) * 2f;
+            if (level <= 18) return st.Concrete >= 10f + (level - 16) * 4f && st.Steel >= 8f + (level - 16) * 3f && st.Glass >= 12f;
+            return st.Concrete >= 18f + (level - 19) * 5f && st.Steel >= 14f + (level - 19) * 4f && st.Glass >= 16f + (level - 19) * 4f;
+        }
+
+        /// <summary>Stage 46 + 48: consumes the era-appropriate construction materials when starting a residential build/upgrade.</summary>
+        public static bool TryConsumeEraMaterials46(SettlementData s, int level)
+        {
+            if (!HasEraMaterials46(s, level)) return false;
+            var st = s.Stock;
+            if (level == 3) { st.Stone -= 10f; return true; }
+            if (level == 4) { st.Stone -= 18f; return true; }
+            if (level <= 6) { st.Brick -= 8f + (level - 5) * 2f; st.Stone -= 6f; return true; }
+            if (level <= 10) { st.Brick -= 10f + (level - 6) * 2f; st.Glass -= 4f + (level - 7) * 2f; return true; }
+            if (level <= 15) { st.Brick -= 14f + (level - 11) * 2f; st.Glass -= 8f + (level - 11) * 2f; return true; }
+            if (level <= 18) { st.Concrete -= 10f + (level - 16) * 4f; st.Steel -= 8f + (level - 16) * 3f; st.Glass -= 12f; return true; }
+            if (level >= 19) { st.Concrete -= 18f + (level - 19) * 5f; st.Steel -= 14f + (level - 19) * 4f; st.Glass -= 16f + (level - 19) * 4f; return true; }
+            return true;
+        }
+
+        /// <summary>Stage 48: God gifts of era construction materials (0 brick, 1 glass, 2 steel, 3 concrete).</summary>
+        public bool GiftMaterial48(Vector3 dir, int kind, out string message)
+        {
+            var s = NearestSettlement(dir, 140f);
+            if (s == null) { message = "Поруч немає поселення"; return false; }
+            switch (kind)
+            {
+                case 0: s.Stock.Brick += 14f; message = "«" + s.Name + "» отримало божий дар: +14 цегли"; return true;
+                case 1: s.Stock.Glass += 12f; message = "«" + s.Name + "» отримало божий дар: +12 скла"; return true;
+                case 2: s.Stock.Steel += 12f; message = "«" + s.Name + "» отримало божий дар: +12 сталі"; return true;
+                default: s.Stock.Concrete += 14f; message = "«" + s.Name + "» отримало божий дар: +14 бетону"; return true;
+            }
+        }
+    }
+}

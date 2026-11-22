@@ -177,6 +177,7 @@ namespace VillageLife.Settlements
         bool Free34(SettlementRuntime rt, VillagerData o)
         {
             if (o == null || !o.Alive || o.IsCaptive || !CanWork(o) || IsBusyElsewhere(rt, o) || HasJob34(o.Id)) return false;
+            if (IsRoyalFamily42(o, rt.Data)) return false;   // Stage 47: royal family never assigned to workshops, markets or guard posts
             if (o.HoldUntil > _clock.State.TotalMinutes) return false;
             if (o.Action != ActionType.Idle && o.Action != ActionType.Wander && o.Action != ActionType.Rest && o.Action != ActionType.Socialize) return false;
             return !WorkShifts.IsRestTime(o, rt);
@@ -303,9 +304,16 @@ namespace VillageLife.Settlements
                 {
                     var v = FreeHand34(rt, s.Market34, -1);
                     if (v == null) return;
-                    var spot = StallPoint34(rt, i, -0.95f, 0f);
-                    _jobs34.Add(new Job34 { Kind = 2, VillagerId = v.Id, SettlementId = s.Id, Stall = i, A = spot, Look = StallPoint34(rt, i, 2f, 0f), Started = now, LastOrder = now });
+                    // Stage 44: merchant stands cleanly right behind the counter (-0.75f), facing shoppers (+2f)
+                    var spot = StallPoint34(rt, i, -0.75f, 0f);
+                    _jobs34.Add(new Job34 { Kind = 2, VillagerId = v.Id, SettlementId = s.Id, Stall = i, A = spot, Look = StallPoint34(rt, i, 2.2f, 0f), Started = now, LastOrder = now });
                     _brain.OrderMove(v, rt, spot);
+                }
+                else
+                {
+                    var seller = SellerAt34(s.Id, i);
+                    if (seller != null && seller.Alive && !VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(seller))
+                        HoldVillager(seller, 55f, StallPoint34(rt, i, 2.2f, 0f));
                 }
                 int buyers = _rng.NextDouble() < 0.5 ? 2 : 1;
                 for (int k = 0; k < buyers && budget > 0; k++)

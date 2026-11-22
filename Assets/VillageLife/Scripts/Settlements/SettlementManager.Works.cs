@@ -30,7 +30,7 @@ namespace VillageLife.Settlements
         /// <summary>Stage 13: how many animals the pasture holds before the villagers enlarge it (a barn adds room).</summary>
         public static int PastureCapacity(SettlementData s) =>
             8 + 7 * (s != null ? s.PastureLevel : 0) + (s != null && TechTree.HasBuilding(s, BuildingType.Barn) ? 8 : 0);
-        const float RoadWidth = 1.15f;
+        const float RoadWidth = 1.35f;
         const float InterVillageRoadMax = 230f;
 
         readonly Dictionary<int, GameObject> _pastureViews = new Dictionary<int, GameObject>();
@@ -251,7 +251,7 @@ namespace VillageLife.Settlements
             PrimitiveFactory.Create("Hay", PrimitiveType.Cylinder, go.transform, new Vector3(-2f, GroundY(-2f, -1.5f) + 0.45f, -1.5f), new Vector3(1.1f, 0.45f, 1.1f), hay);
             float ty = GroundY(2.2f, -0.8f);
             PrimitiveFactory.Create("Trough", PrimitiveType.Cube, go.transform, new Vector3(2.2f, ty + 0.25f, -0.8f), new Vector3(1.6f, 0.4f, 0.6f), post);
-            PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(2.2f, ty + 0.42f, -0.8f), new Vector3(1.4f, 0.06f, 0.45f), water);
+            PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(2.2f, ty + 0.465f, -0.8f), new Vector3(1.4f, 0.05f, 0.45f), water);
             // Stage 13: a bigger pasture gets more hay and a second trough
             for (int k = 1; k <= Mathf.Clamp(s.PastureLevel, 0, MaxPastureLevel); k++)
             {
@@ -263,7 +263,7 @@ namespace VillageLife.Settlements
             {
                 float t2y = GroundY(-pr * 0.4f, pr * 0.2f);
                 PrimitiveFactory.Create("Trough", PrimitiveType.Cube, go.transform, new Vector3(-pr * 0.4f, t2y + 0.25f, pr * 0.2f), new Vector3(1.6f, 0.4f, 0.6f), post);
-                PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(-pr * 0.4f, t2y + 0.42f, pr * 0.2f), new Vector3(1.4f, 0.06f, 0.45f), water);
+                PrimitiveFactory.Create("TroughWater", PrimitiveType.Cube, go.transform, new Vector3(-pr * 0.4f, t2y + 0.465f, pr * 0.2f), new Vector3(1.4f, 0.05f, 0.45f), water);
             }
             _pastureViews[s.Id] = go;
         }
@@ -377,7 +377,8 @@ namespace VillageLife.Settlements
             go.transform.localScale = Vector3.one;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = MaterialFactory.Get(stone ? new Color(0.55f, 0.53f, 0.50f) : new Color(0.52f, 0.41f, 0.28f), stone ? 0.2f : 0.05f);
+            // Stage 43: bright, unmistakable cobblestone grey so stone roads stand out cleanly on every terrain
+            mr.sharedMaterial = MaterialFactory.Get(new Color(0.76f, 0.77f, 0.78f), 0.28f);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             go.AddComponent<RoadMeshOwner>().Mesh = mesh;
             _roadViews[s.Id] = go;
@@ -401,24 +402,31 @@ namespace VillageLife.Settlements
                 bool skip = _planet.Data.IsWater(d) || SphericalMath.ArcDistance(d, s.Center, R) < square;   // Stage 25: long roads too start at the edge of the paving
                 if (!skip && !leg.Long)
                     foreach (var b in s.Buildings)
-                        if (b != null && b.Type != BuildingType.Farm && SphericalMath.ArcDistance(d, b.Position, R) < BuildingCatalog.Footprint(b.Type) * 0.7f) { skip = true; break; }
+                    {
+                        if (b == null) continue;
+                        float br = b.Type == BuildingType.Farm ? FieldHalf * 1.38f : BuildingCatalog.Footprint(b.Type) * 0.92f;
+                        if (SphericalMath.ArcDistance(d, b.Position, R) < br) { skip = true; break; }
+                    }
                 if (skip) { prev = -1; continue; }
                 Vector3 ahead = Vector3.Slerp(leg.A.normalized, leg.B.normalized, Mathf.Min(1f, f + 0.01f)).normalized;
                 Vector3 fwd = SphericalMath.ProjectTangent(ahead - d, d, Vector3.forward);
                 if (f >= 1f) fwd = SphericalMath.ProjectTangent(d - Vector3.Slerp(leg.A.normalized, leg.B.normalized, 0.99f), d, Vector3.forward);
                 Vector3 side = Vector3.Cross(d, fwd).normalized;
-                float wobble = leg.Long ? 0f : Mathf.Sin(f * 17f + leg.B.x * 40f) * 0.08f;
+                float wobble = leg.Long ? 0f : Mathf.Sin(f * 17f + leg.B.x * 40f) * 0.06f;
                 Vector3 l = SphericalMath.Rotate(d, side, (half + wobble) / R);
                 Vector3 r = SphericalMath.Rotate(d, -side, (half - wobble) / R);
                 Vector3 gl = FastGroundPoint(l);
                 Vector3 gr = FastGroundPoint(r);
                 Vector3 gc = FastGroundPoint(d);
                 Vector3 up = d;
-                float lift = 0.07f;
-                // keep the strip above the centre ground too (no sinking on convex slopes)
+                // Stage 43: higher lift + 3-point envelope so cobble roads never sink into uneven terrain triangles
+                float lift = 0.11f;
+                float hl = Vector3.Dot(gl - _planet.Center, up);
+                float hr = Vector3.Dot(gr - _planet.Center, up);
                 float hc = Vector3.Dot(gc - _planet.Center, up);
-                gl += up * (lift + Mathf.Max(0f, hc - Vector3.Dot(gl - _planet.Center, up)) * 0.5f);
-                gr += up * (lift + Mathf.Max(0f, hc - Vector3.Dot(gr - _planet.Center, up)) * 0.5f);
+                float maxH = Mathf.Max(hc, Mathf.Max(hl, hr));
+                gl += up * (lift + Mathf.Max(0f, maxH - hl) * 0.65f);
+                gr += up * (lift + Mathf.Max(0f, maxH - hr) * 0.65f);
                 int vi = verts.Count;
                 verts.Add(gl); verts.Add(gr);
                 normals.Add(up); normals.Add(up);

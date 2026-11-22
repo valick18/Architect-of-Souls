@@ -14,7 +14,13 @@ namespace VillageLife.Buildings
         // Fix pack 6B (appended at the end: saves store the type as an int)
         School,
         // Stage 27: a fenced garden where the villagers plant fruit trees
-        Garden }
+        Garden,
+        // Stage 41: chicken/duck coop and ruling family castle
+        Coop, Castle,
+        // Stage 46: era construction material extraction & manufacturing buildings
+        ClayPit, Brickworks, SandQuarry, Glassworks, SteelMill, ConcretePlant,
+        // Stage 48: wood storage yard, visual material yard, and coastal shipyard
+        WoodYard, MaterialYard, Shipyard }
 
     /// <summary>Static building rules (cost, work, beds, upgrades). Hut -> wooden house -> stone house (masonry).</summary>
     public static class BuildingCatalog
@@ -28,7 +34,11 @@ namespace VillageLife.Buildings
                 case BuildingType.Well: return "Колодязь";
                 case BuildingType.Pen: return "Загін для худоби";
                 case BuildingType.Watchtower: return "Вартова вежа";
-                case BuildingType.Workshop: return "Майстерня";
+                case BuildingType.Workshop:
+                    return level >= 4 ? "Сучасний виробничий центр"
+                         : level == 3 ? "Механічна мануфактура"
+                         : level == 2 ? "Кам'яна майстерня"
+                         : "Дерев'яна майстерня";
                 case BuildingType.Granary: return "Комора";
                 case BuildingType.Shrine: return "Церква";   // Stage 31: the sanctuary is a church (was «Святилище»)
                 case BuildingType.Smithy: return "Кузня";
@@ -44,8 +54,42 @@ namespace VillageLife.Buildings
                 case BuildingType.Apiary: return "Пасіка";
                 case BuildingType.Pantry: return "Сушарня й варильня";
                 case BuildingType.Barn: return "Хлів";
+                case BuildingType.Coop: return "Курник";
+                case BuildingType.Castle: return "Замок";
+                case BuildingType.ClayPit: return "Глиняний кар'єр";
+                case BuildingType.Brickworks: return "Цегельня";
+                case BuildingType.SandQuarry: return "Піщаний кар'єр";
+                case BuildingType.Glassworks: return "Склозавод";
+                case BuildingType.SteelMill: return "Сталеварня";
+                case BuildingType.ConcretePlant: return "Бетонний завод";
+                case BuildingType.WoodYard: return "Склад дров";
+                case BuildingType.MaterialYard: return "Склад матеріалів";
+                case BuildingType.Shipyard: return "Верф";
             }
-            return level >= 3 ? "Кам'яний будинок" : level >= 2 ? "Дерев'яний будинок" : "Хатина";
+            switch (level)
+            {
+                case 1: return "Хатина";
+                case 2: return "Дерев'яний будинок";
+                case 3: return "Кам'яний будинок";
+                case 4: return "Фахверкова садиба";
+                case 5: return "Хата з верандою";
+                case 6: return "Міська кам'яниця";
+                case 7: return "Купецький особняк";
+                case 8: return "Шляхетська вілла";
+                case 9: return "Велика резиденція";
+                case 10: return "Барокова садиба";
+                case 11: return "Класицистичний маєток";
+                case 12: return "Прибутковий дім";
+                case 13: return "Вікторіанський особняк";
+                case 14: return "Цегляний квартальний дім";
+                case 15: return "Будинок Модерн";
+                case 16: return "Арт-Деко висотка";
+                case 17: return "Модерністський дім";
+                case 18: return "Сучасний житловий комплекс";
+                case 19: return "Еко-вежа з садом";
+                case 20: return "Панорамна резиденція";
+                default: return level >= 21 ? "Скляний хмарочос" : "Хатина";
+            }
         }
 
         public static float WoodCost(BuildingType t, int level)
@@ -73,8 +117,20 @@ namespace VillageLife.Buildings
                 case BuildingType.Apiary: return 12f;
                 case BuildingType.Pantry: return 16f;
                 case BuildingType.Barn: return 22f;
+                case BuildingType.Coop: return 12f;
+                case BuildingType.Castle: return 65f;
+                case BuildingType.ClayPit: return 12f;
+                case BuildingType.Brickworks: return 22f;
+                case BuildingType.SandQuarry: return 12f;
+                case BuildingType.Glassworks: return 24f;
+                case BuildingType.SteelMill: return 32f;
+                case BuildingType.ConcretePlant: return 34f;
+                case BuildingType.WoodYard: return 10f;
+                case BuildingType.MaterialYard: return 18f;
+                case BuildingType.Shipyard: return 36f;
             }
-            return level >= 3 ? 28f : level >= 2 ? 22f : 10f;
+            if (level >= 5) return 36f + (level - 4) * 5f;
+            return level >= 4 ? 36f : level >= 3 ? 28f : level >= 2 ? 22f : 10f;
         }
 
         public static float WorkMinutes(BuildingType t, int level)
@@ -102,27 +158,62 @@ namespace VillageLife.Buildings
                 case BuildingType.Apiary: return 150f;
                 case BuildingType.Pantry: return 220f;
                 case BuildingType.Barn: return 280f;
+                case BuildingType.Coop: return 160f;
+                case BuildingType.Castle: return 720f;
+                case BuildingType.ClayPit: return 180f;
+                case BuildingType.Brickworks: return 280f;
+                case BuildingType.SandQuarry: return 180f;
+                case BuildingType.Glassworks: return 300f;
+                case BuildingType.SteelMill: return 380f;
+                case BuildingType.ConcretePlant: return 400f;
+                case BuildingType.WoodYard: return 140f;
+                case BuildingType.MaterialYard: return 220f;
+                case BuildingType.Shipyard: return 420f;
             }
-            return level >= 3 ? 380f : level >= 2 ? 300f : 160f;
+            if (level >= 5) return 480f + (level - 4) * 45f;
+            return level >= 4 ? 480f : level >= 3 ? 380f : level >= 2 ? 300f : 160f;
         }
 
         /// <summary>Stage 23: a home is for one family: husband, wife and their children, at most five people.</summary>
         public const int HouseCapacity = 5;
 
-        public static int Beds(BuildingType t, int level) => t != BuildingType.Hut ? 0 : HouseCapacity;
+        public static int Beds(BuildingType t, int level)
+        {
+            if (t == BuildingType.Castle) return 10;
+            if (t != BuildingType.Hut) return 0;
+            if (level <= 3) return HouseCapacity;
+            if (level == 4) return 6;
+            if (level <= 11) return 6 + (level - 4);
+            if (level <= 17) return 13 + (level - 11) * 2;
+            return 25 + (level - 17) * 3;   // up to 37 beds for level 21 skyscraper
+        }
 
         /// <summary>Highest level reachable without knowing the settlement (hut: wooden house). Kept for old callers.</summary>
         public static int MaxLevel(BuildingType t) => t == BuildingType.Hut ? 2 : 1;
 
-        /// <summary>Highest level this settlement can build (hut: stone house with masonry).</summary>
+        /// <summary>Stage 45: Highest residential level this settlement can build (1..21) based on researched technologies.</summary>
         public static int MaxLevel(BuildingType t, Settlements.SettlementData s)
         {
+            if (t == BuildingType.Workshop)
+            {
+                if (Technologies.TechTree.Has(s, Technologies.TechId.ConcreteTech)) return 4;
+                if (Technologies.TechTree.Has(s, Technologies.TechId.Steelmaking)) return 3;
+                if (Technologies.TechTree.Has(s, Technologies.TechId.Brickmaking) || Technologies.TechTree.Has(s, Technologies.TechId.Masonry)) return 2;
+                return 1;
+            }
             if (t != BuildingType.Hut) return 1;
+            if (Technologies.TechTree.Has(s, Technologies.TechId.Skyscrapers)) return 21;
+            if (Technologies.TechTree.Has(s, Technologies.TechId.Modernism)) return 18;
+            if (Technologies.TechTree.Has(s, Technologies.TechId.Industrialization)) return 16;
+            if (Technologies.TechTree.Has(s, Technologies.TechId.Classicism)) return 13;
+            if (Technologies.TechTree.Has(s, Technologies.TechId.RenaissanceArt)) return 10;
+            if (Technologies.TechTree.Has(s, Technologies.TechId.UrbanPlanning)) return 7;
+            if (Technologies.TechTree.Has(s, Technologies.TechId.GrandArchitecture)) return 4;
             return Technologies.TechTree.Has(s, Technologies.TechId.Masonry) ? 3 : 2;
         }
 
         /// <summary>Absolute model limit (used by StartUpgrade; callers gate by technology).</summary>
-        public static int HardMaxLevel(BuildingType t) => t == BuildingType.Hut ? 3 : 1;
+        public static int HardMaxLevel(BuildingType t) => t == BuildingType.Hut ? 21 : t == BuildingType.Workshop ? 4 : 1;
 
         /// <summary>True when the settlement knows a technology that unlocks this building type.</summary>
         public static bool Unlocked(BuildingType t, Settlements.SettlementData s)
@@ -146,6 +237,17 @@ namespace VillageLife.Buildings
                 case BuildingType.Apiary: return Technologies.TechTree.Has(s, Technologies.TechId.Beekeeping);
                 case BuildingType.Pantry: return Technologies.TechTree.Has(s, Technologies.TechId.Preserving);
                 case BuildingType.Barn: return Technologies.TechTree.Has(s, Technologies.TechId.Herding) || Technologies.TechTree.Has(s, Technologies.TechId.Taming);
+                case BuildingType.Coop: return Technologies.TechTree.Has(s, Technologies.TechId.Poultry) || Technologies.TechTree.Has(s, Technologies.TechId.Taming);
+                case BuildingType.Castle: return Technologies.TechTree.Has(s, Technologies.TechId.Castlecraft) || Technologies.TechTree.EraOf(s) >= 3;
+                case BuildingType.ClayPit:
+                case BuildingType.Brickworks: return Technologies.TechTree.Has(s, Technologies.TechId.Brickmaking);
+                case BuildingType.SandQuarry:
+                case BuildingType.Glassworks: return Technologies.TechTree.Has(s, Technologies.TechId.Glassmaking);
+                case BuildingType.SteelMill: return Technologies.TechTree.Has(s, Technologies.TechId.Steelmaking);
+                case BuildingType.ConcretePlant: return Technologies.TechTree.Has(s, Technologies.TechId.ConcreteTech);
+                case BuildingType.WoodYard: return true;   // Stage 48: available right from the early stages
+                case BuildingType.MaterialYard: return Technologies.TechTree.Has(s, Technologies.TechId.Brickmaking) || Technologies.TechTree.Has(s, Technologies.TechId.Masonry);
+                case BuildingType.Shipyard: return Technologies.TechTree.Has(s, Technologies.TechId.Shipbuilding);
             }
             return true; // hut, storehouse, farm, well: the god may always order them (old behaviour)
         }
@@ -172,6 +274,16 @@ namespace VillageLife.Buildings
                 case BuildingType.Apiary: return "«Бджільництво»";
                 case BuildingType.Pantry: return "«Заготівля»";
                 case BuildingType.Barn: return "«Приручення тварин» або «Скотарство»";
+                case BuildingType.Coop: return "«Птахівництво» або «Приручення тварин»";
+                case BuildingType.Castle: return "«Замкове будівництво» (Епоха Середньовіччя)";
+                case BuildingType.ClayPit:
+                case BuildingType.Brickworks: return "«Цегельне виробництво»";
+                case BuildingType.SandQuarry:
+                case BuildingType.Glassworks: return "«Скловаріння»";
+                case BuildingType.SteelMill: return "«Сталеваріння»";
+                case BuildingType.ConcretePlant: return "«Виробництво бетону»";
+                case BuildingType.MaterialYard: return "«Кам'яна кладка» або «Цегельне виробництво»";
+                case BuildingType.Shipyard: return "«Кораблебудівництво»";
             }
             return "";
         }
@@ -202,8 +314,33 @@ namespace VillageLife.Buildings
                 case BuildingType.Apiary: return 3.2f;
                 case BuildingType.Pantry: return 2.8f;
                 case BuildingType.Barn: return 3.6f;
+                case BuildingType.Coop: return 2.4f;
+                case BuildingType.Castle: return 5.8f;
+                case BuildingType.ClayPit: return 3.0f;
+                case BuildingType.Brickworks: return 3.2f;
+                case BuildingType.SandQuarry: return 3.0f;
+                case BuildingType.Glassworks: return 3.2f;
+                case BuildingType.SteelMill: return 3.5f;
+                case BuildingType.ConcretePlant: return 3.6f;
+                case BuildingType.WoodYard: return 2.8f;
+                case BuildingType.MaterialYard: return 3.6f;
+                case BuildingType.Shipyard: return 3.8f;
             }
             return 2.8f;
+        }
+
+        /// <summary>Stage 46 + 48: human-readable era construction materials required beyond wood (Glass starts at L7+).</summary>
+        public static string EraMaterialSummary46(BuildingType t, int level)
+        {
+            if (t == BuildingType.Castle) return "камінь 20";
+            if (t != BuildingType.Hut || level <= 2) return "";
+            if (level == 3) return "камінь 10";
+            if (level == 4) return "камінь 18";
+            if (level <= 6) return "цегла " + (8 + (level - 5) * 2) + ", камінь 6";
+            if (level <= 10) return "цегла " + (10 + (level - 6) * 2) + ", скло " + (4 + (level - 7) * 2);
+            if (level <= 15) return "цегла " + (14 + (level - 11) * 2) + ", скло " + (8 + (level - 11) * 2);
+            if (level <= 18) return "бетон " + (10 + (level - 16) * 4) + ", сталь " + (8 + (level - 16) * 3) + ", скло 12";
+            return "бетон " + (18 + (level - 19) * 5) + ", сталь " + (14 + (level - 19) * 4) + ", скло " + (16 + (level - 19) * 4);
         }
 
         public static int MaxBuilders => 3;

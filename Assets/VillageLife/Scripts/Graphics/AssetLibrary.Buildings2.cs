@@ -204,9 +204,9 @@ namespace VillageLife.Graphics
             b.Beam(g0 + Vector3.up * 0.4f, g1 + Vector3.up * 0.4f, 0.04f, 4, plank);
             b.Beam(g0 + Vector3.up * 0.85f, g1 + Vector3.up * 0.85f, 0.04f, 4, plank);
             b.Beam(g1, g1 + Vector3.up * 0.95f, 0.05f, 4, plank);
-            // trough
+            // trough (Stage 48: water surface lifted 4cm above wood top to eliminate z-fighting)
             b.Box(new Vector3(-1.6f, 0.25f, 0.6f), new Vector3(0.5f, 0.4f, 1.5f), plank, plank);
-            b.Box(new Vector3(-1.6f, 0.43f, 0.6f), new Vector3(0.36f, 0.05f, 1.35f), water);
+            b.Box(new Vector3(-1.6f, 0.465f, 0.6f), new Vector3(0.36f, 0.05f, 1.35f), water);
             b.Beam(new Vector3(-1.85f, -0.1f, 0.0f), new Vector3(-1.85f, 0.1f, 0.0f), 0.06f, 4, post);
             b.Beam(new Vector3(-1.85f, -0.1f, 1.2f), new Vector3(-1.85f, 0.1f, 1.2f), 0.06f, 4, post);
             // hay stacks

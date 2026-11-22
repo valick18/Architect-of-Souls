@@ -92,6 +92,8 @@ namespace VillageLife.God
     public sealed class Trials : MonoBehaviour
     {
         public static Trials Instance { get; private set; }
+        /// <summary>Stage 48: optional player-chosen trial kind (-1 = random).</summary>
+        public static int PreferredKind48 = -1;
 
         const int MinDaysBetween = 4;
         const double DailyChance = 0.2;
@@ -162,6 +164,13 @@ namespace VillageLife.God
         {
             var s = _settlements.NearestSettlement(dir.normalized, 160f);
             if (s == null) { message = "Поруч немає поселення"; return false; }
+            if (PreferredKind48 >= 0 && PreferredKind48 <= (int)TrialKind.Wildfire)
+            {
+                var chosen = (TrialKind)PreferredKind48;
+                PreferredKind48 = -1;
+                if (ActiveFor(s.Id) != null) { message = "«" + s.Name + "» вже проходить випробування"; return false; }
+                return StartTrial(s, chosen, true, out message);
+            }
             return StartRandom(s, true, out message);
         }
 

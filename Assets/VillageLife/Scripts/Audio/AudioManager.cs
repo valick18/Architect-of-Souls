@@ -39,8 +39,8 @@ namespace VillageLife.Audio
         World.DayNightCycle _dayNight;
         SettlementManager _settlements;
 
-        AudioSource _wind, _birds, _crickets, _rain, _fire;
-        float _vWind, _vBirds, _vCrickets, _vRain, _vFire;
+        AudioSource _wind, _birds, _crickets, _rain, _fire, _cosmic54;
+        float _vWind, _vBirds, _vCrickets, _vRain, _vFire, _vCosmic54;
         AudioSource _musicA, _musicB;
         bool _musicFrontIsA = true;
         float _vMusic;
@@ -137,6 +137,7 @@ namespace VillageLife.Audio
             _crickets = MakeLoopSource("Amb_Crickets", _ambient[2]);
             _rain = MakeLoopSource("Amb_Rain", _ambient[3]);
             _fire = MakeLoopSource("Amb_Fire", _ambient[4]);
+            _cosmic54 = MakeLoopSource("Amb_Cosmic54", ProceduralAudio.CosmicAmbience54(Seed + 54));
 
             _musicA = MakeSource("Music_A", false, 0f);
             _musicB = MakeSource("Music_B", false, 0f);
@@ -328,6 +329,21 @@ namespace VillageLife.Audio
             float rain = _raining ? 1f : 0f;
 
             float k = MathUtil.Damp(AmbientSharpness, dt);
+            // Stage 54: during Universe Creation & Main Menu, mute earthly birds/wind/water and play serene cosmic ambience!
+            bool cosmicMode = VillageLife.UI.UniversePanel.Active || VillageLife.UI.MainMenuPanel.IsBlocking;
+            if (cosmicMode)
+            {
+                Mix(_wind, ref _vWind, 0f, k);
+                Mix(_birds, ref _vBirds, 0f, k);
+                Mix(_crickets, ref _vCrickets, 0f, k);
+                Mix(_rain, ref _vRain, 0f, k);
+                Mix(_fire, ref _vFire, 0f, MathUtil.Damp(4f, dt));
+                Mix(_cosmic54, ref _vCosmic54, _musicOn ? 0.38f : 0.14f, k);
+                if (_musicA != null) _musicA.volume = Mathf.Lerp(_musicA.volume, 0f, k);
+                if (_musicB != null) _musicB.volume = Mathf.Lerp(_musicB.volume, 0f, k);
+                return;
+            }
+            Mix(_cosmic54, ref _vCosmic54, 0f, k);
             Mix(_wind, ref _vWind, Mathf.Lerp(0.10f, 0.42f, high) + 0.08f * rain * nature, k);
             Mix(_birds, ref _vBirds, 0.22f * nature * day * (1f - 0.75f * rain), k);
             Mix(_crickets, ref _vCrickets, 0.16f * nature * night * (1f - 0.8f * rain), k);

@@ -504,12 +504,18 @@ namespace VillageLife.Settlements
             foreach (var j in _planting27) if (j.SettlementId == rt.Data.Id) busy++;
             if (busy >= 2) return;
             ResourceNode plot = null;
+            // Stage 53: if an unplanted Garden plot has waited without a gardener, let saplings sprout naturally so trees always grow in Gardens!
+            int sprouted = 0;
             foreach (var n in rt.Nodes)
             {
                 if (n == null || !FloraInfo.IsGarden(n.Flora) || n.Growth >= 0f) continue;
                 bool taken = false;
                 foreach (var j in _planting27) if (j.NodeId == n.Id) { taken = true; break; }
-                if (!taken) { plot = n; break; }
+                if (!taken)
+                {
+                    if (plot == null) plot = n;
+                    else if (sprouted < 1) { n.Growth = 0.08f; n.Amount = 2f; sprouted++; }
+                }
             }
             if (plot == null) return;
             float R = _planet.Data.Radius;
@@ -546,7 +552,7 @@ namespace VillageLife.Settlements
                     _planting27.RemoveAt(i);
                     continue;
                 }
-                if (SphericalMath.ArcDistance(v.Position, n.Position, R) <= 1.9f)
+                if (SphericalMath.ArcDistance(v.Position, n.Position, R) <= 2.9f)
                 {
                     n.Growth = 0.02f;
                     HoldVillager(v, 40f, n.Position);

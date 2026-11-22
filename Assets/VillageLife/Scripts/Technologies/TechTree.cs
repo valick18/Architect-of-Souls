@@ -17,7 +17,15 @@ namespace VillageLife.Technologies
         // Stage 21
         Viticulture, Winemaking, Waterwheel,
         // Stage 27
-        Orchards
+        Orchards,
+        // Stage 41: new eras, poultry coops, warrior armor, castles and grand manors
+        Poultry, Armorsmithing, Castlecraft, GrandArchitecture,
+        // Stage 45: 21-tier residential architecture progression up to modern glass skyscrapers
+        UrbanPlanning, RenaissanceArt, Classicism, Industrialization, Modernism, Skyscrapers,
+        // Stage 46: era construction materials & industrial production chains
+        Brickmaking, Glassmaking, Steelmaking, ConcreteTech,
+        // Stage 48: shipbuilding & overseas colonization
+        Shipbuilding
     }
 
     public sealed class TechDef
@@ -97,8 +105,55 @@ namespace VillageLife.Technologies
             Add(TechId.Waterwheel, "Водяне колесо", "Сила річки на жорнах.", "Відкриває водяний млин біля води: меле швидше за вітряк.", 75f, TechId.Milling);
 
             Add(TechId.Orchards, "Садівництво", "Щеплення й догляд за деревами.", "Відкриває сади: люди висаджують яблуні, груші, вишні, сливи й горіхи, а ті щороку родять.", 55f, TechId.Gardening);   // Stage 27
+            Add(TechId.Poultry, "Птахівництво", "Курники й гнізда для птиці.", "Відкриває курник: кури й качки живуть у курнику й дають більше яєць.", 45f, TechId.Taming);
+            Add(TechId.Armorsmithing, "Ковальство обладунків", "Шоломи, лати й щити для війська.", "У кузнях і майстернях кують обладунки, які воїни носять у походах і битвах.", 140f, TechId.Iron, TechId.Warfare);
+            Add(TechId.Castlecraft, "Замкове будівництво", "Кам'яні башти й цитадель князя.", "Відкриває замок для головної сім'ї (від 30 мешканців).", 190f, TechId.Fortification, TechId.Law);
+            Add(TechId.GrandArchitecture, "Велична архітектура", "Двоповерхові садиби й висока культура.", "Кам'яні будинки можна покращити до садиб, жителі носять вишукане вбрання.", 230f, TechId.Castlecraft, TechId.Philosophy);
+            // Stage 45: residential architecture progression (levels 5..21)
+            Add(TechId.UrbanPlanning, "Містобудування", "Квартали, кам'яниці та купецькі особняки.", "Відкриває житло 5–7 рівнів: хата з верандою, кам'яниця, купецький особняк.", 260f, TechId.GrandArchitecture, TechId.Currency);
+            Add(TechId.RenaissanceArt, "Ренесанс і Палаццо", "Шляхетні вілли, бароко й малі палаци.", "Відкриває житло 8–10 рівнів: шляхетська вілла, велика резиденція, барокова садиба.", 310f, TechId.UrbanPlanning, TechId.Astronomy);
+            Add(TechId.Classicism, "Класицизм і цегла", "Портики, прибуткові доми й вікторіанський стиль.", "Відкриває житло 11–13 рівнів: класицистичний маєток, прибутковий дім, вікторіанський особняк.", 360f, TechId.RenaissanceArt, TechId.Mathematics);
+            Add(TechId.Industrialization, "Індустріалізація", "Багатоповерхові цегляні будинки, модерн і арт-деко.", "Відкриває житло 14–16 рівнів: квартальний дім, модерн, арт-деко висотка.", 420f, TechId.Classicism, TechId.Iron);
+            Add(TechId.Modernism, "Модернізм", "Бетон, скло, панорамні балкони й сучасні комплекси.", "Відкриває житло 17–18 рівнів: модерністський дім і сучасний житловий комплекс.", 490f, TechId.Industrialization);
+            Add(TechId.Skyscrapers, "Еко-архітектура і хмарочоси", "Вертикальні сади та скляні хмарочоси-резиденції.", "Відкриває житло 19–21 рівнів: еко-вежа, панорамна резиденція, скляний хмарочос.", 580f, TechId.Modernism);
+            // Stage 46: era construction material chains (Clay->Brick, Sand->Glass, Steel, Concrete)
+            Add(TechId.Brickmaking, "Цегельне виробництво", "Видобуток глини та випалювання цегли в печах.", "Відкриває глиняний кар'єр і цегельню. Цегла потрібна для будинків 5+ рівнів.", 105f, TechId.Masonry, TechId.Pottery);
+            Add(TechId.Glassmaking, "Скловаріння", "Добування кварцового піску й плавлення прозорого скла.", "Відкриває піщаний кар'єр і склозавод. Скло потрібне для сучасніших будинків і вітражів.", 150f, TechId.Brickmaking, TechId.Bronze);
+            Add(TechId.Steelmaking, "Сталеваріння", "Доменні печі та виплавка міцних сталевих балок.", "Відкриває сталеварню. Сталь потрібна для висоток і хмарочосів.", 340f, TechId.Iron, TechId.Classicism);
+            Add(TechId.ConcreteTech, "Виробництво бетону", "Змішування каменю, піску й глини у монолітний бетон.", "Відкриває бетонний завод. Бетон потрібен для модерністських будинків і хмарочосів.", 440f, TechId.Industrialization, TechId.Brickmaking);
+            Add(TechId.Shipbuilding, "Кораблебудівництво", "Верфі, вітрильні судна й морські експедиції.", "Відкриває верф на березі: люди будують кораблі, пливуть морями й засновують нові заморські поселення.", 175f, TechId.Cartography, TechId.Construction);
 
             foreach (var d in All) d.Tier = TierOf(d, 0);
+        }
+
+        /// <summary>Civilization era of a settlement (0 Stone Age .. 7 Modern Skyscraper Era).</summary>
+        public static int EraOf(SettlementData s)
+        {
+            if (s == null || s.Techs == null) return 0;
+            int n = s.Techs.Count;
+            if (Has(s, TechId.Skyscrapers) || Has(s, TechId.Modernism)) return 7;
+            if (Has(s, TechId.Industrialization)) return 6;
+            if (Has(s, TechId.Classicism) || Has(s, TechId.RenaissanceArt)) return 5;
+            if (Has(s, TechId.GrandArchitecture) || n >= 38) return 4;
+            if (Has(s, TechId.Castlecraft) || Has(s, TechId.Iron) || n >= 26) return 3;
+            if (Has(s, TechId.Bronze) || Has(s, TechId.Masonry) || n >= 15) return 2;
+            if (Has(s, TechId.Construction) || Has(s, TechId.Farming) || n >= 5) return 1;
+            return 0;
+        }
+
+        public static string EraName(int era)
+        {
+            switch (era)
+            {
+                case 0: return "Кам'яна доба";
+                case 1: return "Раннє поселення";
+                case 2: return "Бронзова доба";
+                case 3: return "Середньовіччя";
+                case 4: return "Епоха Князівства";
+                case 5: return "Ренесанс і Просвітництво";
+                case 6: return "Індустріальна доба";
+                default: return "Сучасна епоха";
+            }
         }
 
         static void Add(TechId id, string name, string desc, string effect, float cost, params TechId[] requires) =>
