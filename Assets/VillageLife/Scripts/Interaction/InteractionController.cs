@@ -91,6 +91,13 @@ namespace VillageLife.Interaction
         void Update()
         {
             if (_camera == null) return;
+            if (VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife)
+            {
+                HoverText = null;
+                _pressing = false;
+                _dragging = false;
+                return;
+            }
             if (SelectedAnimal != null && (SelectedAnimal.Data == null || !SelectedAnimal.Data.Alive || SelectedAnimal.Data.State == AnimalState.Dead)) SelectedAnimal = null;   // Stage 25
             if (Possession.PossessionController.Instance != null && Possession.PossessionController.Instance.IsActive)
             {
@@ -107,7 +114,7 @@ namespace VillageLife.Interaction
             bool overUi = UiBlocker.IsPointerOverUi;
             UpdateHover(pos, overUi);
 
-            // Stage 28: «Розширити плато» paints with the left button held (no camera drag while the brush is active)
+            // Stage 28 + 67: continuous hold-LMB brush painting for Plateau AND all landscape/climate tools!
             if (Mode == InteractionMode.GodPower && ActivePower == GodPower.Plateau && _god != null)
             {
                 if (InputService.LeftPressed && !overUi && GroundUnder(pos, out var g0)) _god.PlateauBegin(_planet.DirectionOf(g0));
@@ -122,6 +129,17 @@ namespace VillageLife.Interaction
                 if (InputService.RightPressed && !overUi) RightClick(pos);
                 return;
             }
+            if (Mode == InteractionMode.GodPower && _god != null && GodPowers.IsLandscapeBrush67(ActivePower))
+            {
+                if (InputService.LeftPressed && !overUi && GroundUnder(pos, out var b0)) _god.LandscapeBrushBegin67(ActivePower, _planet.DirectionOf(b0));
+                else if (_god.BrushStroking67 && InputService.LeftHeld && GroundUnder(pos, out var b1)) _god.LandscapeBrushDrag67(ActivePower, _planet.DirectionOf(b1));
+                if (_god.BrushStroking67 && !InputService.LeftHeld) _god.LandscapeBrushEnd67();
+                _pressing = false;
+                _dragging = false;
+                if (InputService.RightPressed && !overUi) RightClick(pos);
+                return;
+            }
+            if (_god != null && _god.BrushStroking67) _god.LandscapeBrushEnd67();
 
             if (InputService.LeftPressed && !overUi)
             {
@@ -169,6 +187,28 @@ namespace VillageLife.Interaction
             if (InputService.Pressed(GameAction.CreateLife))
             {
                 if (Mode == InteractionMode.CreateLife) CancelCreateLife(); else BeginCreateLife();
+            }
+            // Stage 67: press G while an animal is selected (or currently possessed) to possess / exit the animal just like villagers!
+            if (Mode == InteractionMode.Normal && InputService.Pressed(GameAction.Possess) && Selected == null)
+            {
+                var am = VillageLife.Animals.AnimalManager.Instance;
+                if (am != null)
+                {
+                    if (am.PossessedAnimalId48 >= 0)
+                    {
+                        am.PossessedAnimalId48 = -1;
+                        Notifications.Post("Ви залишили тіло тварини");
+                    }
+                    else if (SelectedAnimal != null && SelectedAnimal.Data != null && SelectedAnimal.Data.Alive)
+                    {
+                        am.TogglePossessAnimal48(SelectedAnimal.Data);
+                        if (am.PossessedAnimalId48 == SelectedAnimal.Data.Id)
+                        {
+                            FocusOnSelectedAnimal();
+                            Notifications.Post("Ви вселилися у тварину: " + SelectedAnimal.Data.Name + " (WASD — рух, G або Esc — вийти)");
+                        }
+                    }
+                }
             }
             if (InputService.Pressed(GameAction.Cancel))
             {
@@ -287,7 +327,7 @@ namespace VillageLife.Interaction
 
         VillagerView VillagerUnder(Vector2 screenPos) => PickUnder<VillagerView>(screenPos, null);
 
-        /// <summary>Stage 52: raycast + 26px screen-space fallback so any visible animal can be reliably clicked and possessed.</summary>
+        /// <summary>Stage 52 + 67: raycast + generous 44px screen-space fallback so ANY visible animal selects cleanly on click.</summary>
         AnimalView AnimalUnder52(Vector2 screenPos)
         {
             var hit = PickUnder<AnimalView>(screenPos, null);
@@ -295,12 +335,12 @@ namespace VillageLife.Interaction
             var am = VillageLife.Animals.AnimalManager.Instance;
             if (am == null || _camera == null || _camera.Cam == null) return null;
             AnimalView best = null;
-            float bestSqr = 28f * 28f;
+            float bestSqr = 44f * 44f;
             foreach (var av in am.ActiveViews52)
             {
                 if (av == null || av.Data == null || !av.Data.Alive || !av.gameObject.activeInHierarchy) continue;
-                Vector3 sp = _camera.Cam.WorldToScreenPoint(av.transform.position + av.transform.up * 0.4f);
-                if (sp.z <= 0f) continue;
+                Vector3 sp = _camera.Cam.WorldToScreenPoint(av.transform.position + av.transform.up * 0.45f);
+                if (sp.z <= 0f || sp.z > AnimalView.HideDistance) continue;
                 float dx = sp.x - screenPos.x, dy = sp.y - screenPos.y;
                 float d2 = dx * dx + dy * dy;
                 if (d2 < bestSqr) { bestSqr = d2; best = av; }
@@ -308,31 +348,74 @@ namespace VillageLife.Interaction
             return best;
         }
 
+        float _hoverTimer68;
+        Vector2 _lastHoverPos68;
+
         void UpdateHover(Vector2 pos, bool overUi)
         {
+            if (overUi || _camera.Level == ZoomLevel.Planet) { HoverText = null; return; }
+            _hoverTimer68 -= Time.unscaledDeltaTime;
+            if (_hoverTimer68 > 0f && (pos - _lastHoverPos68).sqrMagnitude < 36f) return;
+            _hoverTimer68 = 0.09f;
+            _lastHoverPos68 = pos;
             HoverText = null;
-            if (overUi || _camera.Level == ZoomLevel.Planet) return;
             var skip = Carried;
-            var v = PickUnder<VillagerView>(pos, skip);
-            if (v != null && Carried == null)
+
+            // Stage 68: Single raycast pass for Villager, Animal, Building, Cemetery, and ResourceNode (replaces 5 separate 100,000m raycasts per frame!)
+            Ray ray = _camera.Cam.ScreenPointToRay(pos);
+            int n = Physics.RaycastNonAlloc(ray, _hits, 100000f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+            VillagerView bestV = null; float distV = float.MaxValue;
+            AnimalView bestA = null; float distA = float.MaxValue;
+            BuildingView bestB = null; float distB = float.MaxValue;
+            CemeteryView bestC = null; float distC = float.MaxValue;
+            ResourceNodeView bestR = null; float distR = float.MaxValue;
+            for (int i = 0; i < n; i++)
             {
-                HoverText = v.Data.FullName + " · " + ActionInfo.Describe(v.Data) + (v.Data.Pregnant ? " · вагітна" : "") +   // Fix pack 6
+                var col = _hits[i].collider;
+                if (col == null) continue;
+                float d = _hits[i].distance;
+                if (d < distV)
+                {
+                    var vv = col.GetComponentInParent<VillagerView>();
+                    if (vv != null && (skip == null || vv.gameObject != skip.gameObject)) { bestV = vv; distV = d; continue; }
+                }
+                if (d < distA)
+                {
+                    var av = col.GetComponentInParent<AnimalView>();
+                    if (av != null && av.Data != null && av.Data.Alive) { bestA = av; distA = d; continue; }
+                }
+                if (d < distB)
+                {
+                    var bv = col.GetComponentInParent<BuildingView>();
+                    if (bv != null && (skip == null || bv.gameObject != skip.gameObject)) { bestB = bv; distB = d; continue; }
+                }
+                if (d < distC)
+                {
+                    var cv = col.GetComponentInParent<CemeteryView>();
+                    if (cv != null && (skip == null || cv.gameObject != skip.gameObject)) { bestC = cv; distC = d; continue; }
+                }
+                if (d < distR)
+                {
+                    var rv = col.GetComponentInParent<ResourceNodeView>();
+                    if (rv != null && (skip == null || rv.gameObject != skip.gameObject)) { bestR = rv; distR = d; }
+                }
+            }
+
+            if (bestV != null && Carried == null)
+            {
+                HoverText = bestV.Data.FullName + " · " + ActionInfo.Describe(bestV.Data) + (bestV.Data.Pregnant ? " · вагітна" : "") +   // Fix pack 6
                             (ContextMenuRequested != null ? "  (перетягніть, щоб дати роботу; ПКМ: накази)" : "  (перетягніть, щоб дати роботу)");
                 return;
             }
-            var an = PickUnder<AnimalView>(pos, skip);   // Stage 25: animal hover text
-            if (an != null && an.Data != null && an.Data.Alive)
+            if (bestA != null)
             {
-                var ad = an.Data;
-                HoverText = ad.Name + (ad.Tame ? " (свійська)" : " (дика)") + " · здоров'я " + Mathf.RoundToInt(ad.Health) + "/" + Mathf.RoundToInt(ad.MaxHealth) + " · клацніть, щоб дізнатися більше";
+                var ad = bestA.Data;
+                HoverText = ad.Name + (ad.Tame ? " (свійська)" : " (дика)") + " · здоров'я " + Mathf.RoundToInt(ad.Health) + "/" + Mathf.RoundToInt(ad.MaxHealth) + " · ЛКМ: обрати · G: вселитися";
                 return;
             }
-            var b = PickUnder<BuildingView>(pos, skip);
-            if (b != null) { HoverText = b.Describe(); return; }
-            var cem = PickUnder<CemeteryView>(pos, skip);   // Stage 16
-            if (cem != null) { HoverText = "Кладовище: клацніть, щоб побачити похованих"; return; }
-            var r = PickUnder<ResourceNodeView>(pos, skip);
-            if (r != null) HoverText = r.Describe();
+            if (bestB != null) { HoverText = bestB.Describe(); return; }
+            if (bestC != null) { HoverText = "Кладовище: клацніть, щоб побачити похованих"; return; }
+            if (bestR != null) HoverText = bestR.Describe();
         }
 
         // ---------- god's hand ----------
@@ -444,15 +527,17 @@ namespace VillageLife.Interaction
             if (b != null) SelectedAnimal = null;   // Stage 25
         }
 
-        /// <summary>Stage 25: selects an animal (null clears). Selecting one deselects the villager and the building.</summary>
+        /// <summary>Stage 25 + 67: selects an animal (null clears) and toggles its 3D selection ring.</summary>
         public void SelectAnimal(AnimalView a)
         {
+            if (SelectedAnimal != null && SelectedAnimal != a) SelectedAnimal.SetSelected67(false);
             if (a != null)
             {
                 Select(null);
                 SelectedBuilding = null;
             }
             SelectedAnimal = a;
+            if (SelectedAnimal != null) SelectedAnimal.SetSelected67(true);
         }
 
         /// <summary>Stage 25: the camera follows the selected animal.</summary>

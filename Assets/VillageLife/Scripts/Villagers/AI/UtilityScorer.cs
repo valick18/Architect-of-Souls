@@ -106,7 +106,7 @@ namespace VillageLife.Villagers.AI
             outward.Normalize();
             Vector3 side = Vector3.Cross(up, outward).normalized;
             int s = Mathf.Abs(seed);
-            float d = teacher ? 0.7f : 0.8f + (s % 3) * 0.35f;   // Stage 34: at the door; the lesson itself is inside (BuildingView.TrySchoolSeat34)
+            float d = teacher ? 1.5f : 2.1f + (s % 3) * 0.45f;   // Stage 68: safely outside the school walls & footprint so children never get blocked 0.4m from the door
             float l = teacher ? 0.5f : ((s % 5) - 2) * 0.4f;
             Vector3 p = (up + (outward * d + side * l) * (1f / _planet.Radius)).normalized;
             return _planet.IsWater(p) ? up : p;
@@ -509,7 +509,7 @@ namespace VillageLife.Villagers.AI
             foreach (var res in HarvestTypes)
             {
                 bool wood = res == ResourceType.Wood || res == ResourceType.Stone;
-                float need = res == ResourceType.Wood ? woodNeed : res == ResourceType.Stone ? Mathf.Max(stoneNeed * 1.15f, c.Stock.Stone < 35f ? 0.85f : stoneNeed) : foodNeed;
+                float need = res == ResourceType.Wood ? woodNeed : res == ResourceType.Stone ? Mathf.Max(stoneNeed * 1.15f, c.Stock.Stone < 35f ? 0.85f : stoneNeed) : Mathf.Max(foodNeed, 0.35f);
                 var cat = wood ? WorkCategory.Wood : WorkCategory.Food;
                 float skill = SkillInfo.SpeedFactor(v.SkillLevel(SkillInfo.ForResource(res)));
                 float s = s0 * (0.2f + 1.1f * need) * PriorityInfo.Multiplier(c.PriorityFor(cat)) * ProfessionBias(v, res) * skill;
@@ -517,6 +517,8 @@ namespace VillageLife.Villagers.AI
                 if (s <= best.Score) continue;
                 var node = c.FindNode(res, v.Position, c.Radius * 4f, v, true);
                 if (node == null) continue;
+                // Stage 68: strongly prioritize tending & harvesting farm fields so people visibly work on fields!
+                if (node.Crop >= 0) s *= (v.Profession == Profession.Gatherer ? 1.45f : 1.25f);
                 // Stage 17: nobody goes to a tree by the wolves' den unless brave, and nobody walks far in the dark
                 if (c.DangerAt(node.Position) > 0f && v.Traits.Bravery < 0.7f) continue;
                 if (night && SphericalMath.ArcDistance(node.Position, c.Camp, _planet.Radius) > darkReach) continue;
@@ -650,7 +652,7 @@ namespace VillageLife.Villagers.AI
             var ch = ActionChoice.None(ActionType.Study, v.Position);
             var stage = sp.StageOf(v.AgeYears);
             if (stage != LifeStage.Child && stage != LifeStage.Teen) return ch;
-            if (sp.IsInfant(v.AgeYears) || v.Sick || v.IsCaptive || VillagerBrain.HasUrgentNeed(v)) return ch;
+            if (v.AgeYears < 3f || sp.IsInfant(v.AgeYears) || v.Sick || v.IsCaptive || VillagerBrain.HasUrgentNeed(v)) return ch;
             if (!c.IsSchoolHours(v.Position) || c.IsNightAt(v.Position) || c.UnderAttack || c.IsFestival) return ch;
             if (v.Need(NeedType.Sleep) < 30f || v.Need(NeedType.Rest) < 25f || v.Need(NeedType.Safety) < 45f) return ch;
             var school = c.FindSchool(v.Position, c.Radius * 2.5f);
@@ -723,11 +725,13 @@ namespace VillageLife.Villagers.AI
             if (s0 <= 0f) return ch;
             float need = FoodShortage(c);
             float s;
-            if (hunter) s = s0 * (tech ? 1.5f : 1.1f) * (0.6f + 0.6f * need);
-            else if (tech && stage == LifeStage.Adult && need > 0.5f && v.Profession == Profession.None) s = s0 * need * (0.5f + 0.5f * v.Traits.Bravery);
+            // Stage 68: hunters actively hunt wild game; brave adults also hunt when food isn't overflowing!
+            if (hunter) s = s0 * (tech ? 1.85f : 1.35f) * (0.78f + 0.65f * need);
+            else if (tech && stage == LifeStage.Adult && (need > 0.25f || v.Traits.Bravery > 0.65f) && (v.Profession == Profession.None || v.Profession == Profession.Gatherer))
+                s = s0 * Mathf.Max(0.45f, need) * (0.55f + 0.55f * v.Traits.Bravery);
             else return ch;
             s *= PriorityInfo.Multiplier(c.PriorityFor(WorkCategory.Food));
-            var prey = c.NearestAnimal(v.Position, c.Radius * 4f, true, true);
+            var prey = c.NearestAnimal(v.Position, c.Radius * 6f, true, true);
             if (prey == null) return ch;
             ch.AnimalId = prey.Id;
             ch.Target = Approach(prey.Position, v.Position, HuntRange - 1f);
@@ -739,9 +743,10 @@ namespace VillageLife.Villagers.AI
         {
             var ch = ActionChoice.None(ActionType.Tame, v.Position);
             if (sp.StageOf(v.AgeYears) != LifeStage.Adult || v.Sick || !c.KnowsTech(TechId.Taming)) return ch;
+            bool horseTamer = v.Profession == Profession.HorseTamer;
             bool herder = v.Profession == Profession.Herder;
-            if (!herder && v.Profession != Profession.None && v.Profession != Profession.Hunter) return ch;
-            if (!herder && v.Traits.Friendliness < 0.62f) return ch;
+            if (!horseTamer && !herder && v.Profession != Profession.None && v.Profession != Profession.Hunter) return ch;
+            if (!horseTamer && !herder && v.Traits.Friendliness < 0.62f) return ch;
             int tame = c.TameAnimalCount;
             int cap = c.Population * 2 + 4;
             if (c.KnowsTech(TechId.Herding)) cap += cap / 2;
@@ -749,11 +754,15 @@ namespace VillageLife.Villagers.AI
             if (tame >= cap) return ch;
             float s0 = WorkFactor(v, c, sp);
             if (s0 <= 0f) return ch;
-            var a = c.FindTameable(v, c.Radius * 3f);
+            // Stage 68: HorseTamer («Коневод») specifically seeks out and tames wild horses!
+            AnimalData a = horseTamer && AnimalManager.Instance != null
+                ? AnimalManager.Instance.FindWildHorse68(v.Position, c.Radius * 6.5f)
+                : null;
+            if (a == null) a = c.FindTameable(v, c.Radius * 3f);
             if (a == null) return ch;
             ch.AnimalId = a.Id;
             ch.Target = Approach(a.Position, v.Position, TameGap);
-            ch.Score = s0 * (herder ? 1.2f : 0.35f) * (tame < 3 ? 1.3f : 1f);
+            ch.Score = s0 * (horseTamer ? 1.65f : herder ? 1.2f : 0.35f) * (tame < 3 ? 1.3f : 1f);
             return ch;
         }
 

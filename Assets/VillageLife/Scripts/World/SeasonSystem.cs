@@ -47,6 +47,21 @@ namespace VillageLife.World
             _settlements = settlements;
         }
 
+        /// <summary>Stage 68: immediately syncs seasonal terrain &amp; nature colors on save load so the planet never flashes 0.8s later!</summary>
+        public void SyncImmediately68()
+        {
+            if (_clock == null || _planet == null) return;
+            var t = _clock.State;
+            _lastSeason = t.Season;
+            _seasonInit = true;
+            int step = Mathf.FloorToInt(t.YearProgress * StepsPerYear) % StepsPerYear;
+            _step = step;
+            _timer = 0.8f;
+            float year = (step + 0.5f) / StepsPerYear;
+            ApplyTerrain(year, true);
+            ApplyNature(year, true);
+        }
+
         void Update()
         {
             using var perf = new PerfScope(PerfProbe.Seasons);   // Stage 30: profiling
@@ -60,10 +75,10 @@ namespace VillageLife.World
             }
             UpdateSnow(t);
             _timer -= Time.unscaledDeltaTime;
-            if (_timer > 0f) return;
-            _timer = 0.8f;
             int step = Mathf.FloorToInt(t.YearProgress * StepsPerYear) % StepsPerYear;
             bool force = step != _step;
+            if (!force && _timer > 0f) return;
+            _timer = 3.5f;
             _step = step;
             float year = (step + 0.5f) / StepsPerYear;
             ApplyTerrain(year, force);
@@ -106,8 +121,11 @@ namespace VillageLife.World
         }
 
         static bool IsGreen(Color c) => c.g > 0.14f && c.g > c.r * 0.88f && c.g > c.b * 1.08f;
-        static bool IsSnowTerrain49(Color c) => c.r > 0.72f && c.g > 0.76f && c.b > 0.80f;
-        static bool IsSeasonableTerrain(Color c) => (c.g > 0.14f && c.g > c.b * 1.04f && c.r < 0.86f) || IsSnowTerrain49(c);
+        // Stage 67: preserve God-cooled glacier frost (high blue relative to red) and God-warmed warm-ochre zones across seasons!
+        static bool IsLocalizedFrost67(Color c) => c.b > 0.86f && c.b - c.r > 0.09f;
+        static bool IsLocalizedWarm67(Color c) => c.r > 0.68f && c.g > 0.58f && c.b < 0.42f && c.r > c.g;
+        static bool IsSnowTerrain49(Color c) => c.r > 0.86f && c.g > 0.88f && c.b > 0.90f && !IsLocalizedFrost67(c);
+        static bool IsSeasonableTerrain(Color c) => !IsLocalizedFrost67(c) && !IsLocalizedWarm67(c) && ((c.g > 0.14f && c.g > c.b * 1.04f && c.r < 0.86f) || IsSnowTerrain49(c));
 
         /// <summary>Stage 43 + 49: vivid seasonal palette; polar snow melts into tundra/grass in warm summer.</summary>
         static Color Tint(Color c, float year, bool foliage, float coldness, int hash)
@@ -142,6 +160,18 @@ namespace VillageLife.World
         }
 
         // ---------------------------------------------------------------- applying
+
+        /// <summary>Stage 67: tints one newly rebuilt PlanetChunk synchronously so terrain editing NEVER flashes white/raw.</summary>
+        public void ApplyChunkImmediate67(PlanetChunk ch)
+        {
+            if (ch == null || ch.Renderer == null || _planet == null || _clock == null) return;
+            int step = _step >= 0 ? _step : (Mathf.FloorToInt(_clock.State.YearProgress * StepsPerYear) % StepsPerYear);
+            float year = (step + 0.5f) / StepsPerYear;
+            float cold = Coldness(ch.Renderer.bounds.center - _planet.Center);
+            _orig.Remove(ch.Renderer);
+            _applied.Remove(ch.Renderer);
+            Apply(ch.Renderer, year, false, cold, true);
+        }
 
         void ApplyTerrain(float year, bool force)
         {
@@ -186,6 +216,7 @@ namespace VillageLife.World
         void Apply(Renderer r, float year, bool foliage, float cold, bool force)
         {
             if (r == null) return;
+            if (!force && !Planet.CollidersDirty && _orig.ContainsKey(r)) return;
             var cur = r.sharedMaterials;
             bool known = _orig.TryGetValue(r, out var orig);
             if (known && _applied.TryGetValue(r, out var app) && !Same(cur, app)) known = false;   // rebuilt (terrain edit, regrowth)

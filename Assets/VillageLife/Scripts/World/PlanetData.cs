@@ -161,11 +161,17 @@ namespace VillageLife.World
             float lat01 = Mathf.Abs(dir.normalized.y);
             float t = Mathf.Lerp(_s.EquatorTemperature, _s.PoleTemperature, Mathf.Pow(lat01, 1.5f));
             t -= Mathf.Max(0f, elevation) * _s.LapseRatePerUnit;
-            if (!HasPending && _store.TileCount == 0) return t;
+            return t + TemperatureShiftAt67(dir);
+        }
+
+        /// <summary>Stage 67: strictly localized divine temperature shift at dir (0 outside climate brush).</summary>
+        public float TemperatureShiftAt67(Vector3 dir)
+        {
+            if (!HasPending && _store.TileCount == 0) return 0f;
             Vector3 u = dir.normalized;
             float shift = _store.Sum(TerrainEdit.KindTemperature, u, _s.Radius);
             if (HasPending) shift += PlanetEdits.Sum(Edits, TerrainEdit.KindTemperature, u, _s.Radius);
-            return t + Mathf.Clamp(shift, -PlanetEdits.MaxTemperatureShift, PlanetEdits.MaxTemperatureShift);
+            return Mathf.Clamp(shift, -PlanetEdits.MaxTemperatureShift, PlanetEdits.MaxTemperatureShift);
         }
 
         /// <summary>Seasonal temperature offset: opposite in the two hemispheres, peak in mid-summer.</summary>

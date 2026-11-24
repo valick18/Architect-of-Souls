@@ -39,11 +39,14 @@ namespace VillageLife.Settlements
         bool _roadsDirty;
         bool _terrainHooked;
 
+        int _clearGroundTick68;
+
         void HourlyVillageWorks(SettlementRuntime rt)
         {
             var s = rt.Data;
             if (!_terrainHooked && _planet != null) { _planet.TerrainChanged += (c, r) => _roadsDirty = true; _terrainHooked = true; }
-            ClearBuiltGround(rt);   // Stage 24: no trees in houses, fields, on the square; building sites are cleared
+            // Stage 68: throttle ClearBuiltGround so large 100+ settlements don't spend 75ms every game hour rescanning all trees!
+            if (_roadsDirty || ((_clearGroundTick68++ + s.Id) % 4 == 0)) ClearBuiltGround(rt);
             // ruins cleared
             foreach (var b in s.Buildings)
                 if (b != null && b.Burned && b.Progress01 >= 0.3f)
@@ -51,16 +54,18 @@ namespace VillageLife.Settlements
                     b.Burned = false;
                     Notifications.Post("«" + s.Name + "»: згарище розчищено, «" + b.Name + "» будують заново", b.Position);
                 }
-            // pasture
-            if (!s.HasPasture && (rt.TameAnimalCount > 0 || TechTree.Has(s, TechId.Herding)) && !PastureRebuildWaits(s))
+            // Stage 68 (report 224138): livestock pasture never pops out of thin air before a real Pen/Barn is built by builders!
+            bool hasBuiltPen = TechTree.HasBuilding(s, BuildingType.Pen) || TechTree.HasBuilding(s, BuildingType.Barn);
+            if (!s.HasPasture && hasBuiltPen && rt.TameAnimalCount > 0 && s.Stock.Wood >= 6f && !PastureRebuildWaits(s))
             {
                 // Fix pack 5: first a place with a walkable lane to every cemetery fence, else as before
                 if (FindFreeSpot(rt, rt.Radius * 0.9f, rt.Radius * 1.7f, PastureRadius + 1.5f, out var spot, d => PastureLaneFree(rt, d)) ||
                     FindFreeSpot(rt, rt.Radius * 0.9f, rt.Radius * 1.7f, PastureRadius + 1.5f, out spot))
                 {
+                    s.Stock.Wood = Mathf.Max(0f, s.Stock.Wood - 6f);
                     s.Pasture = spot;
                     s.HasPasture = true;
-                    Notifications.Post("«" + s.Name + "»: люди обгородили пасовище для худоби, тепер тварини не бродять між хатами", spot);
+                    Notifications.Post("«" + s.Name + "»: після зведення загону люди обгородили пасовище для худоби", spot);
                 }
             }
             // Stage 13: a big herd gets a bigger pasture (up to three times), the fence moves outwards
@@ -355,7 +360,10 @@ namespace VillageLife.Settlements
             if (_roadViews.TryGetValue(s.Id, out var oldGo) && oldGo != null) Destroy(oldGo);
             _roadViews.Remove(s.Id);
             if (!_roots.TryGetValue(s.Id, out var root) || root == null) return;
-            BuildPlaza(rt);   // Stage 24: the square round the fire, by the development of the village
+            BuildPlaza(rt);   // Stage 24: keep the campfire square
+            // Stage 67: settlement roads temporarily disabled because road strips rendered incorrectly on curved/uneven terrain
+            return;
+#pragma warning disable CS0162
             var legs = new List<RoadLeg>();
             CollectRoadLegs(rt, legs);
             if (legs.Count == 0) return;

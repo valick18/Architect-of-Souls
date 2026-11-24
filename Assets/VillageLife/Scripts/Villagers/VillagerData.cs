@@ -94,14 +94,30 @@ namespace VillageLife.Villagers
 
         // Social
         public List<Relationship> Relationships = new List<Relationship>();
-        /// <summary>Crimes and misdeeds known to the village (pranks caught, assaults, thefts, betrayals).</summary>
+        /// <summary>Crimes and misdeeds known to the village (pranks caught, quarrels, thefts, assaults).</summary>
         public int Misdeeds;
+        /// <summary>Stage 66: serious crimes only (thefts, sabotage, brutal assaults, maiming, murder). Only these can lead to exile or execution — never silly pranks!</summary>
+        public int SevereCrimes66;
+        /// <summary>Stage 67: detailed log of sins/crimes (e.g. exact murder victims) & good deeds, plus whether the sinner repented.</summary>
+        public List<string> SinLog67 = new List<string>();
+        public List<string> GoodLog67 = new List<string>();
+        public bool Repented67;
+        public int GoodDeedsSinceSin67;
+        /// <summary>Stage 68: unprovoked murders (each requires 10 good deeds to atone) and forgiven self-defense kills.</summary>
+        public int Murders68;
+        public int SelfDefenseKills68;
+        /// <summary>Stage 67: true while this villager is mounted on a tamed horse (HorseRiding tech).</summary>
+        [NonSerialized] public bool Mounted67;
         /// <summary>Enemies defeated in battle or fights.</summary>
         public int Victories;
         /// <summary>True for a villager who betrayed the home settlement and defected.</summary>
         public bool Defector;
-        /// <summary>Game minute of the last prank (runtime cooldown).</summary>
+        /// <summary>Game minute of the last prank/incident (runtime cooldown).</summary>
         [NonSerialized] public double LastMischiefMinutes;
+        /// <summary>Stage 64: cumulative conflict/stress tension (0..100). Brawls and crimes only happen after tension builds up!</summary>
+        public float ConflictTension64;
+        /// <summary>Stage 65: game day of last migration/exile so villagers never ping-pong between settlements.</summary>
+        public int LastMigrationDay65 = -999;
 
         // Position (unit direction on the planet) and current action
         public Vector3 Position;
@@ -190,6 +206,13 @@ namespace VillageLife.Villagers
         public int DeposedFromSettlement42 = -1;
         public int DeposedDay42 = -1;
 
+        // Stage 60: Reincarnation lineage — previous lives remembered across rebirths (saved with the villager)
+        public List<PastLifeRecord60> PastLives60 = new List<PastLifeRecord60>();
+
+        // Stage 61: Injuries & Prosthetics system (saved with the villager)
+        public List<InjuryRecord61> Injuries61 = new List<InjuryRecord61>();
+        public List<ProstheticRecord61> Prosthetics61 = new List<ProstheticRecord61>();
+
         public string FullName => FirstName + " " + FamilyName;
         public float Need(NeedType n) => Needs[(int)n];
         public void SetNeed(NeedType n, float value) => Needs[(int)n] = Mathf.Clamp(value, 0f, 100f);
@@ -200,5 +223,139 @@ namespace VillageLife.Villagers
         public bool IsBound => CaptorSettlementId > 0 && CaptiveMode == 0;
         public int SkillLevel(SkillType s) => SkillInfo.LevelOf(SkillXp[(int)s]);
         public void AddXp(SkillType s, float xp) => SkillXp[(int)s] += xp * (0.6f + 0.8f * Traits.LearningAptitude);
+
+        /// <summary>Stage 61: walking speed multiplier from leg injuries and leg prosthetics.</summary>
+        public float WalkSpeedFactor61()
+        {
+            float f = 1f;
+            if (Injuries61 != null)
+            {
+                for (int i = 0; i < Injuries61.Count; i++)
+                {
+                    var inj = Injuries61[i];
+                    if (inj == null) continue;
+                    if (inj.Kind == (int)InjuryKind61.MissingLeg) f = Mathf.Min(f, HasProsthetic61(ProstheticSlot61.Leg, out var tier) ? ProstheticWalkBonus(tier) : 0.56f);
+                    else if (inj.Kind == (int)InjuryKind61.LegWound) f *= 0.78f;
+                    else if (inj.Kind == (int)InjuryKind61.DeepWound) f *= 0.88f;
+                }
+            }
+            else if (HasProsthetic61(ProstheticSlot61.Leg, out var t2)) f = Mathf.Max(f, ProstheticWalkBonus(t2));
+            return Mathf.Clamp(f, 0.45f, 1.15f);
+        }
+
+        /// <summary>Stage 61: work efficiency multiplier from arm/eye injuries and prosthetics.</summary>
+        public float WorkSpeedFactor61()
+        {
+            float f = 1f;
+            if (Injuries61 != null)
+            {
+                for (int i = 0; i < Injuries61.Count; i++)
+                {
+                    var inj = Injuries61[i];
+                    if (inj == null) continue;
+                    if (inj.Kind == (int)InjuryKind61.MissingArm) f = Mathf.Min(f, HasProsthetic61(ProstheticSlot61.Arm, out var tier) ? ProstheticWorkBonus(tier) : 0.58f);
+                    else if (inj.Kind == (int)InjuryKind61.ArmWound) f *= 0.80f;
+                    else if (inj.Kind == (int)InjuryKind61.EyeInjury) f *= HasProsthetic61(ProstheticSlot61.Eye, out var et) ? ProstheticWorkBonus(et) : 0.86f;
+                }
+            }
+            return Mathf.Clamp(f, 0.45f, 1.15f);
+        }
+
+        public bool HasInjury61(InjuryKind61 kind)
+        {
+            if (Injuries61 == null) return false;
+            for (int i = 0; i < Injuries61.Count; i++)
+                if (Injuries61[i] != null && Injuries61[i].Kind == (int)kind) return true;
+            return false;
+        }
+
+        public bool HasProsthetic61(ProstheticSlot61 slot, out ProstheticTier61 tier)
+        {
+            tier = ProstheticTier61.Wood;
+            if (Prosthetics61 == null) return false;
+            for (int i = 0; i < Prosthetics61.Count; i++)
+                if (Prosthetics61[i] != null && Prosthetics61[i].Slot == (int)slot) { tier = (ProstheticTier61)Prosthetics61[i].Tier; return true; }
+            return false;
+        }
+
+        public static float ProstheticWalkBonus(ProstheticTier61 t) => t == ProstheticTier61.Bionic ? 1.10f : t == ProstheticTier61.Mechanical ? 1.00f : t == ProstheticTier61.Iron ? 0.92f : 0.84f;
+        public static float ProstheticWorkBonus(ProstheticTier61 t) => t == ProstheticTier61.Bionic ? 1.12f : t == ProstheticTier61.Mechanical ? 1.02f : t == ProstheticTier61.Iron ? 0.94f : 0.85f;
+
+        public string InjuriesText61()
+        {
+            if (Injuries61 == null || Injuries61.Count == 0) return null;
+            var parts = new List<string>();
+            for (int i = 0; i < Injuries61.Count; i++)
+                if (Injuries61[i] != null) parts.Add(InjuryInfo61.Name((InjuryKind61)Injuries61[i].Kind));
+            return parts.Count > 0 ? string.Join(", ", parts) : null;
+        }
+
+        public string ProstheticsText61()
+        {
+            if (Prosthetics61 == null || Prosthetics61.Count == 0) return null;
+            var parts = new List<string>();
+            for (int i = 0; i < Prosthetics61.Count; i++)
+                if (Prosthetics61[i] != null) parts.Add(InjuryInfo61.ProstheticName((ProstheticSlot61)Prosthetics61[i].Slot, (ProstheticTier61)Prosthetics61[i].Tier));
+            return parts.Count > 0 ? string.Join(", ", parts) : null;
+        }
+    }
+
+    public enum InjuryKind61 { LegWound = 0, MissingLeg = 1, ArmWound = 2, MissingArm = 3, EyeInjury = 4, DeepWound = 5 }
+    public enum ProstheticSlot61 { Leg = 0, Arm = 1, Eye = 2 }
+    public enum ProstheticTier61 { Wood = 0, Iron = 1, Mechanical = 2, Bionic = 3 }
+
+    [Serializable]
+    public sealed class InjuryRecord61
+    {
+        public int Kind;
+        public float HealHoursLeft;   // > 0 for healable wounds; < 0 for permanent limb/eye loss
+        public string Cause;
+        public int Day;
+    }
+
+    [Serializable]
+    public sealed class ProstheticRecord61
+    {
+        public int Slot;
+        public int Tier;
+        public int FittedDay;
+    }
+
+    public static class InjuryInfo61
+    {
+        public static string Name(InjuryKind61 k)
+        {
+            switch (k)
+            {
+                case InjuryKind61.LegWound: return "травма ноги";
+                case InjuryKind61.MissingLeg: return "втрата ноги";
+                case InjuryKind61.ArmWound: return "травма руки";
+                case InjuryKind61.MissingArm: return "втрата руки";
+                case InjuryKind61.EyeInjury: return "травма ока";
+                default: return "глибока рана";
+            }
+        }
+
+        public static string ProstheticName(ProstheticSlot61 slot, ProstheticTier61 tier)
+        {
+            string mat = tier == ProstheticTier61.Bionic ? "біонічний" : tier == ProstheticTier61.Mechanical ? "механічний" : tier == ProstheticTier61.Iron ? "залізний" : "дерев'яний";
+            string part = slot == ProstheticSlot61.Leg ? "протез ноги" : slot == ProstheticSlot61.Arm ? "протез руки" : "протез ока";
+            return mat + " " + part;
+        }
+    }
+
+    /// <summary>Stage 60: one completed past life in a reincarnated villager's soul lineage.</summary>
+    [Serializable]
+    public sealed class PastLifeRecord60
+    {
+        public int LifeNumber;
+        public string FullName;
+        public string SettlementName;
+        public float AgeAtDeath;
+        public int DiedDay;
+        public int GoodDeeds;
+        public int BadDeeds;
+        public string AfterlifeRealm;
+        public string CauseOfDeath;
     }
 }

@@ -283,7 +283,7 @@ namespace VillageLife.Settlements
         /// Somebody hit (or killed) a villager. Witnesses and relatives turn against the attacker. Inside one settlement
         /// it is a crime; against a person of another settlement it is an outrage that may start a war.
         /// </summary>
-        public void ReportAssault(VillagerData attacker, VillagerData victim, bool killed, bool byGod)
+        public void ReportAssault(VillagerData attacker, VillagerData victim, bool killed, bool byGod, bool selfDefense = false)
         {
             if (attacker == null || victim == null || attacker == victim) return;
             float R = _planet.Data.Radius;
@@ -297,11 +297,19 @@ namespace VillageLife.Settlements
                 bool witness = SphericalMath.ArcDistance(o.Position, victim.Position, R) < WitnessRange;
                 if (family) SocialUtil.Change(o, attacker, killed ? -70f : -25f);
                 else if (friend) SocialUtil.Change(o, attacker, killed ? -40f : -12f);
-                else if (witness) SocialUtil.Change(o, attacker, o.SettlementId == victim.SettlementId ? -10f : -4f);
+                else if (witness && !selfDefense) SocialUtil.Change(o, attacker, o.SettlementId == victim.SettlementId ? -10f : -4f);
             }
             SocialUtil.Change(attacker, victim, killed ? -100f : -35f);
-            attacker.Misdeeds++;
-            Karma.Bad(attacker, (killed ? "вбив(ла) " : "напав(ла) на ") + victim.FirstName, killed);   // Stage 23
+            if (killed)
+            {
+                if (!selfDefense) attacker.SevereCrimes66 += 5;
+                Karma.RecordKill68(attacker, victim.FullName, selfDefense);
+            }
+            else if (!selfDefense)
+            {
+                attacker.Misdeeds++;
+                Karma.Bad(attacker, "напав(ла) на " + victim.FirstName, false);   // Stage 23
+            }
             var sa = GetSettlement(attacker.SettlementId);
             var sv = GetSettlement(victim.SettlementId);
             if (sa == null || sv == null) return;
@@ -388,8 +396,8 @@ namespace VillageLife.Settlements
             string enemyOfLoser = "«" + winner.Data.Name + "»", enemyOfWinner = "«" + loser.Data.Name + "»";
             int ld = Casualties(loser, loserDead, "ран у битві з " + enemyOfLoser);
             int wd = Casualties(winner, winnerDead, "ран у битві з " + enemyOfWinner);
-            Wound(loser, 1 + _rng.Next(3));
-            Wound(winner, _rng.Next(2));
+            Wound(loser, 1 + _rng.Next(3), enemyOfLoser);
+            Wound(winner, _rng.Next(2), enemyOfWinner);
             var hero = Hero(winner, ld);
             if (!attackerWins) OnVillageDefended27(def, hero, att.Data, ld);   // Stage 27: a statue for the defender
             string captives = RaidCaptives(winner, loser, ratio);   // prisoners of war
@@ -463,13 +471,14 @@ namespace VillageLife.Settlements
             return killed;
         }
 
-        void Wound(SettlementRuntime rt, int n)
+        void Wound(SettlementRuntime rt, int n, string enemyName = null)
         {
             for (int k = 0; k < n && rt.Residents.Count > 0; k++)
             {
                 var v = rt.Residents[_rng.Next(rt.Residents.Count)];
                 if (!v.Alive || SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Child) continue;
                 v.Health = Mathf.Max(5f, v.Health - (15f + (float)_rng.NextDouble() * 20f));
+                if (_rng.NextDouble() < 0.55) InflictBattleInjury62(rt, v, enemyName);
             }
         }
 

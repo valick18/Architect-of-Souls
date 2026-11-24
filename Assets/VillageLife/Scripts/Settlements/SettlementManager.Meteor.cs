@@ -142,6 +142,30 @@ namespace VillageLife.Settlements
                                 Destroy(sv.gameObject);
                     }
                 }
+                // Stage 68: Meteor destroys the settlement's campfire, plaza, and market stalls when inside the blast radius!
+                if (SphericalMath.ArcDistance(s.Center, dir, rp) <= radius + 4.8f)
+                {
+                    s.PlazaLevel = 0;
+                    if (_roots.TryGetValue(s.Id, out var sRoot) && sRoot != null)
+                    {
+                        for (int ci = sRoot.transform.childCount - 1; ci >= 0; ci--)
+                        {
+                            var ch = sRoot.transform.GetChild(ci);
+                            if (ch == null) continue;
+                            string cn = ch.name;
+                            if (cn.Contains("Campfire") || cn.Contains("Plaza") || cn.Contains("Square"))
+                            { Destroy(ch.gameObject); houses++; }
+                        }
+                    }
+                    if (_plazaViews.TryGetValue(s.Id, out var pv) && pv != null) { Destroy(pv); _plazaViews.Remove(s.Id); }
+                }
+                if (s.Market34.sqrMagnitude > 0.5f && SphericalMath.ArcDistance(s.Market34, dir, rp) <= radius + 5.5f)
+                {
+                    s.Market34 = Vector3.zero;
+                    s.MarketBuilt34 = 0f;
+                    if (_marketViews34.TryGetValue(s.Id, out var mv) && mv != null) { Destroy(mv); _marketViews34.Remove(s.Id); }
+                    houses++;
+                }
                 // Stage 54: clean up any dead villager references so population count updates immediately (even while paused)
                 rt.Residents.RemoveAll(rv => rv == null || !rv.Alive);
                 _roadsDirty = true;
@@ -364,7 +388,11 @@ namespace VillageLife.Settlements
                 // Fix pack 3: bodies (named "Corpse_<id>_<name>": the name test above never matched them), grave pits and
                 // cemeteries are never scenery: a paving or square rebuild destroyed bodies and people carried 'air'
                 if (n.StartsWith("Corpse") || t.GetComponent<CorpseView>() != null || t.GetComponent<GravePitView>() != null || t.GetComponent<CemeteryView>() != null) continue;
-                if (n == "Nature" || (depth < 2 && t.childCount > 6 && t.GetComponent<Renderer>() == null && t.GetComponent<ResourceNodeView>() == null))
+                // Stage 68 (report 221703): orchard fruit trees inside a Garden (GardenTreeView) are settlement buildings/crops, never wild scenery!
+                if (t.GetComponent<GardenTreeView>() != null) continue;
+                var rnv = t.GetComponent<ResourceNodeView>();
+                if (rnv != null && rnv.Node != null && FloraInfo.IsGarden(rnv.Node.Flora)) continue;
+                if (n == "Nature" || (depth < 2 && t.childCount > 6 && t.GetComponent<Renderer>() == null && rnv == null))
                 {
                     ClearScenery(t, dir, minDot, depth + 1);
                     continue;

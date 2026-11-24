@@ -48,7 +48,7 @@ namespace VillageLife.Animals
                 case AnimalKind.Fox:    return new Q { Rz = .34f, Ry = .125f, Rx = .105f, Leg = .28f, LegR = .036f, Head = .115f, Snout = .165f, Neck = .10f, Ears = 1, Tail = 5, Predator = true };
                 case AnimalKind.Goat:   return new Q { Rz = .35f, Ry = .17f, Rx = .14f, Leg = .40f, LegR = .040f, Head = .115f, Snout = .105f, Neck = .20f, Ears = 3, Horns = 1, Tail = 7 };
                 case AnimalKind.Sheep:  return new Q { Rz = .37f, Ry = .24f, Rx = .21f, Leg = .29f, LegR = .042f, Head = .115f, Snout = .085f, Neck = .10f, Ears = 3, Horns = male ? 5 : 0, Tail = 0, Wool = true };
-                case AnimalKind.Cow:    return new Q { Rz = .42f, Ry = .21f, Rx = .185f, Leg = .37f, LegR = .056f, Head = .13f, Snout = .11f, Neck = .12f, Ears = 3, Horns = 2, Tail = 2 };
+                case AnimalKind.Cow:    return new Q { Rz = .44f, Ry = .205f, Rx = .175f, Leg = .42f, LegR = .044f, Head = .12f, Snout = .125f, Neck = .16f, Ears = 3, Horns = 2, Tail = 2 };
                 case AnimalKind.Horse:  return new Q { Rz = .39f, Ry = .17f, Rx = .13f, Leg = .54f, LegR = .042f, Head = .11f, Snout = .185f, Neck = .38f, Ears = 1, Tail = 3, Mane = true };
                 default:                return new Q { Rz = .35f, Ry = .145f, Rx = .115f, Leg = .34f, LegR = .042f, Head = .125f, Snout = .115f, Neck = .13f, Ears = 1, Tail = 8, Predator = true }; // dog
             }
@@ -127,9 +127,9 @@ namespace VillageLife.Animals
                 // Main torso with species coat markings
                 if (kind == AnimalKind.Cow && variant != 2)
                 {
-                    int cSpot = b.Col(variant == 1 ? new Color(0.18f, 0.15f, 0.14f) : new Color(0.95f, 0.93f, 0.89f));
-                    b.Ellipsoid(bc, radii, 10, 16, cCoat, null, d =>
-                        Mathf.Sin(d.x * 6.8f + 1.1f) + Mathf.Sin(d.z * 7.9f + d.y * 3.8f) > 0.82f ? cSpot : d.y < -0.55f ? cBelly : cCoat);
+                    int cSpot = b.Col(variant == 1 ? new Color(0.16f, 0.14f, 0.13f) : new Color(0.96f, 0.94f, 0.90f));
+                    b.Ellipsoid(bc, radii, 14, 22, cCoat, null, d =>
+                        Mathf.Sin(d.x * 4.2f + 0.8f) + Mathf.Cos(d.z * 4.8f - d.y * 2.5f) > 0.55f ? cSpot : d.y < -0.58f ? cBelly : cCoat);
                 }
                 else if (kind == AnimalKind.Wolf)
                 {
@@ -174,22 +174,25 @@ namespace VillageLife.Animals
                     b.Ellipsoid(bc + new Vector3(0f, radii.y * 0.62f, radii.z * 0.42f),
                         new Vector3(radii.x * 0.78f, radii.y * 0.52f, radii.z * 0.42f), 8, 12, cBack);
                 }
-                // Cow dewlap (hanging throat fold) & female udder with teats
+                // Cow withers ridge, spine, dewlap (hanging throat fold) & female udder with teats
                 if (kind == AnimalKind.Cow)
                 {
-                    b.Capsule(bc + new Vector3(0f, -radii.y * 0.35f, radii.z * 0.78f),
-                              bc + new Vector3(0f, radii.y * 0.15f, radii.z * 1.08f),
-                              radii.x * 0.28f, radii.x * 0.20f, 6, 2, cBelly);
+                    // Defined shoulder withers & level dairy spine line
+                    b.Ellipsoid(bc + new Vector3(0f, radii.y * 0.56f, radii.z * 0.45f),
+                        new Vector3(radii.x * 0.58f, radii.y * 0.36f, radii.z * 0.38f), 8, 12, cCoat);
+                    b.Capsule(bc + new Vector3(0f, -radii.y * 0.28f, radii.z * 0.74f),
+                              bc + new Vector3(0f, radii.y * 0.16f, radii.z * 1.04f),
+                              radii.x * 0.22f, radii.x * 0.16f, 6, 2, cBelly);
                     if (!male)
                     {
-                        int cUdder = b.Col(new Color(0.93f, 0.70f, 0.68f));
-                        Vector3 uc = bc + new Vector3(0f, -radii.y * 0.88f, -radii.z * 0.36f);
-                        b.Ellipsoid(uc, new Vector3(0.085f, 0.055f, 0.095f) * S, 5, 8, cUdder);
+                        int cUdder = b.Col(new Color(0.94f, 0.73f, 0.71f));
+                        Vector3 uc = bc + new Vector3(0f, -radii.y * 0.86f, -radii.z * 0.34f);
+                        b.Ellipsoid(uc, new Vector3(0.095f, 0.068f, 0.110f) * S, 6, 10, cUdder);
                         for (int sx = -1; sx <= 1; sx += 2)
                             for (int sz = -1; sz <= 1; sz += 2)
-                                b.Capsule(uc + new Vector3(sx * 0.032f * S, -0.03f * S, sz * 0.032f * S),
-                                          uc + new Vector3(sx * 0.034f * S, -0.072f * S, sz * 0.034f * S),
-                                          0.011f * S, 0.008f * S, 4, 1, cUdder);
+                                b.Capsule(uc + new Vector3(sx * 0.034f * S, -0.035f * S, sz * 0.034f * S),
+                                          uc + new Vector3(sx * 0.036f * S, -0.078f * S, sz * 0.036f * S),
+                                          0.012f * S, 0.008f * S, 4, 1, cUdder);
                     }
                 }
                 // Wolf / Fox fluffy cheek-to-chest ruff
@@ -309,8 +312,9 @@ namespace VillageLife.Animals
             }
             else if (kind == AnimalKind.Cow)
             {
-                // Broad wet cow muzzle
-                h.Ellipsoid(snoutEnd + new Vector3(0f, -hr * 0.06f, hr * 0.20f), new Vector3(hr * 0.58f, hr * 0.40f, hr * 0.32f), 6, 10, hMuzzle);
+                // Clean bovine bridge & soft pink/cream nose pad (not a giant swollen ball)
+                h.Ellipsoid(hc + new Vector3(0f, hr * 0.42f, hr * 0.56f), new Vector3(hr * 0.24f, hr * 0.16f, hr * 0.48f), 5, 8, h.Col(new Color(0.96f, 0.95f, 0.92f)));
+                h.Ellipsoid(snoutEnd + new Vector3(0f, -hr * 0.04f, hr * 0.16f), new Vector3(hr * 0.44f, hr * 0.32f, hr * 0.24f), 6, 10, hMuzzle);
             }
             else if (kind == AnimalKind.Rabbit)
             {
@@ -482,14 +486,16 @@ namespace VillageLife.Animals
             // ---- Front leg ----
             var fl = new MeshBuilder();
             int flUp = fl.Col(legUpperC), flLow = fl.Col(legLowerC), flHoof = fl.Col(hoof);
-            Vector3 fElbow = new Vector3(0f, -legLen * 0.46f, -lr * 0.45f);
-            Vector3 fKnee = new Vector3(0f, -legLen * 0.76f, lr * 0.05f);
-            Vector3 fAnkle = new Vector3(0f, -legLen + lr * 0.85f, lr * 0.12f);
-            fl.Capsule(new Vector3(0f, lr * 0.55f, lr * 0.15f), fElbow, lr * 1.55f, lr * 1.05f, 8, 2, flUp);
-            fl.Ellipsoid(fElbow, Vector3.one * lr * 1.08f, 4, 7, flUp);
-            fl.Capsule(fElbow, fKnee, lr * 1.02f, lr * 0.82f, 8, 2, flUp);
-            fl.Ellipsoid(fKnee, Vector3.one * lr * 0.88f, 4, 7, flLow);
-            fl.Capsule(fKnee, fAnkle, lr * 0.80f, lr * 0.68f, 8, 2, flLow);
+            float elbowBend = (kind == AnimalKind.Cow || kind == AnimalKind.Horse || kind == AnimalKind.Deer) ? 0.14f : 0.45f;
+            float topMul = (kind == AnimalKind.Cow || kind == AnimalKind.Horse || kind == AnimalKind.Deer) ? 1.18f : 1.55f;
+            Vector3 fElbow = new Vector3(0f, -legLen * 0.46f, -lr * elbowBend);
+            Vector3 fKnee = new Vector3(0f, -legLen * 0.76f, lr * 0.04f);
+            Vector3 fAnkle = new Vector3(0f, -legLen + lr * 0.85f, lr * 0.08f);
+            fl.Capsule(new Vector3(0f, lr * 0.40f, lr * 0.06f), fElbow, lr * topMul, lr * 0.94f, 8, 2, flUp);
+            fl.Ellipsoid(fElbow, Vector3.one * lr * 0.96f, 4, 7, flUp);
+            fl.Capsule(fElbow, fKnee, lr * 0.92f, lr * 0.76f, 8, 2, flUp);
+            fl.Ellipsoid(fKnee, Vector3.one * lr * 0.80f, 4, 7, flLow);
+            fl.Capsule(fKnee, fAnkle, lr * 0.74f, lr * 0.64f, 8, 2, flLow);
             if (paws)
             {
                 int pawC = kind == AnimalKind.Fox ? flHoof : flLow;
@@ -519,14 +525,15 @@ namespace VillageLife.Animals
             }
             else
             {
-                Vector3 bStifle = new Vector3(0f, -legLen * 0.36f, lr * 0.65f);
-                Vector3 bHock = new Vector3(0f, -legLen * 0.68f, -lr * 0.85f);
-                Vector3 bAnkle = new Vector3(0f, -legLen + lr * 0.85f, -lr * 0.15f);
-                bl.Capsule(new Vector3(0f, lr * 0.60f, -lr * 0.10f), bStifle, lr * 1.85f, lr * 1.22f, 8, 2, blUp);
-                bl.Ellipsoid(bStifle, Vector3.one * lr * 1.25f, 4, 7, blUp);
-                bl.Capsule(bStifle, bHock, lr * 1.18f, lr * 0.85f, 8, 2, blUp);
-                bl.Ellipsoid(bHock, Vector3.one * lr * 0.92f, 4, 7, blLow);
-                bl.Capsule(bHock, bAnkle, lr * 0.82f, lr * 0.68f, 8, 2, blLow);
+                bool ungulate = kind == AnimalKind.Cow || kind == AnimalKind.Horse || kind == AnimalKind.Deer;
+                Vector3 bStifle = new Vector3(0f, -legLen * 0.36f, lr * (ungulate ? 0.38f : 0.65f));
+                Vector3 bHock = new Vector3(0f, -legLen * 0.68f, -lr * (ungulate ? 0.52f : 0.85f));
+                Vector3 bAnkle = new Vector3(0f, -legLen + lr * 0.85f, -lr * 0.12f);
+                bl.Capsule(new Vector3(0f, lr * 0.45f, -lr * 0.08f), bStifle, lr * (ungulate ? 1.42f : 1.85f), lr * (ungulate ? 1.04f : 1.22f), 8, 2, blUp);
+                bl.Ellipsoid(bStifle, Vector3.one * lr * (ungulate ? 1.06f : 1.25f), 4, 7, blUp);
+                bl.Capsule(bStifle, bHock, lr * (ungulate ? 1.00f : 1.18f), lr * (ungulate ? 0.78f : 0.85f), 8, 2, blUp);
+                bl.Ellipsoid(bHock, Vector3.one * lr * (ungulate ? 0.82f : 0.92f), 4, 7, blLow);
+                bl.Capsule(bHock, bAnkle, lr * (ungulate ? 0.74f : 0.82f), lr * (ungulate ? 0.64f : 0.68f), 8, 2, blLow);
                 if (paws)
                 {
                     int pawC = kind == AnimalKind.Fox ? blHoof : blLow;

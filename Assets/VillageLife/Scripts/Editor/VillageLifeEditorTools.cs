@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -19,9 +20,12 @@ public static class VillageLifeEditorTools
     const string ScenePath = Root + "/Scenes/VillageLife.unity";
     const string ResourcesPath = Root + "/Resources/";
 
-    [MenuItem("Village Life/1. Prepare Project (scene + materials)")]
+    const string IconPath = ResourcesPath + "ArchitectOfSouls_Icon.png";
+
+    [MenuItem("Architect of Souls/1. Prepare Project (scene + materials)")]
     public static void Prepare()
     {
+        EnsureBranding62();
         EnsureMaterial("VL_Lit", "Universal Render Pipeline/Lit", "Standard");
         EnsureMaterial("VL_Water", "VillageLife/Water", null);
         EnsureMaterial("VL_Glow", "VillageLife/Glow", null);
@@ -37,7 +41,38 @@ public static class VillageLifeEditorTools
         AssetDatabase.SaveAssets();
         if (EditorSceneManager.GetActiveScene().path != ScenePath && EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
             EditorSceneManager.OpenScene(ScenePath);
-        Debug.Log("[VillageLife] Project prepared. Scene: " + ScenePath + ". Press Play.");
+        Debug.Log("[ArchitectOfSouls] Project prepared. Scene: " + ScenePath + ". Press Play.");
+    }
+
+    static void EnsureBranding62()
+    {
+        PlayerSettings.productName = "Architect of Souls";
+        if (!File.Exists(IconPath)) return;
+        AssetDatabase.ImportAsset(IconPath, ImportAssetOptions.ForceUpdate);
+        var importer = AssetImporter.GetAtPath(IconPath) as TextureImporter;
+        if (importer != null)
+        {
+            bool changed = false;
+            if (importer.textureType != TextureImporterType.Default) { importer.textureType = TextureImporterType.Default; changed = true; }
+            if (!importer.isReadable) { importer.isReadable = true; changed = true; }
+            if (importer.mipmapEnabled) { importer.mipmapEnabled = false; changed = true; }
+            if (importer.npotScale != TextureImporterNPOTScale.None) { importer.npotScale = TextureImporterNPOTScale.None; changed = true; }
+            if (importer.textureCompression != TextureImporterCompression.Uncompressed) { importer.textureCompression = TextureImporterCompression.Uncompressed; changed = true; }
+            if (changed) importer.SaveAndReimport();
+        }
+        var iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
+        if (iconTex != null)
+        {
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { iconTex }, IconKind.Any);
+            int[] sizes = PlayerSettings.GetIconSizes(NamedBuildTarget.Standalone, IconKind.Application);
+            if (sizes != null && sizes.Length > 0)
+            {
+                var icons = new Texture2D[sizes.Length];
+                for (int i = 0; i < sizes.Length; i++) icons[i] = iconTex;
+                PlayerSettings.SetIcons(NamedBuildTarget.Standalone, icons, IconKind.Application);
+            }
+            Debug.Log("[ArchitectOfSouls] Applied custom game icon: " + IconPath);
+        }
     }
 
     /// <summary>Materials in Resources keep the shaders in player builds (Shader.Find alone strips them).</summary>
@@ -63,24 +98,24 @@ public static class VillageLifeEditorTools
         Debug.Log("[VillageLife] Created " + path + " with shader " + shader.name + (shader.isSupported ? "" : " (NOT SUPPORTED on this GPU)"));
     }
 
-    [MenuItem("Village Life/2. Build Windows x64")]
+    [MenuItem("Architect of Souls/2. Build Windows x64")]
     public static void BuildWindows()
     {
         Prepare();
         var options = new BuildPlayerOptions
         {
             scenes = new[] { ScenePath },
-            locationPathName = "Builds/Windows/VillageLife.exe",
+            locationPathName = "Builds/Windows/ArchitectOfSouls.exe",
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None
         };
         BuildReport report = BuildPipeline.BuildPlayer(options);
         var s = report.summary;
-        Debug.Log("[VillageLife] Build " + s.result + ": errors=" + s.totalErrors + ", warnings=" + s.totalWarnings +
+        Debug.Log("[ArchitectOfSouls] Build " + s.result + ": errors=" + s.totalErrors + ", warnings=" + s.totalWarnings +
                   ", size=" + (s.totalSize / (1024 * 1024)) + " MB, output=" + s.outputPath);
     }
 
-    [MenuItem("Village Life/3. Run Self-Checks")]
+    [MenuItem("Architect of Souls/3. Run Self-Checks")]
     public static void RunSelfChecks()
     {
         int pass = 0, fail = 0;

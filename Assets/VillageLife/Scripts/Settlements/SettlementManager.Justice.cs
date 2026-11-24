@@ -28,7 +28,9 @@ namespace VillageLife.Settlements
     /// </summary>
     public sealed partial class SettlementManager
     {
-        public const int ExileMisdeeds = 6, DeathMisdeeds = 11;
+        public const int ExileMisdeeds = 9, DeathMisdeeds = 16;
+        /// <summary>Stage 66: Only real serious crimes (thefts, sabotage, brutal assaults, maiming, murder) can trigger exile or execution — never minor pranks!</summary>
+        public const int ExileSevereCrimes66 = 3, DeathSevereCrimes66 = 5;
         const double VerdictDelayMinutes = 24 * 60;
         static readonly List<GodDeed> Deeds = new List<GodDeed>();
         public static IReadOnlyList<GodDeed> GodJournal => Deeds;
@@ -81,18 +83,18 @@ namespace VillageLife.Settlements
                 if (v == null || !v.Alive || v.Possessed || v.IsCaptive) continue;
                 if (v.Verdict == 0)
                 {
-                    // Stage 21: the god's law sets how strict the village is
+                    // Stage 66: Fair justice — exile and execution require REAL severe crimes (never silly pranks like a frog in bed!)
                     int law = rt.Data.GodLaw;
-                    int exileAt = law == 0 ? ExileMisdeeds + 4 : law == 2 ? ExileMisdeeds - 2 : ExileMisdeeds;
-                    int deathAt = law == 0 ? int.MaxValue : law == 2 ? DeathMisdeeds - 4 : DeathMisdeeds;
-                    if (now < v.PardonedUntil || v.Misdeeds < exileAt || rt.Population < 4) continue;
-                    if (rt.Data.LeaderId == v.Id && v.Misdeeds < deathAt) continue;   // a chief is hard to judge
-                    bool laws = TechTree.Has(rt.Data, TechId.Law) || law == 2;
-                    v.Verdict = laws && v.Misdeeds >= deathAt ? 2 : 1;
+                    int exileAt = law == 0 ? ExileSevereCrimes66 + 2 : law == 2 ? Mathf.Max(2, ExileSevereCrimes66 - 1) : ExileSevereCrimes66;
+                    int deathAt = law == 0 ? int.MaxValue : law == 2 ? DeathSevereCrimes66 - 1 : DeathSevereCrimes66;
+                    if (now < v.PardonedUntil || v.SevereCrimes66 < exileAt || rt.Population < 5) continue;
+                    if (rt.Data.LeaderId == v.Id && v.SevereCrimes66 < deathAt) continue;   // a chief is hard to judge
+                    bool laws = (TechTree.Has(rt.Data, TechId.Law) || law == 2) && rt.Population >= 8;
+                    v.Verdict = laws && v.SevereCrimes66 >= deathAt ? 2 : 1;
                     v.VerdictAt = now + VerdictDelayMinutes;
                     string what = v.Verdict == 2 ? "засудила до страти" : "вирішила вигнати";
-                    AddHistory(v, _clock.State.Day, "громада " + what + " за провини (" + v.Misdeeds + ")");
-                    Notifications.Post("«" + rt.Data.Name + "»: громада " + what + " " + v.FullName + " за провини. Вирок виконають завтра — бог може втрутитися (картка людини → «Доля»).", v.Position);
+                    AddHistory(v, _clock.State.Day, "громада " + what + " за тяжкі злочини (" + v.SevereCrimes66 + ")");
+                    Notifications.Post("«" + rt.Data.Name + "»: громада " + what + " " + v.FullName + " за тяжкі злочини. Вирок виконають завтра — бог може втрутитися (картка людини → «Доля»).", v.Position);
                     continue;
                 }
                 if (now < v.VerdictAt) continue;
@@ -124,8 +126,13 @@ namespace VillageLife.Settlements
                 float score = (rel + 60f) / (1f + d / 120f) - v.Misdeeds * 3f + (float)_rng.NextDouble() * 20f;
                 if (score > bestScore) { bestScore = score; best = o; }
             }
-            v.Misdeeds = Mathf.Max(0, v.Misdeeds - 4);
-            v.Happiness = Mathf.Max(0f, v.Happiness - 30f);
+            // Stage 65+66+68: Reset local severe-crime verdict counter & grant 14-day grace period in the new home,
+            // but KEEP lifetime v.Misdeeds and v.Murders68 on their soul for Afterlife judgment!
+            v.SevereCrimes66 = 0;
+            v.ConflictTension64 = 0f;
+            v.PardonedUntil = System.Math.Max(v.PardonedUntil, NowMinutes + 14.0 * 24.0 * 60.0);
+            v.LastMigrationDay65 = _clock != null ? _clock.State.Day : 0;
+            v.Happiness = Mathf.Max(0f, v.Happiness - 20f);
             if (best != null)
             {
                 MoveVillagerTo(v, rt, best);
@@ -173,6 +180,7 @@ namespace VillageLife.Settlements
             var rt = GetRuntime(v.SettlementId);
             bool had = v.Verdict != 0;
             v.Verdict = 0;
+            v.SevereCrimes66 = 0;
             v.PardonedUntil = NowMinutes + 10 * 24 * 60;
             v.Misdeeds = Mathf.Max(0, v.Misdeeds - 3);
             ReactToGodWill(rt, v, true);

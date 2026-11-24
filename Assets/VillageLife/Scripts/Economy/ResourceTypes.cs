@@ -90,6 +90,8 @@ namespace VillageLife.Economy
         public float Stone;
         /// <summary>Stage 46: era construction materials (clay -> brick, sand -> glass, steel, concrete).</summary>
         public float Clay, Brick, Sand, Glass, Steel, Concrete;
+        /// <summary>Stage 69: mined metals (copper, iron, silver, gold) and forged iron nails for construction.</summary>
+        public float Copper, Iron, Silver, Gold, Nails;
         /// <summary>Animal goods (Stage 7): meat from hunting, milk / eggs / wool from tame animals.</summary>
         public float Meat, Milk, Eggs, Wool;
 

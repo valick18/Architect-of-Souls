@@ -32,7 +32,7 @@ namespace VillageLife.World
         }
 
         static readonly Color DaySky = new Color(0.53f, 0.75f, 0.95f);
-        static readonly Color DuskSky = new Color(0.95f, 0.55f, 0.35f);
+        static readonly Color DuskSky = new Color(0.52f, 0.50f, 0.56f);   // Stage 68 (report 225030): soft twilight instead of fiery orange flash when panning across the terminator
         static readonly Color NightSky = new Color(0.03f, 0.05f, 0.12f);
         static readonly Color BrightNightSky = new Color(0.09f, 0.13f, 0.27f);
         static readonly Color Space = new Color(0.01f, 0.01f, 0.03f);
@@ -52,6 +52,7 @@ namespace VillageLife.World
         void LateUpdate()
         {
             if (_clock == null) return;
+            if (VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife) return;   // Stage 58: Afterlife owns sky, sun & ambient
             var t = _clock.State;
             float declination = 23.4f * Mathf.Sin(2f * Mathf.PI * t.YearProgress);
             float sunLon = (12f - t.HourOfDay) * 15f;
@@ -78,13 +79,16 @@ namespace VillageLife.World
             Color skyAmb = Color.Lerp(nightSkyAmb, new Color(0.52f, 0.60f, 0.72f), day);
             Color eqAmb = Color.Lerp(nightEqAmb, new Color(0.46f, 0.44f, 0.40f), day);
             Color groundAmb = Color.Lerp(nightGroundAmb, new Color(0.26f, 0.24f, 0.20f), day);
-            Color spaceAmb = new Color(0.22f, 0.22f, 0.27f);
+            Color spaceAmb = new Color(0.22f, 0.24f, 0.30f);
             RenderSettings.ambientSkyColor = Color.Lerp(skyAmb, spaceAmb, space);
             RenderSettings.ambientEquatorColor = Color.Lerp(eqAmb, spaceAmb, space);
             RenderSettings.ambientGroundColor = Color.Lerp(groundAmb, spaceAmb * 0.6f, space);
             RenderSettings.ambientLight = RenderSettings.ambientSkyColor;
-            _sun.color = Color.Lerp(new Color(1f, 0.55f, 0.35f), new Color(1f, 0.96f, 0.9f), MathUtil.SmoothRange(0f, 0.35f, elev)) * Universe30.Current.Light;   // Stage 30: the chosen star
-            _sun.intensity = Mathf.Lerp(1.35f, Mathf.Lerp(0.05f, 1.35f, MathUtil.SmoothRange(-0.08f, 0.15f, elev)), 1f - space) * Universe30.Current.Intensity;
+            // In orbital/space view (including Main Menu), sun light is pure natural daylight; near horizon use gentle warm gold (no fiery orange flash)
+            Color groundSun = Color.Lerp(new Color(1f, 0.80f, 0.64f), new Color(1f, 0.96f, 0.9f), MathUtil.SmoothRange(0.02f, 0.35f, elev));
+            Color spaceSun = new Color(1f, 0.98f, 0.95f);
+            _sun.color = Color.Lerp(groundSun, spaceSun, space) * Universe30.Current.Light;   // Stage 30: the chosen star
+            _sun.intensity = Mathf.Lerp(1.35f, Mathf.Lerp(0.05f, 1.35f, MathUtil.SmoothRange(-0.02f, 0.22f, elev)), 1f - space) * Universe30.Current.Intensity;
         }
     }
 }

@@ -67,7 +67,7 @@ namespace VillageLife.Economy
             col.radius = colliderRadius;
             col.center = new Vector3(0f, colliderHeight, 0f);
             _col = col;
-            _timer = (node.Id % 10) * 0.05f;
+            _timer = ((node != null ? node.Id : 0) % 10) * 0.05f;
             Refresh(true);
         }
 

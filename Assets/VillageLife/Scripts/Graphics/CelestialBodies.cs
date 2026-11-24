@@ -69,6 +69,12 @@ namespace VillageLife.Graphics
         void LateUpdate()
         {
             if (_dayNight == null || _camera == null || _camera.Cam == null) return;
+            if (VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife)
+            {
+                if (_root != null && _root.gameObject.activeSelf) _root.gameObject.SetActive(false);
+                return;
+            }
+            if (_root != null && !_root.gameObject.activeSelf) _root.gameObject.SetActive(true);
             var cam = _camera.Cam;
             Vector3 camPos = cam.transform.position;
             float dist = cam.farClipPlane * 0.8f;

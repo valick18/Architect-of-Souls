@@ -89,14 +89,15 @@ namespace VillageLife.UI
             _win.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show) return;
             float ph = UiToolkitRoot.PanelHeight(), pw = UiToolkitRoot.PanelWidth();
-            _win.style.width = Mathf.Min(1300f, pw - 60f);
+            _win.style.left = 236f;
+            _win.style.width = Mathf.Min(1300f, pw - 252f);
             _win.style.height = Mathf.Min(820f, ph - 90f);
             if (_rebuild) { _rebuild = false; Fill(); }
             if (_center) TryCenter();
             _photoTimer -= Time.unscaledDeltaTime;
             if (_photoTimer <= 0f)
             {
-                _photoTimer = 0.5f;
+                _photoTimer = 0.12f;
                 foreach (var kv in _live)
                 {
                     var photo = PortraitStudio.Get(kv.Value);
@@ -110,7 +111,7 @@ namespace VillageLife.UI
             var ui = UiToolkitRoot.Ensure(gameObject);
             if (ui == null || ui.Root == null) return;
             _win = UiToolkitRoot.Window("\u0420\u043e\u0434\u0438\u043d\u043d\u0435 \u0434\u0435\u0440\u0435\u0432\u043e", () => _open = false, 1200f);
-            _win.style.left = 30;
+            _win.style.left = 236;
             _win.style.top = 50;
             _title = _win.Q<Label>();
             var bar = UiToolkitRoot.Row();
@@ -125,7 +126,7 @@ namespace VillageLife.UI
             bar.Add(Small("  \u041d\u0430\u0449\u0430\u0434\u043a\u0438"));
             bar.Add(Btn("\u2212", () => { _down = Mathf.Max(0, _down - 1); _rebuild = true; }));
             bar.Add(Btn("+", () => { _down = Mathf.Min(12, _down + 1); _rebuild = true; }));
-            bar.Add(Btn("\u0420\u043e\u0437\u0433\u043e\u0440\u043d\u0443\u0442\u0438 \u0432\u0441\u0435", () => { _collapsed.Clear(); _rebuild = true; }));
+            bar.Add(Btn("\u0420\u043e\u0437\u0433\u043e\u0440\u043d\u0443\u0442\u0438 \u0432\u0441\u0435", () => { _collapsed.Clear(); _up = Mathf.Max(_up, 6); _down = Mathf.Max(_down, 6); _rebuild = true; }));
             bar.Add(Btn("\u0414\u043e \u0446\u0435\u043d\u0442\u0440\u0443", () => _center = true));
             _win.Add(bar);
             var body = UiToolkitRoot.Row();
@@ -638,19 +639,34 @@ namespace VillageLife.UI
             var img = new Image { scaleMode = ScaleMode.ScaleToFit };
             img.style.width = ph; img.style.height = ph;
             img.pickingMode = PickingMode.Ignore;
+            // Stage 65: Real 3D PortraitStudio photos for BOTH living AND departed relatives (never stuck as 2D icons!)
+            VillagerData photoTarget = live;
+            if (photoTarget == null && p != null && p.Look != null)
+            {
+                photoTarget = new VillagerData
+                {
+                    Id = -(200000 + Mathf.Abs(p.Id)),
+                    FirstName = p.FirstName,
+                    FamilyName = p.FamilyName,
+                    Gender = p.Female ? Gender.Female : Gender.Male,
+                    AgeYears = p.AgeAtDeath > 0.01f ? p.AgeAtDeath : 28f,
+                    SpeciesId = string.IsNullOrEmpty(p.SpeciesId) ? "human" : p.SpeciesId,
+                    Appearance = p.Look
+                };
+            }
             if (p != null && p.Look != null)
             {
                 var sp = SpeciesRegistry.Get(p.SpeciesId);
                 float age = live != null ? live.AgeYears : p.AgeAtDeath >= 0f ? p.AgeAtDeath : 30f;
                 img.image = Icons.Portrait(p.Look, p.Female, (int)sp.StageOf(age), false);
             }
-            if (live != null)
+            if (photoTarget != null)
             {
-                var photo33 = PortraitStudio.Get(live);   // Stage 33: the photo at once, no icon first
+                var photo33 = PortraitStudio.Get(photoTarget);
                 if (photo33 != null) { img.scaleMode = ScaleMode.ScaleAndCrop; img.image = photo33; }
+                _live.Add(new KeyValuePair<Image, VillagerData>(img, photoTarget));
             }
-            if (live != null) _live.Add(new KeyValuePair<Image, VillagerData>(img, live));
-            if (p != null && !p.Alive) img.tintColor = new Color(0.65f, 0.65f, 0.65f);
+            if (p != null && !p.Alive) img.tintColor = new Color(0.75f, 0.75f, 0.78f);
             card.Add(img);
 
             int fs = 12;

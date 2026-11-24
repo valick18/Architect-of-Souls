@@ -1,5 +1,6 @@
 using UnityEngine;
 using VillageLife.Core;
+using VillageLife.Jobs;
 using VillageLife.Settlements;
 using VillageLife.Villagers;
 using VillageLife.World;
@@ -18,7 +19,7 @@ namespace VillageLife.Graphics
         CharacterRig _rig;
         Planet _planet;
 
-        static AssetMesh _pedestal;
+        static readonly AssetMesh[] _pedestals67 = new AssetMesh[4];
 
         public void Init(StatueRecord rec, VillagerData data, Planet planet)
         {
@@ -26,7 +27,9 @@ namespace VillageLife.Graphics
             _planet = planet;
             name = "Statue_" + rec.Name;
             Place();
-            Pedestal().Spawn("Pedestal", transform);
+            // Stage 68: Statue archetype strictly matches what the person ACTUALLY did (NO Astronomer, NO random mismatched props!)
+            int archetype = PickArchetype68(rec, data);
+            Pedestal(archetype % 4).Spawn("Pedestal", transform);
 
             var sp = SpeciesRegistry.Get(data.SpeciesId);
             var stage = sp.StageOf(data.AgeYears);
@@ -38,18 +41,79 @@ namespace VillageLife.Graphics
             figure.localScale = Vector3.one * scale;
             data.Sick = false;
             data.Pregnant = false;
-            bool isRoyalStatue = rec.Kind >= 7 && rec.Kind <= 10;
+            bool isRoyalStatue = (rec.Kind >= 7 && rec.Kind <= 10) || data.RoyalTitle42 == (int)RoyalStatus42.Monarch;
             if (isRoyalStatue) data.RoyalTitle42 = (int)RoyalStatus42.Monarch;
             _rig = CharacterBuilder.Build(figure, data, stage, sp);
-            Pose(rec.Kind);
+            PoseArchetype68(archetype, rec.Kind, figure);
             Petrify(figure, isRoyalStatue ? _rig?.Crown41 : null);
-            if (rec.Kind >= 3 && rec.Kind <= 6 && _rig != null && _rig.Joints[CharacterRig.JHead] != null)   // Stage 34: the messiah's golden halo
+            if ((rec.Kind >= 3 && rec.Kind <= 6) && _rig != null && _rig.Joints[CharacterRig.JHead] != null)   // Stage 34: the messiah's golden halo
                 AssetLibrary.Halo34().Spawn("Halo", _rig.Joints[CharacterRig.JHead], new Vector3(0f, 0.3f, -0.04f), Quaternion.Euler(-12f, 0f, 0f), Vector3.one, false);
 
             var col = gameObject.AddComponent<BoxCollider>();
             col.isTrigger = true;
             col.center = new Vector3(0f, 1.9f, 0f);
             col.size = new Vector3(1.6f, 3.8f, 1.6f);
+        }
+
+        /// <summary>Stage 68: maps each statue strictly to what the person ACTUALLY did (role, royal status, deeds, profession).</summary>
+        static int PickArchetype68(StatueRecord rec, VillagerData data)
+        {
+            if (rec == null) return 0;
+            // 1. Royal monarchs (7..10) -> regal royal stances (NEVER wheat sheaf or unrelated tools!)
+            if (rec.Kind == 7) return 0;       // Royal Conqueror (Sword, Shield, Cape, Crown)
+            if (rec.Kind == 8) return 11;      // Royal Reformer / Lawgiver (Scroll, Cape, Crown)
+            if (rec.Kind == 9) return 1;       // Royal Defender (Spear, Armor, Cape, Crown)
+            if (rec.Kind == 10) return 10;     // Sovereign Monarch (Staff/Scepter, Cape, Crown)
+            // 2. Messiah statues (3..6) -> sacred angelic/prophet stances
+            if (rec.Kind == 3) return 9;       // Winged Prophet (Outstretched blessing arms & marble wings)
+            if (rec.Kind == 4) return 6;       // Sacred Healer (Staff & compassionate blessing)
+            if (rec.Kind == 5) return 9;       // Miracle-worker (Outstretched blessing arms)
+            if (rec.Kind == 6) return 6;       // Provider / Giver (Staff & open hand)
+            // 3. Match actual Deed text first!
+            string reason = (rec.Deed ?? "").ToLowerInvariant();
+            if (reason.Contains("корол") || reason.Contains("монарх") || reason.Contains("вожд") || (data != null && data.RoyalTitle42 == (int)RoyalStatus42.Monarch))
+                return 10; // Sovereign
+            if (reason.Contains("відкри") || reason.Contains("технолог") || reason.Contains("винахід") || reason.Contains("вчен"))
+                return 11; // Scholar / Discoverer (Scroll + Staff)
+            if (reason.Contains("захис") || reason.Contains("перемог") || reason.Contains("бій") || reason.Contains("воїн") || reason.Contains("війн"))
+                return (rec.VillagerId & 1) == 0 ? 0 : 1; // Sword+Shield or Spear Warrior
+            if (reason.Contains("будів") || reason.Contains("збудув") || reason.Contains("майстер"))
+                return 2; // Master Builder (Hammer)
+            if (reason.Contains("ковал") || reason.Contains("метал") || reason.Contains("кузн"))
+                return 7; // Master Blacksmith (Hammer + Anvil)
+            if (reason.Contains("лісоруб") || reason.Contains("дерев") || reason.Contains("руб"))
+                return 3; // Woodcutter (Axe)
+            if (reason.Contains("риб") || reason.Contains("море"))
+                return 4; // Fisher (Fishing Rod)
+            if (reason.Contains("шахт") || reason.Contains("камен") || reason.Contains("руд"))
+                return 8; // Miner / Mason (Pickaxe)
+            if (reason.Contains("полюв") || reason.Contains("мислив") || reason.Contains("вовк") || reason.Contains("ведмед"))
+                return 1; // Hunter / Defender (Spear)
+            if (reason.Contains("врожа") || reason.Contains("ферм") || reason.Contains("поле") || reason.Contains("хліб"))
+                return 5; // Farmer (Shovel/Hoe)
+            // 4. Fallback to the villager's actual Profession!
+            if (data != null)
+            {
+                switch (data.Profession)
+                {
+                    case Profession.Hunter: return 1;
+                    case Profession.Builder: return 2;
+                    case Profession.Woodcutter: return 3;
+                    case Profession.Fisher: return 4;
+                    case Profession.Gatherer:
+                    case Profession.Herder: return 5;
+                    case Profession.Healer: return 6;
+                    case Profession.Steelworker: return 7;
+                    case Profession.Miner:
+                    case Profession.ClayDigger: return 8;
+                    case Profession.Scholar: return 11;
+                }
+            }
+            // 5. Fallback by original statue Kind (0 = Discoverer, 1 = Defender, 2 = Valiant)
+            if (rec.Kind == 0) return 11;
+            if (rec.Kind == 1) return 0;
+            if (rec.Kind == 2) return 1;
+            return 6;
         }
 
         void Place()
@@ -62,99 +126,128 @@ namespace VillageLife.Graphics
             transform.SetPositionAndRotation(g - up * 0.05f, Quaternion.LookRotation(fwd, up));
         }
 
-        void Pose(int kind)
+        /// <summary>Stage 68: 12 clean, grounded heroic statue stances using ONLY properly fitted CharacterRig tools (NO misaligned hand blobs!).</summary>
+        void PoseArchetype68(int archetype, int origKind, Transform figure)
         {
             var r = _rig;
             if (r == null) return;
             GameObject[] props = { r.Axe, r.Hammer, r.Rod, r.Spear, r.Club, r.Staff, r.Stick, r.Scroll, r.Shovel, r.Pick, r.BronzeSpear, r.IronSpear, r.ShortSword, r.IronSword, r.Shield, r.Belly, r.FishingNet41, r.ArmorHelmet41, r.ArmorChest41, r.ArmorCape41, r.Trowel46, r.Wrench46, r.ModernTool46, r.HardHat46 };
             foreach (var p in props) if (p != null) p.SetActive(false);
             var J = r.Joints;
+            var chest = J[CharacterRig.JChest];
             J[CharacterRig.JHead].localRotation = Quaternion.Euler(-8f, 0f, 0f);
             if (r.Eyelids != null) r.Eyelids.localRotation = Quaternion.Euler(CharacterRig.LidOpen, 0f, 0f);
-            switch (kind)
+
+            switch (archetype)
             {
-                case 0:   // a discoverer: the scroll held up high, facing forward
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-165f, 0f, 12f);
-                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-15f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(0f, 0f, -38f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-20f, 0f, 82f);
-                    if (r.Scroll != null) { r.Scroll.SetActive(true); r.Scroll.transform.localRotation *= Quaternion.Euler(0f, 180f, 0f); }
-                    break;
-                case 1:   // a defender: sword raised, the shield before the body
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-70f, 0f, 10f);
-                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-55f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-35f, 0f, -8f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-65f, 0f, 0f);
-                    if (r.IronSword != null) r.IronSword.SetActive(true); else if (r.ShortSword != null) r.ShortSword.SetActive(true);
-                    if (r.Shield != null) r.Shield.SetActive(true);
-                    J[CharacterRig.JUpperLegL].localRotation = Quaternion.Euler(-12f, 0f, 0f);
-                    J[CharacterRig.JLowerLegL].localRotation = Quaternion.Euler(10f, 0f, 0f);
-                    break;
-                case 3:   // Stage 34, the messiah who preached: both arms open towards the people
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-75f, 0f, 35f);
-                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-12f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-75f, 0f, -35f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-12f, 0f, 0f);
-                    break;
-                case 4:   // the healer: the right palm held out, the left hand on the heart, the head bowed
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-60f, 0f, 6f);
-                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-8f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-30f, 0f, -6f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-95f, 0f, 30f);
-                    J[CharacterRig.JHead].localRotation = Quaternion.Euler(12f, 0f, 0f);
-                    break;
-                case 5:   // the one who raised the dead: both arms high to the sky, the face up
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-165f, 0f, 25f);
-                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-10f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-165f, 0f, -25f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-10f, 0f, 0f);
-                    J[CharacterRig.JHead].localRotation = Quaternion.Euler(-25f, 0f, 0f);
-                    break;
-                case 6:   // the giver: both hands hold out the gift
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-55f, 0f, 12f);
-                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-45f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-55f, 0f, -12f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-45f, 0f, 0f);
-                    break;
-                case 7:   // Stage 42: King-Conqueror (raised sword, shield, royal crown)
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-145f, 0f, 16f);
+                case 0:   // 1. Sword & Shield Warrior / Conqueror
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-138f, 0f, 16f);
                     J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-18f, 0f, 0f);
                     J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-38f, 0f, -10f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-60f, 0f, 0f);
-                    if (r.IronSword != null) r.IronSword.SetActive(true); else if (r.ShortSword != null) r.ShortSword.SetActive(true);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-62f, 0f, 0f);
+                    J[CharacterRig.JUpperLegL].localRotation = Quaternion.Euler(-12f, 0f, 0f);
+                    if (r.IronSword != null) r.IronSword.SetActive(true);
                     if (r.Shield != null) r.Shield.SetActive(true);
                     if (r.ArmorCape41 != null) r.ArmorCape41.SetActive(true);
                     break;
-                case 8:   // Stage 42: King-Reformer / Builder / Scholar (scroll held high, royal crown)
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-155f, 0f, 12f);
-                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-20f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-18f, 0f, -24f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-65f, 0f, 35f);
-                    if (r.Scroll != null) r.Scroll.SetActive(true);
-                    break;
-                case 9:   // Stage 42: King-Defender / Savior (spear & shield, royal crown)
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-35f, 0f, 14f);
-                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-60f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-35f, 0f, -10f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-65f, 0f, 0f);
+                case 1:   // 2. Spearman Defender / Hunter (Stage 68: clean upright spear beside hand, no bulky clipping armor!)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-48f, 0f, 18f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-38f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-24f, 0f, -10f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-68f, 0f, 20f);
                     if (r.IronSpear != null) r.IronSpear.SetActive(true); else if (r.Spear != null) r.Spear.SetActive(true);
-                    if (r.Shield != null) r.Shield.SetActive(true);
                     break;
-                case 10:  // Stage 42: King-Peacemaker / Wise Ruler (royal staff & open palm, royal crown)
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-40f, 0f, 12f);
-                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-50f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-65f, 0f, -20f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-15f, 0f, 0f);
+                case 2:   // 3. Master Builder (Hammer raised proudly)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-118f, -10f, 16f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-62f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-28f, 0f, -14f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-74f, 0f, 26f);
+                    if (r.Hammer != null) r.Hammer.SetActive(true);
+                    break;
+                case 3:   // 4. Master Woodcutter (Axe on shoulder)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-112f, -8f, 18f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-78f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-22f, 0f, -14f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-48f, 0f, 12f);
+                    if (r.Axe != null) r.Axe.SetActive(true);
+                    break;
+                case 4:   // 5. Master Fisher (Fishing rod)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-48f, 0f, 14f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-45f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-32f, 0f, -12f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-64f, 0f, 18f);
+                    if (r.Rod != null) r.Rod.SetActive(true);
+                    break;
+                case 5:   // 6. Master Farmer (Shovel planted beside stance)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-42f, 0f, 14f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-52f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-24f, 0f, -14f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-68f, 0f, 22f);
+                    if (r.Shovel != null) r.Shovel.SetActive(true);
+                    break;
+                case 6:   // 7. Wise Healer / Elder (Staff + open blessing hand)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-38f, 0f, 12f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-58f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-68f, 8f, -16f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-24f, 0f, 0f);
                     if (r.Staff != null) r.Staff.SetActive(true);
                     break;
-                default:  // valour: leaning on a spear, the free hand on the chest
-                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-25f, 0f, 14f);
+                case 7:   // 8. Master Blacksmith (Hammer raised + carved stone anvil beside feet)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-122f, 0f, 18f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-52f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-36f, 0f, -14f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-42f, 0f, 0f);
+                    if (r.Hammer != null) r.Hammer.SetActive(true);
+                    SpawnProp67("Anvil", figure, b => { int s = b.Col(Color.grey); b.Box(new Vector3(-0.42f, 0.18f, 0.22f), new Vector3(0.32f, 0.36f, 0.26f), s); b.Box(new Vector3(-0.42f, 0.44f, 0.22f), new Vector3(0.56f, 0.18f, 0.28f), s); });
+                    break;
+                case 8:   // 9. Master Miner / Stone Mason (Pickaxe)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-118f, -8f, 16f);
                     J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-70f, 0f, 0f);
-                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-30f, 0f, -6f);
-                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-95f, 0f, 30f);
-                    if (r.IronSpear != null) r.IronSpear.SetActive(true); else if (r.Spear != null) r.Spear.SetActive(true);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-28f, 0f, -12f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-52f, 0f, 12f);
+                    if (r.Pick != null) r.Pick.SetActive(true);
+                    break;
+                case 9:   // 10. Winged Prophet / Messiah (Outstretched blessing arms & marble wings)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-78f, 0f, 38f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-14f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-78f, 0f, -38f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-14f, 0f, 0f);
+                    if (chest != null) SpawnProp67("StoneWings", chest, b =>
+                    {
+                        int s = b.Col(Color.grey);
+                        for (int side = -1; side <= 1; side += 2)
+                            for (int f = 0; f < 5; f++)
+                            {
+                                float fx = side * (0.28f + f * 0.18f);
+                                float fy = 0.42f - f * 0.14f;
+                                b.Beam(new Vector3(side * 0.12f, 0.22f - f * 0.04f, -0.18f), new Vector3(fx, fy, -0.34f - f * 0.03f), 0.065f - f * 0.007f, 4, s);
+                            }
+                    });
+                    break;
+                case 10:  // 11. Sovereign Monarch (Royal cape, Staff/Scepter, majestic gaze)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-44f, 0f, 14f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-54f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-26f, 0f, -12f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-72f, 0f, 24f);
+                    if (r.Staff != null) r.Staff.SetActive(true);
+                    if (r.ArmorCape41 != null) r.ArmorCape41.SetActive(true);
+                    break;
+                default:  // 12. Scholar / Discoverer / Lawgiver (Scroll held aloft + cape if royal)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-112f, -10f, 14f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-28f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-32f, 0f, -12f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-66f, 0f, 22f);
+                    if (r.Scroll != null) r.Scroll.SetActive(true);
+                    if (origKind == 8 && r.ArmorCape41 != null) r.ArmorCape41.SetActive(true);
                     break;
             }
+        }
+
+        static void SpawnProp67(string propName, Transform parent, System.Action<MeshBuilder> build)
+        {
+            var b = new MeshBuilder();
+            build(b);
+            b.Build("StatueProp_" + propName).Spawn(propName, parent);
         }
 
         /// <summary>Every material of the figure becomes stone of the same lightness (royal crown keeps a gilded bronze sheen).</summary>
@@ -184,18 +277,53 @@ namespace VillageLife.Graphics
             }
         }
 
-        static AssetMesh Pedestal()
+        static AssetMesh Pedestal(int style = 0)
         {
-            if (_pedestal != null && _pedestal.Mesh != null) return _pedestal;
+            int idx = Mathf.Abs(style) % 4;
+            if (_pedestals67[idx] != null && _pedestals67[idx].Mesh != null) return _pedestals67[idx];
             var b = new MeshBuilder();
-            int stone = b.Col(new Color(0.62f, 0.6f, 0.57f), 0.1f), dark = b.Col(new Color(0.5f, 0.48f, 0.46f), 0.1f), bronze = b.Col(new Color(0.62f, 0.45f, 0.22f), 0.55f);
-            b.Box(new Vector3(0f, 0.12f, 0f), new Vector3(1.55f, 0.24f, 1.55f), dark, stone);
-            b.Box(new Vector3(0f, 0.6f, 0f), new Vector3(1.15f, 0.74f, 1.15f), stone, stone);
-            b.Box(new Vector3(0f, 1.01f, 0f), new Vector3(1.32f, 0.12f, 1.32f), dark, stone);
-            b.Box(new Vector3(0f, 0.62f, 0.585f), new Vector3(0.72f, 0.32f, 0.03f), bronze);
-            for (int i = 0; i < 3; i++) b.Box(new Vector3(0f, 0.7f - i * 0.08f, 0.603f), new Vector3(0.5f - i * 0.08f, 0.025f, 0.01f), dark);
-            _pedestal = b.Build("StatuePedestal");
-            return _pedestal;
+            int stone = b.Col(new Color(0.64f, 0.62f, 0.58f), 0.1f);
+            int dark = b.Col(new Color(0.48f, 0.46f, 0.44f), 0.1f);
+            int marble = b.Col(new Color(0.80f, 0.78f, 0.74f), 0.18f);
+            int bronze = b.Col(new Color(0.68f, 0.49f, 0.22f), 0.58f);
+            if (idx == 0)
+            {
+                // Classic stepped square plinth with bronze plaque
+                b.Box(new Vector3(0f, 0.12f, 0f), new Vector3(1.62f, 0.24f, 1.62f), dark, stone);
+                b.Box(new Vector3(0f, 0.60f, 0f), new Vector3(1.18f, 0.74f, 1.18f), stone, stone);
+                b.Box(new Vector3(0f, 1.01f, 0f), new Vector3(1.36f, 0.12f, 1.36f), dark, marble);
+                b.Box(new Vector3(0f, 0.62f, 0.60f), new Vector3(0.74f, 0.34f, 0.04f), bronze);
+            }
+            else if (idx == 1)
+            {
+                // Octagonal classical column pedestal
+                b.Cylinder(new Vector3(0f, 0f, 0f), 0.96f, 0.88f, 0.24f, 8, dark, stone);
+                b.Cylinder(new Vector3(0f, 0.24f, 0f), 0.68f, 0.62f, 0.72f, 8, marble, stone);
+                b.Cylinder(new Vector3(0f, 0.96f, 0f), 0.78f, 0.82f, 0.12f, 8, dark, marble);
+                b.Box(new Vector3(0f, 0.60f, 0.64f), new Vector3(0.58f, 0.28f, 0.04f), bronze);
+            }
+            else if (idx == 2)
+            {
+                // Fluted temple plinth with corner pilasters
+                b.Box(new Vector3(0f, 0.14f, 0f), new Vector3(1.70f, 0.28f, 1.70f), dark, marble);
+                b.Box(new Vector3(0f, 0.62f, 0f), new Vector3(1.12f, 0.68f, 1.12f), marble, marble);
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sz = -1; sz <= 1; sz += 2)
+                        b.Cylinder(new Vector3(sx * 0.56f, 0.28f, sz * 0.56f), 0.12f, 0.11f, 0.68f, 6, stone);
+                b.Box(new Vector3(0f, 1.01f, 0f), new Vector3(1.42f, 0.12f, 1.42f), dark, marble);
+                b.Box(new Vector3(0f, 0.62f, 0.58f), new Vector3(0.68f, 0.30f, 0.04f), bronze);
+            }
+            else
+            {
+                // Heroic tiered dark granite monument with gilded molding
+                b.Box(new Vector3(0f, 0.10f, 0f), new Vector3(1.78f, 0.20f, 1.78f), dark);
+                b.Box(new Vector3(0f, 0.28f, 0f), new Vector3(1.48f, 0.18f, 1.48f), stone);
+                b.Box(new Vector3(0f, 0.66f, 0f), new Vector3(1.16f, 0.58f, 1.16f), dark, stone);
+                b.Box(new Vector3(0f, 0.99f, 0f), new Vector3(1.32f, 0.08f, 1.32f), bronze);
+                b.Box(new Vector3(0f, 1.05f, 0f), new Vector3(1.24f, 0.06f, 1.24f), marble);
+            }
+            _pedestals67[idx] = b.Build("StatuePedestal67_" + idx);
+            return _pedestals67[idx];
         }
 
         void OnDestroy()

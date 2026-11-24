@@ -60,8 +60,24 @@ namespace VillageLife.UI
             set => _tab = Mathf.Clamp(value, 0, GodPowerInfo.Tabs.Length - 1);
         }
 
+        void OnEnable()
+        {
+            Loc.Changed += OnLanguageChanged68;
+        }
+
+        void OnDisable()
+        {
+            Loc.Changed -= OnLanguageChanged68;
+        }
+
+        void OnLanguageChanged68()
+        {
+            _builtTab = -1;
+        }
+
         void OnDestroy()
         {
+            Loc.Changed -= OnLanguageChanged68;
             if (_host != null) _host.RemoveFromHierarchy();
             if (_tooltip != null) _tooltip.RemoveFromHierarchy();
         }
@@ -149,14 +165,16 @@ namespace VillageLife.UI
             tabsRow.style.marginLeft = 24;
             _host.Add(tabsRow);
 
-            // the power buttons of the selected tab
+            // the power buttons of the selected tab (Stage 67: wraps neatly into 2 rows for large merged tabs like Будівництво)
             _bar = Box();
-            _bar.style.height = Bh + 12f;
+            _bar.style.minHeight = Bh + 12f;
+            _bar.style.maxWidth = 1480f;
             _bar.style.flexDirection = FlexDirection.Row;
+            _bar.style.flexWrap = Wrap.Wrap;
             _bar.style.alignItems = Align.Center;
             _bar.style.justifyContent = Justify.Center;
             _bar.style.paddingLeft = _bar.style.paddingRight = 10;
-            _bar.style.paddingTop = _bar.style.paddingBottom = 0;
+            _bar.style.paddingTop = _bar.style.paddingBottom = 4;
             _host.Add(_bar);
 
             _tooltip = UiToolkitRoot.Label("", 13, new Color(1f, 0.95f, 0.85f));
@@ -186,9 +204,18 @@ namespace VillageLife.UI
             return w;
         }
 
+        void CloseAllSubBars67()
+        {
+            if (_gifts30 != null) _gifts30.style.display = DisplayStyle.None;
+            if (_trials48 != null) _trials48.style.display = DisplayStyle.None;
+            if (_meteorBar54 != null) _meteorBar54.style.display = DisplayStyle.None;
+            if (_personBar67 != null) _personBar67.style.display = DisplayStyle.None;
+        }
+
         void OnTab(int t)
         {
             AudioManager.Play2D(AudioManager.Sfx.UiClick);
+            CloseAllSubBars67();   // Stage 67: always close Gifts / Trials / Meteor / Person sub-bars on tab switch!
             _tab = t;
         }
 
@@ -219,7 +246,7 @@ namespace VillageLife.UI
             b.style.height = Bh;
             b.style.flexShrink = 0;
             b.style.marginLeft = b.style.marginRight = Gap * 0.5f;
-            b.style.marginTop = b.style.marginBottom = 0;
+            b.style.marginTop = b.style.marginBottom = 2;
             b.style.paddingTop = b.style.paddingBottom = 0;
             b.style.paddingLeft = b.style.paddingRight = NamePad;   // Fix pack 4: the name never touches the button's edges
             b.style.flexDirection = FlexDirection.Column;
@@ -235,7 +262,8 @@ namespace VillageLife.UI
             c.Icon.style.marginTop = 4;
             c.Icon.style.flexShrink = 0;
             b.Add(c.Icon);
-            c.Name = Caption(GodPowerInfo.Name(p), 18f, 0f);   // Fix pack 4: as wide as the name
+            string displayName = p == GodPower.CreateMan ? "Людина" : GodPowerInfo.Name(p);
+            c.Name = Caption(displayName, 18f, 0f);   // Stage 67: unified "Людина" button opens gender selector
             c.Name.style.marginTop = 1;
             b.Add(c.Name);
             c.Cost = Caption("", 16f, Bw - 4f);
@@ -270,12 +298,55 @@ namespace VillageLife.UI
             return l;
         }
 
-        // ------------------------------------------------------------------ Stage 30 + Stage 48: dynamic era «Дари» + «Випробування» picker
+        // ------------------------------------------------------------------ Stage 30 + Stage 48 + Stage 67: dynamic era «Дари», «Людина», «Випробування», «Метеорит» sub-bars
 
-        VisualElement _gifts30, _trials48, _meteorBar54;
+        VisualElement _gifts30, _trials48, _meteorBar54, _personBar67;
+        string _hoveredGiftLock67;
 
         void BuildGifts30()
         {
+            // Stage 67: unified «Створити людину» gender picker (Чоловік / Жінка)
+            _personBar67 = Box();
+            _personBar67.style.flexDirection = FlexDirection.Row;
+            _personBar67.style.alignItems = Align.Center;
+            _personBar67.style.marginBottom = 4;
+            _personBar67.style.paddingLeft = _personBar67.style.paddingRight = 8;
+            _personBar67.style.paddingTop = _personBar67.style.paddingBottom = 4;
+            _personBar67.style.display = DisplayStyle.None;
+            _personBar67.Add(UiToolkitRoot.Label("Створити людину:", 13, PowerText, true));
+            foreach (var gp in new[] { GodPower.CreateMan, GodPower.CreateWoman })
+            {
+                var pGender = gp;
+                var gb = new Button(() =>
+                {
+                    CloseAllSubBars67();
+                    AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                    if (_interaction != null) _interaction.TogglePower(pGender);
+                });
+                gb.style.flexDirection = FlexDirection.Row;
+                gb.style.alignItems = Align.Center;
+                gb.style.marginLeft = 8;
+                gb.style.paddingLeft = 10; gb.style.paddingRight = 12;
+                gb.style.height = 36;
+                gb.style.backgroundColor = new Color(0.14f, 0.19f, 0.28f, 0.96f);
+                gb.style.borderTopWidth = gb.style.borderBottomWidth = gb.style.borderLeftWidth = gb.style.borderRightWidth = 1;
+                gb.style.borderTopColor = gb.style.borderBottomColor = gb.style.borderLeftColor = gb.style.borderRightColor = new Color(0.75f, 0.62f, 0.34f, 0.72f);
+                gb.style.borderTopLeftRadius = gb.style.borderTopRightRadius = gb.style.borderBottomLeftRadius = gb.style.borderBottomRightRadius = 6;
+                var ic = UiToolkitRoot.Icon(PowerLocks.IconOf(pGender), 22);
+                ic.style.marginRight = 6; ic.pickingMode = PickingMode.Ignore;
+                gb.Add(ic);
+                var lb = UiToolkitRoot.Label(GodPowerInfo.Name(pGender) + " (" + GodPowerInfo.Cost(pGender).ToString("0") + ")", 13, PowerText, true);
+                lb.pickingMode = PickingMode.Ignore;
+                gb.Add(lb);
+                gb.RegisterCallback<MouseEnterEvent>(_ => { _hovered = pGender; _hoveredGiftLock67 = null; });
+                gb.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == pGender) _hovered = GodPower.None; });
+                _personBar67.Add(gb);
+            }
+            var pClose = new Button(() => _personBar67.style.display = DisplayStyle.None) { text = "✕" };
+            pClose.style.marginLeft = 8; pClose.style.width = 28; pClose.style.height = 28;
+            _personBar67.Add(pClose);
+            _host.Add(_personBar67);
+
             _gifts30 = Box();
             _gifts30.style.flexDirection = FlexDirection.Row;
             _gifts30.style.flexWrap = Wrap.Wrap;
@@ -302,7 +373,8 @@ namespace VillageLife.UI
                 {
                     GodPowerInfo.MeteorStrikeRadius54 = rad;
                     _meteorBar54.style.display = DisplayStyle.None;
-                    if (_interaction != null) _interaction.TogglePower(GodPower.MeteorStrike);
+                    if (_interaction != null && !(_interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == GodPower.MeteorStrike))
+                        _interaction.TogglePower(GodPower.MeteorStrike);
                     AudioManager.Play2D(AudioManager.Sfx.UiClick);
                 });
                 rb.style.marginLeft = 6;
@@ -343,6 +415,34 @@ namespace VillageLife.UI
             _host.Add(_trials48);
         }
 
+        static string GiftLockReason67(GodPower g, VillageLife.Settlements.SettlementData ctx)
+        {
+            switch (g)
+            {
+                case GodPower.StoneGift:
+                    if (!VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.StoneTools))
+                        return "Заблоковано: поселення ще не відкрило «Кам'яні знаряддя».";
+                    return null;
+                case GodPower.BrickGift:
+                    if (!VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.Brickmaking))
+                        return "Заблоковано: поселення ще не відкрило «Цегельне виробництво».";
+                    return null;
+                case GodPower.GlassGift:
+                    if (!VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.Glassmaking))
+                        return "Заблоковано: поселення ще не відкрило «Скловаріння».";
+                    return null;
+                case GodPower.SteelGift:
+                    if (!VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.Steelmaking))
+                        return "Заблоковано: поселення ще не відкрило «Сталеваріння».";
+                    return null;
+                case GodPower.ConcreteGift:
+                    if (!VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.ConcreteTech))
+                        return "Заблоковано: поселення ще не відкрило «Виробництво бетону».";
+                    return null;
+                default: return null;
+            }
+        }
+
         void RefreshGifts48()
         {
             if (_gifts30 == null) return;
@@ -352,40 +452,59 @@ namespace VillageLife.UI
             lbl.style.marginRight = 8;
             _gifts30.Add(lbl);
             var ctx = PowerLocks.Context();
-            var list = new System.Collections.Generic.List<GodPower> { GodPower.FoodGift, GodPower.WoodGift, GodPower.StoneGift };
-            if (VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.Brickmaking)) list.Add(GodPower.BrickGift);
-            if (VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.Glassmaking)) list.Add(GodPower.GlassGift);
-            if (VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.Steelmaking)) list.Add(GodPower.SteelGift);
-            if (VillageLife.Technologies.TechTree.Has(ctx, VillageLife.Technologies.TechId.ConcreteTech)) list.Add(GodPower.ConcreteGift);
+            // Stage 67: show ALL gifts; undiscovered resources are visibly locked with a padlock and cannot be gifted!
+            var list = new System.Collections.Generic.List<GodPower>
+            {
+                GodPower.FoodGift, GodPower.WoodGift, GodPower.StoneGift,
+                GodPower.BrickGift, GodPower.GlassGift, GodPower.SteelGift, GodPower.ConcreteGift
+            };
             foreach (var g in list)
             {
                 var gift = g;
-                // Stage 52: polished dark-blue icon cards matching the main God powers bar
-                var b = new Button(() => { _gifts30.style.display = DisplayStyle.None; OnPower(gift); });
+                string lockReason = GiftLockReason67(gift, ctx);
+                bool isLocked = lockReason != null;
+                var b = new Button(() =>
+                {
+                    if (isLocked) { Notifications.Post(lockReason); return; }
+                    CloseAllSubBars67();
+                    OnPower(gift);
+                });
                 b.style.flexDirection = FlexDirection.Row;
                 b.style.alignItems = Align.Center;
                 b.style.marginRight = 6;
+                b.style.marginTop = 2; b.style.marginBottom = 2;
                 b.style.paddingLeft = 8; b.style.paddingRight = 10;
                 b.style.paddingTop = 4; b.style.paddingBottom = 4;
                 b.style.height = 38;
-                b.style.backgroundColor = new Color(0.14f, 0.19f, 0.28f, 0.96f);
+                b.style.backgroundColor = isLocked ? new Color(0.11f, 0.12f, 0.16f, 0.72f) : new Color(0.14f, 0.19f, 0.28f, 0.96f);
                 b.style.borderTopWidth = b.style.borderBottomWidth = b.style.borderLeftWidth = b.style.borderRightWidth = 1;
-                b.style.borderTopColor = b.style.borderBottomColor = b.style.borderLeftColor = b.style.borderRightColor = new Color(0.75f, 0.62f, 0.34f, 0.72f);
+                b.style.borderTopColor = b.style.borderBottomColor = b.style.borderLeftColor = b.style.borderRightColor =
+                    isLocked ? new Color(0.42f, 0.42f, 0.46f, 0.55f) : new Color(0.75f, 0.62f, 0.34f, 0.72f);
                 b.style.borderTopLeftRadius = b.style.borderTopRightRadius = b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 6;
                 var icon = UiToolkitRoot.Icon(PowerLocks.IconOf(gift), 22);
                 icon.style.marginRight = 6;
                 icon.pickingMode = PickingMode.Ignore;
+                if (isLocked) icon.tintColor = new Color(0.55f, 0.55f, 0.60f, 0.55f);
                 b.Add(icon);
                 var col = new VisualElement { pickingMode = PickingMode.Ignore };
                 col.style.flexDirection = FlexDirection.Column;
-                var n = UiToolkitRoot.Label(GodPowerInfo.Name(gift).Replace("Дар ", ""), 12, PowerText, true);
+                var n = UiToolkitRoot.Label(GodPowerInfo.Name(gift).Replace("Дар ", ""), 12,
+                    isLocked ? new Color(PowerText.r, PowerText.g, PowerText.b, 0.55f) : PowerText, true);
                 n.pickingMode = PickingMode.Ignore;
-                var c = UiToolkitRoot.Label(Mathf.RoundToInt(GodPowerInfo.Cost(gift)) + " віри", 10, new Color(0.95f, 0.82f, 0.45f));
+                var c = UiToolkitRoot.Label(isLocked ? "заблоковано" : (Mathf.RoundToInt(GodPowerInfo.Cost(gift)) + " віри"), 10,
+                    isLocked ? new Color(1f, 0.58f, 0.45f, 0.9f) : new Color(0.95f, 0.82f, 0.45f));
                 c.pickingMode = PickingMode.Ignore;
                 col.Add(n); col.Add(c);
                 b.Add(col);
-                b.RegisterCallback<MouseEnterEvent>(_ => _hovered = gift);
-                b.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == gift) _hovered = GodPower.None; });
+                if (isLocked)
+                {
+                    var lk = UiToolkitRoot.Icon("lock", 16);
+                    lk.style.marginLeft = 5;
+                    lk.pickingMode = PickingMode.Ignore;
+                    b.Add(lk);
+                }
+                b.RegisterCallback<MouseEnterEvent>(_ => { _hovered = gift; _hoveredGiftLock67 = lockReason; });
+                b.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == gift) { _hovered = GodPower.None; _hoveredGiftLock67 = null; } });
                 _gifts30.Add(b);
             }
             var close = new Button(() => _gifts30.style.display = DisplayStyle.None) { text = "✕" };
@@ -397,38 +516,49 @@ namespace VillageLife.UI
         void OnPower(GodPower p)
         {
             if (_interaction == null) return;
-            if (p == GodPower.MeteorStrike)   // Stage 54: choose meteor blast radius (14 / 24 / 38 / 56m)
+            // Stage 68: unified "Людина" button ALWAYS toggles gender picker (Чоловік / Жінка), even after choosing a gender!
+            if (p == GodPower.CreateMan && _personBar67 != null)
             {
-                if (_gifts30 != null) _gifts30.style.display = DisplayStyle.None;
-                if (_trials48 != null) _trials48.style.display = DisplayStyle.None;
-                if (_meteorBar54 != null) _meteorBar54.style.display = _meteorBar54.style.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None;
+                bool open = _personBar67.style.display == DisplayStyle.None;
+                CloseAllSubBars67();
+                if (open) _personBar67.style.display = DisplayStyle.Flex;
                 AudioManager.Play2D(AudioManager.Sfx.UiClick);
                 return;
             }
-            if (_meteorBar54 != null) _meteorBar54.style.display = DisplayStyle.None;
-            if (p == GodPower.Gift30)   // Stage 30 + 48: dynamic era gifts menu
+            if (p == GodPower.MeteorStrike)   // Stage 54: choose meteor blast radius (14 / 24 / 38 / 56m)
             {
-                if (_trials48 != null) _trials48.style.display = DisplayStyle.None;
-                if (_gifts30 != null)
+                bool open = _meteorBar54 != null && _meteorBar54.style.display == DisplayStyle.None;
+                CloseAllSubBars67();
+                if (_meteorBar54 != null && open) _meteorBar54.style.display = DisplayStyle.Flex;
+                AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                return;
+            }
+            if (p == GodPower.Gift30)   // Stage 30 + 48 + 67: dynamic era gifts menu with padlocks
+            {
+                bool open = _gifts30 != null && _gifts30.style.display == DisplayStyle.None;
+                CloseAllSubBars67();
+                if (_gifts30 != null && open)
                 {
-                    bool open = _gifts30.style.display == DisplayStyle.None;
-                    if (open) RefreshGifts48();
-                    _gifts30.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+                    RefreshGifts48();
+                    _gifts30.style.display = DisplayStyle.Flex;
                 }
                 AudioManager.Play2D(AudioManager.Sfx.UiClick);
                 return;
             }
             if (p == GodPower.Trial)    // Stage 48: choose which specific trial to send
             {
-                if (_gifts30 != null) _gifts30.style.display = DisplayStyle.None;
-                if (_trials48 != null) _trials48.style.display = _trials48.style.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None;
+                bool open = _trials48 != null && _trials48.style.display == DisplayStyle.None;
+                CloseAllSubBars67();
+                if (_trials48 != null && open) _trials48.style.display = DisplayStyle.Flex;
                 AudioManager.Play2D(AudioManager.Sfx.UiClick);
                 return;
             }
+            // Stage 67: clicking ANY other power ALWAYS closes Gifts / Trials / Meteor / Person sub-bars!
+            CloseAllSubBars67();
             var god = _interaction.God;
             bool active = _interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == p;
             bool afford = god != null && god.CanAfford(p);
-            string locked = PowerLocks.Reason(p, PowerLocks.Context());
+            string locked = PowerLocks.Reason(p, PowerLocks.Context()) ?? GiftLockReason67(p, PowerLocks.Context());
             if (!((afford && locked == null) || active)) return;   // greyed out (GUI.enabled = false before)
             AudioManager.Play2D(AudioManager.Sfx.UiClick);
             _interaction.TogglePower(p);
@@ -440,7 +570,7 @@ namespace VillageLife.UI
         {
             if (_host == null) Build();
             if (_host == null) return;
-            bool hidden = MainMenuPanel.IsBlocking || _interaction == null || UiPanels.IsHidden("god") ||   // Stage 12, 13
+            bool hidden = MainMenuPanel.IsBlocking || VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife || _interaction == null || UiPanels.IsHidden("god") ||   // Stage 12, 13, 56
                           (VillageLife.Possession.PossessionController.Instance != null && VillageLife.Possession.PossessionController.Instance.HudActive);   // Stage 15
             if (hidden)
             {
@@ -481,7 +611,8 @@ namespace VillageLife.UI
             {
                 var c = _cells[i];
                 var p = c.Power;
-                bool active = powerMode && _interaction.ActivePower == p;
+                bool active = powerMode && (_interaction.ActivePower == p ||
+                    (p == GodPower.CreateMan && _interaction.ActivePower == GodPower.CreateWoman));
                 string locked = PowerLocks.Reason(p, context);
                 bool afford = god != null && god.CanAfford(p);
                 if (p == _hovered) hoveredLock = locked;
@@ -501,10 +632,11 @@ namespace VillageLife.UI
                 c.Cost.style.color = locked != null ? new Color(1f, 0.6f, 0.45f, 0.9f) : afford ? new Color(1f, 0.9f, 0.55f) : new Color(1f, 0.6f, 0.5f, 0.8f);
             }
 
-            // tooltip next to the mouse (locked powers say why, unaffordable ones how much faith is missing)
+            // tooltip next to the mouse (locked powers & locked gifts say why, unaffordable ones how much faith is missing)
             var hovered = _hovered;
+            string effectiveLock = hoveredLock ?? _hoveredGiftLock67;
             string tip = null;
-            if (hovered != GodPower.None && hoveredLock != null) tip = GodPowerInfo.Name(hovered) + "\n" + hoveredLock;
+            if (hovered != GodPower.None && effectiveLock != null) tip = GodPowerInfo.Name(hovered) + "\n" + effectiveLock;
             else if (hovered != GodPower.None && god != null && !god.CanAfford(hovered) && !(powerMode && _interaction.ActivePower == hovered))
                 tip = GodPowerInfo.Name(hovered) + ": бракує віри (потрібно " + GodPowerInfo.Cost(hovered).ToString("0") + ", зараз " + god.Faith.ToString("0") + "). Віра зростає з часом і з кількістю людей.";
             ShowTooltip(tip);

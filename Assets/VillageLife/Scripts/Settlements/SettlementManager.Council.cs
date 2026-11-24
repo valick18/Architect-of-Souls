@@ -252,14 +252,16 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             bool law = TechTree.Has(s, TechId.Law);
-            int limit = law ? 3 : 6;
+            int limit = law ? 5 : 7;
             VillagerData worst = null;
             foreach (var v in rt.Residents)
-                if (v.Alive && !v.IsCaptive && v.CampaignId == 0 && !v.Brawling && v.Misdeeds >= limit && (worst == null || v.Misdeeds > worst.Misdeeds)) worst = v;
-            if (worst == null || worst.Possessed) return;
+                if (v.Alive && !v.IsCaptive && v.CampaignId == 0 && !v.Brawling && (v.SevereCrimes66 >= ExileSevereCrimes66 || v.Misdeeds >= limit) &&
+                    (worst == null || v.SevereCrimes66 > worst.SevereCrimes66 || (v.SevereCrimes66 == worst.SevereCrimes66 && v.Misdeeds > worst.Misdeeds)))
+                    worst = v;
+            if (worst == null || worst.Possessed || NowMinutes < worst.PardonedUntil) return;
             var leader = LeaderOf(s);
-            // exile to a friendly neighbour when the chief is strict, otherwise a public punishment
-            if (law && leader != null && leader != worst && leader.Traits.Aggression > 0.5f)
+            // Stage 66: Council ONLY exiles for REAL severe crimes (never for silly pranks like a frog in bed!)
+            if (law && worst.SevereCrimes66 >= ExileSevereCrimes66 && rt.Population >= 5 && leader != null && leader != worst && leader.Traits.Aggression > 0.5f)
             {
                 SettlementRuntime target = null;
                 float bestRel = -10f;
@@ -273,16 +275,21 @@ namespace VillageLife.Settlements
                 {
                     if (worst.IsMarried) Divorce(rt, worst, GetVillager(worst.SpouseId), false);
                     MoveVillagerTo(worst, rt, target);
-                    worst.Misdeeds = 1;
-                    worst.Happiness = Mathf.Max(0f, worst.Happiness - 30f);
-                    Notifications.Post("Суд у «" + s.Name + "»: " + worst.FullName + " вигнано за провини. Тепер живе в «" + target.Data.Name + "».");
+                    worst.Misdeeds = 0;
+                    worst.SevereCrimes66 = 0;
+                    worst.ConflictTension64 = 0f;
+                    worst.PardonedUntil = System.Math.Max(worst.PardonedUntil, NowMinutes + 14.0 * 24.0 * 60.0);
+                    worst.LastMigrationDay65 = _clock != null ? _clock.State.Day : 0;
+                    worst.Happiness = Mathf.Max(0f, worst.Happiness - 20f);
+                    Notifications.Post("Суд у «" + s.Name + "»: " + worst.FullName + " вигнано за тяжкі злочини. Тепер живе в «" + target.Data.Name + "».");
                     return;
                 }
             }
-            worst.Misdeeds = Mathf.Max(0, worst.Misdeeds - 3);
-            worst.Happiness = Mathf.Max(0f, worst.Happiness - 20f);
-            worst.SetNeed(NeedType.Social, worst.Need(NeedType.Social) - 25f);
-            Notifications.Post("Суд у «" + s.Name + "»: " + worst.FullName + " покарано за пакості й бійки" + (law ? " за законом" : " громадою") + ".");
+            // Minor pranks / quarrels only receive a public reprimand — nobody gets exiled or executed for pranks!
+            worst.Misdeeds = Mathf.Max(0, worst.Misdeeds - 4);
+            worst.Happiness = Mathf.Max(0f, worst.Happiness - 12f);
+            worst.SetNeed(NeedType.Social, worst.Need(NeedType.Social) - 18f);
+            Notifications.Post("Суд у «" + s.Name + "»: " + worst.FullName + " отримав(ла) догану за дрібні витівки й сварки" + (law ? " за законом" : " від громади") + ".");
         }
 
         // ---------- foreign policy ----------

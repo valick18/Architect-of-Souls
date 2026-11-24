@@ -271,6 +271,75 @@ namespace VillageLife.UI
                 case "shipyard": c.Poly(Brown, 0.14f, 0.62f, 0.86f, 0.62f, 0.74f, 0.82f, 0.26f, 0.82f); c.Line(0.48f, 0.16f, 0.48f, 0.62f, 0.05f, DarkBrown); c.Poly(White, 0.50f, 0.18f, 0.80f, 0.54f, 0.50f, 0.54f); c.Rect(0.10f, 0.80f, 0.80f, 0.10f, Water); break;
                 case "woodyard": for (int i = 0; i < 3; i++) c.Circle(0.28f + i * 0.22f, 0.68f, 0.12f, Brown); for (int i = 0; i < 2; i++) c.Circle(0.39f + i * 0.22f, 0.48f, 0.12f, DarkBrown); c.Circle(0.50f, 0.28f, 0.12f, Brown); break;
                 case "materials": c.Rect(0.14f, 0.50f, 0.34f, 0.26f, new Color(0.76f, 0.28f, 0.18f)); c.Rect(0.52f, 0.50f, 0.34f, 0.26f, new Color(0.74f, 0.76f, 0.78f)); c.Rect(0.30f, 0.20f, 0.40f, 0.26f, new Color(0.45f, 0.82f, 0.96f)); break;
+                // Stage 69: metals, mines, mint, and iron nails
+                case "copper": c.Poly(new Color(0.84f, 0.46f, 0.22f), 0.18f, 0.74f, 0.30f, 0.34f, 0.70f, 0.34f, 0.82f, 0.74f); c.Poly(new Color(0.96f, 0.64f, 0.38f), 0.30f, 0.34f, 0.70f, 0.34f, 0.64f, 0.48f, 0.36f, 0.48f); break;
+                case "iron": c.Poly(new Color(0.48f, 0.52f, 0.58f), 0.18f, 0.74f, 0.30f, 0.34f, 0.70f, 0.34f, 0.82f, 0.74f); c.Poly(new Color(0.76f, 0.80f, 0.86f), 0.30f, 0.34f, 0.70f, 0.34f, 0.64f, 0.48f, 0.36f, 0.48f); break;
+                case "silver": c.Poly(new Color(0.78f, 0.83f, 0.90f), 0.18f, 0.74f, 0.30f, 0.34f, 0.70f, 0.34f, 0.82f, 0.74f); c.Poly(White, 0.30f, 0.34f, 0.70f, 0.34f, 0.64f, 0.48f, 0.36f, 0.48f); break;
+                case "gold": c.Poly(new Color(0.94f, 0.74f, 0.14f), 0.18f, 0.74f, 0.30f, 0.34f, 0.70f, 0.34f, 0.82f, 0.74f); c.Poly(Yellow, 0.30f, 0.34f, 0.70f, 0.34f, 0.64f, 0.48f, 0.36f, 0.48f); break;
+                case "nails": c.Line(0.28f, 0.24f, 0.72f, 0.76f, 0.08f, Grey); c.Line(0.20f, 0.30f, 0.38f, 0.16f, 0.09f, new Color(0.72f, 0.76f, 0.82f)); c.Line(0.56f, 0.26f, 0.80f, 0.54f, 0.06f, Grey); c.Line(0.48f, 0.32f, 0.62f, 0.20f, 0.08f, new Color(0.72f, 0.76f, 0.82f)); break;
+                case "coppermine": c.Poly(new Color(0.44f, 0.42f, 0.40f), 0.10f, 0.82f, 0.28f, 0.24f, 0.72f, 0.24f, 0.90f, 0.82f); c.Rect(0.36f, 0.42f, 0.28f, 0.40f, new Color(0.12f, 0.10f, 0.10f)); c.Circle(0.26f, 0.68f, 0.10f, new Color(0.86f, 0.48f, 0.22f)); c.Circle(0.74f, 0.64f, 0.09f, new Color(0.26f, 0.76f, 0.60f)); break;
+                case "ironmine": c.Poly(new Color(0.42f, 0.42f, 0.44f), 0.10f, 0.82f, 0.28f, 0.24f, 0.72f, 0.24f, 0.90f, 0.82f); c.Rect(0.36f, 0.42f, 0.28f, 0.40f, new Color(0.12f, 0.10f, 0.10f)); c.Circle(0.26f, 0.68f, 0.10f, new Color(0.68f, 0.74f, 0.82f)); c.Circle(0.74f, 0.64f, 0.09f, new Color(0.52f, 0.58f, 0.66f)); break;
+                case "goldmine": c.Poly(new Color(0.44f, 0.42f, 0.40f), 0.10f, 0.82f, 0.28f, 0.24f, 0.72f, 0.24f, 0.90f, 0.82f); c.Rect(0.36f, 0.42f, 0.28f, 0.40f, new Color(0.12f, 0.10f, 0.10f)); c.Circle(0.26f, 0.68f, 0.10f, Gold); c.Circle(0.74f, 0.64f, 0.09f, new Color(0.86f, 0.90f, 0.96f)); break;
+                case "mint": c.Circle(0.42f, 0.58f, 0.26f, Gold); c.Circle(0.62f, 0.42f, 0.24f, new Color(0.84f, 0.88f, 0.94f)); c.Circle(0.42f, 0.58f, 0.15f, Yellow); break;
+                // Stage 58: cohesive Afterlife icons (Heaven & Hell)
+                case "heaven":
+                    Rays(c, 0.5f, 0.36f, 0.18f, 0.36f, 10, Gold);
+                    c.Circle(0.5f, 0.36f, 0.14f, Yellow);
+                    Cloud3(c, 0.5f, 0.64f, Cloud);
+                    break;
+                case "hell":
+                    c.Poly(new Color(0.86f, 0.22f, 0.10f), 0.50f, 0.12f, 0.76f, 0.56f, 0.68f, 0.86f, 0.32f, 0.86f, 0.24f, 0.56f);
+                    c.Poly(new Color(1.00f, 0.56f, 0.14f), 0.50f, 0.30f, 0.66f, 0.62f, 0.60f, 0.86f, 0.40f, 0.86f, 0.34f, 0.62f);
+                    c.Poly(Yellow, 0.50f, 0.52f, 0.58f, 0.74f, 0.50f, 0.86f, 0.42f, 0.74f);
+                    break;
+                // Stage 68: swirling tornado/hurricane funnel icon + crisp Main Menu button icons
+                case "hurricane":
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float t = i / 5f;
+                        float y = Mathf.Lerp(0.18f, 0.84f, t);
+                        float x = 0.50f + Mathf.Sin(t * 4.2f) * 0.08f;
+                        float rx = Mathf.Lerp(0.36f, 0.08f, t);
+                        float ry = Mathf.Lerp(0.08f, 0.045f, t);
+                        c.Ellipse(x, y, rx, ry, Color.Lerp(Cloud, DarkGrey, t * 0.45f));
+                        c.Arc(x, y, rx * 0.85f, 0.025f, 15f, 165f, White);
+                    }
+                    c.Circle(0.22f, 0.38f, 0.035f, Brown);
+                    c.Circle(0.78f, 0.30f, 0.035f, Green);
+                    c.Circle(0.74f, 0.56f, 0.03f, Brown);
+                    break;
+                case "menu_continue":
+                    c.Circle(0.5f, 0.5f, 0.40f, new Color(0.20f, 0.52f, 0.34f));
+                    c.Ring(0.5f, 0.5f, 0.40f, 0.045f, Gold);
+                    c.Poly(White, 0.38f, 0.28f, 0.72f, 0.50f, 0.38f, 0.72f);
+                    break;
+                case "menu_newworld":
+                    c.Circle(0.48f, 0.52f, 0.36f, Water);
+                    c.Poly(Green, 0.30f, 0.36f, 0.48f, 0.28f, 0.56f, 0.42f, 0.44f, 0.56f, 0.28f, 0.50f);
+                    c.Poly(Green, 0.52f, 0.54f, 0.72f, 0.48f, 0.74f, 0.68f, 0.56f, 0.76f);
+                    c.Ring(0.48f, 0.52f, 0.36f, 0.035f, new Color(0.75f, 0.90f, 1f));
+                    c.Star(0.78f, 0.22f, 0.16f, 0.06f, 4, Gold);
+                    break;
+                case "menu_load":
+                    c.Poly(new Color(0.82f, 0.62f, 0.22f), 0.14f, 0.30f, 0.42f, 0.30f, 0.48f, 0.38f, 0.86f, 0.38f, 0.86f, 0.82f, 0.14f, 0.82f);
+                    c.Rect(0.16f, 0.42f, 0.68f, 0.38f, Gold);
+                    Arrow(c, 0.50f, 0.74f, 0.50f, 0.20f, White);
+                    break;
+                case "menu_settings":
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = i * Mathf.PI * 0.25f;
+                        c.Circle(0.5f + Mathf.Cos(a) * 0.31f, 0.5f + Mathf.Sin(a) * 0.31f, 0.085f, Grey);
+                    }
+                    c.Circle(0.5f, 0.5f, 0.28f, Cloud);
+                    c.Circle(0.5f, 0.5f, 0.13f, DarkGrey);
+                    break;
+                case "menu_quit":
+                    c.Rect(0.18f, 0.16f, 0.44f, 0.68f, DarkBrown);
+                    c.Rect(0.23f, 0.21f, 0.34f, 0.58f, Brown);
+                    c.Circle(0.51f, 0.50f, 0.035f, Gold);
+                    Arrow(c, 0.44f, 0.50f, 0.88f, 0.50f, Red);
+                    break;
                 default: c.Circle(0.5f, 0.5f, 0.25f, Grey); break;
             }
         }

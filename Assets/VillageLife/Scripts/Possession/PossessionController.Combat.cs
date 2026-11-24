@@ -636,7 +636,7 @@ namespace VillageLife.Possession
                            (_inWater ? " · пливете, сили " + Mathf.RoundToInt(v.Need(NeedType.Rest)) + "%" : "");
             var stateRect = new Rect(vw * 0.5f - 330f, vh - 214f, 660f, 26f);   // Stage 15: on a panel, never loose over the world
             GUI.Box(stateRect, GUIContent.none, UiStyles.Panel);
-            GUI.Label(stateRect, state, _hintStyle);
+            GUI.Label(stateRect, Loc.Tr(state), _hintStyle);
 
             if (_brawlers.Count == 0) { TopHudBottom = 52f; return; }
             float w = 280f, x = vw * 0.5f - w * 0.5f, y = 60f;
@@ -644,12 +644,12 @@ namespace VillageLife.Possession
             GUI.Box(fightBox, GUIContent.none, UiStyles.Panel);
             _hudRects.Add(fightBox);
             TopHudBottom = fightBox.yMax + 4f;
-            GUI.Label(new Rect(x + 10f, y + 4f, w - 20f, 22f), "Бійка!", UiStyles.Header);
+            GUI.Label(new Rect(x + 10f, y + 4f, w - 20f, 22f), Loc.Tr("Бійка!"), UiStyles.Header);
             y += 28f;
             foreach (var b in _brawlers)
             {
                 if (b.V == null) continue;
-                GUI.Label(new Rect(x + 10f, y, 110f, 20f), b.V.FirstName, UiStyles.Small);
+                GUI.Label(new Rect(x + 10f, y, 110f, 20f), Loc.Tr(b.V.FirstName), UiStyles.Small);
                 UiStyles.Bar(new Rect(x + 122f, y + 5f, w - 132f, 9f), b.V.Health / 100f, new Color(0.9f, 0.3f, 0.25f));
                 y += 22f;
             }
@@ -664,10 +664,10 @@ namespace VillageLife.Possession
             Rect r = new Rect(vw - w - 14f, Mathf.Max(60f, vh * 0.5f - h * 0.5f), w, h);
             _hudRects.Add(r);
             GUILayout.BeginArea(r, UiStyles.Panel);
-            GUILayout.Label(o != null ? "Взаємодія: " + o.FirstName : "Ваші дії", UiStyles.Header);
+            GUILayout.Label(Loc.Tr(o != null ? "Взаємодія: " + o.FirstName : "Ваші дії"), UiStyles.Header);
             if (o != null)
-                GUILayout.Label(SocialUtil.Label(SocialUtil.ValueOf(v, o.Id)) + " (" + Mathf.RoundToInt(SocialUtil.ValueOf(v, o.Id)) + ")" +
-                                (o.SettlementId != v.SettlementId ? " · з іншого поселення" : ""), UiStyles.Small);
+                GUILayout.Label(Loc.Tr(SocialUtil.Label(SocialUtil.ValueOf(v, o.Id)) + " (" + Mathf.RoundToInt(SocialUtil.ValueOf(v, o.Id)) + ")" +
+                                (o.SettlementId != v.SettlementId ? " · з іншого поселення" : "")), UiStyles.Small);
             _menuScroll = GUILayout.BeginScrollView(_menuScroll);
             if (o != null)
             {
@@ -675,30 +675,30 @@ namespace VillageLife.Possession
                 {
                     string label = _settlements.AvatarActLabel(v, o, act);
                     if (label == null) continue;
-                    if (UiStyles.IconButton("socialize", label, UiStyles.Button, 26f)) { var a = act; _menuPending = () => RunAct(a, o); }
+                    if (UiStyles.IconButton("socialize", Loc.Tr(label), UiStyles.Button, 26f)) { var a = act; _menuPending = () => RunAct(a, o); }
                 }
                 if (!IsChildOf(o))
                 {
-                    if (UiStyles.IconButton("follow", "Покликати за собою", UiStyles.Button, 26f)) _menuPending = () => Follow(o);
-                    if (UiStyles.IconButton("fight", "Викликати на бій", UiStyles.Button, 26f)) _menuPending = () => Challenge(o);
-                    if (UiStyles.IconButton("matchmake", "Залицятися (V)", UiStyles.Button, 26f)) _menuPending = () => Romance(o);
+                    if (UiStyles.IconButton("follow", Loc.Tr("Покликати за собою"), UiStyles.Button, 26f)) _menuPending = () => Follow(o);
+                    if (UiStyles.IconButton("fight", Loc.Tr("Викликати на бій"), UiStyles.Button, 26f)) _menuPending = () => Challenge(o);
+                    if (UiStyles.IconButton("matchmake", Loc.Tr("Залицятися (V)"), UiStyles.Button, 26f)) _menuPending = () => Romance(o);
                 }
                 GUILayout.Space(6f);
             }
-            else GUILayout.Label("Підійдіть до людини, щоб побачити дії з нею.", UiStyles.Small);
+            else GUILayout.Label(Loc.Tr("Підійдіть до людини, щоб побачити дії з нею."), UiStyles.Small);
             if (_settlements.GodCarried(v, out _) != null &&
-                UiStyles.IconButton("history", "Покласти домовину", UiStyles.Button, 26f))
+                UiStyles.IconButton("history", Loc.Tr("Покласти домовину"), UiStyles.Button, 26f))
                 _menuPending = () => { _settlements.GodDropCorpse(_target); Flash("Ви поклали домовину на землю"); };   // Stage 14
-            if (UiStyles.IconButton("rest", "Відпочити", UiStyles.Button, 26f)) _menuPending = () => SelfAct(0);
-            if (UiStyles.IconButton("pray", "Помолитися", UiStyles.Button, 26f)) _menuPending = () => SelfAct(1);
-            if (UiStyles.IconButton("celebrate", "Танцювати", UiStyles.Button, 26f)) _menuPending = () => SelfAct(2);
-            if (UiStyles.IconButton("socialize", "Покликати людей", UiStyles.Button, 26f)) _menuPending = () => SelfAct(3);
+            if (UiStyles.IconButton("rest", Loc.Tr("Відпочити"), UiStyles.Button, 26f)) _menuPending = () => SelfAct(0);
+            if (UiStyles.IconButton("pray", Loc.Tr("Помолитися"), UiStyles.Button, 26f)) _menuPending = () => SelfAct(1);
+            if (UiStyles.IconButton("celebrate", Loc.Tr("Танцювати"), UiStyles.Button, 26f)) _menuPending = () => SelfAct(2);
+            if (UiStyles.IconButton("socialize", Loc.Tr("Покликати людей"), UiStyles.Button, 26f)) _menuPending = () => SelfAct(3);
             var mine = _settlements.GetSettlement(v.SettlementId);
             if (mine != null && _settlements.AtWarAny(mine) &&
-                UiStyles.IconButton("fight", "Повести загін на ворога", UiStyles.Button, 26f))
+                UiStyles.IconButton("fight", Loc.Tr("Повести загін на ворога"), UiStyles.Button, 26f))
                 _menuPending = () => { _settlements.GodLeadWarband(_target, out string m); if (m != null) Flash(m); };
             GUILayout.EndScrollView();
-            if (GUILayout.Button("Закрити (" + InputService.KeyName(GameAction.SocialMenu) + ")", UiStyles.Button)) _menuOpen = false;
+            if (GUILayout.Button(Loc.Tr("Закрити") + " (" + InputService.KeyName(GameAction.SocialMenu) + ")", UiStyles.Button)) _menuOpen = false;
             GUILayout.EndArea();
         }
 

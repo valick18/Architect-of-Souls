@@ -9,7 +9,9 @@ namespace VillageLife.Jobs
         // Stage 14 (appended)
         Miner,
         // Stage 46 (appended): era construction material extraction & manufacturing jobs
-        ClayDigger, Brickmaker, Glassmaker, Steelworker, ConcreteWorker }
+        ClayDigger, Brickmaker, Glassmaker, Steelworker, ConcreteWorker,
+        // Stage 68 (appended): dedicated Horse Tamer profession («Коневод»)
+        HorseTamer }
     public enum WorkCategory { Food, Wood, Build }
     public enum TaskPriority { Low, Normal, High, Critical }
     public enum SkillType { Gathering, Fishing, Woodcutting, Building }
@@ -85,7 +87,7 @@ namespace VillageLife.Jobs
     public static class ProfessionCatalog
     {
         static Dictionary<Profession, ProfessionDefinition> _all;
-        public static readonly Profession[] Order = { Profession.None, Profession.Gatherer, Profession.Fisher, Profession.Woodcutter, Profession.Builder, Profession.Scholar, Profession.Explorer, Profession.Healer, Profession.Hunter, Profession.Herder, Profession.Miner, Profession.ClayDigger, Profession.Brickmaker, Profession.Glassmaker, Profession.Steelworker, Profession.ConcreteWorker };
+        public static readonly Profession[] Order = { Profession.None, Profession.Gatherer, Profession.Fisher, Profession.Woodcutter, Profession.Builder, Profession.Scholar, Profession.Explorer, Profession.Healer, Profession.Hunter, Profession.Herder, Profession.HorseTamer, Profession.Miner, Profession.ClayDigger, Profession.Brickmaker, Profession.Glassmaker, Profession.Steelworker, Profession.ConcreteWorker };
 
         public static ProfessionDefinition Get(Profession p)
         {
@@ -93,7 +95,7 @@ namespace VillageLife.Jobs
             return _all.TryGetValue(p, out var d) ? d : null;
         }
 
-        public static string GetName(Profession p) => p == Profession.None ? "Без професії" : Get(p).DisplayName;
+        public static string GetName(Profession p) => VillageLife.Core.Loc.Tr(p == Profession.None ? "Без професії" : Get(p).DisplayName);
 
         public static ProfessionDefinition ForResource(ResourceType r)
         {
@@ -121,6 +123,7 @@ namespace VillageLife.Jobs
             Add(Profession.Glassmaker, "Склодув", "варить скло", false, ResourceType.Stone, WorkCategory.Build, 0f, 2);
             Add(Profession.Steelworker, "Сталевар", "плавить сталь", false, ResourceType.Stone, WorkCategory.Build, 0f, 2);
             Add(Profession.ConcreteWorker, "Бетоняр", "готує бетон", false, ResourceType.Stone, WorkCategory.Build, 0f, 2);
+            Add(Profession.HorseTamer, "Коневод", "приручає та об'їжджає коней", false, ResourceType.Berries, WorkCategory.Food, 0f, 0);
         }
 
         static void Add(Profession id, string name, string verb, bool harvests, ResourceType r, WorkCategory c, float minutes, int carry)

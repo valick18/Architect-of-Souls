@@ -215,6 +215,8 @@ namespace VillageLife.UI
             // other races
             string race = RaceThought(v, s);
             if (race != null) _lines.Add(race);
+            // Stage 63: Heaven, Hell, Religion, People, Past Lives, Injuries/Prosthetics & Tech thoughts
+            AddMechanicThoughts63(v, rt, child, stage);
             return Of(v, slot);
         }
 
@@ -286,6 +288,8 @@ namespace VillageLife.UI
             if (p != null && p.Sick) _lines.Add("Як ти, " + n + "? Одужуєш?");
             if (p != null && SpeciesRegistry.Get(p.SpeciesId).StageOf(p.AgeYears) == LifeStage.Child) _lines.Add("Слухайся маму, " + n + "!");
             if (rel > 60f) _lines.Add("Ти мій найкращий друг, " + n + "!");
+            // Stage 63: Rich mechanic-driven two-person dialogues (Heaven/Hell, Religion, People, Prosthetics, Tech)
+            AddMechanicSocialLines63(v, p, rt, n);
             _lines.Add("Як справи, " + n + "?");
             _lines.Add("Слухай, що розкажу...");
             _lines.Add("Ха-ха, от сміх!");

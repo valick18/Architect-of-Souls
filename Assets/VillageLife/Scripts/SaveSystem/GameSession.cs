@@ -118,6 +118,7 @@ namespace VillageLife.Saving
             root.Powers.SetFaithCap(save.FaithCap);   // Stage 30: before the faith (after the world: it is recomputed from it)
             root.Powers.SetFaith(save.Faith);
             FocusCamera(root);
+            VillageLife.World.SeasonSystem.Instance?.SyncImmediately68();   // Stage 68: apply saved season immediately without post-load flash!
             Notifications.Post("Гру завантажено: день " + time.Day + ", рік " + time.Year + ", " +
                                root.SettlementSystem.TotalPopulation + " мешк.");
             RaiseChanged();
@@ -216,8 +217,8 @@ namespace VillageLife.Saving
                 if (list[i].Population > 0) { target = list[i]; break; }
             }
             if (target == null) { cam.SetLevel(ZoomLevel.Planet); return; }
+            // Stage 67: calm regional framing on load (no abrupt jarring zoom-in to settlement)
             cam.Teleport(target.Center, cam.RegionAltitude);
-            cam.FocusOn(target.Center, cam.SettlementAltitude);
         }
 
         static void RaiseChanged()

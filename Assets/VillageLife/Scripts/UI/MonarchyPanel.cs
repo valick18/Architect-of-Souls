@@ -65,8 +65,8 @@ namespace VillageLife.UI
             _win = new Rect((vw - w) * 0.5f, Mathf.Max(56f, (vh - h) * 0.5f), w, h);
 
             GUI.Box(_win, GUIContent.none, UiStyles.Panel);
-            GUI.Label(new Rect(_win.x + 16f, _win.y + 10f, w - 180f, 28f), "Королівство і влада (K)", UiStyles.Title);
-            if (DiplomacyPanel.Instance != null && GUI.Button(new Rect(_win.xMax - 160f, _win.y + 10f, 120f, 24f), "Дипломатія (L)", UiStyles.Button))
+            GUI.Label(new Rect(_win.x + 16f, _win.y + 10f, w - 180f, 28f), Loc.Tr("Королівство і влада (K)"), UiStyles.Title);
+            if (DiplomacyPanel.Instance != null && GUI.Button(new Rect(_win.xMax - 160f, _win.y + 10f, 120f, 24f), Loc.Tr("Дипломатія (L)"), UiStyles.Button))
             {
                 Visible = false;
                 DiplomacyPanel.Instance.Toggle();
@@ -99,7 +99,7 @@ namespace VillageLife.UI
 
             if (current == null)
             {
-                GUILayout.Label("На планеті ще немає активних поселень чи королівств.", UiStyles.Small);
+                GUILayout.Label(Loc.Tr("На планеті ще немає активних поселень чи королівств."), UiStyles.Small);
                 GUILayout.EndArea();
                 return;
             }
@@ -113,7 +113,7 @@ namespace VillageLife.UI
                 var s = list[i];
                 if (s == null || s.Erased || s.Population <= 0) continue;
                 var st = s.Id == current.Id ? UiStyles.ButtonActive : UiStyles.Button;
-                if (GUILayout.Button(s.Name, st, GUILayout.Height(24f), GUILayout.MinWidth(92f)))
+                if (GUILayout.Button(Loc.Tr(s.Name), st, GUILayout.Height(24f), GUILayout.MinWidth(92f)))
                 {
                     _selectedSettlementId = s.Id;
                     current = s;
@@ -151,57 +151,57 @@ namespace VillageLife.UI
                     ? (ruler.Gender == Gender.Female ? "Вождиня" : "Вождь")
                     : MonarchyNames42.RulerTitle(m.Government, ruler.Gender == Gender.Female));
             GUILayout.BeginHorizontal();
-            GUILayout.Label(title + ": " + (ruler != null ? ruler.FullName : "немає"), UiStyles.Header);
-            if (ruler != null && ruler.Alive && _camera != null && GUILayout.Button("Знайти", UiStyles.Button, GUILayout.Width(76f), GUILayout.Height(22f)))
+            GUILayout.Label(Loc.Tr(title + ": " + (ruler != null ? ruler.FullName : "немає")), UiStyles.Header);
+            if (ruler != null && ruler.Alive && _camera != null && GUILayout.Button(Loc.Tr("Знайти"), UiStyles.Button, GUILayout.Width(76f), GUILayout.Height(22f)))
                 _camera.FocusOn(ruler.Position, _camera.SettlementAltitude * 0.65f);
             GUILayout.EndHorizontal();
-            GUILayout.Label("Устрій: " + govName + (isCrownedMonarchy ? "   ·   Династія: " + (string.IsNullOrEmpty(m.DynastyName) ? "—" : m.DynastyName) : ""), UiStyles.Small);
+            GUILayout.Label(Loc.Tr("Устрій: " + govName + (isCrownedMonarchy ? "   ·   Династія: " + (string.IsNullOrEmpty(m.DynastyName) ? "—" : m.DynastyName) : "")), UiStyles.Small);
 
             int age = ruler != null ? Mathf.FloorToInt(ruler.AgeYears) : 0;
             int reignDays = Mathf.Max(0, curDay - m.ReignStartDay);
             float reignYears = reignDays / (float)SimulationTime.DaysPerYear;
-            GUILayout.Label("Вік правителя: " + (ruler != null ? age + " р." : "—") +
-                            "   ·   На троні: " + reignYears.ToString("0.0") + " р. (" + reignDays + " дн.)", UiStyles.Small);
+            GUILayout.Label(Loc.Tr("Вік правителя: " + (ruler != null ? age + " р." : "—") +
+                            "   ·   На троні: " + reignYears.ToString("0.0") + " р. (" + reignDays + " дн.)"), UiStyles.Small);
 
             var heir = _settlements.GetHeir42(current, out string heirRel);
             string heirLine = heir != null ? (heir.FullName + " (" + heirRel + ", " + Mathf.FloorToInt(heir.AgeYears) + " р.)") : heirRel;
-            GUILayout.Label("Спадкоємець: " + heirLine, UiStyles.Small);
+            GUILayout.Label(Loc.Tr("Спадкоємець: " + heirLine), UiStyles.Small);
 
-            GUILayout.Label("Стиль правління: " + MonarchyNames42.Style(m.RuleStyle) +
+            GUILayout.Label(Loc.Tr("Стиль правління: " + MonarchyNames42.Style(m.RuleStyle) +
                             "   ·   Податок: " + Mathf.RoundToInt(m.TaxRate * 100f) + "%" +
-                            "   ·   Заслуги: " + m.Achievements + "/5" + (m.StatueErected ? " (статуя встановлена)" : ""), UiStyles.Small);
+                            "   ·   Заслуги: " + m.Achievements + "/5" + (m.StatueErected ? " (статуя встановлена)" : "")), UiStyles.Small);
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
 
             GUILayout.Space(10f);
 
             // Realm state progress bars
-            DrawMetricBar("Популярність", m.Popularity, new Color(0.35f, 0.80f, 0.45f));
-            DrawMetricBar("Стабільність", m.Stability, new Color(0.35f, 0.68f, 0.95f));
+            DrawMetricBar(Loc.Tr("Популярність"), m.Popularity, new Color(0.35f, 0.80f, 0.45f));
+            DrawMetricBar(Loc.Tr("Стабільність"), m.Stability, new Color(0.35f, 0.68f, 0.95f));
             Color unrestCol = m.Unrest >= 70f ? new Color(0.92f, 0.22f, 0.20f) :
                               m.Unrest >= 35f ? new Color(0.95f, 0.65f, 0.20f) : new Color(0.55f, 0.72f, 0.50f);
-            DrawMetricBar("Невдоволення (" + MonarchyNames42.RevStage(m.RevStage) + ")", m.Unrest, unrestCol);
+            DrawMetricBar(Loc.Tr("Невдоволення (" + MonarchyNames42.RevStage(m.RevStage) + ")"), m.Unrest, unrestCol);
 
             if (m.RevStage >= (int)RevolutionStage42.Uprising && m.RebelLeaderId >= 0)
             {
                 var rl = _settlements.GetVillager(m.RebelLeaderId);
-                GUILayout.Label("Лідер повстання: " + (rl != null ? rl.FullName : "невідомий") +
+                GUILayout.Label(Loc.Tr("Лідер повстання: " + (rl != null ? rl.FullName : "невідомий") +
                                 (m.RevStage == (int)RevolutionStage42.CivilWar
                                     ? "  |  Сили: повстанці " + m.RebelStrength.ToString("0") + " vs лоялісти " + m.LoyalistStrength.ToString("0")
-                                    : ""), UiStyles.Small);
+                                    : "")), UiStyles.Small);
             }
             if (!string.IsNullOrEmpty(m.ExiledDynastyName) && m.ClaimantId >= 0)
             {
                 var cl = _settlements.GetVillager(m.ClaimantId);
                 if (cl != null && cl.Alive)
-                    GUILayout.Label("Претендент у вигнанні: " + cl.FullName + " (" + m.ExiledDynastyName + ")", UiStyles.Small);
+                    GUILayout.Label(Loc.Tr("Претендент у вигнанні: " + cl.FullName + " (" + m.ExiledDynastyName + ")"), UiStyles.Small);
             }
 
             GUILayout.Space(8f);
             // Stage 49: Visual Succession Tree (Дерево спадкоємців)
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Дерево спадкоємців", UiStyles.Header);
-            if (ruler != null && GUILayout.Button("Родинне дерево", UiStyles.Button, GUILayout.Width(140f), GUILayout.Height(22f)))
+            GUILayout.Label(Loc.Tr("Дерево спадкоємців"), UiStyles.Header);
+            if (ruler != null && GUILayout.Button(Loc.Tr("Родинне дерево"), UiStyles.Button, GUILayout.Width(140f), GUILayout.Height(22f)))
                 FamilyTreePanel.Open(ruler.Id);
             GUILayout.EndHorizontal();
 
@@ -211,7 +211,7 @@ namespace VillageLife.UI
                 var spouse = ruler.SpouseId >= 0 ? _settlements.GetVillager(ruler.SpouseId) : null;
                 string rootLine = "👑 " + ruler.FullName + " (" + Mathf.FloorToInt(ruler.AgeYears) + " р.)" +
                                   (spouse != null && spouse.Alive ? "  ❤  " + spouse.FullName + " (" + Mathf.FloorToInt(spouse.AgeYears) + " р.)" : "");
-                GUILayout.Label(rootLine, UiStyles.Small);
+                GUILayout.Label(Loc.Tr(rootLine), UiStyles.Small);
 
                 var kids = new List<VillagerData>();
                 foreach (var cid in GenealogyBook.Children(ruler.Id))
@@ -222,7 +222,7 @@ namespace VillageLife.UI
                 kids.Sort((a, b) => b.AgeYears.CompareTo(a.AgeYears));
                 if (kids.Count == 0)
                 {
-                    GUILayout.Label("  └── Прямих нащадків поки немає" + (heir != null ? " · Спадкоємець: " + heir.FullName : ""), UiStyles.Small);
+                    GUILayout.Label(Loc.Tr("  └── Прямих нащадків поки немає" + (heir != null ? " · Спадкоємець: " + heir.FullName : "")), UiStyles.Small);
                 }
                 else
                 {
@@ -233,8 +233,8 @@ namespace VillageLife.UI
                         string branch = last ? "  └── " : "  ├── ";
                         string badge = (heir != null && k.Id == heir.Id) ? " [Спадкоємець #1]" : " [#" + (ki + 1) + "]";
                         GUILayout.BeginHorizontal();
-                        GUILayout.Label(branch + k.FullName + " (" + Mathf.FloorToInt(k.AgeYears) + " р.)" + badge, UiStyles.Small);
-                        if (_camera != null && GUILayout.Button("Знайти", UiStyles.Button, GUILayout.Width(64f), GUILayout.Height(20f)))
+                        GUILayout.Label(Loc.Tr(branch + k.FullName + " (" + Mathf.FloorToInt(k.AgeYears) + " р.)" + badge), UiStyles.Small);
+                        if (_camera != null && GUILayout.Button(Loc.Tr("Знайти"), UiStyles.Button, GUILayout.Width(64f), GUILayout.Height(20f)))
                             _camera.FocusOn(k.Position, _camera.SettlementAltitude * 0.65f);
                         GUILayout.EndHorizontal();
                         // Grandchildren
@@ -244,21 +244,21 @@ namespace VillageLife.UI
                             var gv = _settlements.GetVillager(gkids[gi]);
                             if (gv == null || !gv.Alive) continue;
                             string gPrefix = (last ? "        " : "  │     ") + (gi == gkids.Count - 1 ? "└── " : "├── ");
-                            GUILayout.Label(gPrefix + gv.FullName + " (" + Mathf.FloorToInt(gv.AgeYears) + " р., онук/онука)", UiStyles.Small);
+                            GUILayout.Label(Loc.Tr(gPrefix + gv.FullName + " (" + Mathf.FloorToInt(gv.AgeYears) + " р., онук/онука)"), UiStyles.Small);
                         }
                     }
                 }
             }
             else
             {
-                GUILayout.Label("Правителя ще не обрано.", UiStyles.Small);
+                GUILayout.Label(Loc.Tr("Правителя ще не обрано."), UiStyles.Small);
             }
 
             GUILayout.Space(8f);
-            GUILayout.Label("Історія правителів (" + m.History.Count + ")", UiStyles.Header);
+            GUILayout.Label(Loc.Tr("Історія правителів (" + m.History.Count + ")"), UiStyles.Header);
             if (m.History.Count == 0)
             {
-                GUILayout.Label("Це перший правитель в історії «" + current.Name + "».", UiStyles.Small);
+                GUILayout.Label(Loc.Tr("Це перший правитель в історії «" + current.Name + "»."), UiStyles.Small);
             }
             else
             {
@@ -270,7 +270,7 @@ namespace VillageLife.UI
                                   " · дні " + e.StartDay + "–" + e.EndDay +
                                   (e.HadStatue ? " · [Статуя]" : "") +
                                   " · " + e.EndReason;
-                    GUILayout.Label(line, UiStyles.Small);
+                    GUILayout.Label(Loc.Tr(line), UiStyles.Small);
                 }
             }
             GUILayout.EndScrollView();

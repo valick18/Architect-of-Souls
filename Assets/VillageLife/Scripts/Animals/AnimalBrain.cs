@@ -94,8 +94,10 @@ namespace VillageLife.Animals
         public void Tick(AnimalData a, AnimalArea area, float minutes)
         {
             if (!a.Alive) return;
+            if (AnimalManager.Instance != null && AnimalManager.Instance.PossessedAnimalId48 == a.Id) return;   // Stage 68: player has full control
             var info = a.Info;
-            a.PreviousPosition = a.Position;
+            // sub-step safe: keep PreviousPosition from the first sub-step when AnimalManager runs sub > 1
+            if (minutes <= 1.05f || a.PreviousPosition.sqrMagnitude < 0.5f) a.PreviousPosition = a.Position;
             a.Speed = 0f;
             a.AgeDays += minutes / 1440f;
             a.StateMinutes += minutes;
@@ -405,39 +407,118 @@ namespace VillageLife.Animals
 
         void ThinkDog(AnimalData a, AnimalKindInfo info, AnimalArea area, bool night)
         {
-            // guard dog: drives wild predators away from the village and the herd
+            // Stage 67: domesticated dogs NEVER sit in pens! Each dog bonds with a specific villager owner,
+            // roams beside them, sleeps near their house, and fiercely protects them from predators & attackers!
+            VillagerData owner = null;
+            if (area.Runtime != null)
+            {
+                if (a.OwnerVillagerId67 >= 0)
+                {
+                    owner = area.Runtime.GetVillager(a.OwnerVillagerId67);
+                    if (owner == null || !owner.Alive) { a.OwnerVillagerId67 = -1; owner = null; }
+                }
+                if (owner == null && area.Runtime.Residents.Count > 0)
+                {
+                    // Pick an adult resident (prefer one who does not yet have a dog)
+                    VillagerData fallback = null;
+                    for (int i = 0; i < area.Runtime.Residents.Count; i++)
+                    {
+                        var r = area.Runtime.Residents[i];
+                        if (r == null || !r.Alive || r.IsCaptive) continue;
+                        if (fallback == null) fallback = r;
+                        bool taken = false;
+                        for (int k = 0; k < area.Animals.Count; k++)
+                            if (area.Animals[k].Alive && area.Animals[k].Kind == AnimalKind.Dog && area.Animals[k].OwnerVillagerId67 == r.Id) { taken = true; break; }
+                        if (!taken && r.AgeYears >= 14f) { owner = r; break; }
+                    }
+                    owner = owner ?? fallback;
+                    if (owner != null) a.OwnerVillagerId67 = owner.Id;
+                }
+            }
+
+            // 1. Highest priority: protect owner (and village) from any wild predator or threat!
             AnimalData enemy = null;
-            float best = 26f;
+            float best = 28f;
+            Vector3 guardCenter = owner != null ? owner.Position : area.Camp;
             for (int i = 0; i < area.Animals.Count; i++)
             {
                 var o = area.Animals[i];
                 if (!o.Alive || o.Tame || !AnimalInfo.IsPredator(o.Kind)) continue;
-                float d = Mathf.Min(Dist(o.Position, a.Position), Dist(o.Position, area.Camp));
+                float dOwner = owner != null ? Dist(o.Position, owner.Position) : float.MaxValue;
+                bool attackingOwner = owner != null && o.TargetVillagerId == owner.Id;
+                float d = attackingOwner ? 0f : Mathf.Min(dOwner, Mathf.Min(Dist(o.Position, a.Position), Dist(o.Position, area.Camp)));
                 if (d < best) { best = d; enemy = o; }
             }
-            if (enemy != null && a.Health > info.MaxHealth * 0.3f)
+            if (enemy != null && a.Health > info.MaxHealth * 0.25f)
             {
                 a.TargetAnimalId = enemy.Id;
                 a.TargetVillagerId = -1;
-                SetState(a, AnimalState.Chase, enemy.Position, 30f);
+                SetState(a, AnimalState.Chase, enemy.Position, 35f);
                 return;
             }
-            ThinkTame(a, info, area, night);
+
+            // 2. Defend owner if owner is in a fight with a hostile villager/invader
+            if (owner != null && owner.Action == ActionType.Fight && area.Runtime != null && a.Health > info.MaxHealth * 0.3f)
+            {
+                if (Dist(a.Position, owner.Position) > 3.5f)
+                {
+                    SetState(a, AnimalState.Follow, Ring(owner.Position, 1.0f, 2.2f), 12f);
+                    return;
+                }
+            }
+
+            // 3. Free loyal companionship: follow owner smoothly by day, guard/sleep beside owner's house or campfire at night (NEVER trapped in pens!)
+            if (owner != null)
+            {
+                float dOwner = Dist(a.Position, owner.Position);
+                if (night && owner.Action == ActionType.Sleep)
+                {
+                    if (dOwner > 4.2f)
+                    {
+                        if (a.State != AnimalState.Follow || Dist(a.Destination, owner.Position) > 3.2f)
+                            SetState(a, AnimalState.Follow, Ring(owner.Position, 1.4f, 3.0f), 30f);
+                        return;
+                    }
+                    if (a.State != AnimalState.Sleep) SetState(a, AnimalState.Sleep, a.Position, Rand(45f, 120f));
+                    return;
+                }
+                if (dOwner > 7.5f)
+                {
+                    // Stage 68 (report 225419): don't pick a random new Ring spot every 4 ticks while already following the owner — only refresh destination if owner moved away from it!
+                    if (a.State != AnimalState.Follow || Dist(a.Destination, owner.Position) > 3.8f)
+                        SetState(a, AnimalState.Follow, Ring(owner.Position, 1.5f, 3.2f), 25f);
+                    return;
+                }
+                if (a.State == AnimalState.Follow || a.State == AnimalState.Wander) return;
+                double roll = _rng.NextDouble();
+                if (roll < 0.55) SetState(a, AnimalState.Wander, Ring(owner.Position, 1.4f, 4.8f), 22f);
+                else SetState(a, AnimalState.Idle, a.Position, Rand(5f, 12f));
+                return;
+            }
+
+            // Fallback when ownerless: patrol freely around the village center (never inside pens)
+            if (night && a.State != AnimalState.Sleep && Dist(a.Position, area.Camp) < 8f)
+            {
+                SetState(a, AnimalState.Sleep, a.Position, Rand(45f, 110f));
+                return;
+            }
+            if (Dist(a.Position, area.Camp) > 12f) { SetState(a, AnimalState.Follow, Ring(area.Camp, 2f, 7f), 25f); return; }
+            if (a.State != AnimalState.Wander) SetState(a, AnimalState.Wander, Ring(area.Camp, 2f, 10f), 20f);
         }
 
         bool ThinkHunt(AnimalData a, AnimalKindInfo info, AnimalArea area, bool night)
         {
             bool hungry = a.Hunger < 45f || (info.Nocturnal && night && a.Hunger < 75f);
-            // villagers: wolves and bears attack lonely people at night when hungry, a bear also when surprised
-            if (info.AttacksVillagers && area.Runtime != null && !Shooed(a, area))   // Stage 30: not in a village it was driven from
+            // villagers: wolves and bears attack lonely adults far outside the village at night only when starving
+            if (info.AttacksVillagers && area.Runtime != null && area.Runtime.Population >= 5 && !Shooed(a, area))   // Stage 30 + Stage 64
             {
-                var v = NearestVillager(a, area, a.Kind == AnimalKind.Bear ? 5f : 12f);
+                var v = NearestVillager(a, area, a.Kind == AnimalKind.Bear ? 5f : 10f);
                 if (v != null)
                 {
-                    bool outside = Dist(v.Position, area.Camp) > area.Radius * 0.45f;
-                    bool attack = a.Kind == AnimalKind.Bear ? _rng.NextDouble() < 0.12 || (night && a.Hunger < 30f)
-                                                            : night && hungry && outside && a.Hunger < 35f;
-                    if (attack) { TryChaseVillager30(a, v, area); return true; }   // Stage 30: limited targets
+                    bool outside = Dist(v.Position, area.Camp) > area.Radius * 1.15f;
+                    bool attack = a.Kind == AnimalKind.Bear ? _rng.NextDouble() < 0.08 || (night && a.Hunger < 25f)
+                                                            : night && hungry && outside && a.Hunger < 25f;
+                    if (attack) { TryChaseVillager30(a, v, area); return true; }
                 }
             }
             if (!hungry) return false;
@@ -637,7 +718,8 @@ namespace VillageLife.Animals
             for (int i = 0; i < list.Count; i++)
             {
                 var v = list[i];
-                if (!v.Alive || v.Carried || v.InArms) continue;   // Stage 29: a predator goes for the carrier, not the baby in her arms
+                if (!v.Alive || v.Carried || v.InArms) continue;   // Stage 29: never target carried babies
+                if (SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Child) continue;   // Stage 64: predators never slaughter infants/children!
                 float d = Dist(v.Position, a.Position);
                 if (v.Action == ActionType.Fight) d -= 4f;   // fighters draw the pack
                 if (d < bestD) { bestD = d; best = v; }
@@ -774,14 +856,18 @@ namespace VillageLife.Animals
 
         void BiteVillager(AnimalData a, VillagerData v, AnimalArea area, float dmg)
         {
-            if (v.Action == ActionType.Fight) dmg *= 0.75f;   // fighters defend themselves
+            dmg *= v.Action == ActionType.Fight ? 0.50f : 0.65f;   // Stage 64: fairer survival balance when player isn't watching
             v.Health -= dmg;
             v.SetNeed(NeedType.Safety, v.Need(NeedType.Safety) - 25f);
-            if (v.Health > 0f) return;
+            if (v.Health > 0f)
+            {
+                // Small struggling villages don't get wiped out: predator backs off after wounding a villager
+                if (area != null && area.Runtime != null && area.Runtime.Population <= 4) Retreat30(a, area);
+                return;
+            }
             v.Health = 0f;
             VillagerKilled?.Invoke(a, v, area.Runtime);
             a.TargetVillagerId = -1;
-            // Stage 30 (task part 3): one victim and the animal leaves for a day (a raider used to go on from house to house)
             a.Victims++;
             a.Hunger = Mathf.Min(100f, a.Hunger + 40f);
             Retreat30(a, area);
@@ -870,7 +956,24 @@ namespace VillageLife.Animals
                 return true;
             }
             Vector3 next = SphericalMath.MoveTowards(a.Position, dest, step / R);
-            if (_planet.IsWater(next)) { a.Destination = a.Position; return true; }
+            if (_planet.IsWater(next))
+            {
+                // Stage 64: steer smoothly around lake/ocean shorelines instead of freezing against the bank!
+                Vector3 tan = SphericalMath.ProjectTangent(dest - a.Position, a.Position, Vector3.up);
+                if (tan.sqrMagnitude > 1e-8f)
+                {
+                    tan.Normalize();
+                    Vector3 side = Vector3.Cross(a.Position.normalized, tan).normalized;
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Vector3 altDir = (tan * 0.55f + side * (s * 0.84f)).normalized;
+                        Vector3 alt = SphericalMath.Rotate(a.Position, altDir, step / R);
+                        if (!_planet.IsWater(alt)) { a.Position = alt; a.Speed = speed * 0.8f; return false; }
+                    }
+                }
+                a.Destination = a.Position;
+                return true;
+            }
             a.Position = next;
             a.Speed = speed;
             return false;
@@ -880,7 +983,8 @@ namespace VillageLife.Animals
         public void TickAggregated(AnimalData a, float minutes)
         {
             if (!a.Alive) return;
-            a.PreviousPosition = a.Position;
+            // sub-step safe: keep PreviousPosition from the first sub-step when AnimalManager runs sub > 1
+            if (minutes <= 1.05f || a.PreviousPosition.sqrMagnitude < 0.5f) a.PreviousPosition = a.Position;
             a.Speed = 0f;
             a.AgeDays += minutes / 1440f;
             a.Hunger = Mathf.Clamp(a.Hunger + minutes * 0.02f, 0f, 100f);

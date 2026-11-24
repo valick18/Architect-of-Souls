@@ -81,6 +81,7 @@ namespace VillageLife.UI
         Label _dragHint;   // Fix pack (UI): hidden when the card is short
         // «Стан»
         Label _now, _task, _sick, _inspired, _captive;   // _captive: prisoner of war
+        Label _injuries61, _prosthetics61;   // Stage 61: injuries & prosthetics
         Label _motherhood;   // Fix pack 6: pregnancy (how far, the father), nursing, rest after a birth
         VisualElement _captiveRow;
         BarRef _health, _happy;
@@ -97,8 +98,11 @@ namespace VillageLife.UI
         Label _traitTags, _friends;
         // «Доля»
         Label _verdict, _deeds, _noHistory, _pardonText, _karmaText;
+        Label _pastLivesHeader, _noPastLives;
         Button _leaderBtn;
         Label[] _history;
+        Label[] _pastLives;
+        const int PastLifeRows = 10;
         // orders and powers
         Label _cmdHeader;
         Button _playBtn;
@@ -153,7 +157,7 @@ namespace VillageLife.UI
                 if (_win == null) return;
             }
             var v = Current();
-            _visible = v != null && _interaction.Mode == InteractionMode.Normal && !MainMenuPanel.IsBlocking && !UiPanels.IsHidden("villager");
+            _visible = v != null && _interaction.Mode == InteractionMode.Normal && !MainMenuPanel.IsBlocking && !VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife && !UiPanels.IsHidden("villager");
             _win.style.display = _visible ? DisplayStyle.Flex : DisplayStyle.None;
             if (!_visible)
             {
@@ -456,10 +460,12 @@ namespace VillageLife.UI
         }
 
         /// <summary>Fix pack 4: puts the person's first name and family name into the two fields.</summary>
+        bool _shownLangEn68;
         void ShowNames(VillagerData v)
         {
-            _shownFirst = v != null ? v.FirstName ?? "" : "";
-            _shownFamily = v != null ? v.FamilyName ?? "" : "";
+            _shownLangEn68 = Loc.IsEn;
+            _shownFirst = v != null ? Loc.Tr(v.FirstName ?? "") : "";
+            _shownFamily = v != null ? Loc.Tr(v.FamilyName ?? "") : "";
             if (_nameField != null) _nameField.SetValueWithoutNotify(_shownFirst);
             if (_familyField != null) _familyField.SetValueWithoutNotify(_shownFamily);
             UpdateRenameButton();
@@ -470,8 +476,10 @@ namespace VillageLife.UI
         void SyncNames(VillagerData v)
         {
             if (v == null || _nameField == null || _familyField == null) return;
-            if ((v.FirstName ?? "") == _shownFirst && (v.FamilyName ?? "") == _shownFamily) return;
-            if ((_nameField.value ?? "") != _shownFirst || (_familyField.value ?? "") != _shownFamily) return;
+            string expFirst = Loc.Tr(v.FirstName ?? "");
+            string expFam = Loc.Tr(v.FamilyName ?? "");
+            if (_shownLangEn68 == Loc.IsEn && expFirst == _shownFirst && expFam == _shownFamily) return;
+            if (_shownLangEn68 == Loc.IsEn && ((_nameField.value ?? "") != _shownFirst || (_familyField.value ?? "") != _shownFamily)) return;
             ShowNames(v);
         }
 
@@ -485,6 +493,8 @@ namespace VillageLife.UI
             _captiveRow.style.display = DisplayStyle.None;
             _task = Text(p, 13, SmallColor, false, ScrollWidth);
             _sick = Text(p, 14, WarnColor, false, ScrollWidth);
+            _injuries61 = Text(p, 14, WarnColor, false, ScrollWidth);
+            _prosthetics61 = Text(p, 13, HeaderColor, false, ScrollWidth);
             _inspired = Text(p, 13, SmallColor, false, ScrollWidth);
             _motherhood = Text(p, 14, HeaderColor, false, ScrollWidth);   // Fix pack 6
             _health = Bar(p, "health", 150f, new Color(0.4f, 0.85f, 0.4f), ScrollWidth);
@@ -601,6 +611,7 @@ namespace VillageLife.UI
             r4.Add(found);
             var r5 = WrapRow(p, ScrollWidth);
             r5.Add(FateButton("heal", "Омолодити (−" + Mathf.RoundToInt(SettlementManager.RejuvenateYears) + " р.)", (VillagerData x, out string m) => _settlements.GodRejuvenate(x, out m), out _));
+            r5.Add(FateButton("heal", "Повне зцілення", (VillagerData x, out string m) => _settlements.GodFullHeal62(x, out m), out _));
             r5.Add(FateButton("goodname", "Благословити", (VillagerData x, out string m) => _settlements.GodBless(x, out m), out _));
             r5.Add(FateButton("curse", "Покарати", (VillagerData x, out string m) => _settlements.GodPunish(x, out m), out _));
             _deeds = Text(p, 13, SmallColor, false, ScrollWidth);
@@ -612,6 +623,12 @@ namespace VillageLife.UI
             var karma = IconButton("goodname", "Добро і зло", () => KarmaPanel.Open = !KarmaPanel.Open, 13, 24f, out _karmaText);
             GridCell(karma, _karmaText);
             r6.Add(karma);
+            Header(p, "Попередні реінкарнації", ScrollWidth);
+            _pastLivesHeader = Text(p, 13, HeaderColor, true, ScrollWidth);
+            _noPastLives = Text(p, 13, SmallColor, false, ScrollWidth);
+            _noPastLives.text = "Це перше земне життя цієї душі.";
+            _pastLives = new Label[PastLifeRows];
+            for (int i = 0; i < PastLifeRows; i++) _pastLives[i] = Text(p, 13, SmallColor, false, ScrollWidth);
             Header(p, "Історія життя", ScrollWidth);
             _noHistory = Text(p, 13, SmallColor, false, ScrollWidth);
             _noHistory.text = "Поки нічого визначного.";
@@ -706,7 +723,8 @@ namespace VillageLife.UI
                 if (_portrait.image != painted) _portrait.image = painted;
             }
             SetLine(_name, v.FullName);
-            SetLine(_sub, GenderLabel(v.Gender, stage) + " · " + AgeLabel(v.AgeYears) + " · " + StageNames[(int)stage]);
+            int pastCnt = v.PastLives60 != null ? v.PastLives60.Count : 0;
+            SetLine(_sub, GenderLabel(v.Gender, stage) + " · " + AgeLabel(v.AgeYears) + " · " + StageNames[(int)stage] + (pastCnt > 0 ? " · Життя #" + (pastCnt + 1) : ""));
             SetLine(_place, "Поселення: " + (home != null ? home.Name : "-") + " · " + RaceBook.NameOf(v.SpeciesId) + " · покоління " + v.Generation + (v.CreatedByGod ? " · створений богом" : ""));   // Stage 27: the race
             UpdateRenameButton();
 
@@ -732,9 +750,19 @@ namespace VillageLife.UI
             SetLine(_sick, v.Sick ? "Хворіє вже " + Mathf.RoundToInt(v.SickHours) + " год." + (care != null ? " · " + care : "") +
                                     " · знання трав: " + SettlementManager.SelfCareLevelName(v)
                                   : v.HealingXp >= 2f ? "Знання трав: " + SettlementManager.SelfCareLevelName(v) : null);
+            string injTxt = v.InjuriesText61();
+            string prosTxt = v.ProstheticsText61();
+            SetLine(_injuries61, injTxt != null ? "Травми: " + injTxt : null);
+            SetLine(_prosthetics61, prosTxt != null ? "Протези: " + prosTxt : null);
             SetLine(_inspired, _clock != null && _clock.State.TotalMinutes < v.InspiredUntil ? "Натхнення бога: працює швидше" : null);
             // Fix pack 6: a woman's state: pregnant (how far, time left, the father or «благословення бога»), nursing, resting
             string pregnancy = _settlements.PregnancyStatus(v), motherhood = _settlements.MotherhoodStatus(v);
+            var wombSoul = v.Pregnant ? VillageLife.Afterlife.AfterlifeManager55.Instance?.GetReincarnatingSoulForMother(v.Id) : null;
+            if (wombSoul != null)
+            {
+                string soulLine = "Переродження у лоні: душа " + wombSoul.FullName + " (життя #" + (wombSoul.LivesLived + 1) + ")";
+                pregnancy = string.IsNullOrEmpty(pregnancy) ? soulLine : pregnancy + "\n" + soulLine;
+            }
             string womanState = pregnancy != null && motherhood != null ? pregnancy + "\n" + motherhood : pregnancy ?? motherhood;
             SetLine(_motherhood, womanState);
             SetBar(_health, "Здоров'я", v.Health / 100f);
@@ -769,7 +797,8 @@ namespace VillageLife.UI
             if (sp.IsInfant(v.AgeYears))
             {
                 var carrier = _settlements.GetVillager(v.CarrierId);
-                infant = "Немовля: " + (carrier != null ? "на плечі в " + carrier.FirstName : "лежить у пелюстках") + " · піде сам" + (v.Gender == Gender.Female ? "а" : "") + " за " + Mathf.Max(1, Mathf.CeilToInt((sp.InfantAge - v.AgeYears) * sp.GameDaysPerYear * 24f)) + " год.";
+                float walkAge = Mathf.Max(sp.InfantAge, 1f / Mathf.Max(0.01f, sp.ChildDaysPerYear));
+                infant = "Немовля: " + (carrier != null ? "на плечі в " + carrier.FirstName : "лежить у пелюстках") + " · піде сам" + (v.Gender == Gender.Female ? "а" : "") + " за " + Mathf.Max(1, Mathf.CeilToInt((walkAge - v.AgeYears) * sp.ChildDaysPerYear * 24f)) + " год.";
             }
             SetLine(_infant, infant);
             SetLine(_yearsGiven, v.YearsGiven > 0.5f ? "Бог повернув років життя: " + Mathf.RoundToInt(v.YearsGiven) : null);
@@ -782,8 +811,8 @@ namespace VillageLife.UI
             SetLine(_leaderLine, leader ? (v.Gender == Gender.Female ? "Вождиня поселення" : "Вождь поселення") : null);
             SetLine(_clan, v.ClanFounder ? "Засновник роду " + v.FamilyName : null);
             SetLine(_defector, v.Defector ? "Перебіжчик: зрадив(ла) своє колишнє поселення" : null);
-            SetLine(_misdeeds, v.Misdeeds > 0 || v.Victories > 0
-                ? "Провини: " + v.Misdeeds + " · перемоги в бійках і битвах: " + v.Victories + " · вірність " + Mathf.RoundToInt(SettlementManager.Loyalty(v) * 100f) + "%"
+            SetLine(_misdeeds, v.Misdeeds > 0 || v.SevereCrimes66 > 0 || v.Victories > 0
+                ? "Витівки/провини: " + v.Misdeeds + (v.SevereCrimes66 > 0 ? " · тяжкі злочини: " + v.SevereCrimes66 : "") + " · перемоги: " + v.Victories + " · вірність " + Mathf.RoundToInt(SettlementManager.Loyalty(v) * 100f) + "%"
                 : null);
             int enemies = 0;
             foreach (var r in v.Relationships) if (r.Value <= -40f) enemies++;
@@ -831,7 +860,7 @@ namespace VillageLife.UI
                 warn = true;
             }
             else if (now < v.PardonedUntil) verdict = "Під божим захистом: громада не судитиме";
-            else if (v.Misdeeds >= SettlementManager.ExileMisdeeds - 2) verdict = "Громада невдоволена: провин " + v.Misdeeds + " (вигнання з " + SettlementManager.ExileMisdeeds + ")";
+            else if (v.SevereCrimes66 >= SettlementManager.ExileSevereCrimes66 - 1) verdict = "Громада обурена: тяжких злочинів " + v.SevereCrimes66 + " (вигнання з " + SettlementManager.ExileSevereCrimes66 + ")";
             SetLine(_verdict, verdict);
             _verdict.style.color = warn ? WarnColor : SmallColor;
             _verdict.style.fontSize = warn ? 14 : 13;
@@ -840,6 +869,19 @@ namespace VillageLife.UI
             SetLine(_deeds, "Добрих справ: " + v.GoodDeeds + " · провин: " + v.Misdeeds + (string.IsNullOrEmpty(v.LastGoodDeed) ? "" : "\nОстання добра справа: " + v.LastGoodDeed) +
                             (string.IsNullOrEmpty(v.LastMisdeed) ? "" : "\nОстання провина: " + v.LastMisdeed));
             SetLine(_karmaText, "Добро і зло (" + InputService.KeyName(GameAction.Karma) + ")");
+            int plCount = v.PastLives60 != null ? v.PastLives60.Count : 0;
+            SetLine(_pastLivesHeader, plCount > 0 ? "Поточне життя: #" + (plCount + 1) + " · Минулих життів: " + plCount : null);
+            Show(_noPastLives, plCount == 0);
+            for (int k = 0; k < PastLifeRows; k++)
+            {
+                int idx = plCount - 1 - k;
+                if (idx >= 0)
+                {
+                    var pl = v.PastLives60[idx];
+                    SetLine(_pastLives[k], "Життя #" + pl.LifeNumber + ": " + pl.FullName + " («" + pl.SettlementName + "», " + Mathf.FloorToInt(pl.AgeAtDeath) + " р., " + pl.AfterlifeRealm + " · Д:" + pl.GoodDeeds + "/П:" + pl.BadDeeds + ")");
+                }
+                else SetLine(_pastLives[k], null);
+            }
             int count = v.History != null ? v.History.Count : 0;
             Show(_noHistory, count == 0);
             for (int k = 0; k < HistoryRows; k++)
@@ -1043,6 +1085,7 @@ namespace VillageLife.UI
         {
             if (_tip == null) return;
             if (string.IsNullOrEmpty(text)) { HideTip(); return; }
+            text = Loc.Tr(text);
             if (_tip.text != text) _tip.text = text;
             var parent = _tip.parent;
             float pw = parent != null ? parent.layout.width : float.NaN;
@@ -1170,6 +1213,7 @@ namespace VillageLife.UI
         static void SetBar(BarRef b, string text, float value01)
         {
             if (b == null) return;
+            text = Loc.Tr(text);
             if (b.Text.text != text) b.Text.text = text;
             b.Fill.style.width = new Length(Mathf.Clamp01(value01) * 100f, LengthUnit.Percent);
         }
@@ -1179,6 +1223,7 @@ namespace VillageLife.UI
         {
             if (l == null) return;
             if (text == null) { l.style.display = DisplayStyle.None; return; }
+            text = Loc.Tr(text);
             l.style.display = DisplayStyle.Flex;
             if (l.text != text) l.text = text;
         }

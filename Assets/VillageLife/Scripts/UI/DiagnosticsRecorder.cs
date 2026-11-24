@@ -361,14 +361,14 @@ namespace VillageLife.UI
             GUI.depth = -900;
             float w = Mathf.Min(620f, Screen.width - 40f), h = 330f;
             var r = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
-            GUI.Box(r, "Звіт про помилку (F8)");
-            GUI.Label(new Rect(r.x + 14, r.y + 28, w - 28, 40), "Опишіть, що сталося і де (необов'язково). Звіт збере журнал, стан світу, усіх людей, збереження й знімок екрана.");
+            GUI.Box(r, Loc.Tr("Звіт про помилку (F8)"));
+            GUI.Label(new Rect(r.x + 14, r.y + 28, w - 28, 40), Loc.Tr("Опишіть, що сталося і де (необов'язково). Звіт збере журнал, стан світу, усіх людей, збереження й знімок екрана."));
             GUI.SetNextControlName("vl_bug_note");
             _note = GUI.TextArea(new Rect(r.x + 14, r.y + 72, w - 28, h - 140), _note ?? "", 2000, _area);
             GUI.FocusControl("vl_bug_note");
-            if (!_busy && GUI.Button(new Rect(r.x + 14, r.y + h - 56, 220, 40), "Створити звіт")) StartCoroutine(MakeReport(_note));
-            if (GUI.Button(new Rect(r.x + w - 174, r.y + h - 56, 160, 40), "Скасувати")) _dialog = false;
-            if (_busy) GUI.Label(new Rect(r.x + 250, r.y + h - 48, 200, 30), "Збираю звіт…");
+            if (!_busy && GUI.Button(new Rect(r.x + 14, r.y + h - 56, 220, 40), Loc.Tr("Створити звіт"))) StartCoroutine(MakeReport(_note));
+            if (GUI.Button(new Rect(r.x + w - 174, r.y + h - 56, 160, 40), Loc.Tr("Скасувати"))) _dialog = false;
+            if (_busy) GUI.Label(new Rect(r.x + 250, r.y + h - 48, 200, 30), Loc.Tr("Збираю звіт…"));
         }
 
         IEnumerator MakeReport(string note)
@@ -459,7 +459,7 @@ namespace VillageLife.UI
         string ReportText(string note)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("VILLAGE LIFE — звіт про помилку");
+            sb.AppendLine("ARCHITECT OF SOULS — звіт про помилку");
             sb.AppendLine("Час: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", Inv) + ", у грі: " + _gameTime);
             sb.AppendLine("Опис гравця: " + (string.IsNullOrEmpty(note) ? "(немає)" : note));
             sb.AppendLine("Система: " + SystemLine());

@@ -77,6 +77,11 @@ namespace VillageLife.UI
                 case GodPower.BuildWoodYard: return BuildingType.WoodYard;
                 case GodPower.BuildMaterialYard: return BuildingType.MaterialYard;
                 case GodPower.BuildShipyard: return BuildingType.Shipyard;
+                case GodPower.BuildGreenhouse: return BuildingType.Greenhouse;
+                case GodPower.BuildCopperMine: return BuildingType.CopperMine;
+                case GodPower.BuildIronMine: return BuildingType.IronMine;
+                case GodPower.BuildGoldSilverMine: return BuildingType.GoldSilverMine;
+                case GodPower.BuildMint: return BuildingType.Mint;
             }
             return null;
         }
@@ -177,6 +182,12 @@ namespace VillageLife.UI
                 case GodPower.BuildWoodYard: return "woodyard";
                 case GodPower.BuildMaterialYard: return "materials";
                 case GodPower.BuildShipyard: return "shipyard";
+                case GodPower.BuildGreenhouse: return "garden";
+                case GodPower.Hurricane: return "hurricane";
+                case GodPower.BuildCopperMine: return "coppermine";
+                case GodPower.BuildIronMine: return "ironmine";
+                case GodPower.BuildGoldSilverMine: return "goldmine";
+                case GodPower.BuildMint: return "mint";
                 // Fix pack 6 (existing Icons.cs keys)
                 case GodPower.Matchmaker: return "matchmake";
                 case GodPower.BlessMarriage: return "reconcile";
@@ -235,6 +246,12 @@ namespace VillageLife.UI
                 case TechId.Viticulture: return "food_grapes";
                 case TechId.Winemaking: return "winery";
                 case TechId.Waterwheel: return "watermill";
+                case TechId.HorseRiding: return "tame";
+                case TechId.Carts: return "store";
+                case TechId.CopperMining: return "coppermine";
+                case TechId.IronMining: return "ironmine";
+                case TechId.PreciousMining: return "goldmine";
+                case TechId.IronTools: return "nails";
             }
             return "enlighten";
         }
@@ -367,6 +384,7 @@ namespace VillageLife.UI
         public static void Draw(string text)
         {
             if (string.IsNullOrEmpty(text) || Event.current == null) return;
+            text = VillageLife.Core.Loc.Tr(text);
             if (_style == null || _style.normal.background == null)
             {
                 _style = new GUIStyle(UiStyles.Small) { wordWrap = true, fontSize = 13, padding = new RectOffset(10, 10, 7, 7) };

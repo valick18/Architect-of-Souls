@@ -49,6 +49,46 @@ namespace VillageLife.Settlements
             return null;
         }
 
+        /// <summary>Stage 67: calculates how many coins 'buyer' needs to peacefully purchase &amp; merge 'target'.</summary>
+        public float BuyoutPrice67(SettlementData buyer, SettlementData target)
+        {
+            if (buyer == null || target == null) return 9999f;
+            float basePrice = 40f + target.Population * 14f + (target.Buildings != null ? target.Buildings.Count * 9f : 0f) + (target.Techs != null ? target.Techs.Count * 6f : 0f);
+            float rel = Relation(buyer, target);
+            float discount = IsAllied(buyer, target) ? 0.68f : rel >= 30f ? 0.80f : rel >= 0f ? 0.92f : 1.15f;
+            return Mathf.Max(60f, Mathf.Round(basePrice * discount));
+        }
+
+        /// <summary>Stage 67: purchases &amp; merges another settlement for treasury coins (peaceful economic annexation!).</summary>
+        public bool BuyAndMergeSettlement67(SettlementData buyer, SettlementData target, out string message)
+        {
+            message = null;
+            if (buyer == null || target == null || buyer == target || buyer.Erased || target.Erased || buyer.Population <= 0 || target.Population <= 0)
+            { message = "Поселення недоступне для купівлі"; return false; }
+            if (AtWar(buyer, target)) { message = "Не можна купити поселення під час війни — спершу укладіть мир"; return false; }
+            if (WarbandsInvolve6B(buyer) || WarbandsInvolve6B(target)) { message = "Зараз триває військовий похід — зачекайте його завершення"; return false; }
+            float price = BuyoutPrice67(buyer, target);
+            if (buyer.Stock == null || buyer.Stock.Money < price)
+            {
+                message = "У скарбниці «" + buyer.Name + "» бракує монет (потрібно " + price.ToString("0") + ", зараз " + (buyer.Stock != null ? buyer.Stock.Money.ToString("0") : "0") + ")";
+                return false;
+            }
+            buyer.Stock.Money -= price;
+            LedgerOf(buyer.Id).MoneySpent += price;
+            string boughtName = target.Name;
+            int pop = target.Population;
+            MergeSettlements6B(buyer, target, false);
+            // Stage 68: preserve the bought settlement's name in a united compound name so it never vanishes!
+            if (!string.IsNullOrEmpty(boughtName) && !buyer.Name.Contains(boughtName) && !buyer.Name.Contains("–"))
+                buyer.Name = buyer.Name + "–" + boughtName;
+            var brt = GetRuntime(buyer.Id);
+            if (brt != null)
+                foreach (var v in brt.Residents) if (v != null && v.Alive) v.Happiness = Mathf.Min(100f, v.Happiness + 8f);
+            message = "КУПІВЛЯ ТА ОБ'ЄДНАННЯ: «" + buyer.Name + "» (приєднано «" + boughtName + "», " + pop + " мешк.) за " + price.ToString("0") + " монет!";
+            Notifications.Post(message, buyer.Center);
+            return true;
+        }
+
         void MergeSettlements6B(SettlementData into, SettlementData from, bool conquest)
         {
             var irt = GetRuntime(into.Id);

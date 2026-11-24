@@ -73,32 +73,63 @@ namespace VillageLife.World
             var tuftStart = new List<int>();
             var tuftEnd = new List<int>();
             var tuftHeight = new List<float>();   // Stage 29: the ground height under each tuft (GroundDetails follows it)
-            for (int i = 0; i < 2600; i++)
+            for (int i = 0; i < 3100; i++)
             {
-                Vector3 d = SphericalMath.RandomNearby(center, area * 0.8f / data.Radius, rng);
+                Vector3 d = SphericalMath.RandomNearby(center, area * 0.85f / data.Radius, rng);
                 var s = data.Sample(d);
                 if (s.IsWater) continue;
                 double roll = rng.NextDouble();
-                bool lush = s.Biome == Biome.Grassland || s.Biome == Biome.Forest;
-                bool dry = s.Biome == Biome.Desert || s.Biome == Biome.Tundra || s.Biome == Biome.Beach;
                 if (s.Biome == Biome.Snow) continue;
                 int v0 = scenery.VertexCount;
                 if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.4f, out float gh)) continue;
-                if (lush && roll < 0.7) AssetLibrary.AddGrassTuft(scenery, rng, false);
-                else if (lush && roll < 0.86) AssetLibrary.AddFlower(scenery, rng);
-                else if (dry && roll < 0.35) AssetLibrary.AddGrassTuft(scenery, rng, true);
-                else AssetLibrary.AddPebbles(scenery, rng, s.Biome == Biome.Desert || s.Biome == Biome.Beach);
+                // Stage 67: rich diverse biome flora (lavender, sunflowers, ferns, poppies/daisies, wild roses, agave, heather)
+                if (s.Biome == Biome.Grassland)
+                {
+                    if (roll < 0.44) AssetLibrary.AddGrassTuft(scenery, rng, false);
+                    else if (roll < 0.56) AssetLibrary.AddFlower(scenery, rng);
+                    else if (roll < 0.67) AssetLibrary.AddPoppyDaisy67(scenery, rng);
+                    else if (roll < 0.77) AssetLibrary.AddLavender67(scenery, rng);
+                    else if (roll < 0.86) AssetLibrary.AddSunflower67(scenery, rng);
+                    else if (roll < 0.93) AssetLibrary.AddRoseBush67(scenery, rng);
+                    else AssetLibrary.AddPebbles(scenery, rng, false);
+                }
+                else if (s.Biome == Biome.Forest)
+                {
+                    if (roll < 0.42) AssetLibrary.AddGrassTuft(scenery, rng, false);
+                    else if (roll < 0.68) AssetLibrary.AddFern67(scenery, rng);
+                    else if (roll < 0.79) AssetLibrary.AddPoppyDaisy67(scenery, rng);
+                    else if (roll < 0.88) AssetLibrary.AddRoseBush67(scenery, rng);
+                    else AssetLibrary.AddPebbles(scenery, rng, false);
+                }
+                else if (s.Biome == Biome.Desert)
+                {
+                    if (roll < 0.34) AssetLibrary.AddAgave67(scenery, rng);
+                    else if (roll < 0.56) AssetLibrary.AddGrassTuft(scenery, rng, true);
+                    else AssetLibrary.AddPebbles(scenery, rng, true);
+                }
+                else if (s.Biome == Biome.Tundra || s.Biome == Biome.Mountain)
+                {
+                    if (roll < 0.10) AssetLibrary.AddMountainHeather67(scenery, rng);
+                    else if (roll < 0.55) AssetLibrary.AddGrassTuft(scenery, rng, true);
+                    else AssetLibrary.AddPebbles(scenery, rng, false);
+                }
+                else
+                {
+                    if (roll < 0.30) AssetLibrary.AddGrassTuft(scenery, rng, true);
+                    else AssetLibrary.AddPebbles(scenery, rng, true);
+                }
                 tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount); tuftHeight.Add(gh);
             }
-            // Reeds along the shore
-            for (int i = 0; i < 400; i++)
+            // Reeds & blooming water lilies along the shore
+            for (int i = 0; i < 460; i++)
             {
                 Vector3 d = SphericalMath.RandomNearby(center, area / data.Radius, rng);
                 float e = data.ElevationAt(d);
                 if (e < 0f || e > 0.6f) continue;
                 int v0 = scenery.VertexCount;
                 if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.3f, out float rh)) continue;
-                AssetLibrary.AddReeds(scenery, rng);
+                if (rng.NextDouble() < 0.28) AssetLibrary.AddWaterLily67(scenery, rng);
+                else AssetLibrary.AddReeds(scenery, rng);
                 tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount); tuftHeight.Add(rh);
             }
             scenery.ResetTransform();
@@ -281,19 +312,29 @@ namespace VillageLife.World
             // Stage 12: the dock stands right at the water edge (also repairs spots of old saves that lay inland)
             node.Position = ShoreUtil.SnapToShore(planet.Data, node.Position, 8f, 0.7f);
             var t = Anchor(parent, planet, node.Position, rng, "FishingSpot", 1f, 1f);
-            if (ShoreUtil.NearestWater(planet.Data, node.Position, 9f, out var toWater, out _))
+            bool hasWaterDir = ShoreUtil.NearestWater(planet.Data, node.Position, 12f, out var toWater, out _);
+            if (hasWaterDir)
             {
                 Vector3 up = node.Position.normalized;
                 Vector3 w = SphericalMath.ProjectTangent(toWater, up, toWater);
-                t.rotation = Quaternion.LookRotation(Vector3.Cross(w, up), up);   // the dock's +X (posts, rod) over the water
+                t.rotation = Quaternion.LookRotation(Vector3.Cross(w, up), up);   // +X points strictly out into water
             }
-            // Stage 52: larger school of 5 lively fish swimming further out into open water along organic figure-8 paths
+            // Stage 67: place each fish strictly in verified open water (WaterDepth > 0.25) so fish NEVER swim onto shore!
             var school = new GameObject[5];
             for (int fi = 0; fi < 5; fi++)
             {
-                float distOut = 2.8f + fi * 0.95f;
-                var fish = AssetLibrary.FishProp().Spawn("Fish" + fi, t, new Vector3(distOut, -0.18f, (fi - 2) * 0.7f), Quaternion.identity, Vector3.one * (0.95f + (fi % 3) * 0.14f));
-                fish.AddComponent<SwimmingFish49>().Init(new Vector3(distOut + 0.8f, -0.18f, (fi - 2) * 0.65f), 1.35f + fi * 0.45f, 0.75f + (fi % 3) * 0.22f, fi * 1.45f);
+                Vector3 localCenter = new Vector3(3.2f + fi * 0.85f, -0.22f, (fi - 2) * 0.55f);
+                // Probe outward along +X if needed until strictly inside deep water
+                for (int probe = 0; probe < 8; probe++)
+                {
+                    Vector3 wp = t.TransformPoint(localCenter);
+                    Vector3 wdir = planet.DirectionOf(wp);
+                    if (planet.Data.IsWaterRaw(wdir) && planet.Data.WaterDepth(wdir) > 0.28f) break;
+                    localCenter.x += 1.0f;
+                    localCenter.z *= 0.7f;
+                }
+                var fish = AssetLibrary.FishProp().Spawn("Fish" + fi, t, localCenter, Quaternion.identity, Vector3.one * (0.92f + (fi % 3) * 0.14f));
+                fish.AddComponent<SwimmingFish49>().Init(planet, localCenter, 1.1f + fi * 0.32f, 0.72f + (fi % 3) * 0.20f, fi * 1.45f);
                 school[fi] = fish;
             }
             t.gameObject.AddComponent<ResourceNodeView>().Bind(node, school, null, 1.4f, 0.4f);
@@ -324,15 +365,22 @@ namespace VillageLife.World
         }
     }
 
-    /// <summary>Stage 49: gently orbits a fish offshore in the water so players see live swimming fish instead of a fish on the beach.</summary>
+    /// <summary>Stage 49 + 67: gently orbits a fish strictly inside verified deep water so fish never clip onto shore or land.</summary>
     public sealed class SwimmingFish49 : MonoBehaviour
     {
-        Vector3 _center;
+        Planet _planet;
+        Vector3 _center, _safeLocal;
         float _radius, _speed, _phase;
+        bool _hasSafe;
 
-        public void Init(Vector3 center, float radius, float speed, float phase)
+        public void Init(Vector3 center, float radius, float speed, float phase) => Init(null, center, radius, speed, phase);
+
+        public void Init(Planet planet, Vector3 center, float radius, float speed, float phase)
         {
+            _planet = planet;
             _center = center;
+            _safeLocal = center;
+            _hasSafe = true;
             _radius = radius;
             _speed = speed;
             _phase = phase;
@@ -340,16 +388,44 @@ namespace VillageLife.World
 
         void Update()
         {
-            // Stage 52: organic figure-8 / meandering swim path further out in the water
+            // Stage 52 + 67: organic figure-8 swim path validated against PlanetData water depth every frame
             float a = Time.time * _speed + _phase;
             float x = _center.x + Mathf.Cos(a) * _radius;
             float z = _center.z + Mathf.Sin(a * 0.7f) * _radius * 1.15f + Mathf.Sin(a * 1.4f) * (_radius * 0.32f);
             float y = _center.y + Mathf.Sin(a * 2.1f) * 0.03f;
-            transform.localPosition = new Vector3(x, y, z);
-            float dx = -Mathf.Sin(a) * _radius;
-            float dz = Mathf.Cos(a * 0.7f) * 0.7f * _radius * 1.15f + Mathf.Cos(a * 1.4f) * 1.4f * (_radius * 0.32f);
-            if (dx * dx + dz * dz > 1e-5f)
-                transform.localRotation = Quaternion.LookRotation(new Vector3(dx, 0f, dz).normalized, Vector3.up) * Quaternion.Euler(0f, -90f, 0f);
+            Vector3 desired = new Vector3(x, y, z);
+
+            if (_planet != null && transform.parent != null)
+            {
+                Vector3 wp = transform.parent.TransformPoint(desired);
+                Vector3 dir = _planet.DirectionOf(wp);
+                if (!_planet.Data.IsWaterRaw(dir) || _planet.Data.WaterDepth(dir) < 0.22f)
+                {
+                    // Pull strictly back toward verified deep water center
+                    desired = Vector3.Lerp(desired, _safeLocal, 0.85f);
+                    Vector3 wp2 = transform.parent.TransformPoint(desired);
+                    Vector3 dir2 = _planet.DirectionOf(wp2);
+                    if (!_planet.Data.IsWaterRaw(dir2) || _planet.Data.WaterDepth(dir2) < 0.18f)
+                        desired = _safeLocal;
+                }
+                else
+                {
+                    _safeLocal = Vector3.Lerp(_safeLocal, desired, 0.05f);
+                    // Keep fish just beneath the actual water surface height
+                    float waterR = _planet.Data.Radius + _planet.Data.WaterLevelAt(dir) - 0.18f;
+                    Vector3 exactWorld = _planet.Center + dir * waterR;
+                    desired = transform.parent.InverseTransformPoint(exactWorld);
+                }
+            }
+
+            Vector3 prev = transform.localPosition;
+            transform.localPosition = _hasSafe ? Vector3.Lerp(prev, desired, Mathf.Clamp01(Time.deltaTime * 8f)) : desired;
+            Vector3 vel = transform.localPosition - prev;
+            vel.y = 0f;
+            if (vel.sqrMagnitude > 1e-7f)
+                transform.localRotation = Quaternion.Slerp(transform.localRotation,
+                    Quaternion.LookRotation(vel.normalized, Vector3.up) * Quaternion.Euler(0f, -90f, 0f),
+                    Mathf.Clamp01(Time.deltaTime * 10f));
         }
     }
 }

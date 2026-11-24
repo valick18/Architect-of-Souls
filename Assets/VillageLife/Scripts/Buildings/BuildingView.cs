@@ -122,6 +122,7 @@ namespace VillageLife.Buildings
             col.center = new Vector3(0f, 1.5f, 0f);
             planet.TerrainChanged += HandleTerrainChanged;
             if (!All.Contains(this)) All.Add(this);
+            _timer = (data.Id % 16) * 0.04f;   // Stage 68: stagger Refresh() across frames!
             Fit();
             Refresh();
         }
@@ -180,6 +181,10 @@ namespace VillageLife.Buildings
                 case BuildingType.WoodYard: hx = 2.35f; hz = 1.95f; earth = true; return;
                 case BuildingType.MaterialYard: hx = 2.85f; hz = 2.35f; return;
                 case BuildingType.Shipyard: hx = 2.85f; hz = 2.45f; return;
+                case BuildingType.CopperMine:
+                case BuildingType.IronMine:
+                case BuildingType.GoldSilverMine: hx = 2.65f; hz = 2.25f; earth = true; return;
+                case BuildingType.Mint: hx = 2.45f; hz = 2.05f; return;
             }
             if (level >= 4) { hx = 2.65f; hz = 2.25f; return; }
             if (level >= 3) { hx = 2.5f; hz = 2.1f; return; }
@@ -374,6 +379,11 @@ namespace VillageLife.Buildings
                 }
                 case BuildingType.MaterialYard: return AssetLibrary.MaterialYard48();
                 case BuildingType.Shipyard: return AssetLibrary.Shipyard48();
+                case BuildingType.Greenhouse: return AssetLibrary.Greenhouse68();
+                case BuildingType.CopperMine: return AssetLibrary.CopperMine69();
+                case BuildingType.IronMine: return AssetLibrary.IronMine69();
+                case BuildingType.GoldSilverMine: return AssetLibrary.GoldSilverMine69();
+                case BuildingType.Mint: return AssetLibrary.Mint69();
             }
             // Stage 13 + 41 + 45: residential architecture tiers 1..21
             int v = Mathf.Abs(Data.Id * 7 + 3) % AssetLibrary.HouseVariants;
@@ -390,7 +400,8 @@ namespace VillageLife.Buildings
             _timer -= Time.deltaTime;
             if (_timer <= 0f)
             {
-                _timer = 0.25f;
+                bool activeWork = Data != null && (Data.UnderConstruction || Data.Burned || _refit);
+                _timer = activeWork ? 0.25f : 1.0f;   // Stage 68: finished buildings only need 1 Hz refresh
                 Refresh();
             }
             UpdatePeek();   // «Зазирнути всередину»: roof and upper walls cut away (BuildingView.Peek, HousePeek)
@@ -583,7 +594,9 @@ namespace VillageLife.Buildings
                      Data.Type == BuildingType.Smokehouse || Data.Type == BuildingType.Pantry || Data.Type == BuildingType.Apiary ||
                      Data.Type == BuildingType.Watermill || Data.Type == BuildingType.Winery ||
                      Data.Type == BuildingType.ClayPit || Data.Type == BuildingType.Brickworks || Data.Type == BuildingType.SandQuarry ||
-                     Data.Type == BuildingType.Glassworks || Data.Type == BuildingType.SteelMill || Data.Type == BuildingType.ConcretePlant))
+                     Data.Type == BuildingType.Glassworks || Data.Type == BuildingType.SteelMill || Data.Type == BuildingType.ConcretePlant ||
+                     Data.Type == BuildingType.CopperMine || Data.Type == BuildingType.IronMine || Data.Type == BuildingType.GoldSilverMine ||
+                     Data.Type == BuildingType.Mint || Data.Type == BuildingType.Smithy))
                 s += "\n" + (Data.Producing ? "Працює" + (Data.WorkerId >= 0 ? " (є працівник)" : "") : "Чекає на сировину або працівника");
             else if (!Data.UnderConstruction && (Data.Type == BuildingType.Barn || Data.Type == BuildingType.Pen || Data.Type == BuildingType.Coop))
             {

@@ -137,6 +137,15 @@ namespace VillageLife.Settlements
                 }
             }
 
+            // Stage 68: Release the ruler's old Hut ownership so AssignHomes never pulls the royal family out of the Castle back into their old Hut!
+            for (int i = 0; i < s.Buildings.Count; i++)
+            {
+                var b = s.Buildings[i];
+                if (b == null || b.Type != BuildingType.Hut) continue;
+                if (b.OwnerFamilyId == chief.Id || (chief.SpouseId >= 0 && b.OwnerFamilyId == chief.SpouseId))
+                    b.OwnerFamilyId = PickOwner(rt, b);
+            }
+
             if (announce && movedAny)
             {
                 SyncRoyalTitles42(rt, chief);

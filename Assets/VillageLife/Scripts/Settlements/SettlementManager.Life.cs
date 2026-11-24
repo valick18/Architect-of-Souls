@@ -12,8 +12,8 @@ namespace VillageLife.Settlements
     {
         /// <summary>Affection at which a courting couple marries. Fix pack 5: 45 (was 55).</summary>
         public const float MarriageRelationship = 45f;
-        /// <summary>Fix pack 5: conception chance per game hour of a fed, healthy wife (was 0.035).</summary>
-        const float ConceptionPerHour = 0.05f;
+        /// <summary>Stage 68: higher birth rate when couples have housing &amp; food (was 0.05).</summary>
+        const float ConceptionPerHour = 0.085f;
         /// <summary>Fix pack 5: a couple that lives together under its own roof conceives more often.</summary>
         const float TogetherBonus = 1.4f;
         /// <summary>Fix pack 5: share of SpeciesDefinition.BirthCooldownYears a mother rests after a birth (1.5 -&gt; 1.0 year).</summary>
@@ -97,6 +97,8 @@ namespace VillageLife.Settlements
             }
             // Stage 23: a couple lives in a home of its own (or builds one with the parents' help)
             SettleNewCouple(rt, man, woman, announce);
+            SyncStatueNames68(man);
+            SyncStatueNames68(woman);
             if (announce) Notifications.Post("«" + rt.Data.Name + "»: " + man.FirstName + " і " + woman.FirstName + " створили сім'ю " + man.FamilyName + "!" +
                                              (newClan ? " Вони заснували новий рід." : ""));
         }
@@ -116,7 +118,7 @@ namespace VillageLife.Settlements
             float housing = rt.Data.Beds > rt.Population || wife.HomeBuildingId >= 0 ? 1f : rt.Population < 4 ? 0.8f : 0.4f;
             bool together = wife.HomeBuildingId >= 0 && husband.HomeBuildingId == wife.HomeBuildingId;
             float stores = food > 1.5f ? 1.2f : food >= 0.5f ? 0.7f : 0.35f;
-            float chance = ConceptionPerHour * wellbeing * housing * stores * (together ? TogetherBonus : 1f) * boost / sp.GameDaysPerYear;
+            float chance = ConceptionPerHour * wellbeing * housing * stores * (together ? TogetherBonus : 1f) * boost / Mathf.Clamp(sp.GameDaysPerYear, 1f, 2.5f);
             if (_rng.NextDouble() >= chance && boost < 5f) return false;
             if (wellbeing <= 0f && boost < 5f) return false;
             wife.Pregnant = true;
@@ -157,9 +159,9 @@ namespace VillageLife.Settlements
             if (wife.Pregnant || wife.BirthCooldownYears > 0f || wife.IsCaptive) return false;   // never a prisoner
             if (wife.AgeYears < sp.AdultAge || wife.AgeYears > sp.FertileMaxAge) return false;
             var wifeHome = rt.GetBuilding(wife.HomeBuildingId);
-            // Stage 23: no room for a baby. Stage 28: a tiny village (under 8 people) is never stopped by a full house: the
-            // first family of two would otherwise have three children at most until the eldest moved out
-            if (wifeHome != null && wifeHome.Residents.Count >= BuildingCatalog.HouseCapacity && rt.Population >= SmallVillage28) return false;
+            // Stage 23 + 28 + 68 (report 225030): use actual building bed capacity (up to 37 in modern buildings), not hardcoded 5!
+            int homeCap = wifeHome != null ? Mathf.Max(BuildingCatalog.HouseCapacity, wifeHome.Beds) : BuildingCatalog.HouseCapacity;
+            if (wifeHome != null && wifeHome.Residents.Count >= homeCap && rt.Population >= SmallVillage28) return false;
             foreach (var o in rt.Residents) if (o.Alive && IsParentOf(wife, o) && SpeciesRegistry.Get(o.SpeciesId).IsInfant(o.AgeYears)) return false;   // still nursing
             return true;
         }
@@ -206,10 +208,13 @@ namespace VillageLife.Settlements
                 SocialUtil.Change(child, m, 60f);
                 if (father != m) SocialUtil.Change(child, father, 50f);
                 var home = rt.GetBuilding(m.HomeBuildingId);
-                if (home != null && home.Residents.Count < BuildingCatalog.HouseCapacity) home.Residents.Add(child.Id);   // Stage 23: five at most
+                int homeCap = home != null ? Mathf.Max(BuildingCatalog.HouseCapacity, home.Beds) : BuildingCatalog.HouseCapacity;
+                if (home != null && home.Residents.Count < homeCap) home.Residents.Add(child.Id);
                 else child.HomeBuildingId = -1;
                 child.CarrierId = m.Id;   // Stage 23: the first day on the mother's shoulder
                 rt.Data.Births++;
+                // Stage 60: if a reincarnating soul from Heaven/Hell bonded with this pregnancy, transfer its past lives!
+                VillageLife.Afterlife.AfterlifeManager55.Instance?.OnChildBorn(m, child, rt.Data.Name, _clock.State.Day);
                 _scratch.Add(child);
                 Notifications.Post("«" + rt.Data.Name + "»: народ" + (child.Gender == Gender.Female ? "илася донька " : "ився син ") + child.FirstName +
                                    " у " + m.FirstName + (father != m ? " і " + father.FirstName : blessed ? " — дитя божого благословення" : "") + " (покоління " + child.Generation + ")");

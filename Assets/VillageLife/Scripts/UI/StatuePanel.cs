@@ -39,7 +39,15 @@ namespace VillageLife.UI
             Instance._dirty = true;
             Instance._data = null;
             if (statue != null && !string.IsNullOrEmpty(statue.Json))
-                try { Instance._data = JsonUtility.FromJson<VillagerData>(statue.Json); } catch { Instance._data = null; }
+            {
+                try
+                {
+                    Instance._data = JsonUtility.FromJson<VillagerData>(statue.Json);
+                    if (Instance._data != null)
+                        Instance._data.Id = -(300000 + Mathf.Abs(statue.VillagerId * 31 + statue.Day));   // Stage 68 (report 223659): separate PortraitStudio cache slot from live villager!
+                }
+                catch { Instance._data = null; }
+            }
         }
 
         /// <summary>The list of every statue of the world.</summary>
@@ -100,6 +108,8 @@ namespace VillageLife.UI
         void FillStatue(SettlementManager sm)
         {
             var st = _statue;
+            var liveHero = sm.GetVillager(st.VillagerId);
+            if (liveHero != null && !string.IsNullOrEmpty(liveHero.FullName)) st.Name = liveHero.FullName;   // Stage 68 (report 224703): keep statue name in sync with living hero's surname
             var head = UiToolkitRoot.Row();
             head.style.alignItems = Align.FlexStart;
             _portrait = new Image { scaleMode = ScaleMode.ScaleToFit };
@@ -107,7 +117,14 @@ namespace VillageLife.UI
             _portrait.style.height = 96;
             _portrait.style.flexShrink = 0;
             _portrait.style.marginRight = 10;
-            _portrait.image = Icons.Get("statue");
+            Texture photo = _data != null ? PortraitStudio.Get(_data) : null;
+            if (photo != null) { _portrait.scaleMode = ScaleMode.ScaleAndCrop; _portrait.image = photo; }
+            else if (_data != null && _data.Appearance != null)
+            {
+                var sp = SpeciesRegistry.Get(_data.SpeciesId);
+                _portrait.image = Icons.Portrait(_data.Appearance, st.Female, (int)sp.StageOf(st.AgeYears), false);
+            }
+            else _portrait.image = Icons.Get("statue");
             head.Add(_portrait);
             var col = new VisualElement();
             col.style.flexGrow = 1;
@@ -172,6 +189,8 @@ namespace VillageLife.UI
             for (int i = _all.Count - 1; i >= 0; i--)
             {
                 var st = _all[i];
+                var liveHero = sm.GetVillager(st.VillagerId);
+                if (liveHero != null && !string.IsNullOrEmpty(liveHero.FullName)) st.Name = liveHero.FullName;   // Stage 68 (report 224703)
                 var s = sm.GetSettlement(st.SettlementId);
                 var outer = UiToolkitRoot.Row();
                 outer.style.width = RowWidth;
@@ -190,6 +209,7 @@ namespace VillageLife.UI
                         vd = JsonUtility.FromJson<VillagerData>(st.Json);
                         if (vd != null)
                         {
+                            vd.Id = -(300000 + Mathf.Abs(st.VillagerId * 31 + st.Day));
                             if (st.Kind >= 7 && st.Kind <= 10) vd.RoyalTitle42 = (int)RoyalStatus42.Monarch;
                             var tex = PortraitStudio.Get(vd);
                             if (tex != null) { pic.scaleMode = ScaleMode.ScaleAndCrop; pic.image = tex; }

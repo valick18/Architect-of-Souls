@@ -20,12 +20,18 @@ namespace VillageLife.Buildings
         // Stage 46: era construction material extraction & manufacturing buildings
         ClayPit, Brickworks, SandQuarry, Glassworks, SteelMill, ConcretePlant,
         // Stage 48: wood storage yard, visual material yard, and coastal shipyard
-        WoodYard, MaterialYard, Shipyard }
+        WoodYard, MaterialYard, Shipyard,
+        // Stage 68: year-round glass greenhouse (grows food even in Winter!)
+        Greenhouse,
+        // Stage 69: metal mines (copper, iron, gold/silver) and coin mint
+        CopperMine, IronMine, GoldSilverMine, Mint }
 
     /// <summary>Static building rules (cost, work, beds, upgrades). Hut -> wooden house -> stone house (masonry).</summary>
     public static class BuildingCatalog
     {
-        public static string Name(BuildingType t, int level)
+        public static string Name(BuildingType t, int level) => VillageLife.Core.Loc.Tr(RawName68(t, level));
+
+        static string RawName68(BuildingType t, int level)
         {
             switch (t)
             {
@@ -65,6 +71,11 @@ namespace VillageLife.Buildings
                 case BuildingType.WoodYard: return "Склад дров";
                 case BuildingType.MaterialYard: return "Склад матеріалів";
                 case BuildingType.Shipyard: return "Верф";
+                case BuildingType.Greenhouse: return "Теплиця";
+                case BuildingType.CopperMine: return "Мідна шахта";
+                case BuildingType.IronMine: return "Залізна шахта";
+                case BuildingType.GoldSilverMine: return "Золото-срібна шахта";
+                case BuildingType.Mint: return "Монетний двір";
             }
             switch (level)
             {
@@ -128,6 +139,11 @@ namespace VillageLife.Buildings
                 case BuildingType.WoodYard: return 10f;
                 case BuildingType.MaterialYard: return 18f;
                 case BuildingType.Shipyard: return 36f;
+                case BuildingType.Greenhouse: return 18f;
+                case BuildingType.CopperMine: return 16f;
+                case BuildingType.IronMine: return 22f;
+                case BuildingType.GoldSilverMine: return 26f;
+                case BuildingType.Mint: return 28f;
             }
             if (level >= 5) return 36f + (level - 4) * 5f;
             return level >= 4 ? 36f : level >= 3 ? 28f : level >= 2 ? 22f : 10f;
@@ -169,6 +185,11 @@ namespace VillageLife.Buildings
                 case BuildingType.WoodYard: return 140f;
                 case BuildingType.MaterialYard: return 220f;
                 case BuildingType.Shipyard: return 420f;
+                case BuildingType.Greenhouse: return 240f;
+                case BuildingType.CopperMine: return 220f;
+                case BuildingType.IronMine: return 280f;
+                case BuildingType.GoldSilverMine: return 320f;
+                case BuildingType.Mint: return 340f;
             }
             if (level >= 5) return 480f + (level - 4) * 45f;
             return level >= 4 ? 480f : level >= 3 ? 380f : level >= 2 ? 300f : 160f;
@@ -248,6 +269,11 @@ namespace VillageLife.Buildings
                 case BuildingType.WoodYard: return true;   // Stage 48: available right from the early stages
                 case BuildingType.MaterialYard: return Technologies.TechTree.Has(s, Technologies.TechId.Brickmaking) || Technologies.TechTree.Has(s, Technologies.TechId.Masonry);
                 case BuildingType.Shipyard: return Technologies.TechTree.Has(s, Technologies.TechId.Shipbuilding);
+                case BuildingType.Greenhouse: return Technologies.TechTree.Has(s, Technologies.TechId.Greenhouses);
+                case BuildingType.CopperMine: return Technologies.TechTree.Has(s, Technologies.TechId.CopperMining);
+                case BuildingType.IronMine: return Technologies.TechTree.Has(s, Technologies.TechId.IronMining);
+                case BuildingType.GoldSilverMine: return Technologies.TechTree.Has(s, Technologies.TechId.PreciousMining);
+                case BuildingType.Mint: return false;
             }
             return true; // hut, storehouse, farm, well: the god may always order them (old behaviour)
         }
@@ -284,6 +310,11 @@ namespace VillageLife.Buildings
                 case BuildingType.ConcretePlant: return "«Виробництво бетону»";
                 case BuildingType.MaterialYard: return "«Кам'яна кладка» або «Цегельне виробництво»";
                 case BuildingType.Shipyard: return "«Кораблебудівництво»";
+                case BuildingType.Greenhouse: return "«Теплиці»";
+                case BuildingType.CopperMine: return "«Видобуток міді»";
+                case BuildingType.IronMine: return "«Видобуток заліза»";
+                case BuildingType.GoldSilverMine: return "«Видобуток золота і срібла»";
+                case BuildingType.Mint: return "«Валюта»";
             }
             return "";
         }
@@ -325,22 +356,27 @@ namespace VillageLife.Buildings
                 case BuildingType.WoodYard: return 2.8f;
                 case BuildingType.MaterialYard: return 3.6f;
                 case BuildingType.Shipyard: return 3.8f;
+                case BuildingType.Greenhouse: return 3.6f;
+                case BuildingType.CopperMine: return 3.2f;
+                case BuildingType.IronMine: return 3.3f;
+                case BuildingType.GoldSilverMine: return 3.4f;
+                case BuildingType.Mint: return 3.2f;
             }
             return 2.8f;
         }
 
-        /// <summary>Stage 46 + 48: human-readable era construction materials required beyond wood (Glass starts at L7+).</summary>
+        /// <summary>Stage 46 + 48 + 69: human-readable era construction materials required beyond wood (Nails, Copper, Iron, Glass).</summary>
         public static string EraMaterialSummary46(BuildingType t, int level)
         {
-            if (t == BuildingType.Castle) return "камінь 20";
+            if (t == BuildingType.Castle) return "камінь 20, залізо 6";
             if (t != BuildingType.Hut || level <= 2) return "";
-            if (level == 3) return "камінь 10";
-            if (level == 4) return "камінь 18";
-            if (level <= 6) return "цегла " + (8 + (level - 5) * 2) + ", камінь 6";
-            if (level <= 10) return "цегла " + (10 + (level - 6) * 2) + ", скло " + (4 + (level - 7) * 2);
-            if (level <= 15) return "цегла " + (14 + (level - 11) * 2) + ", скло " + (8 + (level - 11) * 2);
-            if (level <= 18) return "бетон " + (10 + (level - 16) * 4) + ", сталь " + (8 + (level - 16) * 3) + ", скло 12";
-            return "бетон " + (18 + (level - 19) * 5) + ", сталь " + (14 + (level - 19) * 4) + ", скло " + (16 + (level - 19) * 4);
+            if (level == 3) return "камінь 10 (+цвяхи)";
+            if (level == 4) return "камінь 18, цвяхи 4";
+            if (level <= 6) return "цегла " + (8 + (level - 5) * 2) + ", камінь 6, цвяхи " + (4 + (level - 4));
+            if (level <= 10) return "цегла " + (10 + (level - 6) * 2) + ", скло " + (4 + (level - 7) * 2) + ", цвяхи 6, мідь 2";
+            if (level <= 15) return "цегла " + (14 + (level - 11) * 2) + ", скло " + (8 + (level - 11) * 2) + ", цвяхи 8, залізо 3";
+            if (level <= 18) return "бетон " + (10 + (level - 16) * 4) + ", сталь " + (8 + (level - 16) * 3) + ", скло 12, мідь 4";
+            return "бетон " + (18 + (level - 19) * 5) + ", сталь " + (14 + (level - 19) * 4) + ", скло " + (16 + (level - 19) * 4) + ", мідь 6";
         }
 
         public static int MaxBuilders => 3;

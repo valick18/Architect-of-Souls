@@ -217,33 +217,72 @@ namespace VillageLife.Graphics
         {
             if (_concretePlant46 != null && _concretePlant46.Mesh != null) return _concretePlant46;
             var b = new MeshBuilder { TwoSided = true };
-            int plinth = b.Col(new Color(0.46f, 0.47f, 0.48f));
-            int concrete = b.Col(new Color(0.78f, 0.80f, 0.82f));
-            int concreteDark = b.Col(new Color(0.58f, 0.60f, 0.63f));
-            int steel = b.Col(new Color(0.28f, 0.36f, 0.46f), 0.60f);
-            int yellow = b.Col(new Color(0.92f, 0.72f, 0.16f), 0.35f);
+            int plinth = b.Col(new Color(0.44f, 0.45f, 0.47f));
+            int concrete = b.Col(new Color(0.80f, 0.82f, 0.84f));
+            int concreteDark = b.Col(new Color(0.56f, 0.58f, 0.62f));
+            int steel = b.Col(new Color(0.28f, 0.36f, 0.46f), 0.65f);
+            int steelLight = b.Col(new Color(0.58f, 0.64f, 0.70f), 0.72f);
+            int yellow = b.Col(new Color(0.94f, 0.72f, 0.14f), 0.38f);
+            int sand = b.Col(new Color(0.92f, 0.82f, 0.48f));
+            int gravel = b.Col(new Color(0.52f, 0.54f, 0.57f));
+            int glass = b.Col(new Color(0.45f, 0.82f, 0.96f), 0.88f, 0.28f);
 
-            b.Box(new Vector3(0f, -0.15f, 0f), new Vector3(5.4f, 0.68f, 4.5f), plinth, concreteDark);
-            // Tall cylindrical cement silo on steel legs
-            for (int sx = -1; sx <= 1; sx += 2)
-                for (int sz = -1; sz <= 1; sz += 2)
-                    b.Beam(new Vector3(-1.25f + sx * 0.65f, 0.18f, -0.35f + sz * 0.65f),
-                           new Vector3(-1.25f + sx * 0.55f, 2.15f, -0.35f + sz * 0.55f), 0.09f, 5, steel);
-            b.Cylinder(new Vector3(-1.25f, 2.05f, -0.35f), 1.05f, 1.02f, 4.25f, 12, concrete);
-            b.Cylinder(new Vector3(-1.25f, 6.30f, -0.35f), 1.08f, 0.12f, 0.85f, 12, steel);
-            // Yellow safety stripe on silo
-            b.Cylinder(new Vector3(-1.25f, 4.85f, -0.35f), 1.05f, 1.05f, 0.38f, 12, yellow);
-            // Rotating concrete mixer drum & batching house
-            b.Box(new Vector3(0.95f, 1.35f, -0.25f), new Vector3(2.2f, 2.35f, 2.4f), concreteDark);
-            b.Box(new Vector3(0.95f, 2.58f, -0.25f), new Vector3(2.35f, 0.18f, 2.55f), steel);
-            b.SetTRS(new Vector3(0.75f, 1.25f, 1.35f), Quaternion.Euler(0f, 0f, 22f), Vector3.one);
-            b.Cylinder(Vector3.zero, 0.58f, 0.42f, 1.35f, 10, yellow);
+            // Heavy industrial foundation pad
+            b.Box(new Vector3(0f, -0.15f, 0f), new Vector3(5.6f, 0.68f, 4.6f), plinth, concreteDark);
+
+            // 1. Twin vertical cement silos on braced steel legs (back-left)
+            for (int idx = 0; idx < 2; idx++)
+            {
+                float sx0 = -1.65f + idx * 1.35f;
+                float sz0 = -0.95f;
+                float sr = idx == 0 ? 0.62f : 0.54f;
+                float sh = idx == 0 ? 3.55f : 3.10f;
+                for (int lx = -1; lx <= 1; lx += 2)
+                    for (int lz = -1; lz <= 1; lz += 2)
+                        b.Beam(new Vector3(sx0 + lx * (sr * 0.68f), 0.18f, sz0 + lz * (sr * 0.68f)),
+                               new Vector3(sx0 + lx * (sr * 0.62f), 1.65f, sz0 + lz * (sr * 0.62f)), 0.065f, 5, steel);
+                // Silo lower cone hopper, main drum, safety band & top cone cap
+                b.Cylinder(new Vector3(sx0, 1.05f, sz0), 0.16f, sr, 0.62f, 12, steelLight);
+                b.Cylinder(new Vector3(sx0, 1.65f, sz0), sr, sr * 0.98f, sh, 12, concrete);
+                b.Cylinder(new Vector3(sx0, 1.65f + sh * 0.68f, sz0), sr * 1.01f, sr * 1.01f, 0.28f, 12, yellow);
+                b.Cylinder(new Vector3(sx0, 1.65f + sh, sz0), sr * 1.03f, 0.12f, 0.52f, 12, steel);
+                // Top dust collector & safety railing ring
+                b.Cylinder(new Vector3(sx0, 1.65f + sh + 0.45f, sz0), 0.16f, 0.16f, 0.42f, 8, steelLight);
+            }
+            // Connecting catwalk bridge between the twin silos
+            b.Box(new Vector3(-0.98f, 5.15f, -0.95f), new Vector3(1.45f, 0.08f, 0.42f), steelLight);
+
+            // 2. Central elevated batching plant tower & glazed operator control room (back-right)
+            b.Box(new Vector3(1.25f, 1.45f, -0.65f), new Vector3(2.15f, 2.55f, 2.15f), concreteDark);
+            b.Box(new Vector3(1.25f, 2.78f, -0.65f), new Vector3(2.30f, 0.16f, 2.30f), steel);
+            // Operator control cabin with wrap-around windows on top of batching house
+            b.Box(new Vector3(1.25f, 3.35f, -0.55f), new Vector3(1.65f, 1.02f, 1.55f), concrete);
+            b.Box(new Vector3(1.25f, 3.40f, 0.24f), new Vector3(1.35f, 0.52f, 0.06f), glass);
+            b.Box(new Vector3(0.41f, 3.40f, -0.55f), new Vector3(0.06f, 0.52f, 1.15f), glass);
+            b.Box(new Vector3(1.25f, 3.92f, -0.55f), new Vector3(1.82f, 0.12f, 1.72f), steel);
+
+            // 3. Horizontal twin-shaft industrial drum mixer on steel cradle (front-right)
+            b.Box(new Vector3(1.25f, 0.52f, 1.15f), new Vector3(1.85f, 0.65f, 1.05f), steel);
+            b.SetTRS(new Vector3(1.25f, 1.22f, 1.15f), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+            b.Cylinder(new Vector3(0f, -0.82f, 0f), 0.54f, 0.54f, 1.64f, 12, yellow);
+            b.Cylinder(new Vector3(0f, -0.35f, 0f), 0.57f, 0.57f, 0.14f, 12, steel);
+            b.Cylinder(new Vector3(0f, 0.25f, 0f), 0.57f, 0.57f, 0.14f, 12, steel);
             b.ResetTransform();
-            // Angled aggregate conveyor from silo to mixer
-            b.Beam(new Vector3(-0.35f, 3.65f, -0.30f), new Vector3(0.85f, 2.25f, -0.25f), 0.16f, 6, steel);
-            // Stack of cured precast concrete blocks
-            b.Box(new Vector3(-1.35f, 0.55f, 1.45f), new Vector3(1.15f, 0.72f, 0.72f), concrete);
-            b.Box(new Vector3(-1.35f, 1.12f, 1.45f), new Vector3(0.95f, 0.42f, 0.58f), concreteDark);
+            // Discharge chute from batching tower into mixer
+            b.Beam(new Vector3(1.25f, 2.15f, 0.25f), new Vector3(1.25f, 1.45f, 1.05f), 0.18f, 6, steelLight);
+
+            // 4. Aggregate feed bins (sand & gravel bays) + inclined steel truss conveyor belt (front-left)
+            b.Box(new Vector3(-1.45f, 0.52f, 1.15f), new Vector3(1.75f, 0.68f, 1.15f), concreteDark);
+            b.Box(new Vector3(-1.45f, 0.62f, 1.15f), new Vector3(0.10f, 0.78f, 1.12f), steel);
+            b.Cylinder(new Vector3(-1.88f, 0.78f, 1.15f), 0.36f, 0.08f, 0.36f, 6, sand);
+            b.Cylinder(new Vector3(-1.02f, 0.78f, 1.15f), 0.36f, 0.08f, 0.36f, 6, gravel);
+            // Inclined conveyor belt from aggregate bins up to the batching tower
+            b.Beam(new Vector3(-1.05f, 0.75f, 0.85f), new Vector3(0.65f, 2.65f, -0.35f), 0.16f, 6, steel);
+            b.Beam(new Vector3(-0.30f, 3.45f, -0.90f), new Vector3(0.55f, 2.55f, -0.65f), 0.11f, 6, steelLight);
+
+            // 5. Neat stack of reinforced concrete blocks & jersey barriers ready for shipment
+            b.Box(new Vector3(-0.05f, 0.42f, 1.45f), new Vector3(0.76f, 0.46f, 0.54f), concrete);
+            b.Box(new Vector3(-0.05f, 0.78f, 1.45f), new Vector3(0.64f, 0.32f, 0.46f), concreteDark);
 
             _concretePlant46 = b.Build("ConcretePlant46");
             return _concretePlant46;
@@ -419,24 +458,86 @@ namespace VillageLife.Graphics
             }
             else if (lv == 3)
             {
-                // Level 3: Industrial Red-Brick Manufactory (Механічна мануфактура)
-                b.Box(new Vector3(0f, -0.10f, 0f), new Vector3(5.2f, 0.50f, 4.2f), stoneDark, slate);
-                b.Box(new Vector3(0f, 1.75f, 0f), new Vector3(4.8f, 3.2f, 3.7f), brick, brickDark);
-                // Sawtooth industrial roof with glowing skylight bays
+                // Stage 67: Upgraded Industrial Red-Brick Mechanical Manufactory (Механічна мануфактура)
+                int brass = b.Col(new Color(0.78f, 0.58f, 0.22f), 0.68f);
+                int iron = b.Col(new Color(0.18f, 0.20f, 0.24f), 0.58f);
+                int woodCrate = b.Col(new Color(0.58f, 0.40f, 0.22f));
+                int soot = b.Col(new Color(0.14f, 0.14f, 0.15f));
+
+                // Heavy cut-stone factory foundation & cobblestone loading apron
+                b.Box(new Vector3(0f, -0.10f, 0f), new Vector3(5.6f, 0.55f, 4.6f), stoneDark, stone);
+                // Main red-brick hall with recessed stone plinth, stringcourse & corner pilasters
+                b.Box(new Vector3(-0.20f, 1.80f, -0.05f), new Vector3(4.5f, 3.25f, 3.6f), brick, brickDark);
+                b.Box(new Vector3(-0.20f, 0.40f, -0.05f), new Vector3(4.65f, 0.48f, 3.74f), stoneDark, stone);
+                b.Box(new Vector3(-0.20f, 3.38f, -0.05f), new Vector3(4.72f, 0.20f, 3.82f), stone, slate);
+                for (int px = -2; px <= 2; px++)
+                {
+                    float x = -0.20f + px * 1.08f;
+                    b.Box(new Vector3(x, 1.82f, 1.78f), new Vector3(0.22f, 3.15f, 0.14f), brickDark);
+                    b.Box(new Vector3(x, 1.82f, -1.88f), new Vector3(0.22f, 3.15f, 0.14f), brickDark);
+                }
+
+                // Authentic sloped sawtooth industrial factory roof with bright angled skylight bays
+                Vector3 inside = new Vector3(-0.20f, 3.20f, -0.05f);
                 for (int bay = -1; bay <= 1; bay++)
                 {
-                    float bx = bay * 1.48f;
-                    b.Box(new Vector3(bx, 3.65f, 0f), new Vector3(1.38f, 0.65f, 3.65f), slate);
-                    b.Box(new Vector3(bx + 0.68f, 3.68f, 0f), new Vector3(0.08f, 0.54f, 3.45f), glass);
+                    float x0 = -0.20f + bay * 1.46f - 0.72f;
+                    float x1 = x0 + 1.44f;
+                    float xPeak = x0 + 1.16f;
+                    b.Quad(new Vector3(x0, 3.48f, -1.86f), new Vector3(x0, 3.48f, 1.76f), new Vector3(xPeak, 4.46f, 1.76f), new Vector3(xPeak, 4.46f, -1.86f), slate, inside);
+                    b.Quad(new Vector3(xPeak, 4.46f, -1.86f), new Vector3(xPeak, 4.46f, 1.76f), new Vector3(x1, 3.48f, 1.76f), new Vector3(x1, 3.48f, -1.86f), glass, inside);
+                    b.Tri(new Vector3(x0, 3.48f, 1.76f), new Vector3(x1, 3.48f, 1.76f), new Vector3(xPeak, 4.46f, 1.76f), brickDark, inside);
+                    b.Tri(new Vector3(x0, 3.48f, -1.86f), new Vector3(x1, 3.48f, -1.86f), new Vector3(xPeak, 4.46f, -1.86f), brickDark, inside);
                 }
-                // Tall steel smokestack + double factory doors + tall arched industrial glass windows
-                b.Cylinder(new Vector3(-1.85f, 3.15f, -1.25f), 0.34f, 0.22f, 3.85f, 10, slate, steel);
-                b.Box(new Vector3(0f, 1.15f, 1.88f), new Vector3(1.45f, 1.95f, 0.12f), steel);
+
+                // Tall octagonal banded brick smokestack chimney with iron reinforcement rings & flared crown
+                b.Box(new Vector3(-1.92f, 1.95f, -1.30f), new Vector3(0.95f, 3.55f, 0.95f), brickDark, stone);
+                b.Cylinder(new Vector3(-1.92f, 3.65f, -1.30f), 0.44f, 0.27f, 4.15f, 8, brick, soot);
+                for (int r = 0; r < 3; r++)
+                    b.Cylinder(new Vector3(-1.92f, 4.45f + r * 1.15f, -1.30f), 0.41f - r * 0.05f, 0.41f - r * 0.05f, 0.11f, 8, iron);
+                b.Cylinder(new Vector3(-1.92f, 7.68f, -1.30f), 0.34f, 0.36f, 0.24f, 8, soot);
+
+                // GIANT exterior mechanical gear / flywheel & brass cogwheel assembly on the right wall!
+                Vector3 wheelC = new Vector3(2.26f, 1.65f, -0.05f);
+                b.SetTRS(wheelC, Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+                b.Cylinder(new Vector3(0f, -0.14f, 0f), 1.05f, 1.05f, 0.18f, 12, iron, brass);
+                b.Cylinder(new Vector3(0f, -0.22f, 0f), 0.32f, 0.32f, 0.34f, 8, brass);
+                b.ResetTransform();
+                for (int t = 0; t < 10; t++)
+                {
+                    float a = t * Mathf.PI * 2f / 10f;
+                    Vector3 rim = wheelC + new Vector3(0.02f, Mathf.Sin(a) * 1.14f, Mathf.Cos(a) * 1.14f);
+                    b.Box(rim, new Vector3(0.22f, 0.16f, 0.16f), brass);
+                    b.Beam(wheelC, rim, 0.055f, 4, iron);
+                }
+                // Secondary smaller meshing brass cogwheel above & forward
+                Vector3 cog2 = new Vector3(2.28f, 2.65f, 0.92f);
+                b.SetTRS(cog2, Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+                b.Cylinder(new Vector3(0f, -0.10f, 0f), 0.48f, 0.48f, 0.14f, 10, brass, iron);
+                b.ResetTransform();
+                b.Beam(new Vector3(2.02f, 1.65f, -0.05f), new Vector3(2.42f, 1.65f, -0.05f), 0.10f, 6, steel);
+
+                // Iron arched factory doors + timber loading canopy + jib hoist + cargo crates on front
+                b.Box(new Vector3(-0.20f, 1.24f, 1.80f), new Vector3(1.52f, 2.08f, 0.16f), iron);
+                b.Box(new Vector3(-0.20f, 1.20f, 1.88f), new Vector3(1.24f, 1.84f, 0.08f), door);
+                b.Box(new Vector3(-0.20f, 2.48f, 2.15f), new Vector3(1.92f, 0.12f, 0.85f), slate);
+                b.Beam(new Vector3(-1.05f, 1.75f, 1.82f), new Vector3(-1.05f, 2.44f, 2.45f), 0.05f, 4, iron);
+                b.Beam(new Vector3(0.65f, 1.75f, 1.82f), new Vector3(0.65f, 2.44f, 2.45f), 0.05f, 4, iron);
+                // Tall glowing multi-pane industrial windows with iron frames
                 for (int sx = -1; sx <= 1; sx += 2)
                 {
-                    b.Box(new Vector3(sx * 1.48f, 1.85f, 1.88f), new Vector3(0.86f, 1.55f, 0.10f), glow);
-                    b.Box(new Vector3(sx * 1.48f, 1.85f, -1.88f), new Vector3(0.86f, 1.55f, 0.10f), glass);
+                    float wx = -0.20f + sx * 1.48f;
+                    b.Box(new Vector3(wx, 1.88f, 1.78f), new Vector3(0.84f, 1.62f, 0.12f), iron);
+                    b.Box(new Vector3(wx, 1.88f, 1.84f), new Vector3(0.68f, 1.44f, 0.06f), glow);
+                    b.Box(new Vector3(wx, 1.88f, 1.88f), new Vector3(0.72f, 0.05f, 0.04f), iron);
+                    b.Box(new Vector3(wx, 1.88f, 1.88f), new Vector3(0.05f, 1.48f, 0.04f), iron);
+                    b.Box(new Vector3(wx, 1.88f, -1.88f), new Vector3(0.76f, 1.46f, 0.10f), glass);
                 }
+                // Cargo crates & brass steam pipe beside entrance
+                b.Box(new Vector3(-1.82f, 0.48f, 2.02f), new Vector3(0.58f, 0.56f, 0.54f), woodCrate);
+                b.Box(new Vector3(-1.32f, 0.40f, 2.08f), new Vector3(0.42f, 0.40f, 0.42f), woodCrate);
+                b.Beam(new Vector3(-2.48f, 0.55f, 0.65f), new Vector3(-2.48f, 2.95f, 0.65f), 0.12f, 6, brass);
+                b.Beam(new Vector3(-2.48f, 2.95f, 0.65f), new Vector3(-2.15f, 2.95f, 0.65f), 0.12f, 6, brass);
             }
             else
             {
@@ -456,6 +557,148 @@ namespace VillageLife.Graphics
 
             _workshopEra53[lv] = b.Build("WorkshopEra53_L" + lv);
             return _workshopEra53[lv];
+        }
+
+        static AssetMesh _greenhouse68;
+
+        /// <summary>Stage 68: Glass-and-iron arched Greenhouse (Теплиця) with lush green crop beds visible inside year-round!</summary>
+        public static AssetMesh Greenhouse68()
+        {
+            if (_greenhouse68 != null && _greenhouse68.Mesh != null) return _greenhouse68;
+            var b = new MeshBuilder { TwoSided = true };
+            int stone = b.Col(new Color(0.56f, 0.54f, 0.50f), 0.14f);
+            int iron = b.Col(new Color(0.24f, 0.28f, 0.30f), 0.55f);
+            int glass = b.Col(new Color(0.68f, 0.88f, 0.94f), 0.85f);
+            int soil = b.Col(new Color(0.32f, 0.22f, 0.14f), 0.06f);
+            int cropA = b.Col(new Color(0.26f, 0.64f, 0.24f), 0.12f);
+            int cropB = b.Col(new Color(0.38f, 0.74f, 0.28f), 0.14f);
+            int door = b.Col(new Color(0.36f, 0.24f, 0.16f), 0.15f);
+
+            // Low stone foundation curb
+            b.Box(new Vector3(0f, 0.20f, 0f), new Vector3(4.6f, 0.45f, 3.4f), stone);
+            // Interior raised soil beds & vibrant winter greenery
+            for (int side = -1; side <= 1; side += 2)
+            {
+                b.Box(new Vector3(0f, 0.52f, side * 0.95f), new Vector3(3.9f, 0.24f, 0.92f), soil);
+                for (int k = -3; k <= 3; k++)
+                    b.Blob(new Vector3(k * 0.52f, 0.78f, side * 0.95f), new Vector3(0.22f, 0.20f, 0.26f), 0, 0.20f, 680 + k * 7 + side, (k & 1) == 0 ? cropA : cropB);
+            }
+            // Glass side walls & gable roof panels
+            b.Box(new Vector3(0f, 1.30f, 1.56f), new Vector3(4.2f, 1.75f, 0.08f), glass);
+            b.Box(new Vector3(0f, 1.30f, -1.56f), new Vector3(4.2f, 1.75f, 0.08f), glass);
+            b.Box(new Vector3(-2.14f, 1.30f, 0f), new Vector3(0.08f, 1.75f, 3.05f), glass);
+            b.Box(new Vector3(2.14f, 1.30f, 0f), new Vector3(0.08f, 1.75f, 3.05f), glass);
+            // Glass pitched roof & iron ridge beam
+            b.Box(new Vector3(0f, 2.42f, 0.78f), new Vector3(4.40f, 0.10f, 1.85f), glass);
+            b.Box(new Vector3(0f, 2.42f, -0.78f), new Vector3(4.40f, 0.10f, 1.85f), glass);
+            b.Box(new Vector3(0f, 2.75f, 0f), new Vector3(4.32f, 0.55f, 1.65f), glass, iron);
+            // Iron structural ribs & ridge beam
+            for (int r = -2; r <= 2; r++)
+            {
+                float rx = r * 1.02f;
+                b.Box(new Vector3(rx, 1.30f, 1.60f), new Vector3(0.09f, 1.82f, 0.10f), iron);
+                b.Box(new Vector3(rx, 1.30f, -1.60f), new Vector3(0.09f, 1.82f, 0.10f), iron);
+            }
+            b.Box(new Vector3(0f, 3.06f, 0f), new Vector3(4.52f, 0.10f, 0.12f), iron);
+            // Entrance door frame on front
+            b.Box(new Vector3(0f, 1.05f, 1.64f), new Vector3(0.95f, 1.65f, 0.10f), door);
+            _greenhouse68 = b.Build("Greenhouse68");
+            return _greenhouse68;
+        }
+
+        static AssetMesh _copperMine69, _ironMine69, _goldSilverMine69, _mint69;
+
+        static AssetMesh BuildMetalMine69(string name, Color oreMain, Color oreBright)
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int rock = b.Col(new Color(0.42f, 0.41f, 0.40f));
+            int rockDark = b.Col(new Color(0.28f, 0.27f, 0.27f));
+            int tunnel = b.Col(new Color(0.08f, 0.08f, 0.10f));
+            int wood = b.Col(new Color(0.46f, 0.30f, 0.16f));
+            int woodDark = b.Col(new Color(0.30f, 0.19f, 0.10f));
+            int rail = b.Col(new Color(0.32f, 0.34f, 0.38f), 0.55f);
+            int oreA = b.Col(oreMain, 0.65f);
+            int oreB = b.Col(oreBright, 0.78f);
+
+            // Base rock & rocky hillside mound at back
+            b.Box(new Vector3(0f, -0.14f, 0f), new Vector3(5.2f, 0.45f, 4.4f), rockDark);
+            b.Blob(new Vector3(0f, 1.55f, -0.85f), new Vector3(2.45f, 1.75f, 1.55f), 1, 0.22f, name.GetHashCode() & 0x7FF, rock);
+            b.Blob(new Vector3(-1.45f, 1.05f, -0.35f), new Vector3(1.15f, 1.15f, 1.15f), 1, 0.20f, (name.GetHashCode() + 17) & 0x7FF, rockDark);
+            b.Blob(new Vector3(1.45f, 1.05f, -0.35f), new Vector3(1.15f, 1.15f, 1.15f), 1, 0.20f, (name.GetHashCode() + 31) & 0x7FF, rockDark);
+            // Dark timber-framed mine shaft entrance
+            b.Box(new Vector3(0f, 1.00f, 0.25f), new Vector3(1.45f, 1.65f, 0.45f), tunnel);
+            b.Beam(new Vector3(-0.78f, 0.10f, 0.52f), new Vector3(-0.78f, 1.92f, 0.52f), 0.09f, 5, woodDark);
+            b.Beam(new Vector3(0.78f, 0.10f, 0.52f), new Vector3(0.78f, 1.92f, 0.52f), 0.09f, 5, woodDark);
+            b.Box(new Vector3(0f, 1.92f, 0.52f), new Vector3(1.88f, 0.20f, 0.22f), wood);
+            // Minecart rails coming out of the adit
+            b.Box(new Vector3(-0.32f, 0.12f, 1.25f), new Vector3(0.06f, 0.05f, 1.95f), rail);
+            b.Box(new Vector3(0.32f, 0.12f, 1.25f), new Vector3(0.06f, 0.05f, 1.95f), rail);
+            for (int t = 0; t < 5; t++)
+                b.Box(new Vector3(0f, 0.10f, 0.45f + t * 0.42f), new Vector3(0.92f, 0.04f, 0.10f), woodDark);
+            // Loaded ore minecart on rails
+            b.Box(new Vector3(0f, 0.48f, 1.55f), new Vector3(0.84f, 0.44f, 0.68f), wood);
+            b.Box(new Vector3(0f, 0.74f, 1.55f), new Vector3(0.72f, 0.24f, 0.54f), oreA);
+            b.Blob(new Vector3(0.08f, 0.88f, 1.52f), new Vector3(0.24f, 0.16f, 0.20f), 0, 0.20f, 71, oreB);
+            // Ore veins glittering on the cliffside & excavated ore pile
+            b.Blob(new Vector3(-1.30f, 0.42f, 1.35f), new Vector3(0.55f, 0.34f, 0.48f), 0, 0.24f, 19, oreA);
+            b.Blob(new Vector3(-1.15f, 0.62f, 1.30f), new Vector3(0.28f, 0.20f, 0.26f), 0, 0.22f, 29, oreB);
+            b.Blob(new Vector3(1.35f, 1.35f, 0.25f), new Vector3(0.32f, 0.24f, 0.24f), 0, 0.22f, 43, oreB);
+            b.Blob(new Vector3(-1.15f, 1.65f, 0.15f), new Vector3(0.30f, 0.22f, 0.22f), 0, 0.22f, 59, oreA);
+            return b.Build(name);
+        }
+
+        public static AssetMesh CopperMine69()
+        {
+            if (_copperMine69 != null && _copperMine69.Mesh != null) return _copperMine69;
+            _copperMine69 = BuildMetalMine69("CopperMine69", new Color(0.76f, 0.42f, 0.22f), new Color(0.26f, 0.72f, 0.58f));
+            return _copperMine69;
+        }
+
+        public static AssetMesh IronMine69()
+        {
+            if (_ironMine69 != null && _ironMine69.Mesh != null) return _ironMine69;
+            _ironMine69 = BuildMetalMine69("IronMine69", new Color(0.46f, 0.49f, 0.54f), new Color(0.70f, 0.74f, 0.80f));
+            return _ironMine69;
+        }
+
+        public static AssetMesh GoldSilverMine69()
+        {
+            if (_goldSilverMine69 != null && _goldSilverMine69.Mesh != null) return _goldSilverMine69;
+            _goldSilverMine69 = BuildMetalMine69("GoldSilverMine69", new Color(0.95f, 0.78f, 0.20f), new Color(0.84f, 0.88f, 0.94f));
+            return _goldSilverMine69;
+        }
+
+        public static AssetMesh Mint69()
+        {
+            if (_mint69 != null && _mint69.Mesh != null) return _mint69;
+            var b = new MeshBuilder { TwoSided = true };
+            int plinth = b.Col(new Color(0.54f, 0.52f, 0.48f));
+            int wall = b.Col(new Color(0.82f, 0.78f, 0.70f));
+            int trim = b.Col(new Color(0.66f, 0.62f, 0.55f));
+            int roof = b.Col(new Color(0.24f, 0.46f, 0.40f));   // verdigris copper roof
+            int gold = b.Col(new Color(0.96f, 0.80f, 0.22f), 0.85f);
+            int door = b.Col(new Color(0.32f, 0.20f, 0.12f));
+            int fire = b.Col(new Color(1.0f, 0.55f, 0.14f), 0.2f, 2.0f);
+
+            // Classical stone plinth & main treasury-mint building
+            b.Box(new Vector3(0f, -0.10f, 0f), new Vector3(4.8f, 0.55f, 4.0f), plinth);
+            b.Box(new Vector3(0f, 1.35f, -0.15f), new Vector3(4.0f, 2.35f, 3.0f), wall);
+            b.Box(new Vector3(0f, 2.58f, -0.15f), new Vector3(4.3f, 0.22f, 3.3f), trim);
+            // Verdigris copper hip roof & golden coin medallion on facade
+            b.Box(new Vector3(0f, 3.05f, -0.15f), new Vector3(3.6f, 0.72f, 2.6f), roof);
+            b.Cylinder(new Vector3(0f, 2.15f, 1.42f), 0.36f, 0.36f, 0.10f, 12, gold);
+            // Front colonnade pillars & vaulted iron-bound treasury door
+            for (int c = -1; c <= 1; c += 2)
+                b.Cylinder(new Vector3(c * 1.35f, 0.20f, 1.55f), 0.18f, 0.16f, 2.35f, 8, trim);
+            b.Box(new Vector3(0f, 1.00f, 1.38f), new Vector3(0.96f, 1.65f, 0.12f), door);
+            // Smelting chimney & glowing furnace window on the side
+            b.Cylinder(new Vector3(1.45f, 2.55f, -0.95f), 0.36f, 0.24f, 2.15f, 8, trim);
+            b.Box(new Vector3(-1.35f, 1.15f, 1.38f), new Vector3(0.52f, 0.62f, 0.08f), fire);
+            // Stacked ingots outside
+            b.Box(new Vector3(1.55f, 0.34f, 1.55f), new Vector3(0.55f, 0.28f, 0.42f), gold);
+
+            _mint69 = b.Build("Mint69");
+            return _mint69;
         }
     }
 }

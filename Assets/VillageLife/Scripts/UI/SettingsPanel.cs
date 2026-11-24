@@ -190,6 +190,25 @@ namespace VillageLife.UI
             var closeX = _win.Q<Button>();     // the header ✕ (keyboard submit must never press it)
             if (closeX != null) closeX.focusable = false;
 
+            // ---- Stage 68: Language / Мова ----
+            var langRow = FixedRow(Inner, 32f);
+            langRow.style.marginBottom = 6;
+            langRow.Add(Text("Мова / Language", 160f, 15, LabelColor));
+            Button btnUk = null, btnEn = null;
+            void RefreshLangBtns()
+            {
+                if (btnUk != null) UiToolkitRoot.SetOn(btnUk, !Loc.IsEn);
+                if (btnEn != null) UiToolkitRoot.SetOn(btnEn, Loc.IsEn);
+            }
+            btnUk = UiToolkitRoot.Button("Українська", null, () => { Loc.Set(GameLang.Ukrainian); RefreshLangBtns(); });
+            btnUk.focusable = false; btnUk.style.width = 135; btnUk.style.marginLeft = 8;
+            btnEn = UiToolkitRoot.Button("English", null, () => { Loc.Set(GameLang.English); RefreshLangBtns(); });
+            btnEn.focusable = false; btnEn.style.width = 135; btnEn.style.marginLeft = 8;
+            langRow.Add(btnUk);
+            langRow.Add(btnEn);
+            RefreshLangBtns();
+            AddFixed(langRow);
+
             // ---- Sound ----
             AddFixed(Header("Звук"));
             _audioBox = Column();

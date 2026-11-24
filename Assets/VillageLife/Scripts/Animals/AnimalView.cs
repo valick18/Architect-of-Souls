@@ -13,11 +13,11 @@ namespace VillageLife.Animals
     /// </summary>
     public sealed class AnimalView : MonoBehaviour
     {
-        public const float HideDistance = 300f;
-        public const float AnimationDistance = 110f;
+        public const float HideDistance = 220f;
+        public const float AnimationDistance = 85f;
         const float HideDistanceSqr = HideDistance * HideDistance;
         const float AnimationDistanceSqr = AnimationDistance * AnimationDistance;
-        const float SnapDistanceSqr = 160f * 160f;
+        const float SnapDistanceSqr = 135f * 135f;
 
         public AnimalData Data;
 
@@ -29,6 +29,8 @@ namespace VillageLife.Animals
         Transform[] _wings;
         Renderer[] _renderers;
         SphereCollider _collider;
+        GameObject _selectionRing67;
+        bool _selected67;
         AnimalParts _parts;
         AnimalKind _builtKind;
         bool _visible = true;
@@ -37,8 +39,10 @@ namespace VillageLife.Animals
         float _graze;        // head down 0..1
         float _gait;         // 0 still .. 1 walk .. 2 run
         float _groundTimer;
+        float _groundOffset68;
         Vector3 _ground, _normal;
         Vector3 _lastDir;
+        Vector3 _visualDir;   // Stage 64: continuous smooth direction on sphere (eliminates multi-tick rubber-banding & 180° spin!)
 
         public void Init(AnimalData data, Planet planet, SimulationClock clock, UnityEngine.Camera cam)
         {
@@ -47,9 +51,10 @@ namespace VillageLife.Animals
             _clock = clock;
             _cam = cam;
             Build();
-            _lastDir = data.Position;
-            Vector3 dir = data.Position.normalized;
-            _planet.TryGetGround(dir, out _ground, out _normal);
+            _lastDir = _visualDir = data.Position.normalized;
+            Vector3 dir = _visualDir;
+            if (_planet.TryGetGround(dir, out _ground, out _normal))
+                _groundOffset68 = (_ground - _planet.Center).magnitude - (_planet.ApproxSurfacePoint(dir) - _planet.Center).magnitude;
             Vector3 fwd = SphericalMath.ProjectTangent(Vector3.forward, dir, Vector3.right);
             transform.SetPositionAndRotation(_ground, Quaternion.LookRotation(fwd, dir));
         }
@@ -82,9 +87,31 @@ namespace VillageLife.Animals
                 _collider = gameObject.AddComponent<SphereCollider>();
                 _collider.isTrigger = true;
             }
-            _collider.radius = Mathf.Max(0.85f, info.Size * 1.15f);   // Stage 49: generous click radius so animals select reliably
-            _collider.center = new Vector3(0f, _parts.BodyHeight, 0f);
+            _collider.radius = Mathf.Max(1.05f, info.Size * 1.35f);   // Stage 49 + 67: generous click radius so animals select reliably
+            _collider.center = new Vector3(0f, Mathf.Max(0.35f, _parts.BodyHeight), 0f);
+            // Stage 67: golden selection ring under the animal (mirrors VillagerView selection ring)
+            if (_selectionRing67 == null)
+            {
+                float rr = Mathf.Max(0.55f, info.Size * 0.85f);
+                var rb = new MeshBuilder();
+                int gold = rb.Col(new Color(1f, 0.86f, 0.25f), 0.1f, 1.4f);
+                const int Seg = 16;
+                for (int k = 0; k < Seg; k++)
+                {
+                    float a0 = k * Mathf.PI * 2f / Seg, a1 = (k + 1) * Mathf.PI * 2f / Seg;
+                    rb.Beam(new Vector3(Mathf.Cos(a0) * rr, 0.08f, Mathf.Sin(a0) * rr),
+                            new Vector3(Mathf.Cos(a1) * rr, 0.08f, Mathf.Sin(a1) * rr), 0.045f, 4, gold);
+                }
+                _selectionRing67 = rb.Build("AnimalSelectRing67").Spawn("SelectRing67", transform, Vector3.zero, Quaternion.identity, Vector3.one, false);
+                _selectionRing67.SetActive(_selected67);
+            }
             _visible = true;
+        }
+
+        public void SetSelected67(bool selected)
+        {
+            _selected67 = selected;
+            if (_selectionRing67 != null) _selectionRing67.SetActive(selected && _visible);
         }
 
         Transform Pivot(string name, Vector3 pos, AssetMesh mesh)
@@ -101,6 +128,7 @@ namespace VillageLife.Animals
             if (_visible == v) return;
             _visible = v;
             foreach (var r in _renderers) if (r != null) r.enabled = v;
+            if (_selectionRing67 != null) _selectionRing67.SetActive(_selected67 && v);
         }
 
         void Update()
@@ -108,34 +136,48 @@ namespace VillageLife.Animals
             if (Data == null || _planet == null) return;
             if (Data.Kind != _builtKind) Build();
             float dt = Time.deltaTime;
+            Vector3 prevDir = Data.PreviousPosition.sqrMagnitude > 0.5f ? Data.PreviousPosition.normalized : Data.Position.normalized;
+            Vector3 currDir = Data.Position.normalized;
             float alpha = _clock != null ? _clock.State.TickAlpha : 1f;
-            Vector3 dir = Vector3.Slerp(Data.PreviousPosition, Data.Position, alpha).normalized;
+            Vector3 targetDir = (prevDir - currDir).sqrMagnitude < 1e-8f ? currDir : Vector3.Slerp(prevDir, currDir, alpha).normalized;
+            if (_visualDir.sqrMagnitude < 0.5f) _visualDir = targetDir;
+
             if (_cam == null) _cam = UnityEngine.Camera.main;
             float camDistSqr = _cam != null ? (_cam.transform.position - transform.position).sqrMagnitude : 0f;
             bool visible = camDistSqr < HideDistanceSqr;
             SetVisible(visible);
             if (!visible)
             {
-                transform.position = _planet.ApproxSurfacePoint(dir);
-                _lastDir = dir;
+                _visualDir = targetDir;
+                _lastDir = targetDir;
+                transform.position = _planet.ApproxSurfacePoint(targetDir);
                 return;
             }
             bool animate = camDistSqr < AnimationDistanceSqr;
 
-            // ground snapping (raycast) - every frame when close, a few times per second further away
+            // Stage 68 (reports 223343 & 225419): Interpolate between PreviousPosition and Position using TickAlpha, and damp cleanly with continuous ground projection!
+            float gap = SphericalMath.ArcDistance(_visualDir, targetDir, _planet.Data.Radius);
+            Vector3 dir;
+            if (gap > 8f) dir = targetDir; // instant snap only on genuine long teleports
+            else dir = Vector3.Slerp(_visualDir, targetDir, MathUtil.Damp(18f, dt)).normalized;
+            _visualDir = dir;
+
+            // ground snapping: refresh raycast height offset periodically, but ALWAYS evaluate exact spherical surface point at dir every frame (zero staircase stutter!)
             _groundTimer -= dt;
-            if (animate || _groundTimer <= 0f || (dir - _lastDir).sqrMagnitude > 1e-6f && camDistSqr < SnapDistanceSqr)
+            bool movedDir = (dir - _lastDir).sqrMagnitude > 1e-9f;
+            if (((movedDir || !_visible) && _groundTimer <= 0f) || Planet.CollidersDirty)
             {
-                _planet.TryGetGround(dir, out _ground, out _normal);
-                _groundTimer = animate ? 0f : 0.25f;
+                if (_planet.TryGetGround(dir, out var hitPt, out _normal))
+                    _groundOffset68 = (hitPt - _planet.Center).magnitude - (_planet.ApproxSurfacePoint(dir) - _planet.Center).magnitude;
+                _groundTimer = animate ? 0.18f : 0.55f;
             }
-            else _ground = _planet.ApproxSurfacePoint(dir) + (_ground - _planet.ApproxSurfacePoint(_lastDir));
+            _ground = _planet.ApproxSurfacePoint(dir) + dir * _groundOffset68;
 
             Vector3 planar = Vector3.ProjectOnPlane(_planet.ApproxSurfacePoint(dir) - _planet.ApproxSurfacePoint(_lastDir), dir);
             _lastDir = dir;
-            bool moving = Data.Speed > 0.05f && Data.Alive;
+            bool moving = (Data.Speed > 0.05f || gap > 0.06f) && Data.Alive;
             Vector3 face = transform.forward;
-            if (planar.sqrMagnitude > 1e-8f && moving) face = planar.normalized;
+            if (planar.sqrMagnitude > 1e-7f && moving) face = planar.normalized;
             else if (Data.State == AnimalState.Attack || Data.State == AnimalState.Chase)
             {
                 Vector3 to = _planet.ApproxSurfacePoint(Data.Destination) - transform.position;
@@ -152,12 +194,24 @@ namespace VillageLife.Animals
         {
             var d = Data;
             var info = d.Info;
-            float gameMinPerSec = SimulationTime.GameMinutesPerRealSecond * (_clock != null ? _clock.State.Speed : 1f);
-            float realSpeed = d.Speed * gameMinPerSec;                     // units per real second
-            float targetGait = !moving ? 0f : d.Speed > info.WalkSpeed * 1.3f ? 2f : 1f;
-            _gait = Mathf.MoveTowards(_gait, targetGait, dt * 4f);
-            float stride = Mathf.Max(0.25f, info.Size * (_gait > 1.2f ? 1.4f : 0.9f));
-            float freq = Mathf.Clamp(realSpeed / stride, 0f, 7f);
+            // Stage 68: Possessed animal moves in real-time units/sec even when game is paused or fast-forwarded!
+            bool possessed = AnimalManager.Instance != null && AnimalManager.Instance.PossessedAnimalId48 == d.Id;
+            float realSpeed;
+            float targetGait;
+            if (possessed)
+            {
+                realSpeed = moving ? Mathf.Max(1.8f, d.Speed) : 0f;
+                targetGait = !moving ? 0f : (d.Speed > info.WalkSpeed * 2.2f ? 2f : 1.25f);
+            }
+            else
+            {
+                float gameMinPerSec = SimulationTime.GameMinutesPerRealSecond * (_clock != null ? _clock.State.Speed : 1f);
+                realSpeed = d.Speed * gameMinPerSec;                     // units per real second
+                targetGait = !moving ? 0f : d.Speed > info.WalkSpeed * 1.3f ? 2f : 1f;
+            }
+            _gait = Mathf.MoveTowards(_gait, targetGait, dt * 6f);
+            float stride = Mathf.Max(0.32f, info.Size * (_gait > 1.2f ? 1.45f : 0.95f));
+            float freq = Mathf.Clamp(realSpeed / stride, 0f, 6.5f);
             _phase += dt * freq * Mathf.PI * 2f;
             float t = Time.time + d.Id * 0.73f;
 

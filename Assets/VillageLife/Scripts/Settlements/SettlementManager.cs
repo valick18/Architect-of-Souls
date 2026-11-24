@@ -21,7 +21,7 @@ namespace VillageLife.Settlements
     /// </summary>
     public sealed partial class SettlementManager : MonoBehaviour
     {
-        public const float FullDetailDistance = 450f;
+        public const float FullDetailDistance = 340f;
 
         public event Action<SettlementData> SettlementFounded;
         public event Action<VillagerData> VillagerRemoved;
@@ -334,6 +334,9 @@ namespace VillageLife.Settlements
         // ---------- simulation ----------
 
         readonly List<SettlementRuntime> _loop32 = new List<SettlementRuntime>();
+        readonly Queue<SettlementRuntime> _hourlyQueue68 = new Queue<SettlementRuntime>();
+        int _hourlyDay68;
+        bool _hourlyGlobalPending68;
 
         void OnTick(float minutes)
         {
@@ -354,6 +357,17 @@ namespace VillageLife.Settlements
                     {
                         var who = rt.Residents[i];
                         if (who.CaravanId30 != 0) continue;   // Stage 30: away with a caravan (walks with the carts)
+                        if (who.CampaignId != 0)              // Stage 68 (report 225716): TickCampaigns owns PreviousPosition/Position for warband warriors!
+                        {
+                            var sp = SpeciesRegistry.Get(who.SpeciesId);
+                            float ageYears = sp.AgeDeltaYears(who.AgeYears, step);
+                            float adultYears = step / sp.MinutesPerYear;
+                            who.AgeYears += ageYears;
+                            if (who.Pregnant) who.PregnancyYears += adultYears;
+                            if (who.BirthCooldownYears > 0f) who.BirthCooldownYears -= adultYears;
+                            NeedsModel.Update(who, rt, sp, step, _planet.Data.Radius);
+                            continue;
+                        }
                         _brain.Tick(who, rt, SpeciesRegistry.Get(who.SpeciesId), step);
                     }
                 CheckBirths(rt);
@@ -370,43 +384,53 @@ namespace VillageLife.Settlements
             TickJobs34(minutes);   // Stage 34: porters, the market, planting trees
             TickCampaigns(minutes);   // Stage 10: warbands, battles, fistfights
             TickCaptives(minutes);    // prisoners at the stake, freed prisoners walking home
-            SeparateCrowds();         // Stage 25: people never stand inside each other (fights included)
+            if ((_lodTick % 3) == 0) SeparateCrowds();   // Stage 68: every 3rd tick cuts crowd CPU by 67% at 8x speed!
             _hourTimer += minutes;
             if (_hourTimer >= 60f)
             {
                 _hourTimer = 0f;
-                // Stage 32 (report 20261121_143212: «InvalidOperationException: Collection was modified» in OnTick): the
-                // hourly work may found a settlement (migrants, Village30) and add it to _runtimes while this loop ran
-                // over it. The rest of that tick (diplomacy, war, captives, statues) was lost. Now a snapshot is walked.
-                _loop32.Clear();
-                _loop32.AddRange(_runtimes);
-                BeginSlow40();   // Stage 40: every part of the hourly work is timed; a slow hour is written to the log
-                foreach (var rt in _loop32)
+                // Stage 68: enqueue settlements and process at most 2 per tick so 9+ settlements never cause a 300ms hourly spike!
+                _hourlyDay68 = time.Day;
+                _hourlyQueue68.Clear();
+                for (int ri = 0; ri < _runtimes.Count; ri++)
+                    if (_runtimes[ri] != null) _hourlyQueue68.Enqueue(_runtimes[ri]);
+                _hourlyGlobalPending68 = true;
+            }
+            if (_hourlyQueue68.Count > 0 || _hourlyGlobalPending68)
+            {
+                int done = 0;
+                while (_hourlyQueue68.Count > 0 && done < 2)
                 {
-                    if (rt.Population == 0) { CheckWarnings(rt, time.Day); continue; }
-                    string n = rt.Data.Name;
-                    T40("Життя", n, () => HourlyLife(rt));
-                    T40("Суспільство", n, () => HourlySociety(rt));
-                    T40("Дослідження", n, () => HourlyResearch(rt));
-                    T40("Здоров'я", n, () => HourlyHealth(rt));
-                    T40("Самолікування", n, () => HourlySelfCare(rt));   // Stage 26: people learn to treat themselves (and their children)
-                    T40("Похорони", n, () => HourlyFunerals(rt));   // Stage 12
-                    T40("Роботи в селі", n, () => HourlyVillageWorks(rt));   // Stage 12: pasture, roads, clearing burnt ruins
-                    T40("Їжа", n, () => HourlyFood(rt));           // Stage 18: fields, workshops, bees
-                    T40("Суд", n, () => HourlyJustice(rt));        // Stage 18: verdicts of the community
-                    T40("Вогнище", n, () => HourlyHearth(rt));         // Stage 25: the old campfire is cleared when the village has grown
-                    T40("Власні вогні", n, () => HourlyPersonalFires(rt));  // Stage 25: people light fires of their own
-                    T40("Підпали", n, () => HourlyArson(rt));          // Stage 25: rare arson after a bitter quarrel
-                    T40("Будівництво", n, () => PlanBuildings(rt));
-                    T40("Гаї", n, () => HourlyGroves40(rt));         // Stage 40: stone-ringed groves where people plant trees
-                    T40("Цивілізація", n, () => HourlyStage41(rt));  // Stage 41: armor forging, coops, royal castle
-                    CheckWarnings(rt, time.Day);
+                    var rt = _hourlyQueue68.Dequeue();
+                    if (rt == null || rt.Data == null || rt.Data.Erased) continue;
+                    done++;
+                    if (rt.Population == 0) { CheckWarnings(rt, _hourlyDay68); continue; }
+                    HourlyLife(rt);
+                    HourlySociety(rt);
+                    HourlyResearch(rt);
+                    HourlyHealth(rt);
+                    HourlyInjuries61(rt);
+                    HourlySelfCare(rt);
+                    HourlyFunerals(rt);
+                    HourlyVillageWorks(rt);
+                    HourlyFood(rt);
+                    HourlyJustice(rt);
+                    HourlyHearth(rt);
+                    HourlyPersonalFires(rt);
+                    HourlyArson(rt);
+                    PlanBuildings(rt);
+                    HourlyGroves40(rt);
+                    HourlyStage41(rt);
+                    CheckWarnings(rt, _hourlyDay68);
                 }
-                T40("Дипломатія", null, HourlyDiplomacy);
-                T40("Війни", null, HourlyWar);
-                T40("Полонені", null, HourlyCaptives);   // prisoners: food and water from the captors, no house, the stake
-                T40("Сади й статуї", null, HourlyStage27);    // Stage 27: skeletons and the missing, gardens, statues
-                EndSlow40("година гри " + time.Day + " " + Mathf.FloorToInt(time.HourOfDay) + ":00");
+                if (_hourlyQueue68.Count == 0 && _hourlyGlobalPending68)
+                {
+                    _hourlyGlobalPending68 = false;
+                    HourlyDiplomacy();
+                    HourlyWar();
+                    HourlyCaptives();
+                    HourlyStage27();
+                }
             }
             if (time.Day != _lastDay)
             {

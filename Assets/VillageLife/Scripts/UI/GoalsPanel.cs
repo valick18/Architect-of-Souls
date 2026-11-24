@@ -90,7 +90,7 @@ namespace VillageLife.UI
         {
             if (_host == null) Build();
             if (_host == null) return;
-            _visible = !MainMenuPanel.IsBlocking && _interaction != null && _settlements != null && !OtherPanelShown() && !UiPanels.IsHidden("goals");
+            _visible = !MainMenuPanel.IsBlocking && !VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife && _interaction != null && _settlements != null && !OtherPanelShown() && !UiPanels.IsHidden("goals");
             _host.style.display = _visible ? DisplayStyle.Flex : DisplayStyle.None;
             if (!_visible) { _dirty = true; return; }
             _refresh -= Time.unscaledDeltaTime;

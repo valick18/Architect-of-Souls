@@ -1,4 +1,5 @@
 using UnityEngine;
+using VillageLife.Core;
 
 namespace VillageLife.UI
 {
@@ -86,7 +87,7 @@ namespace VillageLife.UI
         public static void BarRow(string label, float value01, Color color)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, Small, GUILayout.Width(170));
+            GUILayout.Label(Loc.Tr(label), Small, GUILayout.Width(170));
             Rect r = GUILayoutUtility.GetRect(120f, 12f, GUILayout.ExpandWidth(true));
             r.y += 5f;
             Bar(r, value01, color);
@@ -96,7 +97,7 @@ namespace VillageLife.UI
         /// <summary>Stage 19: a layout button with an icon on its left (menus in a human body and elsewhere).</summary>
         public static bool IconButton(string icon, string label, GUIStyle style, float height)
         {
-            bool click = GUILayout.Button("      " + label, style, GUILayout.Height(height));
+            bool click = GUILayout.Button("      " + Loc.Tr(label), style, GUILayout.Height(height));
             Rect r = GUILayoutUtility.GetLastRect();
             float sz = Mathf.Min(20f, r.height - 6f);
             Icons.Draw(new Rect(r.x + 5f, r.y + (r.height - sz) * 0.5f, sz, sz), icon, !GUI.enabled);
@@ -110,7 +111,7 @@ namespace VillageLife.UI
             Rect ir = GUILayoutUtility.GetRect(18f, 18f, GUILayout.Width(18f), GUILayout.Height(18f));
             Icons.Draw(ir, icon);
             GUILayout.Space(4f);
-            GUILayout.Label(label, Small, GUILayout.Width(150));
+            GUILayout.Label(Loc.Tr(label), Small, GUILayout.Width(150));
             Rect r = GUILayoutUtility.GetRect(120f, 12f, GUILayout.ExpandWidth(true));
             r.y += 5f;
             Bar(r, value01, color);

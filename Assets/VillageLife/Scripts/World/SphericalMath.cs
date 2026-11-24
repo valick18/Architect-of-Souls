@@ -39,9 +39,19 @@ namespace VillageLife.World
 
         public static Vector3 MoveTowards(Vector3 from, Vector3 to, float maxAngleRad)
         {
-            float angle = AngleRad(from, to);
-            if (angle <= maxAngleRad || angle < 1e-6f) return to.normalized;
-            return Vector3.Slerp(from, to, maxAngleRad / angle).normalized;
+            Vector3 f = from.normalized;
+            Vector3 t = to.normalized;
+            float angle = AngleRad(f, t);
+            if (maxAngleRad < 0f)
+            {
+                // Stage 64 fix: negative step moves AWAY from 'to' along the great circle!
+                // (Previously Vector3.Slerp clamped negative t to 0, freezing fleeing animals in place!)
+                Vector3 awayTan = ProjectTangent(f - t, f, Vector3.up);
+                if (awayTan.sqrMagnitude < 1e-8f) { TangentBasis(f, out awayTan, out _); }
+                return Rotate(f, awayTan, -maxAngleRad);
+            }
+            if (angle <= maxAngleRad || angle < 1e-6f) return t;
+            return Vector3.Slerp(f, t, maxAngleRad / angle).normalized;
         }
 
         /// <summary>Uniform random direction inside a spherical cap around center.</summary>

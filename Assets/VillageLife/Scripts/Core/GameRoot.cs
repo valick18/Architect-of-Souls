@@ -103,6 +103,9 @@ namespace VillageLife.Core
             gameObject.AddComponent<VillageLife.Animals.AnimalManager>().Init(SettlementSystem, World, Clock, CameraRig);
             gameObject.AddComponent<Trials>().Init(SettlementSystem, Powers, Clock);
             gameObject.AddComponent<PrayersPanel>().Init(Interaction, SettlementSystem, prayers, CameraRig);
+            var afterlife = gameObject.AddComponent<VillageLife.Afterlife.AfterlifeManager55>();   // Stage 55: Heaven & Hell
+            afterlife.Init(SettlementSystem, CameraRig, Clock);
+            gameObject.AddComponent<AfterlifePanel55>().Init(afterlife);
             gameObject.AddComponent<VillageLife.Possession.PossessionController>().Init(SettlementSystem, World, CameraRig, Interaction, Clock);
             // Stage 8: diplomacy, wars, council and society
             SettlementSystem.FaithSink = Powers.AddFaith;
@@ -110,11 +113,10 @@ namespace VillageLife.Core
             gameObject.AddComponent<MonarchyPanel>().Init(SettlementSystem, CameraRig, Clock);   // Stage 42: Monarchy & Kingdom panel (K)
             gameObject.AddComponent<PlateauPanel>();   // Stage 28: the window and the brush rings of «Розширити плато»
 
-            // The planet starts empty: the player is the creator. The camera flies from orbit to a fertile region.
+            // Stage 67: calm overview on new game startup (no abrupt jarring zoom-in)
             var rng = new System.Random(settings.Seed);
             Vector3 site = SiteEvaluator.FindGoodSite(World.Data, human, rng, 300, out var report);
-            CameraRig.Teleport(site, CameraRig.PlanetAltitude);
-            CameraRig.FocusOn(site, CameraRig.RegionAltitude * 0.45f);
+            CameraRig.Teleport(site, CameraRig.RegionAltitude);
             Notifications.Post("Планета чекає на життя. Створіть чоловіка й жінку (панель внизу, клавіші M і N).");
             Debug.Log("[VillageLife] Suggested first site score " + report.Score.ToString("0") + " (" + BiomeInfo.GetName(report.Center.Biome) + ")");
         }

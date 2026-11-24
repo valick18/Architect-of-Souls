@@ -171,11 +171,13 @@ namespace VillageLife.Possession
                 case MiracleKind.Resurrect:
                 {
                     var c = _settlements.NearestCorpse(me.Position, 6f, out var owner);
-                    if (c == null)   // Stage 15: or raise someone already buried (stand by the grave)
+                    if (c == null)   // Stage 15 + 67: raise someone buried OR a fallen loyal dog / animal nearby!
                     {
                         VillagerView.Play(me.Id, Gesture.CastUp, 2f);
                         ok = _settlements.ResurrectFromGrave(me.Position, 6f, out msg);
-                        if (!ok) { Flash(msg ?? "Поруч немає тіл чи могил"); return; }
+                        if (!ok && VillageLife.Animals.AnimalManager.Instance != null)
+                            ok = VillageLife.Animals.AnimalManager.Instance.ResurrectAnimal48(me.Position, 8f, out msg);
+                        if (!ok) { Flash(msg ?? "Поруч немає тіл, могил чи загиблих тварин"); return; }
                         break;
                     }
                     VillagerView.Play(me.Id, Gesture.CastUp, 2f);
@@ -346,7 +348,7 @@ namespace VillageLife.Possession
             if (_menuOpen) r.x -= 314f;   // Stage 13: next to the interaction window, never on top of it
             _hudRects.Add(r);
             GUI.Box(r, GUIContent.none, UiStyles.Panel);
-            GUI.Label(new Rect(r.x + 12f, r.y + 8f, w - 60f, 24f), "Чудеса" + (powers != null ? " · віра " + powers.Faith.ToString("0") : ""), UiStyles.Header);
+            GUI.Label(new Rect(r.x + 12f, r.y + 8f, w - 60f, 24f), Loc.Tr("Чудеса" + (powers != null ? " · віра " + powers.Faith.ToString("0") : "")), UiStyles.Header);
             if (GUI.Button(new Rect(r.xMax - 34f, r.y + 6f, 26f, 24f), "✕", UiStyles.Button)) _miracleMenu = false;
             float y = r.y + 40f;
             for (int i = 0; i < Miracles.Length; i++)
@@ -356,13 +358,13 @@ namespace VillageLife.Possession
                 GUI.enabled = can;
                 int idx = i;
                 Rect row = new Rect(r.x + 10f, y, w - 20f, rowH);
-                if (GUI.Button(row, "       " + (i < 9 ? (i + 1).ToString() : i == 9 ? "0" : "·") + ". " + m.Name + " (" + m.Cost.ToString("0") + ") — " + m.Hint, UiStyles.PowerButton))
+                if (GUI.Button(row, "       " + (i < 9 ? (i + 1).ToString() : i == 9 ? "0" : "·") + ". " + Loc.Tr(m.Name) + " (" + m.Cost.ToString("0") + ") — " + Loc.Tr(m.Hint), UiStyles.PowerButton))
                     _menuPending = () => WorkMiracle(idx);
                 GUI.enabled = true;
                 VillageLife.UI.Icons.Draw(new Rect(row.x + 4f, row.y + 2f, rowH - 4f, rowH - 4f), VillageLife.UI.PowerLocks.IconOf(m.Kind), !can);   // Stage 17
                 y += rowH + 4f;
             }
-            GUI.Label(new Rect(r.x + 12f, y, w - 24f, 22f), InputService.KeyName(GameAction.Miracles) + ": закрити · 1-9, 0: швидкий вибір", UiStyles.Small);
+            GUI.Label(new Rect(r.x + 12f, y, w - 24f, 22f), Loc.Tr(InputService.KeyName(GameAction.Miracles) + ": закрити · 1-9, 0: швидкий вибір"), UiStyles.Small);
         }
     }
 }

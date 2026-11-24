@@ -148,28 +148,28 @@ namespace VillageLife.Graphics
             // Gold trim band & arched stone gatehouse portal
             b.Box(new Vector3(0f, 3.55f, 3.62f), new Vector3(2.35f, 0.14f, 0.72f), gold);
 
-            // Stage 51: compact Royal cobblestone square inside the castle footprint so it NEVER overlaps adjacent houses!
+            // Stage 51 & Stage 68 (report 221916): Royal cobblestone square with a completely clear central entrance path to the door (0, 1.35f, 4.25f) and twin flanking fountains!
             int cobble = b.Col(new Color(0.62f, 0.59f, 0.54f));
             int cobbleRim = b.Col(new Color(0.48f, 0.46f, 0.43f));
             int water = b.Col(new Color(0.32f, 0.64f, 0.86f), 0.85f, 0.15f);
             b.Cylinder(new Vector3(0f, -1.75f, 5.15f), 2.55f, 2.40f, 1.98f, 16, stoneDark, cobbleRim);
             b.Cylinder(new Vector3(0f, 0.22f, 5.15f), 2.40f, 2.32f, 0.14f, 16, cobbleRim, cobble);
             b.Box(new Vector3(0f, -0.70f, 4.15f), new Vector3(2.15f, 1.96f, 1.15f), stoneDark, cobble);
-            // Central royal stone fountain
-            b.Cylinder(new Vector3(0f, 0.34f, 5.15f), 0.78f, 0.72f, 0.38f, 12, stoneTrim);
-            b.Cylinder(new Vector3(0f, 0.60f, 5.15f), 0.62f, 0.62f, 0.08f, 12, water);
-            b.Cylinder(new Vector3(0f, 0.62f, 5.15f), 0.15f, 0.10f, 0.78f, 8, stoneTrim);
-            b.Cylinder(new Vector3(0f, 1.32f, 5.15f), 0.36f, 0.30f, 0.12f, 10, stoneTrim);
-            b.Octa(new Vector3(0f, 1.54f, 5.15f), 0.12f, water);
-            // Flanking stone benches & glowing royal lanterns on the square
+            // Royal crimson carpet & gold-trimmed central walkway straight to the gatehouse door (center kept 100% open!)
+            b.Box(new Vector3(0f, 0.30f, 5.15f), new Vector3(1.18f, 0.04f, 2.35f), gold);
+            b.Box(new Vector3(0f, 0.32f, 5.15f), new Vector3(0.98f, 0.04f, 2.32f), banner);
+            // Twin flanking royal fountains & lanterns on the left and right sides of the entrance walkway
             for (int side = -1; side <= 1; side += 2)
             {
-                b.Box(new Vector3(side * 1.65f, 0.54f, 5.15f), new Vector3(0.38f, 0.12f, 1.15f), wood);
-                b.Box(new Vector3(side * 1.65f, 0.38f, 4.75f), new Vector3(0.32f, 0.22f, 0.12f), stoneDark);
-                b.Box(new Vector3(side * 1.65f, 0.38f, 5.55f), new Vector3(0.32f, 0.22f, 0.12f), stoneDark);
-                b.Cylinder(new Vector3(side * 1.65f, 0.28f, 4.15f), 0.08f, 0.05f, 2.05f, 6, iron);
-                b.Box(new Vector3(side * 1.65f, 2.40f, 4.15f), new Vector3(0.24f, 0.30f, 0.24f), glow);
-                b.Cylinder(new Vector3(side * 1.65f, 2.57f, 4.15f), 0.20f, 0.04f, 0.18f, 6, iron);
+                float fx = side * 1.48f;
+                b.Cylinder(new Vector3(fx, 0.34f, 5.20f), 0.50f, 0.45f, 0.34f, 12, stoneTrim);
+                b.Cylinder(new Vector3(fx, 0.56f, 5.20f), 0.39f, 0.39f, 0.07f, 12, water);
+                b.Cylinder(new Vector3(fx, 0.58f, 5.20f), 0.10f, 0.07f, 0.58f, 8, stoneTrim);
+                b.Cylinder(new Vector3(fx, 1.08f, 5.20f), 0.23f, 0.18f, 0.10f, 10, stoneTrim);
+                b.Octa(new Vector3(fx, 1.25f, 5.20f), 0.09f, water);
+                b.Cylinder(new Vector3(side * 1.48f, 0.28f, 4.18f), 0.08f, 0.05f, 2.05f, 6, iron);
+                b.Box(new Vector3(side * 1.48f, 2.40f, 4.18f), new Vector3(0.24f, 0.30f, 0.24f), glow);
+                b.Cylinder(new Vector3(side * 1.48f, 2.57f, 4.18f), 0.20f, 0.04f, 0.18f, 6, iron);
             }
 
             _castle41 = b.Build("Castle41");

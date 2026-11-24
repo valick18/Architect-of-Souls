@@ -20,6 +20,7 @@ namespace VillageLife.UI.Toolkit
     /// viewport, a clicked window comes to the front, and FitHeight / FitWidth keep big windows on the screen.
     /// Fix pack 4: an icon button keeps its caption in a child label, so it measures to icon + text (see Button).
     /// </summary>
+    [DefaultExecutionOrder(32000)]
     public sealed class UiToolkitRoot : MonoBehaviour, IUiPanel
     {
         public static UiToolkitRoot Instance { get; private set; }
@@ -70,19 +71,140 @@ namespace VillageLife.UI.Toolkit
             InputService.TextInputProbe = TextInputFocus.IsEditing;   // Stage 30
         }
 
-        void OnEnable() => UiBlocker.Register(this);
+        void OnEnable()
+        {
+            UiBlocker.Register(this);
+            Loc.Changed += OnLanguageChanged68;
+            Application.onBeforeRender += OnBeforeRender68;
+        }
 
         // Fix pack (UI): with a fixed 1080 p reference the toolkit windows used a smaller scale than the IMGUI bars below
         // 810 p (UiScale.Factor never goes under 0.75): at 1366x768 or 1280x720 text got tiny and the toolkit windows no
         // longer lined up with the IMGUI top bar and lists. The reference now follows the screen, so with match = 1
         // (height) the toolkit scale is exactly UiScale.Factor (unchanged at 1080 p and above).
         int _scaledW = -1, _scaledH = -1;
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextElement, string> _origUk68 =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<TextElement, string>();
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextElement, string> _lastEn68 =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<TextElement, string>();
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VisualElement, string> _origTip68 =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<VisualElement, string>();
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VisualElement, string> _lastEnTip68 =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<VisualElement, string>();
+
+        public static void LocalizeElementImmediate68(TextElement te, string rawText)
+        {
+            if (te == null) return;
+            if (string.IsNullOrEmpty(rawText)) { te.text = rawText; return; }
+            string uk = Loc.ToUk(rawText);
+            _origUk68.Remove(te);
+            _origUk68.Add(te, uk);
+            if (Loc.IsEn)
+            {
+                string en = Loc.Tr(uk);
+                _lastEn68.Remove(te);
+                _lastEn68.Add(te, en);
+                te.text = en;
+            }
+            else
+            {
+                te.text = uk;
+            }
+        }
+
+        void OnLanguageChanged68()
+        {
+            if (Root != null) ApplyLocalization68(Root, true);
+        }
+
+        void OnBeforeRender68()
+        {
+            if (Loc.IsEn && Root != null) ApplyLocalization68(Root, false);
+        }
+
+        void ApplyLocalization68(VisualElement el, bool includeHidden = false)
+        {
+            if (el == null) return;
+            if (!includeHidden && el.style.display.value == DisplayStyle.None) return;
+            if (el is TextField) return;   // TextField owns its internal input TextElement via .value; never mutate inner child directly
+            if (el is TextElement te)
+            {
+                string cur = te.text;
+                if (!string.IsNullOrEmpty(cur))
+                {
+                    if (Loc.IsEn)
+                    {
+                        if (!_lastEn68.TryGetValue(te, out string lastEn) || (!object.ReferenceEquals(cur, lastEn) && cur != lastEn))
+                        {
+                            if (!_origUk68.TryGetValue(te, out string orig))
+                            {
+                                orig = Loc.ToUk(cur);
+                                _origUk68.Add(te, orig);
+                            }
+                            else if (cur != Loc.Tr(orig))
+                            {
+                                _origUk68.Remove(te);
+                                orig = Loc.ToUk(cur);
+                                _origUk68.Add(te, orig);
+                            }
+                            string en = Loc.Tr(orig);
+                            _lastEn68.Remove(te);
+                            _lastEn68.Add(te, en);
+                            if (en != cur) te.text = en;
+                        }
+                    }
+                    else
+                    {
+                        string uk = _origUk68.TryGetValue(te, out string orig) ? Loc.ToUk(orig) : Loc.ToUk(cur);
+                        if (uk != cur) te.text = uk;
+                    }
+                }
+            }
+            string tip = el.tooltip;
+            if (!string.IsNullOrEmpty(tip))
+            {
+                if (Loc.IsEn)
+                {
+                    if (!_lastEnTip68.TryGetValue(el, out string lastTip) || (!object.ReferenceEquals(tip, lastTip) && tip != lastTip))
+                    {
+                        if (!_origTip68.TryGetValue(el, out string origTip))
+                        {
+                            origTip = Loc.ToUk(tip);
+                            _origTip68.Add(el, origTip);
+                        }
+                        else if (tip != Loc.Tr(origTip))
+                        {
+                            _origTip68.Remove(el);
+                            origTip = Loc.ToUk(tip);
+                            _origTip68.Add(el, origTip);
+                        }
+                        string enTip = Loc.Tr(origTip);
+                        _lastEnTip68.Remove(el);
+                        _lastEnTip68.Add(el, enTip);
+                        if (enTip != tip) el.tooltip = enTip;
+                    }
+                }
+                else
+                {
+                    string ukTip = _origTip68.TryGetValue(el, out string origTip) ? Loc.ToUk(origTip) : Loc.ToUk(tip);
+                    if (ukTip != tip) el.tooltip = ukTip;
+                }
+            }
+            int count = el.childCount;
+            for (int i = 0; i < count; i++) ApplyLocalization68(el[i], includeHidden);
+        }
 
         void Update()
         {
             SyncScale();
             TextInputFocus.Tick(Root);   // Stage 30: keyboard navigation never focuses a text field; a click elsewhere leaves it
             RaiseNewlyShown31();          // Stage 31: a window that has just been opened is drawn above the others
+            if (Loc.IsEn && Root != null) ApplyLocalization68(Root, false);
+        }
+
+        void LateUpdate()
+        {
+            if (Loc.IsEn && Root != null) ApplyLocalization68(Root, false);
         }
 
         // Stage 31 (bug report «натискаючи на елементи зліва у вкладці вікна не всі відкриваються»): every window is built
@@ -109,7 +231,11 @@ namespace VillageLife.UI.Toolkit
                 if (vis && !was) { _shown31.Add(c); _raise31.Add(c); }
                 else if (!vis && was) _shown31.Remove(c);
             }
-            for (int i = 0; i < _raise31.Count; i++) _raise31[i].BringToFront();
+            for (int i = 0; i < _raise31.Count; i++)
+            {
+                _raise31[i].BringToFront();
+                if (Loc.IsEn) ApplyLocalization68(_raise31[i]);
+            }
             if (_shown31.Count > 0) _shown31.RemoveWhere(e => e == null || e.parent != root);
         }
 
@@ -123,7 +249,12 @@ namespace VillageLife.UI.Toolkit
             float f = UiScale.Factor;
             _settings.referenceResolution = new Vector2Int(Mathf.Max(1, Mathf.RoundToInt(sw / f)), Mathf.Max(1, Mathf.RoundToInt(sh / f)));
         }
-        void OnDisable() => UiBlocker.Unregister(this);
+        void OnDisable()
+        {
+            UiBlocker.Unregister(this);
+            Loc.Changed -= OnLanguageChanged68;
+            Application.onBeforeRender -= OnBeforeRender68;
+        }
 
         void OnDestroy()
         {
@@ -201,7 +332,8 @@ namespace VillageLife.UI.Toolkit
 
         public static Label Label(string text, int size = 14, Color? color = null, bool bold = false)
         {
-            var l = new Label(text);
+            var l = new Label();
+            LocalizeElementImmediate68(l, text);
             l.style.fontSize = size;
             l.style.color = color ?? Text;
             l.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
@@ -218,7 +350,8 @@ namespace VillageLife.UI.Toolkit
 
         public static Button Button(string text, string icon, Action onClick)
         {
-            var b = new Button(onClick) { text = text };
+            var b = new Button(onClick);
+            if (icon == null) LocalizeElementImmediate68(b, text);
             b.style.height = 28;
             b.style.fontSize = 14;
             b.style.color = Text;
@@ -247,7 +380,8 @@ namespace VillageLife.UI.Toolkit
                 img.style.marginRight = 6;
                 img.style.flexShrink = 0;
                 b.Add(img);
-                var caption = new Label(text);
+                var caption = new Label();
+                LocalizeElementImmediate68(caption, text);
                 caption.AddToClassList(ButtonTextClass);
                 caption.pickingMode = PickingMode.Ignore;
                 caption.style.fontSize = 14;
@@ -287,8 +421,8 @@ namespace VillageLife.UI.Toolkit
         {
             if (b == null) return;
             var l = ButtonCaption(b);
-            if (l != null) l.text = text;
-            else b.text = text;
+            if (l != null) LocalizeElementImmediate68(l, text);
+            else LocalizeElementImmediate68(b, text);
         }
 
         public static void SetOn(Button b, bool on)
@@ -314,7 +448,8 @@ namespace VillageLife.UI.Toolkit
             s.style.flexShrink = 1;
             s.style.overflow = Overflow.Hidden;
             s.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            s.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            // Stage 67: hide browser-style side scrollbars globally (mouse wheel scrolling stays smooth!)
+            s.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             var box = s.Q(className: "unity-scroll-view__content-and-vertical-scroll-container");
             if (box != null)
             {
@@ -448,7 +583,8 @@ namespace VillageLife.UI.Toolkit
         /// <summary>Fix pack (UI): a small coloured badge on one line (state of a neighbour, kind of a forecast).</summary>
         public static Label Tag(string text, Color color)
         {
-            var l = new Label(text);
+            var l = new Label();
+            LocalizeElementImmediate68(l, text);
             l.style.fontSize = 12;
             l.style.color = color;
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -489,7 +625,8 @@ namespace VillageLife.UI.Toolkit
             for (int i = 0; i < names.Count; i++)
             {
                 int index = i;
-                var b = new Button(() => Select(index, true)) { text = names[i] };
+                var b = new Button(() => Select(index, true));
+                UiToolkitRoot.LocalizeElementImmediate68(b, names[i]);
                 b.style.height = 30;
                 b.style.fontSize = 14;
                 b.style.flexShrink = 0;
@@ -513,7 +650,7 @@ namespace VillageLife.UI.Toolkit
 
         public int Count => _tabs.Count;
 
-        public void SetText(int i, string text) { if (i >= 0 && i < _tabs.Count) _tabs[i].text = text; }
+        public void SetText(int i, string text) { if (i >= 0 && i < _tabs.Count) UiToolkitRoot.LocalizeElementImmediate68(_tabs[i], text); }
 
         public void SetVisible(int i, bool visible) { if (i >= 0 && i < _tabs.Count) _tabs[i].style.display = visible ? DisplayStyle.Flex : DisplayStyle.None; }
 

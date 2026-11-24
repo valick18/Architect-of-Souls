@@ -80,7 +80,9 @@ namespace VillageLife.UI
             var ui = UiToolkitRoot.Ensure(gameObject);
             if (ui == null || ui.Root == null) return;
             _win = UiToolkitRoot.Window("Технології", () => Visible = false, WinWidth);
-            InfoPanelsToolkitUi.CenterTop(_win, 60f);
+            // Stage 69 (report 111245): keep clear of the left Settlements HUD (0..230px) so title/text never clip!
+            _win.style.left = 236;
+            _win.style.top = 56;
             _win.style.height = WinHeight;
             _title = _win.Q<Label>();
 
@@ -110,32 +112,42 @@ namespace VillageLife.UI
             _body.Add(catTabs);
 
             var scroll = new ScrollView(ScrollViewMode.VerticalAndHorizontal);
+            // Stage 67: hide browser-style scrollbars on Tech Tree canvas too
+            scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             scroll.style.flexGrow = 1;
             scroll.style.minHeight = 320;
             scroll.style.backgroundColor = new Color(0.11f, 0.12f, 0.14f, 0.94f);
             scroll.style.borderTopWidth = scroll.style.borderBottomWidth = scroll.style.borderLeftWidth = scroll.style.borderRightWidth = 1;
             scroll.style.borderTopColor = scroll.style.borderBottomColor = scroll.style.borderLeftColor = scroll.style.borderRightColor = new Color(0.26f, 0.30f, 0.36f, 0.7f);
             scroll.style.borderTopLeftRadius = scroll.style.borderTopRightRadius = scroll.style.borderBottomLeftRadius = scroll.style.borderBottomRightRadius = 6;
-            // Stage 54: direct click-and-drag panning anywhere on the Tech Tree canvas!
+            // Stage 67: clean panning — never sticks when clicking a tech card, requires real drag > 10px & live mouse button!
             bool panActive = false;
             Vector2 panStart = Vector2.zero, panScrollStart = Vector2.zero;
             scroll.RegisterCallback<PointerDownEvent>(e =>
             {
-                if (e.button == 0 || e.button == 1 || e.button == 2)
+                bool onButton = e.target is Button || (e.target is VisualElement ve && ve.GetFirstAncestorOfType<Button>() != null);
+                // LMB on a tech card selects/reads it without grabbing the canvas; RMB/MMB or LMB on empty background pans!
+                if ((e.button == 0 && !onButton) || e.button == 1 || e.button == 2)
                 {
                     panActive = true;
                     panStart = e.position;
                     panScrollStart = scroll.scrollOffset;
                 }
+                else panActive = false;
             }, TrickleDown.TrickleDown);
             scroll.RegisterCallback<PointerMoveEvent>(e =>
             {
                 if (!panActive) return;
+                if ((e.pressedButtons & 7) == 0) { panActive = false; return; }
                 Vector2 delta = (Vector2)e.position - panStart;
-                if (delta.sqrMagnitude > 16f)
+                if (delta.sqrMagnitude > 64f)
                     scroll.scrollOffset = new Vector2(Mathf.Max(0f, panScrollStart.x - delta.x), Mathf.Max(0f, panScrollStart.y - delta.y));
             }, TrickleDown.TrickleDown);
             scroll.RegisterCallback<PointerUpEvent>(_ => panActive = false, TrickleDown.TrickleDown);
+            scroll.RegisterCallback<PointerCancelEvent>(_ => panActive = false, TrickleDown.TrickleDown);
+            scroll.RegisterCallback<PointerCaptureOutEvent>(_ => panActive = false, TrickleDown.TrickleDown);
+            scroll.RegisterCallback<MouseUpEvent>(_ => panActive = false, TrickleDown.TrickleDown);
             scroll.RegisterCallback<PointerLeaveEvent>(_ => panActive = false);
 
             _treeCanvas52 = new VisualElement();
@@ -191,7 +203,7 @@ namespace VillageLife.UI
             switch (id)
             {
                 case TechId.Gathering: case TechId.Fishing: case TechId.StoneTools: case TechId.Cooking: case TechId.Pottery: case TechId.Weaving: case TechId.Medicine: case TechId.Herbalism: return 1; // Основи
-                case TechId.Farming: case TechId.Hunting: case TechId.Taming: case TechId.Herding: case TechId.Irrigation: case TechId.Beekeeping: case TechId.Winemaking: case TechId.Baking: case TechId.Cheesemaking: case TechId.Smoking: case TechId.Orchards: case TechId.Floriculture: return 2; // Господарство
+                case TechId.Farming: case TechId.Hunting: case TechId.Taming: case TechId.Herding: case TechId.Irrigation: case TechId.Beekeeping: case TechId.Winemaking: case TechId.Baking: case TechId.Cheesemaking: case TechId.Smoking: case TechId.Orchards: case TechId.Floriculture: case TechId.HorseRiding: case TechId.Carts: return 2; // Господарство
                 case TechId.Construction: case TechId.Storage: case TechId.Wells: case TechId.Architecture: case TechId.Masonry: case TechId.Bronze: case TechId.Iron: case TechId.Wheel: case TechId.Brickmaking: case TechId.Glassmaking: case TechId.Steelmaking: case TechId.ConcreteTech: case TechId.UrbanPlanning: return 3; // Будівництво
                 case TechId.Writing: case TechId.Mathematics: case TechId.Astronomy: case TechId.Philosophy: case TechId.Currency: case TechId.Diplomacy: case TechId.Law: case TechId.Cartography: return 4; // Наука
                 default: return 5; // Військо й море (Defense, Weaponry, Armor, Shipbuilding, etc.)
@@ -207,7 +219,7 @@ namespace VillageLife.UI
             _rows.Clear();
             _edges51.Clear();
 
-            const float nodeW = 152f, nodeH = 42f, colGap = 42f, rowGap = 12f, topPad = 14f, leftPad = 14f;
+            const float nodeW = 192f, nodeH = 48f, colGap = 36f, rowGap = 10f, topPad = 14f, leftPad = 14f;
             var filtered = new List<TechDef>();
             foreach (var d in TechTree.Defs)
                 if (_catTab52 == 0 || TechCategory52(d.Id) == _catTab52) filtered.Add(d);
@@ -320,12 +332,12 @@ namespace VillageLife.UI
             var r = new TechRow { Def = d };
             var id = d.Id;
             r.Button = UiToolkitRoot.Button("", null, () => OnTechClicked(id));
-            r.Button.style.width = 172;
-            r.Button.style.height = 38;
+            r.Button.style.width = 192;
+            r.Button.style.height = 48;
             r.Button.style.marginBottom = 5;
             r.Button.style.justifyContent = Justify.FlexStart;
-            r.Button.style.paddingLeft = 5;
-            r.Button.style.paddingRight = 5;
+            r.Button.style.paddingLeft = 6;
+            r.Button.style.paddingRight = 6;
             r.Button.style.overflow = Overflow.Hidden;
             r.Icon = UiToolkitRoot.Icon(PowerLocks.IconOf(d.Id), 20);
             r.Icon.style.marginRight = 6;
@@ -335,13 +347,17 @@ namespace VillageLife.UI
             textCol.pickingMode = PickingMode.Ignore;
             textCol.style.flexDirection = FlexDirection.Column;
             textCol.style.flexGrow = 1;
-            var name = UiToolkitRoot.Label(d.Name, 12);
+            textCol.style.flexShrink = 1;
+            textCol.style.overflow = Overflow.Hidden;
+            var name = UiToolkitRoot.Label(d.Name, 11);
             name.pickingMode = PickingMode.Ignore;
-            name.style.whiteSpace = WhiteSpace.NoWrap;
+            name.style.whiteSpace = WhiteSpace.Normal;
+            name.style.unityTextAlign = TextAnchor.MiddleLeft;
             name.style.overflow = Overflow.Hidden;
             r.State = UiToolkitRoot.Label("", 10, InfoPanelsToolkitUi.SmallColor);
             r.State.pickingMode = PickingMode.Ignore;
             r.State.style.whiteSpace = WhiteSpace.NoWrap;
+            r.State.style.unityTextAlign = TextAnchor.MiddleLeft;
             textCol.Add(name);
             textCol.Add(r.State);
             r.Button.Add(textCol);
@@ -694,7 +710,7 @@ namespace VillageLife.UI
             if (_win == null) Build();
             if (_win == null) return;
             var view = _interaction != null ? _interaction.SelectedBuilding : null;
-            _visible = !MainMenuPanel.IsBlocking && view != null && view.Data != null && _settlements != null &&
+            _visible = !MainMenuPanel.IsBlocking && !VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife && view != null && view.Data != null && _settlements != null &&
                        _interaction.Mode == InteractionMode.Normal && !UiPanels.IsHidden("building");
             _win.style.display = _visible ? DisplayStyle.Flex : DisplayStyle.None;
             if (!_visible) { _shownView = null; StopPeek(); return; }   // the peek ends with the window
@@ -802,6 +818,52 @@ namespace VillageLife.UI
             return view != null ? view.Data : null;
         }
 
+        /// <summary>Stage 68: clear purpose description displayed when clicking any building.</summary>
+        static string BuildingPurpose68(BuildingType t)
+        {
+            switch (t)
+            {
+                case BuildingType.Hut: return "Житло для сімей і мешканців (дає ліжка, захист від негоди та місце для росту родини).";
+                case BuildingType.Storehouse: return "Головний склад їжі, деревини, каменю та запасів поселення.";
+                case BuildingType.Farm: return "Поле для вирощування зерна та овочів (головне джерело їжі).";
+                case BuildingType.Greenhouse: return "Теплиця: вирощує свіжі овочі та їжу цілий рік, навіть лютої зими.";
+                case BuildingType.Well: return "Колодязь: джерело чистої питної води просто в селі.";
+                case BuildingType.Pen: return "Загін для свійської худоби (корів, овець, кіз).";
+                case BuildingType.Watchtower: return "Вартова вежа: чатовий стежить за околицями й відлякує хижаків та ворогів.";
+                case BuildingType.Workshop: return "Майстерня: виготовляє знаряддя, обладунки й пришвидшує працю поселення.";
+                case BuildingType.Granary: return "Комора: зберігає врожай, їжа псується значно повільніше.";
+                case BuildingType.Shrine: return "Церква: щодня приносить віру, місце молитов і духовного зміцнення.";
+                case BuildingType.Smithy: return "Кузня: кує металеві знаряддя й зброю, підвищує ефективність праці.";
+                case BuildingType.Tavern: return "Корчма: місце відпочинку й спілкування, підвищує щастя мешканців.";
+                case BuildingType.Barn: return "Хлів: утримує й розводить свійську худобу.";
+                case BuildingType.Windmill: return "Вітряк: перемелює зерно на борошно для пекарні.";
+                case BuildingType.Watermill: return "Водяний млин: швидко перемелює зерно на борошно силою води.";
+                case BuildingType.Bakery: return "Пекарня: випікає ситний хліб із борошна.";
+                case BuildingType.Dairy: return "Сироварня: переробляє молоко на сир і масло тривалого зберігання.";
+                case BuildingType.Smokehouse: return "Коптильня: коптить м'ясо й рибу на зиму.";
+                case BuildingType.Apiary: return "Пасіка: дає мед, віск і запилює сусідні поля (+врожай).";
+                case BuildingType.Pantry: return "Сушарня й варильня: заготовляє сухофрукти й варення на зиму.";
+                case BuildingType.Winery: return "Виноробня: виготовляє цінне вино для свят і торгівлі.";
+                case BuildingType.School: return "Школа: навчає дітей грамоти, прискорює відкриття нових технологій.";
+                case BuildingType.Garden: return "Фруктовий сад: ростуть плодові дерева, що дають щорічний урожай.";
+                case BuildingType.Coop: return "Курник: розведення свійської птиці для яєць і м'яса.";
+                case BuildingType.Castle: return "Замок: укріплена резиденція правителя та символ могутності.";
+                case BuildingType.ClayPit: return "Глиняний кар'єр: видобуток глини для цегельні.";
+                case BuildingType.Brickworks: return "Цегельня: випалювання цегли для багатоповерхових будинків.";
+                case BuildingType.SandQuarry: return "Піщаний кар'єр: видобуток кварцового піску для скла й бетону.";
+                case BuildingType.Glassworks: return "Склозавод: виробництво скла для теплиць і сучасних споруд.";
+                case BuildingType.SteelMill: return "Сталеварня: виплавка сталі для висоток і механізмів.";
+                case BuildingType.ConcretePlant: return "Бетонний завод: виробництво бетону для сучасної архітектури.";
+                case BuildingType.WoodYard: return "Склад дров: зберігає заготовлену деревину для будівництва.";
+                case BuildingType.MaterialYard: return "Склад матеріалів: зберігає цеглу, скло, сталь і бетон.";
+                case BuildingType.Shipyard: return "Верф: будує кораблі для морської торгівлі й колонізації.";
+                case BuildingType.CopperMine: return "Мідна шахта: шахтарі видобувають мідну руду для будівництва й ремесел.";
+                case BuildingType.IronMine: return "Залізна шахта: шахтарі видобувають залізну руду для кузні, цвяхів і сталі.";
+                case BuildingType.GoldSilverMine: return "Золото-срібна шахта: видобуток дорогоцінних металів для торгівлі й багатства поселення.";
+                default: return "Споруда поселення.";
+            }
+        }
+
         void SpeedUp()
         {
             var b = Current();
@@ -853,7 +915,8 @@ namespace VillageLife.UI
             var b = view.Data;
             var god = _interaction.God;
             _title.text = b.Name;
-            _describe.text = view.Describe();
+            string purpose = BuildingPurpose68(b.Type);
+            _describe.text = string.IsNullOrEmpty(purpose) ? view.Describe() : (view.Describe() + "\nПризначення: " + purpose);
             bool uc = b.UnderConstruction;
             InfoPanelsToolkitUi.Show(_buildBar, uc);
             InfoPanelsToolkitUi.Show(_woodBar, uc);

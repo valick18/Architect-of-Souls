@@ -68,6 +68,8 @@ namespace VillageLife.Villagers
         public void PlayGesture(Gesture g, float duration = 0f, float delay = 0f, int targetId = -1)
         {
             if (g == Gesture.None) { _gKind = Gesture.None; return; }
+            // Stage 67: God inside a human body NEVER plays praying/worshipping animations!
+            if (Data != null && Data.Possessed && (g == Gesture.PrayKneel || g == Gesture.Worship)) return;
             // a continuous block is only refreshed, never restarted
             if (g == Gesture.Block && _gKind == Gesture.Block && _gDelay <= 0f) { _gDur = Mathf.Max(_gDur, _gTime + Mathf.Max(0.15f, duration)); return; }
             // Stage 25: digging is continuous too: a running dig is extended (same rhythm, no fade, no restart)
@@ -221,7 +223,7 @@ namespace VillageLife.Villagers
             float hop = 0f, mouth = -1f, lid = -1f, sway = 0f;
             GesturePose(_gKind, u, _gTime, t, ref gTool, ref hop, ref mouth, ref lid, ref sway);
 
-            bool upper = UpperOnly(_gKind) && _moveBlend > 0.3f;
+            bool upper = _horseShown67 || (UpperOnly(_gKind) && _moveBlend > 0.3f);
             float w = _gWeight;
             for (int j = 0; j < JC; j++)
             {
@@ -239,8 +241,16 @@ namespace VillageLife.Villagers
             }
             if (mouth >= 0f) _tMouth = Mathf.Lerp(_tMouth, mouth, w);
             if (lid >= 0f) _tLid = Mathf.Lerp(_tLid, lid, w);
-            _gOff *= w;
-            _gTilt *= w;
+            if (_horseShown67)
+            {
+                _gOff = Vector3.zero;
+                _gTilt = 0f;
+            }
+            else
+            {
+                _gOff *= w;
+                _gTilt *= w;
+            }
             _sharp = Mathf.Max(_sharp, Mathf.Lerp(1f, 2.6f, w));
             return gTool >= -1 ? gTool : tool;
         }
@@ -270,9 +280,10 @@ namespace VillageLife.Villagers
         /// <summary>Talking villagers gesticulate, nod and laugh; idle ones stretch, yawn or scratch their head.</summary>
         void AutoGestures(float dt)
         {
+            var d = Data;
+            if (d == null || d.Possessed) return;   // Stage 67: no autonomous talking, praying, or idle chatter gestures while God inhabits this body!
             _autoGestureTimer -= dt;
             if (_autoGestureTimer > 0f || _gKind != Gesture.None) return;
-            var d = Data;
             bool performing = d.Phase == ActionPhase.Performing;
             // Stage 26: the sick cough and hold their hot forehead now and then (also on the way and while talking)
             if (d.Sick && !d.Possessed && d.Action != ActionType.Sleep && Random.value < 0.55f)

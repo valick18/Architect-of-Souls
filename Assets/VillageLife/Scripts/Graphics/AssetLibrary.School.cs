@@ -52,12 +52,12 @@ namespace VillageLife.Graphics
             b.Box(new Vector3(1.4f, 0.7f, -0.95f), new Vector3(0.75f, 0.08f, 0.45f), plank);
             b.Box(new Vector3(1.4f, 0.42f, -0.95f), new Vector3(0.6f, 0.5f, 0.06f), logDark);
             foreach (float z in new[] { -0.3f, 0.35f, 1.0f }) Bench(new Vector3(-0.35f, 0.15f, z), 2.4f);
-            // outside: a blackboard on the wall by the door and two benches in front of it
+            // outside: a blackboard on the wall by the door and two benches flanking the left and right sides of the door
             b.Box(new Vector3(1.55f, 1.25f, hz + 0.16f), new Vector3(1.0f, 0.65f, 0.06f), board);
             b.Box(new Vector3(1.5f, 1.35f, hz + 0.2f), new Vector3(0.6f, 0.03f, 0.01f), chalk);
             b.Box(new Vector3(1.45f, 1.18f, hz + 0.2f), new Vector3(0.45f, 0.03f, 0.01f), chalk);
-            Bench(new Vector3(1.5f, 0.1f, hz + 0.95f), 1.4f);
-            Bench(new Vector3(1.5f, 0.1f, hz + 1.55f), 1.4f);
+            Bench(new Vector3(1.48f, 0.1f, hz + 0.92f), 1.35f);
+            Bench(new Vector3(-1.28f, 0.1f, hz + 0.92f), 1.35f);
             // the school bell
             b.Beam(new Vector3(-1.9f, 0.1f, hz + 0.9f), new Vector3(-1.9f, 2.2f, hz + 0.9f), 0.06f, 5, logDark);
             b.Beam(new Vector3(-1.9f, 2.15f, hz + 0.9f), new Vector3(-1.45f, 2.15f, hz + 0.9f), 0.04f, 4, logDark);

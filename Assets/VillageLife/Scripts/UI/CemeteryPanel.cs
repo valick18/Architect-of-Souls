@@ -45,6 +45,7 @@ namespace VillageLife.UI
         VillagerData _cardData;
         Image _cardPortrait;
         readonly Dictionary<string, VillagerData> _dataCache = new Dictionary<string, VillagerData>();
+        readonly List<KeyValuePair<Image, VillagerData>> _rowPortraits68 = new List<KeyValuePair<Image, VillagerData>>();
 
         public static void Open(int settlementId, int yard)
         {
@@ -83,6 +84,13 @@ namespace VillageLife.UI
             {
                 var photo = PortraitStudio.Get(_cardData);
                 if (photo != null && _cardPortrait.image != photo) { _cardPortrait.scaleMode = ScaleMode.ScaleAndCrop; _cardPortrait.image = photo; }
+            }
+            for (int i = 0; i < _rowPortraits68.Count; i++)   // Stage 68 (report 221739): update row portraits once PortraitStudio finishes async render
+            {
+                var kv = _rowPortraits68[i];
+                if (kv.Key == null || kv.Value == null) continue;
+                var photo = PortraitStudio.Get(kv.Value);
+                if (photo != null && kv.Key.image != photo) { kv.Key.scaleMode = ScaleMode.ScaleAndCrop; kv.Key.image = photo; }
             }
             _refresh -= Time.unscaledDeltaTime;
             if (!_dirty && _refresh > 0f) return;
@@ -227,6 +235,7 @@ namespace VillageLife.UI
             _shownKey = key;
             BuildTabs(sm, s, yards);
             _scroll.Clear();
+            _rowPortraits68.Clear();
             if (waiting.Count > 0)
             {
                 _scroll.Add(Line("Чекають поховання", 15, UiToolkitRoot.Accent));
@@ -254,6 +263,36 @@ namespace VillageLife.UI
             }
         }
 
+        VillagerData EnsurePortraitData68(string json, int idSeed, string name, bool female, float ageYears)
+        {
+            var vd = ReadData(json);
+            if (vd != null) return vd;
+            string synKey = "syn68|" + idSeed + "|" + name + "|" + (female ? "F" : "M") + "|" + Mathf.FloorToInt(ageYears);
+            if (_dataCache.TryGetValue(synKey, out vd) && vd != null) return vd;
+            int hash = (idSeed * 397) ^ (name != null ? name.GetHashCode() : 17);
+            var rng = new System.Random(hash == 0 ? 1337 : hash);
+            vd = new VillagerData
+            {
+                Id = idSeed > 0 ? idSeed : (Mathf.Abs(hash) % 900000 + 100000),
+                FirstName = name ?? "Житель",
+                Gender = female ? Gender.Female : Gender.Male,
+                AgeYears = Mathf.Max(1f, ageYears),
+                Appearance = Appearance.Random(rng, female ? Gender.Female : Gender.Male)
+            };
+            _dataCache[synKey] = vd;
+            return vd;
+        }
+
+        void BindRowPortrait68(Image pic, VillagerData vd, bool female, float ageYears)
+        {
+            if (pic == null || vd == null) return;
+            var sp = SpeciesRegistry.Get(vd.SpeciesId);
+            var tex = PortraitStudio.Get(vd);
+            pic.image = tex ?? Icons.Portrait(vd.Appearance, female, (int)sp.StageOf(ageYears), vd.Sick);
+            pic.scaleMode = ScaleMode.ScaleAndCrop;
+            _rowPortraits68.Add(new KeyValuePair<Image, VillagerData>(pic, vd));
+        }
+
         VisualElement GraveRow(SettlementManager sm, SettlementData s, GraveData g, float cost, bool afford)
         {
             var outer = UiToolkitRoot.Row();
@@ -261,18 +300,11 @@ namespace VillageLife.UI
             outer.style.flexShrink = 0;
             outer.style.marginBottom = 8;
             outer.style.alignItems = Align.Center;
-            // Stage 48: portrait thumbnail for every buried person in the cemetery list
+            // Stage 48 & Stage 68 (report 221739): portrait thumbnail for every buried person in the cemetery list (immediate fallback + async 3D studio refresh)
             var pic = new Image();
             pic.style.width = 44; pic.style.height = 44; pic.style.marginRight = 8; pic.style.flexShrink = 0;
-            if (!string.IsNullOrEmpty(g.Json))
-            {
-                if (!_dataCache.TryGetValue(g.Json, out var vd))
-                {
-                    try { vd = JsonUtility.FromJson<VillagerData>(g.Json); } catch { vd = null; }
-                    _dataCache[g.Json] = vd;
-                }
-                if (vd != null) { var tex = PortraitStudio.Get(vd); if (tex != null) { pic.image = tex; pic.scaleMode = ScaleMode.ScaleAndCrop; } }
-            }
+            var vd = EnsurePortraitData68(g.Json, g.VillagerId * 31 + g.BuriedDay, g.Name, g.Female, g.AgeYears);
+            BindRowPortrait68(pic, vd, g.Female, g.AgeYears);
             outer.Add(pic);
 
             var box = new VisualElement();
@@ -286,8 +318,6 @@ namespace VillageLife.UI
             var chosen = g;
             var card = UiToolkitRoot.Button("Картка", null, () => OpenCard(chosen, null));
             card.style.height = 24;
-            card.SetEnabled(!string.IsNullOrEmpty(g.Json));
-            if (string.IsNullOrEmpty(g.Json)) card.style.opacity = 0.5f;
             row.Add(card);
             if (string.IsNullOrEmpty(g.Json)) row.Add(Line("Давня могила: воскресити не можна", 13, UiToolkitRoot.TextDim, false));
             else row.Add(RaiseButton(cost, afford, () => Raise(sm, s, chosen, cost)));
@@ -298,10 +328,19 @@ namespace VillageLife.UI
 
         VisualElement CorpseRow(SettlementManager sm, SettlementData s, CorpseRecord c, float cost, bool afford)
         {
+            var outer = UiToolkitRoot.Row();
+            outer.style.width = RowWidth;
+            outer.style.flexShrink = 0;
+            outer.style.marginBottom = 8;
+            outer.style.alignItems = Align.Center;
+            var pic = new Image();
+            pic.style.width = 44; pic.style.height = 44; pic.style.marginRight = 8; pic.style.flexShrink = 0;
+            var vd = EnsurePortraitData68(c.Json, c.VillagerId * 31 + c.DiedDay, c.Name, c.Female, c.AgeYears);
+            BindRowPortrait68(pic, vd, c.Female, c.AgeYears);
+            outer.Add(pic);
+
             var box = new VisualElement();
-            box.style.width = RowWidth;
-            box.style.flexShrink = 0;
-            box.style.marginBottom = 8;
+            box.style.flexGrow = 1;
             box.Add(Line(c.Name + " (" + Mathf.FloorToInt(c.AgeYears) + " р.)", 15, UiToolkitRoot.Text));
             string cause = string.IsNullOrEmpty(c.Cause) ? "невідомої причини" : c.Cause;
             box.Add(Line((c.Female ? "померла" : "помер") + " від " + cause + " у день " + c.DiedDay + (c.CarrierId >= 0 ? " · похорон іде" : " · тіло чекає поховання"), 13, UiToolkitRoot.TextDim));
@@ -313,7 +352,8 @@ namespace VillageLife.UI
             row.Add(card);
             row.Add(RaiseButton(cost, afford, () => RaiseBody(sm, s, chosen, cost)));
             box.Add(row);
-            return box;
+            outer.Add(box);
+            return outer;
         }
 
         Button RaiseButton(float cost, bool afford, System.Action act)
@@ -332,7 +372,11 @@ namespace VillageLife.UI
             _cardGrave = g;
             _cardCorpse = c;
             string json = g != null ? g.Json : c != null ? c.Json : null;
-            _cardData = ReadData(json);
+            _cardData = g != null
+                ? EnsurePortraitData68(json, g.VillagerId * 31 + g.BuriedDay, g.Name, g.Female, g.AgeYears)
+                : c != null
+                    ? EnsurePortraitData68(json, c.VillagerId * 31 + c.DiedDay, c.Name, c.Female, c.AgeYears)
+                    : ReadData(json);
             _status = null;
             _shownKey = null;
             _dirty = true;
@@ -402,8 +446,9 @@ namespace VillageLife.UI
             var actions = UiToolkitRoot.Row();
             actions.style.marginTop = 6;
             actions.style.marginBottom = 4;
+            bool hasFullJson = _cardGrave != null ? !string.IsNullOrEmpty(_cardGrave.Json) : (_cardCorpse != null && !string.IsNullOrEmpty(_cardCorpse.Json));
             if (_cardGrave != null && _cardGrave.Raised) actions.Add(Line(female ? "Уже воскресла" : "Уже воскрес", 13, UiToolkitRoot.TextDim, false));
-            else if (v == null) actions.Add(Line("Давня могила: душа вже далеко", 13, UiToolkitRoot.TextDim, false));
+            else if (v == null || !hasFullJson) actions.Add(Line("Давня могила: душа вже далеко", 13, UiToolkitRoot.TextDim, false));
             else
             {
                 var g = _cardGrave;

@@ -95,6 +95,20 @@ namespace VillageLife.World
                 if (cliffable && steep > 0.16f) c = shadeNoise > 0.5f ? Cliff : CliffDark;
                 else if (s.Biome == Biome.Grassland && s.Moisture > 0.5f) c = Color.Lerp(c, BiomeInfo.GetColor(Biome.Forest), 0.25f);
                 else if (s.Biome == Biome.Grassland && s.TemperatureC > 20f) c = Color.Lerp(c, new Color(0.72f, 0.74f, 0.35f), 0.35f);
+                // Stage 67: crisp localized tint for God-edited climate zones so Warm/Cool show ONLY inside the brush radius!
+                float tShift = data.TemperatureShiftAt67(dir);
+                if (tShift <= -3f && !cliffable || (tShift <= -4f && steep <= 0.25f))
+                {
+                    float cool01 = Mathf.Clamp01((-tShift - 2f) / 14f);
+                    // Distinct cool glacier-blue tint (preserved across seasons so summer never erases localized Cool)
+                    c = Color.Lerp(c, new Color(0.84f, 0.90f, 0.99f), cool01 * 0.85f);
+                }
+                else if (tShift >= 3f && steep <= 0.25f)
+                {
+                    float warm01 = Mathf.Clamp01((tShift - 2f) / 14f);
+                    // Warm sunlit savanna/ochre hue (preserved even in winter so Warm stays visibly warm!)
+                    c = Color.Lerp(c, new Color(0.76f, 0.68f, 0.34f), warm01 * 0.72f);
+                }
             }
             return new Color(c.r * shade, c.g * shade, c.b * shade);
         }
@@ -135,6 +149,8 @@ namespace VillageLife.World
             if (chunk.Renderer == null) chunk.Renderer = go.GetComponent<MeshRenderer>();
             if (chunk.Renderer == null) chunk.Renderer = go.AddComponent<MeshRenderer>();
             chunk.Renderer.sharedMaterials = asset.Materials;
+            // Stage 67: apply current seasonal tint synchronously right now so rebuilt chunks NEVER flash white or raw-colored!
+            if (SeasonSystem.Instance != null) SeasonSystem.Instance.ApplyChunkImmediate67(chunk);
 
             var mc = go.GetComponent<MeshCollider>();
             if (mc == null) mc = go.AddComponent<MeshCollider>();

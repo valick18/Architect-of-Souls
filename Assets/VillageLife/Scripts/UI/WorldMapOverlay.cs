@@ -21,7 +21,7 @@ namespace VillageLife.UI
         public float LiftAboveSurface = 4f;
 
         const int RingSegments = 48;
-        const float RebuildInterval = 1f;
+        const float RebuildInterval = 2.5f;   // Stage 68: was 1f (saves heavy SurfaceRadius scans every second!)
         const int MaxLegendRows = 14;
         static readonly Color GoodColor = new Color(0.30f, 0.90f, 0.35f);
         static readonly Color NeutralColor = new Color(0.98f, 0.85f, 0.25f);
@@ -249,6 +249,7 @@ namespace VillageLife.UI
 
         void OnGUI()
         {
+            if (VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife) { _legend = Rect.zero; return; }
             if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
             _legendShown = false;
             if (!Visible || _settlements == null || !MapLevel || UiPanels.IsHidden("map")) return;
@@ -273,25 +274,25 @@ namespace VillageLife.UI
             GUI.Box(_legend, GUIContent.none, UiStyles.Panel);
             if (UiPanels.CloseButton(_legend, "map")) return;
             float x = _legend.x + 10f, y = _legend.y + 6f;
-            GUI.Label(new Rect(x, y, 160f, 24f), "Карта світу", UiStyles.Header);
-            if (GUI.Button(new Rect(x + 150f, y, 114f, 22f), ShowLinks48 ? "Зв'язки: є" : "Зв'язки: ні", ShowLinks48 ? UiStyles.ButtonActive : UiStyles.Button))
+            GUI.Label(new Rect(x, y, 160f, 24f), Loc.Tr("Карта світу"), UiStyles.Header);
+            if (GUI.Button(new Rect(x + 150f, y, 114f, 22f), Loc.Tr(ShowLinks48 ? "Зв'язки: є" : "Зв'язки: ні"), ShowLinks48 ? UiStyles.ButtonActive : UiStyles.Button))
             {
                 ShowLinks48 = !ShowLinks48;
                 _rebuildTimer = 0f;
             }
             y += 26f;
-            GUI.Label(new Rect(x, y, 120f, 20f), "Поселення", _cell);
-            GUI.Label(new Rect(x + 126f, y, 38f, 20f), "Люди", _cell);
-            GUI.Label(new Rect(x + 164f, y, 38f, 20f), "Техн.", _cell);
-            GUI.Label(new Rect(x + 202f, y, 38f, 20f), "Конт.", _cell);
-            GUI.Label(new Rect(x + 240f, y, 40f, 20f), "Торг.", _cell);
+            GUI.Label(new Rect(x, y, 120f, 20f), Loc.Tr("Поселення"), _cell);
+            GUI.Label(new Rect(x + 126f, y, 38f, 20f), Loc.Tr("Люди"), _cell);
+            GUI.Label(new Rect(x + 164f, y, 38f, 20f), Loc.Tr("Техн."), _cell);
+            GUI.Label(new Rect(x + 202f, y, 38f, 20f), Loc.Tr("Конт."), _cell);
+            GUI.Label(new Rect(x + 240f, y, 40f, 20f), Loc.Tr("Торг."), _cell);
             y += 24f;
             for (int i = 0; i < rows; i++)
             {
                 var s = list[i];
                 if (s == null) continue;
                 UiStyles.Swatch(new Rect(x, y + 4f, 6f, 12f), s.Banner);
-                GUI.Label(new Rect(x + 10f, y, 114f, 20f), s.Name, _cell);
+                GUI.Label(new Rect(x + 10f, y, 114f, 20f), Loc.Tr(s.Name), _cell);
                 GUI.Label(new Rect(x + 126f, y, 38f, 20f), s.Population.ToString(), _cell);
                 GUI.Label(new Rect(x + 164f, y, 38f, 20f), (s.Techs != null ? s.Techs.Count : 0).ToString(), _cell);
                 GUI.Label(new Rect(x + 202f, y, 38f, 20f), _settlements.ContactCount(s).ToString(), _cell);
@@ -300,16 +301,16 @@ namespace VillageLife.UI
             }
             if (more)
             {
-                GUI.Label(new Rect(x, y, 280f, 20f), "… і ще " + (list.Count - rows) + " поселень", _cell);
+                GUI.Label(new Rect(x, y, 280f, 20f), Loc.Tr("… і ще " + (list.Count - rows) + " поселень"), _cell);
                 y += 20f;
             }
             y += 4f;
             UiStyles.Swatch(new Rect(x, y + 6f, 14f, 4f), GoodColor);
-            GUI.Label(new Rect(x + 18f, y, 70f, 20f), "дружба", _cell);
+            GUI.Label(new Rect(x + 18f, y, 70f, 20f), Loc.Tr("дружба"), _cell);
             UiStyles.Swatch(new Rect(x + 86f, y + 6f, 14f, 4f), NeutralColor);
-            GUI.Label(new Rect(x + 104f, y, 90f, 20f), "нейтрально", _cell);
+            GUI.Label(new Rect(x + 104f, y, 90f, 20f), Loc.Tr("нейтрально"), _cell);
             UiStyles.Swatch(new Rect(x + 192f, y + 6f, 14f, 4f), BadColor);
-            GUI.Label(new Rect(x + 210f, y, 70f, 20f), "ворожнеча", _cell);
+            GUI.Label(new Rect(x + 210f, y, 70f, 20f), Loc.Tr("ворожнеча"), _cell);
         }
     }
 }

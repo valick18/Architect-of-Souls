@@ -337,6 +337,95 @@ namespace VillageLife.Settlements
             Notifications.Post("«" + rt.Data.Name + "»: «" + name + "» згоріло дотла — лишився обгорілий каркас. Люди розберуть згарище й відбудують.", b.Position);
         }
 
+        /// <summary>Stage 68: Hurricane wrath disaster — spawns a spinning 3D funnel vortex that sweeps through a zone, partially breaks buildings so builders must reconstruct them, swirls and flings villagers, animals, and trees through the air, and inflicts fall damage/death on landing!</summary>
+        public bool WrathHurricane68(Vector3 dir, out string message, out float harm)
+        {
+            dir.Normalize();
+            harm = 0f;
+            float radius = GodPowerInfo.Radius(GodPower.Hurricane);
+            float rp = _planet.Data.Radius;
+
+            // Spawn dramatic 3D spinning funnel vortex that moves across the zone and continuously damages buildings & swirls people/animals/trees!
+            Vector3 gPos = WrathGround(dir);
+            var vortex = new GameObject("HurricaneVortex68");
+            vortex.transform.SetPositionAndRotation(gPos, Quaternion.FromToRotation(Vector3.up, dir));
+            var fx = vortex.AddComponent<HurricaneVortexFx68>();
+            fx.Init(this, _planet, dir);
+            AudioManager.PlayAt(AudioManager.Sfx.Thunder, gPos, 0.90f);
+
+            // Immediate initial sweep at the touch-down center so the player gets instant feedback & fear faith
+            fx.SweepStep68(true, out int roofs, out int flungPeople, out int flungAnimals, out int uprootedTrees, out float stepHarm);
+            harm += stepHarm;
+            int scared = WrathFrighten(dir, radius * 2.2f, 14f);
+            harm += scared * 0.5f;
+
+            message = "УРАГАН! Смерч проноситься землею: пошкоджено будівель — " + roofs +
+                      ", підхоплено у вихор людей — " + flungPeople +
+                      (flungAnimals > 0 ? ", тварин — " + flungAnimals : "") +
+                      (uprootedTrees > 0 ? ", вирвано дерев — " + uprootedTrees : "") + "!";
+            return true;
+        }
+
+        internal bool HurricaneDamageBuilding68(BuildingData b)
+        {
+            if (b == null || b.Burned || b.Type == BuildingType.Well || b.Type == BuildingType.Farm || b.Type == BuildingType.Garden) return false;
+            if (b.UnderConstruction)
+            {
+                if (b.WorkDone <= b.WorkRequired * 0.35f) return false;
+                b.WorkDone = Mathf.Max(0f, b.WorkDone * 0.42f);
+                return true;
+            }
+            if (!b.Usable || b.Level <= 0) return false;
+            int curLv = Mathf.Max(1, b.Level);
+            b.TargetLevel = curLv;
+            b.Level = curLv - 1;
+            b.WoodDelivered = b.WoodRequired; // framework & materials remain on site; builders only need to reconstruct the broken upper half!
+            b.WorkDone = b.WorkRequired * 0.46f;
+            var view = GetBuildingView(b.Id);
+            if (view != null) view.SendMessage("Refresh", SendMessageOptions.DontRequireReceiver);
+            return true;
+        }
+
+        internal void HurricaneLandVillager68(VillagerData v, Vector3 landDir)
+        {
+            if (v == null || !v.Alive) return;
+            v.Carried = false;
+            if (!_planet.Data.IsWater(landDir))
+            {
+                v.PreviousPosition = landDir;
+                v.Position = landDir;
+            }
+            v.SetNeed(NeedType.Safety, 0f);
+            v.Happiness = Mathf.Max(0f, v.Happiness - 22f);
+            var rt = GetRuntime(v.SettlementId);
+            double roll = _rng.NextDouble();
+            // ~14% chance of fatal fall from the hurricane vortex; ~56% chance of fall injury + heavy fall damage; ~30% light bruising
+            if (roll < 0.14 && rt != null)
+            {
+                _brain.Kill(v, rt, "падіння з висоти після урагану");
+                Notifications.Post("УРАГАН: " + v.FullName + " розбив" + (v.Gender == Gender.Female ? "лася" : "ся") + " насмерть при падінні після урагану!", v.Position);
+            }
+            else if (roll < 0.70)
+            {
+                float dmg = 22f + (float)_rng.NextDouble() * 26f;
+                if (v.Health - dmg <= 1f && rt != null)
+                {
+                    _brain.Kill(v, rt, "падіння з висоти після урагану");
+                    Notifications.Post("УРАГАН: " + v.FullName + " не пережив" + (v.Gender == Gender.Female ? "ла" : "") + " падіння після урагану!", v.Position);
+                }
+                else
+                {
+                    v.Health = Mathf.Max(8f, v.Health - dmg);
+                    if (v.Injuries61 == null) v.Injuries61 = new List<InjuryRecord61>();
+                    v.Injuries61.Add(new InjuryRecord61 { Kind = _rng.Next(4), HealHoursLeft = 36f, Cause = "падіння під час урагану", Day = _clock.State.Day });
+                }
+            }
+            else
+            {
+                v.Health = Mathf.Max(15f, v.Health - (8f + (float)_rng.NextDouble() * 10f));
+            }
+        }
+
         /// <summary>Plague: many villagers of the nearest settlement fall sick.</summary>
         public bool WrathPlague(Vector3 dir, out string message, out float harm)
         {
@@ -534,6 +623,396 @@ namespace VillageLife.Settlements
             foreach (var kv in _wrathFires) if (kv.Value != null) Destroy(kv.Value.gameObject);
             _wrathFires.Clear();
             WrathState.ClearAll();
+        }
+    }
+
+    /// <summary>Stage 68: Interactive 3D hurricane funnel cloud sweeping across the planet surface for 8.5s, partially breaking buildings along its path and swirling/flinging villagers, animals, and uprooted trees!</summary>
+    public sealed class HurricaneVortexFx68 : MonoBehaviour
+    {
+        sealed class AirborneVillager68
+        {
+            public VillagerData Data;
+            public Vector3 StartDir, LandDir;
+            public float Age, Duration, Angle0, MaxHeight;
+        }
+
+        sealed class AirborneAnimal68
+        {
+            public VillageLife.Animals.AnimalData Data;
+            public Vector3 StartDir, LandDir;
+            public float Age, Duration, Angle0, MaxHeight;
+        }
+
+        sealed class AirborneTree68
+        {
+            public Transform Tf;
+            public Vector3 StartDir, LandDir;
+            public float Age, Duration, Angle0, MaxHeight;
+        }
+
+        SettlementManager _sm;
+        Planet _planet;
+        Vector3 _dir, _travel;
+        float _age, _sweepTimer;
+        const float Duration = 8.5f;
+        const float TravelSpeed = 4.2f;
+        const float FunnelActionRadius = 11.5f;
+        Transform _funnel;
+
+        readonly HashSet<int> _hitBuildings = new HashSet<int>();
+        readonly HashSet<int> _hitVillagers = new HashSet<int>();
+        readonly HashSet<int> _hitAnimals = new HashSet<int>();
+        readonly HashSet<int> _hitTrees = new HashSet<int>();
+
+        readonly List<AirborneVillager68> _airVillagers = new List<AirborneVillager68>();
+        readonly List<AirborneAnimal68> _airAnimals = new List<AirborneAnimal68>();
+        readonly List<AirborneTree68> _airTrees = new List<AirborneTree68>();
+
+        static AssetMesh s_flyingTreeMesh68;
+
+        public void Init(SettlementManager sm, Planet planet, Vector3 dir)
+        {
+            _sm = sm;
+            _planet = planet;
+            _dir = dir.normalized;
+            SphericalMath.TangentBasis(_dir, out var t1, out var t2);
+            float a = Random.Range(0f, Mathf.PI * 2f);
+            _travel = (t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a)).normalized;
+
+            // Aim travel direction toward nearest settlement buildings if one is close by so the hurricane sweeps visibly through the zone
+            if (_sm != null)
+            {
+                var near = _sm.NearestSettlement(_dir, 55f);
+                if (near != null && SphericalMath.ArcDistance(_dir, near.Center, _planet.Data.Radius) > 3.5f)
+                {
+                    Vector3 toCenter = SphericalMath.ProjectTangent(near.Center - _dir, _dir, _travel);
+                    if (toCenter.sqrMagnitude > 1e-4f) _travel = toCenter.normalized;
+                }
+            }
+
+            var b = new MeshBuilder { TwoSided = true };
+            int dark = b.Col(new Color(0.24f, 0.27f, 0.31f, 0.72f), 0.1f);
+            int mist = b.Col(new Color(0.45f, 0.48f, 0.54f, 0.55f), 0.08f);
+            int wood = b.Col(new Color(0.46f, 0.32f, 0.20f), 0.1f);
+            for (int r = 0; r < 6; r++)
+            {
+                float y = r * 2.8f;
+                float rBot = 1.1f + r * 1.15f;
+                float rTop = 1.1f + (r + 1) * 1.25f;
+                b.Cylinder(new Vector3(Mathf.Sin(r * 0.8f) * 0.45f, y, Mathf.Cos(r * 0.8f) * 0.45f), rBot, rTop, 2.95f, 10, (r & 1) == 0 ? dark : mist);
+            }
+            for (int d = 0; d < 12; d++)
+            {
+                float da = d * 0.52f;
+                float dy = 1.5f + (d % 5) * 2.6f;
+                float dr = 2.6f + (d % 5) * 1.1f;
+                b.Box(new Vector3(Mathf.Cos(da) * dr, dy, Mathf.Sin(da) * dr), new Vector3(0.75f, 0.18f, 0.28f), wood);
+            }
+            _funnel = b.Build("HurricaneFunnel68").Spawn("Funnel", transform).transform;
+        }
+
+        static AssetMesh FlyingTreeMesh68()
+        {
+            if (s_flyingTreeMesh68 != null && s_flyingTreeMesh68.Mesh != null) return s_flyingTreeMesh68;
+            var b = new MeshBuilder();
+            int bark = b.Col(new Color(0.42f, 0.27f, 0.15f), 0.1f);
+            int leaf = b.Col(new Color(0.24f, 0.52f, 0.22f), 0.1f);
+            b.Cylinder(new Vector3(0f, -0.8f, 0f), 0.22f, 0.15f, 1.8f, 6, bark);
+            b.Cylinder(new Vector3(0f, 0.7f, 0f), 1.05f, 0.04f, 1.9f, 7, leaf);
+            b.Cylinder(new Vector3(0f, 1.5f, 0f), 0.78f, 0.03f, 1.5f, 7, leaf);
+            s_flyingTreeMesh68 = b.Build("HurricaneFlyingTree68");
+            return s_flyingTreeMesh68;
+        }
+
+        Vector3 PickFlingLandingDir68(Vector3 fromDir, float minDist, float maxDist)
+        {
+            float R = _planet.Data.Radius;
+            SphericalMath.TangentBasis(_dir, out var t1, out var t2);
+            for (int k = 0; k < 8; k++)
+            {
+                float ang = Random.Range(0f, Mathf.PI * 2f);
+                float dist = Random.Range(minDist, maxDist);
+                Vector3 tan = t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang);
+                Vector3 cand = SphericalMath.Rotate(_dir, tan, dist / R).normalized;
+                if (!_planet.Data.IsWater(cand)) return cand;
+            }
+            return fromDir;
+        }
+
+        public void SweepStep68(bool initial, out int brokenBuildings, out int flungVillagers, out int flungAnimals, out int uprootedTrees, out float harm)
+        {
+            brokenBuildings = 0;
+            flungVillagers = 0;
+            flungAnimals = 0;
+            uprootedTrees = 0;
+            harm = 0f;
+            if (_sm == null || _planet == null) return;
+            float R = _planet.Data.Radius;
+            float rad = initial ? FunnelActionRadius * 1.15f : FunnelActionRadius;
+
+            // 1. Buildings in the hurricane's path: break roofs & upper walls (must be reconstructed by builders)
+            foreach (var s in _sm.Settlements)
+            {
+                if (s == null || s.Erased) continue;
+                if (SphericalMath.ArcDistance(s.Center, _dir, R) > rad + s.Radius * 3f + 25f) continue;
+                var rt = _sm.GetRuntime(s.Id);
+                for (int i = 0; i < s.Buildings.Count; i++)
+                {
+                    var b = s.Buildings[i];
+                    if (b == null || _hitBuildings.Contains(b.Id)) continue;
+                    if (SphericalMath.ArcDistance(b.Position, _dir, R) > rad) continue;
+                    _hitBuildings.Add(b.Id);
+                    if (_sm.HurricaneDamageBuilding68(b))
+                    {
+                        brokenBuildings++;
+                        harm += 3.5f;
+                    }
+                }
+
+                // 2. Trees (ResourceType.Wood nodes) in the hurricane's path: uproot, swirl in the funnel, and fling!
+                if (rt != null)
+                {
+                    for (int i = 0; i < rt.Nodes.Count; i++)
+                    {
+                        var n = rt.Nodes[i];
+                        if (n == null || n.Type != ResourceType.Wood || n.Felled || _hitTrees.Contains(n.Id)) continue;
+                        if (SphericalMath.ArcDistance(n.Position, _dir, R) > rad * 0.92f) continue;
+                        _hitTrees.Add(n.Id);
+                        n.Felled = true;
+                        n.Growth = 0f;
+                        n.Amount = Mathf.Min(n.Amount, 6f); // leaves a few scattered logs on the ground
+                        uprootedTrees++;
+                        if (_airTrees.Count < 18)
+                        {
+                            var go = FlyingTreeMesh68().Spawn("FlungTree68", null);
+                            _airTrees.Add(new AirborneTree68
+                            {
+                                Tf = go.transform,
+                                StartDir = n.Position.normalized,
+                                LandDir = PickFlingLandingDir68(n.Position.normalized, 10f, 19f),
+                                Duration = Random.Range(1.15f, 1.75f),
+                                Angle0 = Random.Range(0f, Mathf.PI * 2f),
+                                MaxHeight = Random.Range(4.5f, 8.5f)
+                            });
+                        }
+                    }
+                }
+            }
+
+            // 3. Villagers in the hurricane's path: swirl in the vortex and fling 8..16m away!
+            var vList = _sm.Villagers;
+            for (int i = 0; i < vList.Count; i++)
+            {
+                var v = vList[i];
+                if (v == null || !v.Alive || v.Possessed || v.InArms || v.Carried || _hitVillagers.Contains(v.Id)) continue;
+                if (SphericalMath.ArcDistance(v.Position, _dir, R) > rad) continue;
+                _hitVillagers.Add(v.Id);
+                v.Carried = true;
+                v.Mounted67 = false;
+                var view = _sm.GetView(v.Id);
+                if (view != null) view.CarryWorldPosition = _planet.ApproxSurfacePoint(v.Position);
+                _airVillagers.Add(new AirborneVillager68
+                {
+                    Data = v,
+                    StartDir = v.Position.normalized,
+                    LandDir = PickFlingLandingDir68(v.Position.normalized, 8.5f, 16.5f),
+                    Duration = Random.Range(1.10f, 1.65f),
+                    Angle0 = Random.Range(0f, Mathf.PI * 2f),
+                    MaxHeight = Random.Range(3.8f, 6.8f)
+                });
+                flungVillagers++;
+                harm += 4f;
+            }
+
+            // 4. Animals in the hurricane's path: swirl in the vortex and fling 9..17m away!
+            var am = VillageLife.Animals.AnimalManager.Instance;
+            if (am != null)
+            {
+                var aList = am.Animals;
+                for (int i = 0; i < aList.Count; i++)
+                {
+                    var a = aList[i];
+                    if (a == null || !a.Alive || a.Id == am.PossessedAnimalId48 || _hitAnimals.Contains(a.Id)) continue;
+                    if (SphericalMath.ArcDistance(a.Position, _dir, R) > rad) continue;
+                    _hitAnimals.Add(a.Id);
+                    _airAnimals.Add(new AirborneAnimal68
+                    {
+                        Data = a,
+                        StartDir = a.Position.normalized,
+                        LandDir = PickFlingLandingDir68(a.Position.normalized, 9f, 17f),
+                        Duration = Random.Range(1.10f, 1.60f),
+                        Angle0 = Random.Range(0f, Mathf.PI * 2f),
+                        MaxHeight = Random.Range(3.5f, 6.5f)
+                    });
+                    flungAnimals++;
+                }
+            }
+        }
+
+        Vector3 EvaluateSwirlWorldPos68(Vector3 startDir, Vector3 landDir, float t01, float angle0, float maxHeight)
+        {
+            float R = _planet.Data.Radius;
+            SphericalMath.TangentBasis(_dir, out var t1, out var t2);
+            // First 55% of trajectory: spiral tightly around the moving funnel while rising; last 45%: flung outward to LandDir!
+            Vector3 baseDir;
+            if (t01 < 0.55f)
+            {
+                float s = t01 / 0.55f;
+                float ang = angle0 + s * Mathf.PI * 3.2f;
+                float swirlR = Mathf.Lerp(2.2f, 4.8f, s);
+                Vector3 ringDir = SphericalMath.Rotate(_dir, (t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang)).normalized, swirlR / R).normalized;
+                baseDir = Vector3.Slerp(startDir, ringDir, Mathf.SmoothStep(0f, 1f, s)).normalized;
+            }
+            else
+            {
+                float s = (t01 - 0.55f) / 0.45f;
+                float ang = angle0 + Mathf.PI * 3.2f + s * Mathf.PI * 1.4f;
+                Vector3 ringDir = SphericalMath.Rotate(_dir, (t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang)).normalized, 4.8f / R).normalized;
+                baseDir = Vector3.Slerp(ringDir, landDir, Mathf.SmoothStep(0f, 1f, s)).normalized;
+            }
+            Vector3 ground = _planet.TryGetGround(baseDir, out var gp, out _) ? gp : _planet.ApproxSurfacePoint(baseDir);
+            float h = Mathf.Sin(t01 * Mathf.PI) * maxHeight;
+            return ground + baseDir * h;
+        }
+
+        void UpdateAirborne68(float dt)
+        {
+            // Villagers
+            for (int i = _airVillagers.Count - 1; i >= 0; i--)
+            {
+                var av = _airVillagers[i];
+                if (av.Data == null || !av.Data.Alive)
+                {
+                    if (av.Data != null) av.Data.Carried = false;
+                    _airVillagers.RemoveAt(i);
+                    continue;
+                }
+                av.Age += dt;
+                float t01 = Mathf.Clamp01(av.Age / Mathf.Max(0.1f, av.Duration));
+                Vector3 wp = EvaluateSwirlWorldPos68(av.StartDir, av.LandDir, t01, av.Angle0, av.MaxHeight);
+                Vector3 curDir = _planet.DirectionOf(wp);
+                if (!_planet.Data.IsWater(curDir))
+                {
+                    av.Data.PreviousPosition = curDir;
+                    av.Data.Position = curDir;
+                }
+                var view = _sm != null ? _sm.GetView(av.Data.Id) : null;
+                if (view != null)
+                {
+                    view.CarryWorldPosition = wp;
+                    view.transform.Rotate(0f, 540f * dt, 0f, Space.Self);
+                }
+                if (av.Age >= av.Duration)
+                {
+                    _sm?.HurricaneLandVillager68(av.Data, av.LandDir);
+                    _airVillagers.RemoveAt(i);
+                }
+            }
+
+            // Animals
+            var am = VillageLife.Animals.AnimalManager.Instance;
+            for (int i = _airAnimals.Count - 1; i >= 0; i--)
+            {
+                var aa = _airAnimals[i];
+                if (aa.Data == null || !aa.Data.Alive)
+                {
+                    _airAnimals.RemoveAt(i);
+                    continue;
+                }
+                aa.Age += dt;
+                float t01 = Mathf.Clamp01(aa.Age / Mathf.Max(0.1f, aa.Duration));
+                Vector3 wp = EvaluateSwirlWorldPos68(aa.StartDir, aa.LandDir, t01, aa.Angle0, aa.MaxHeight);
+                Vector3 curDir = _planet.DirectionOf(wp);
+                if (!_planet.Data.IsWater(curDir))
+                {
+                    aa.Data.PreviousPosition = curDir;
+                    aa.Data.Position = curDir;
+                    aa.Data.Destination = curDir;
+                }
+                var aView = am != null ? am.GetView(aa.Data.Id) : null;
+                if (aView != null)
+                {
+                    aView.transform.position = wp;
+                    aView.transform.Rotate(0f, 520f * dt, 0f, Space.Self);
+                }
+                if (aa.Age >= aa.Duration)
+                {
+                    if (!_planet.Data.IsWater(aa.LandDir))
+                    {
+                        aa.Data.PreviousPosition = aa.LandDir;
+                        aa.Data.Position = aa.LandDir;
+                        aa.Data.Destination = aa.LandDir;
+                    }
+                    // Animals also take fall damage and occasionally die from the fall
+                    if (Random.value < 0.14f && am != null)
+                        am.Kill(aa.Data, "падіння після урагану");
+                    else
+                        aa.Data.Health = Mathf.Max(5f, aa.Data.Health - aa.Data.Info.MaxHealth * Random.Range(0.22f, 0.48f));
+                    _airAnimals.RemoveAt(i);
+                }
+            }
+
+            // Uprooted trees
+            for (int i = _airTrees.Count - 1; i >= 0; i--)
+            {
+                var at = _airTrees[i];
+                if (at.Tf == null) { _airTrees.RemoveAt(i); continue; }
+                at.Age += dt;
+                float t01 = Mathf.Clamp01(at.Age / Mathf.Max(0.1f, at.Duration));
+                Vector3 wp = EvaluateSwirlWorldPos68(at.StartDir, at.LandDir, t01, at.Angle0, at.MaxHeight);
+                Vector3 up = _planet.DirectionOf(wp);
+                at.Tf.position = wp;
+                at.Tf.rotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(at.Age * 320f, at.Age * 480f, at.Age * 210f);
+                if (t01 > 0.8f) at.Tf.localScale = Vector3.one * Mathf.Clamp01((1f - t01) / 0.2f);
+                if (at.Age >= at.Duration)
+                {
+                    Destroy(at.Tf.gameObject);
+                    _airTrees.RemoveAt(i);
+                }
+            }
+        }
+
+        void OnDestroy()
+        {
+            for (int i = 0; i < _airVillagers.Count; i++)
+            {
+                var av = _airVillagers[i];
+                if (av.Data != null && av.Data.Alive) _sm?.HurricaneLandVillager68(av.Data, av.LandDir);
+            }
+            _airVillagers.Clear();
+            for (int i = 0; i < _airTrees.Count; i++)
+                if (_airTrees[i].Tf != null) Destroy(_airTrees[i].Tf.gameObject);
+            _airTrees.Clear();
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            _age += dt;
+            if (_planet == null) { Destroy(gameObject); return; }
+            if (_age < Duration)
+            {
+                _dir = SphericalMath.Rotate(_dir, _travel, TravelSpeed * dt / _planet.Data.Radius).normalized;
+                SphericalMath.TangentBasis(_dir, out var t1, out var t2);
+                _travel = SphericalMath.ProjectTangent(_travel, _dir, t1).normalized;
+                if (_planet.TryGetGround(_dir, out var g, out _))
+                    transform.SetPositionAndRotation(g, Quaternion.FromToRotation(Vector3.up, _dir));
+                _sweepTimer -= dt;
+                if (_sweepTimer <= 0f)
+                {
+                    _sweepTimer = 0.22f;
+                    SweepStep68(false, out _, out _, out _, out _, out _);
+                }
+            }
+            UpdateAirborne68(dt);
+            float fade = _age < 0.7f ? _age / 0.7f : (_age > Duration - 1.2f ? Mathf.Clamp01((Duration - _age) / 1.2f) : 1f);
+            if (_funnel != null)
+            {
+                _funnel.Rotate(0f, 440f * dt, 0f, Space.Self);
+                _funnel.localScale = Vector3.one * Mathf.Clamp01(fade);
+            }
+            if (_age >= Duration && _airVillagers.Count == 0 && _airAnimals.Count == 0 && _airTrees.Count == 0)
+                Destroy(gameObject);
         }
     }
 }

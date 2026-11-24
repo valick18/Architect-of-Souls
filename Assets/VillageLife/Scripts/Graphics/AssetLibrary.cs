@@ -141,19 +141,45 @@ namespace VillageLife.Graphics
             return b.Build("Cactus" + v);
         });
 
-        public static AssetMesh Cloud(int v) => Cached("cloud" + v, () =>
+        public static AssetMesh Cloud(int v) => Cached("cloud67_" + v, () =>
         {
+            // Stage 67: sculpted multi-layered fluffy cumulus clouds (warm sunlit ivory crown, soft pearl-white body, gentle sky-blue underside)
             var b = new MeshBuilder();
-            var rng = new System.Random(500 + v);
-            int a = b.Col(new Color(0.98f, 0.98f, 1f), 0f), c = b.Col(new Color(0.88f, 0.90f, 0.95f), 0f);
-            int puffs = 4 + v;
-            for (int i = 0; i < puffs; i++)
+            var rng = new System.Random(567 + v * 31);
+            int topSun = b.Col(new Color(1.0f, 0.99f, 0.96f), 0.0f, 0.14f);
+            int midWhite = b.Col(new Color(0.95f, 0.96f, 0.99f), 0.0f, 0.06f);
+            int underSoft = b.Col(new Color(0.83f, 0.87f, 0.94f), 0.0f);
+
+            // Flat billowing base shelf
+            int basePuffs = 5 + (v % 3);
+            for (int i = 0; i < basePuffs; i++)
             {
-                float x = (i - puffs * 0.5f) * 2.4f + (float)rng.NextDouble();
-                float r = 2.2f + (float)rng.NextDouble() * 1.6f;
-                b.Blob(new Vector3(x, (float)rng.NextDouble() * 0.8f, (float)rng.NextDouble() * 2f - 1f), new Vector3(r, r * 0.65f, r), 1, 0.15f, 600 + v * 10 + i, a, c, 0.3f, -0.35f);
+                float t = basePuffs > 1 ? (i / (float)(basePuffs - 1) - 0.5f) : 0f;
+                float x = t * (6.2f + v * 0.6f) + ((float)rng.NextDouble() - 0.5f) * 1.1f;
+                float z = ((float)rng.NextDouble() - 0.5f) * 2.6f;
+                float rx = 2.0f + (1f - Mathf.Abs(t) * 0.55f) * 1.6f;
+                float ry = 0.85f + (float)rng.NextDouble() * 0.45f;
+                float rz = 1.7f + (float)rng.NextDouble() * 1.1f;
+                b.Blob(new Vector3(x, -0.25f, z), new Vector3(rx, ry, rz), 1, 0.14f, 610 + v * 17 + i, underSoft, midWhite, 0.45f, -0.35f, midWhite);
             }
-            return b.Build("Cloud" + v);
+            // Rising cumulus domes in the middle
+            int crownPuffs = 3 + (v % 2);
+            for (int i = 0; i < crownPuffs; i++)
+            {
+                float t = crownPuffs > 1 ? (i / (float)(crownPuffs - 1) - 0.5f) : 0f;
+                float x = t * 3.8f + ((float)rng.NextDouble() - 0.5f) * 0.9f;
+                float z = ((float)rng.NextDouble() - 0.5f) * 1.4f;
+                float r = 1.8f + (1f - Mathf.Abs(t)) * 1.25f + (float)rng.NextDouble() * 0.5f;
+                float y = 0.55f + (1f - Mathf.Abs(t)) * 0.95f;
+                b.Blob(new Vector3(x, y, z), new Vector3(r * 1.05f, r * 0.78f, r * 0.95f), 2, 0.12f, 710 + v * 23 + i, midWhite, topSun, 0.55f, -0.4f, topSun);
+            }
+            // Delicate trailing wisps at edges
+            for (int side = -1; side <= 1; side += 2)
+            {
+                b.Blob(new Vector3(side * (4.6f + v * 0.35f), -0.1f, ((float)rng.NextDouble() - 0.5f) * 1.8f),
+                       new Vector3(1.5f, 0.55f, 1.1f), 1, 0.16f, 810 + v * 11 + side, midWhite, underSoft, 0.4f, -0.3f, topSun);
+            }
+            return b.BuildSmooth("Cloud67_" + v, 0.02f, 95f);
         });
 
         // ---------- scenery (merged into one mesh per settlement) ----------
@@ -212,6 +238,146 @@ namespace VillageLife.Graphics
                 float h = 0.8f + (float)rng.NextDouble() * 0.6f;
                 b.TriDouble(root + new Vector3(-0.03f, 0f, 0f), root + new Vector3(0.03f, 0f, 0f), root + new Vector3(0.05f, h, 0f), col);
                 if (i % 2 == 0) b.Cylinder(root + new Vector3(0.04f, h * 0.75f, 0f), 0.04f, 0.04f, 0.2f, 4, head);
+            }
+        }
+
+        // ---------- Stage 67: 8 rich new biome plants (lavender, sunflowers, ferns, poppies/daisies, wild rose bush, desert agave, mountain heather, lakeside water lily) ----------
+
+        public static void AddLavender67(MeshBuilder b, System.Random rng)
+        {
+            int stem = b.Col(new Color(0.38f, 0.56f, 0.34f));
+            int lav = b.Col(new Color(0.58f, 0.36f, 0.86f), 0.15f);
+            int lavHi = b.Col(new Color(0.74f, 0.56f, 0.96f), 0.15f);
+            for (int i = 0; i < 7; i++)
+            {
+                float a = i * 0.9f + (float)rng.NextDouble() * 0.4f;
+                float r = 0.06f + (float)rng.NextDouble() * 0.26f;
+                float h = 0.42f + (float)rng.NextDouble() * 0.28f;
+                Vector3 p = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                Vector3 tip = p + new Vector3(Mathf.Cos(a) * 0.09f, h, Mathf.Sin(a) * 0.09f);
+                b.Beam(p, tip, 0.014f, 3, stem);
+                b.Cylinder(Vector3.Lerp(p, tip, 0.62f), 0.042f, 0.015f, h * 0.44f, 5, i % 2 == 0 ? lav : lavHi);
+            }
+        }
+
+        public static void AddSunflower67(MeshBuilder b, System.Random rng)
+        {
+            int stem = b.Col(new Color(0.32f, 0.58f, 0.22f));
+            int petal = b.Col(new Color(0.99f, 0.80f, 0.10f), 0.15f);
+            int seed = b.Col(new Color(0.24f, 0.16f, 0.08f));
+            int count = 2 + rng.Next(2);
+            for (int k = 0; k < count; k++)
+            {
+                Vector3 baseP = new Vector3((k - 0.5f) * 0.32f, 0f, ((float)rng.NextDouble() - 0.5f) * 0.25f);
+                float h = 0.95f + (float)rng.NextDouble() * 0.45f;
+                Vector3 head = baseP + new Vector3(0.05f, h, 0.05f);
+                b.Beam(baseP, head, 0.028f, 4, stem);
+                b.Ellipsoid(head, new Vector3(0.11f, 0.11f, 0.05f), 2, 6, seed);
+                for (int p = 0; p < 8; p++)
+                {
+                    float a = p * Mathf.PI * 0.25f;
+                    Vector3 dir = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0.02f);
+                    b.TriDouble(head, head + dir * 0.24f + new Vector3(-dir.y, dir.x, 0f) * 0.05f, head + dir * 0.24f - new Vector3(-dir.y, dir.x, 0f) * 0.05f, petal);
+                }
+            }
+        }
+
+        public static void AddFern67(MeshBuilder b, System.Random rng)
+        {
+            int frondA = b.Col(new Color(0.18f, 0.48f, 0.18f));
+            int frondB = b.Col(new Color(0.28f, 0.62f, 0.24f));
+            int fronds = 7 + rng.Next(3);
+            for (int i = 0; i < fronds; i++)
+            {
+                float a = i * Mathf.PI * 2f / fronds + (float)rng.NextDouble() * 0.25f;
+                float len = 0.55f + (float)rng.NextDouble() * 0.32f;
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Vector3 side = new Vector3(-dir.z, 0f, dir.x) * 0.14f;
+                Vector3 mid = dir * (len * 0.55f) + Vector3.up * (len * 0.48f);
+                Vector3 tip = dir * len + Vector3.up * (len * 0.18f);
+                int c = i % 2 == 0 ? frondA : frondB;
+                b.TriDouble(Vector3.zero, mid - side, mid + side, c);
+                b.TriDouble(mid - side * 0.8f, mid + side * 0.8f, tip, c);
+            }
+        }
+
+        public static void AddPoppyDaisy67(MeshBuilder b, System.Random rng)
+        {
+            int stem = b.Col(new Color(0.36f, 0.60f, 0.24f));
+            bool poppy = rng.Next(2) == 0;
+            int petal = b.Col(poppy ? new Color(0.92f, 0.16f, 0.14f) : new Color(0.98f, 0.98f, 0.96f), 0.15f);
+            int center = b.Col(poppy ? new Color(0.12f, 0.10f, 0.10f) : new Color(0.98f, 0.78f, 0.14f));
+            for (int k = 0; k < 5; k++)
+            {
+                float a = k * 1.25f + (float)rng.NextDouble() * 0.4f;
+                float r = 0.08f + (float)rng.NextDouble() * 0.30f;
+                float h = 0.32f + (float)rng.NextDouble() * 0.24f;
+                Vector3 p = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                Vector3 top = p + Vector3.up * h;
+                b.Beam(p, top, 0.012f, 3, stem);
+                for (int i = 0; i < 5; i++)
+                {
+                    float pa = i * Mathf.PI * 0.4f;
+                    b.TriDouble(top, top + new Vector3(Mathf.Cos(pa), 0.08f, Mathf.Sin(pa)) * 0.11f, top + new Vector3(Mathf.Cos(pa + 0.65f), 0.08f, Mathf.Sin(pa + 0.65f)) * 0.11f, petal);
+                }
+                b.Octa(top + Vector3.up * 0.02f, 0.032f, center);
+            }
+        }
+
+        public static void AddRoseBush67(MeshBuilder b, System.Random rng)
+        {
+            int leafA = b.Col(new Color(0.22f, 0.50f, 0.20f));
+            int leafB = b.Col(new Color(0.30f, 0.60f, 0.24f));
+            int rose = b.Col(rng.Next(2) == 0 ? new Color(0.92f, 0.20f, 0.36f) : new Color(0.98f, 0.58f, 0.72f), 0.25f);
+            b.Blob(new Vector3(0f, 0.34f, 0f), new Vector3(0.52f, 0.38f, 0.48f), 1, 0.24f, rng.Next(900), leafA, leafB, 0.4f, -0.5f);
+            for (int i = 0; i < 7; i++)
+            {
+                float a = i * 0.9f;
+                b.Octa(new Vector3(Mathf.Cos(a) * 0.44f, 0.30f + (i % 3) * 0.12f, Mathf.Sin(a) * 0.42f), 0.065f, rose);
+            }
+        }
+
+        public static void AddAgave67(MeshBuilder b, System.Random rng)
+        {
+            int agaveA = b.Col(new Color(0.34f, 0.58f, 0.46f));
+            int agaveB = b.Col(new Color(0.46f, 0.68f, 0.52f));
+            int spine = b.Col(new Color(0.92f, 0.74f, 0.32f));
+            for (int i = 0; i < 9; i++)
+            {
+                float a = i * Mathf.PI * 2f / 9f;
+                float tilt = (i % 2 == 0) ? 0.42f : 0.68f;
+                Vector3 dir = new Vector3(Mathf.Cos(a), tilt, Mathf.Sin(a)).normalized;
+                Vector3 side = new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a)) * 0.09f;
+                b.TriDouble(-side, side, dir * (0.55f + (i % 3) * 0.12f), i % 2 == 0 ? agaveA : agaveB);
+            }
+            if (rng.Next(3) == 0) b.Cylinder(Vector3.zero, 0.03f, 0.015f, 0.95f, 4, spine);
+        }
+
+        public static void AddMountainHeather67(MeshBuilder b, System.Random rng)
+        {
+            // Stage 68: tiny delicate grass & wildflower tuft (ZERO rock blob base so it never looks like weird stones!)
+            int leaf = b.Col(new Color(0.28f, 0.48f, 0.24f));
+            int lilac = b.Col(new Color(0.72f, 0.52f, 0.78f));
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * 1.57f + (float)rng.NextDouble() * 0.5f;
+                float h = 0.14f + (float)rng.NextDouble() * 0.10f;
+                Vector3 dir = new Vector3(Mathf.Cos(a) * 0.08f, h, Mathf.Sin(a) * 0.08f);
+                Vector3 side = new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a)) * 0.025f;
+                b.TriDouble(-side, side, dir, leaf);
+                if ((i & 1) == 0) b.Octa(dir, 0.024f, lilac);
+            }
+        }
+
+        public static void AddWaterLily67(MeshBuilder b, System.Random rng)
+        {
+            int pad = b.Col(new Color(0.24f, 0.58f, 0.26f), 0.2f);
+            int bloom = b.Col(rng.Next(2) == 0 ? new Color(0.99f, 0.72f, 0.84f) : new Color(0.99f, 0.98f, 0.94f), 0.2f);
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 p = new Vector3((i - 1) * 0.32f, 0.04f, ((i % 2) - 0.5f) * 0.28f);
+                b.Cylinder(p, 0.18f, 0.18f, 0.025f, 7, pad);
+                if (i == 1) b.Octa(p + Vector3.up * 0.07f, 0.075f, bloom);
             }
         }
     }

@@ -239,7 +239,8 @@ namespace VillageLife.Settlements
             _brain.OrderMove(v, rt, a);
         }
 
-        bool MarketWanted34(SettlementRuntime rt) => rt.Population >= 12 && (TechTree.Has(rt.Data, TechId.Currency) || rt.Population >= 20);
+        // Stage 68: Fairs (ярмарки) strictly require the Currency/Trade technology — never spawn in primitive Tech-1 tribes!
+        bool MarketWanted34(SettlementRuntime rt) => rt.Population >= 12 && TechTree.Has(rt.Data, TechId.Currency);
 
         Vector3 StallPoint34(SettlementRuntime rt, int i, float fwd, float side)
         {
@@ -276,7 +277,15 @@ namespace VillageLife.Settlements
             {
                 if (!MarketWanted34(rt)) return;
                 float inner = Mathf.Max(6f, (s.PlazaLevel > 0 ? PlazaRadius(rt, s.PlazaLevel) : 0f) + 3f);
-                if (!FindFreeSpot(rt, inner, Mathf.Max(inner + 5f, rt.Radius * 0.6f), 6.5f, out var spot)) return;   // Stage 40: four stalls need 6.5 units, not 4.5
+                // Stage 68: never place the fair/market right beside or under a cemetery!
+                float Rp = _planet.Data.Radius;
+                bool AwayFromYards(Vector3 cand)
+                {
+                    for (int y = 0; y < YardCount(s); y++)
+                        if (SphericalMath.ArcDistance(cand, YardCenter(s, y), Rp) < YardRadius(s, y) + 10f) return false;
+                    return true;
+                }
+                if (!FindFreeSpot(rt, inner, Mathf.Max(inner + 5f, rt.Radius * 0.6f), 6.5f, out var spot, AwayFromYards)) return;   // Stage 40 + 68
                 s.Market34 = spot.normalized;
                 s.MarketStalls34 = rt.Population >= 30 ? 4 : 3;
                 s.MarketBuilt34 = 0f;
@@ -401,6 +410,14 @@ namespace VillageLife.Settlements
                 if (SphericalMath.ArcDistance(d, rt.Camp, R) < 5f) continue;
                 if (s.PlazaLevel > 0 && SphericalMath.ArcDistance(d, s.Center, R) < PlazaRadius(rt, s.PlazaLevel) + 1.5f) continue;
                 if (s.Market34.sqrMagnitude > 0.5f && SphericalMath.ArcDistance(d, s.Market34, R) < 7f) continue;
+                // Stage 68: never plant a tree inside or right next to a memorial statue!
+                if (s.Statues != null)
+                {
+                    bool nearStatue = false;
+                    for (int si = 0; si < s.Statues.Count; si++)
+                        if (s.Statues[si] != null && SphericalMath.ArcDistance(d, s.Statues[si].Position, R) < 4.2f) { nearStatue = true; break; }
+                    if (nearStatue) continue;
+                }
                 bool free = true;
                 foreach (var b in s.Buildings)
                 {

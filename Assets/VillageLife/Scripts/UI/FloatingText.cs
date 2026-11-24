@@ -37,7 +37,7 @@ namespace VillageLife.UI
 
         void OnGUI()
         {
-            if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
+            if (VillageLife.UI.MainMenuPanel.IsBlocking || VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife) return;   // Stage 13, 58
             GUI.depth = 15;
             if (Event.current.type != EventType.Repaint || _items.Count == 0) return;
             var cam = UnityEngine.Camera.main;
@@ -60,13 +60,14 @@ namespace VillageLife.UI
                 if (UiBlocker.IsGuiPointOverUi(g)) continue;
                 _style.fontSize = Mathf.RoundToInt(it.Size * (k < 0.15f ? 1f + (0.15f - k) * 3f : 1f));
                 // Stage 13: texts never pile up on each other or on the speech bubbles
-                Vector2 size = UiStyles.Measure(_style, it.Text);
+                string txt = Loc.Tr(it.Text);
+                Vector2 size = UiStyles.Measure(_style, txt);
                 var r = new Rect(g.x - size.x * 0.5f - 3f, g.y - size.y * 0.5f, size.x + 6f, size.y);
                 if (!ScreenLabelLayout.TryPlace(ref r, size.y + 2f, 4)) continue;
                 GUI.color = new Color(0f, 0f, 0f, 0.6f * (1f - k));
-                GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), it.Text, _style);
+                GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), txt, _style);
                 GUI.color = new Color(it.Color.r, it.Color.g, it.Color.b, 1f - k * k);
-                GUI.Label(r, it.Text, _style);
+                GUI.Label(r, txt, _style);
             }
             GUI.color = old;
         }

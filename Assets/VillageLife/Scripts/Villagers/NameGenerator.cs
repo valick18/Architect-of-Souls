@@ -33,13 +33,13 @@ namespace VillageLife.Villagers
             var pool = g == Gender.Male ? Male : Female;
             for (int attempt = 0; attempt < 200; attempt++)
             {
-                first = pool[_rng.Next(pool.Length)];
-                family = Family[_rng.Next(Family.Length)];
+                first = VillageLife.Core.Loc.Tr(pool[_rng.Next(pool.Length)]);
+                family = VillageLife.Core.Loc.Tr(Family[_rng.Next(Family.Length)]);
                 if (_usedPeople.Add(first + " " + family)) return;
             }
-            first = pool[_rng.Next(pool.Length)];
+            first = VillageLife.Core.Loc.Tr(pool[_rng.Next(pool.Length)]);
             int n = 2;
-            do { family = Family[_rng.Next(Family.Length)] + " " + n++; } while (!_usedPeople.Add(first + " " + family));
+            do { family = VillageLife.Core.Loc.Tr(Family[_rng.Next(Family.Length)]) + " " + n++; } while (!_usedPeople.Add(first + " " + family));
         }
 
         /// <summary>First name for a child of the given family, unique as a full name.</summary>
@@ -48,12 +48,12 @@ namespace VillageLife.Villagers
             var pool = g == Gender.Male ? Male : Female;
             for (int attempt = 0; attempt < 100; attempt++)
             {
-                string first = pool[_rng.Next(pool.Length)];
+                string first = VillageLife.Core.Loc.Tr(pool[_rng.Next(pool.Length)]);
                 if (_usedPeople.Add(first + " " + family)) return first;
             }
             int n = 2;
             string name;
-            do { name = pool[_rng.Next(pool.Length)] + " " + n++; } while (!_usedPeople.Add(name + " " + family));
+            do { name = VillageLife.Core.Loc.Tr(pool[_rng.Next(pool.Length)]) + " " + n++; } while (!_usedPeople.Add(name + " " + family));
             return name;
         }
 
@@ -61,12 +61,12 @@ namespace VillageLife.Villagers
         {
             for (int attempt = 0; attempt < 50; attempt++)
             {
-                string p = Places[_rng.Next(Places.Length)];
+                string p = VillageLife.Core.Loc.Tr(Places[_rng.Next(Places.Length)]);
                 if (_usedPlaces.Add(p)) return p;
             }
             int n = 2;
             string name;
-            do { name = Places[_rng.Next(Places.Length)] + "-" + n++; } while (!_usedPlaces.Add(name));
+            do { name = VillageLife.Core.Loc.Tr(Places[_rng.Next(Places.Length)]) + "-" + n++; } while (!_usedPlaces.Add(name));
             return name;
         }
     }

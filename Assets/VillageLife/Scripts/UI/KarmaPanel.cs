@@ -198,9 +198,27 @@ namespace VillageLife.UI
             text.style.width = _colWidth - 18f - 12f - 3f - 62f;   // Stage 31: the portrait is 54 px now   // Fix pack (UI): minus the 3 px marker border
             var home = _settlements.GetSettlement(v.SettlementId);
             text.Add(UiToolkitRoot.Label(v.FullName + " · " + Mathf.FloorToInt(v.AgeYears) + " р." + (home != null ? " · «" + home.Name + "»" : ""), 14, null, true));
-            text.Add(UiToolkitRoot.Label("Добрих справ: " + v.GoodDeeds + " · провин: " + v.Misdeeds + (v.Verdict != 0 ? " · чекає вироку" : ""), 12, UiToolkitRoot.TextDim));
-            string last = good ? v.LastGoodDeed : v.LastMisdeed;
-            if (!string.IsNullOrEmpty(last)) text.Add(UiToolkitRoot.Label((good ? "Останнє: " : "Остання провина: ") + last, 12, good ? new Color(0.7f, 0.9f, 0.7f) : new Color(1f, 0.7f, 0.6f)));
+            string repentTag = !good && v.Misdeeds > 0
+                ? (v.Repented67 ? (v.Gender == Gender.Female ? " · Розкаялася ✓" : " · Розкаявся ✓")
+                                : (v.Gender == Gender.Female ? " · Не розкаялася" : " · Не розкаявся"))
+                : "";
+            text.Add(UiToolkitRoot.Label("Добрих справ: " + v.GoodDeeds + " · провин: " + v.Misdeeds + repentTag + (v.Verdict != 0 ? " · чекає вироку" : ""), 12,
+                !good && v.Repented67 ? new Color(0.65f, 0.92f, 0.65f) : UiToolkitRoot.TextDim));
+            // Stage 67: show exact list of recent sins (including murders & victims!) or good deeds
+            var log = good ? v.GoodLog67 : v.SinLog67;
+            if (log != null && log.Count > 0)
+            {
+                int start = Mathf.Max(0, log.Count - 3);
+                string joined = "";
+                for (int li = log.Count - 1; li >= start; li--)
+                    joined += (joined.Length > 0 ? "\n" : "") + "• " + log[li];
+                text.Add(UiToolkitRoot.Label(joined, 11, good ? new Color(0.72f, 0.92f, 0.72f) : new Color(1f, 0.72f, 0.62f)));
+            }
+            else
+            {
+                string last = good ? v.LastGoodDeed : v.LastMisdeed;
+                if (!string.IsNullOrEmpty(last)) text.Add(UiToolkitRoot.Label((good ? "Останнє: " : "Остання провина: ") + last, 12, good ? new Color(0.7f, 0.9f, 0.7f) : new Color(1f, 0.7f, 0.6f)));
+            }
             head.Add(text);
             box.Add(head);
             // Fix pack 4: the god's tools sit in a grid of equal buttons (2 or 3 per line, wrapping to a second line), each
@@ -280,8 +298,8 @@ namespace VillageLife.UI
             UiStyles.Ensure();
             UiScale.Apply();
             var v = _interaction.RelocateTarget;
-            string text = (_interaction.RelocateFound ? "Нове поселення: " : "Переселення: ") + (v != null ? v.FullName : "") +
-                          " — клацніть на землі. ПКМ або Esc — скасувати";
+            string text = Loc.Tr((_interaction.RelocateFound ? "Нове поселення: " : "Переселення: ") + (v != null ? v.FullName : "") +
+                          " — клацніть на землі. ПКМ або Esc — скасувати");
             // Fix pack (UI): as wide as its text (a fixed 660 px box cut a long name, the label wrapped out of the box)
             float tw = Mathf.Min(UiScale.VirtualWidth - 40f, Mathf.Max(360f, UiStyles.TopInfo.CalcSize(new GUIContent(text)).x + 30f));
             var r = new Rect(UiScale.VirtualWidth * 0.5f - tw * 0.5f, 60f, tw, 34f);

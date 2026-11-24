@@ -329,8 +329,8 @@ namespace VillageLife.Audio
             float rain = _raining ? 1f : 0f;
 
             float k = MathUtil.Damp(AmbientSharpness, dt);
-            // Stage 54: during Universe Creation & Main Menu, mute earthly birds/wind/water and play serene cosmic ambience!
-            bool cosmicMode = VillageLife.UI.UniversePanel.Active || VillageLife.UI.MainMenuPanel.IsBlocking;
+            // Stage 54 + 55: during Universe Creation, Main Menu, or Heaven/Hell, mute earthly birds/water and play serene cosmic ambience!
+            bool cosmicMode = VillageLife.UI.UniversePanel.Active || VillageLife.UI.MainMenuPanel.IsBlocking || VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife;
             if (cosmicMode)
             {
                 Mix(_wind, ref _vWind, 0f, k);

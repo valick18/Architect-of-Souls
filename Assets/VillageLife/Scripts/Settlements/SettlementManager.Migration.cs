@@ -47,22 +47,25 @@ namespace VillageLife.Settlements
 
         void TryMigrate(SettlementRuntime rt)
         {
-            if (rt.Population < 4 || _rng.NextDouble() > 0.4) return;
+            // Stage 65: Less frequent voluntary migration, never draining tiny villages (< 7 people), with per-villager 12-day cooldown!
+            if (rt.Population < 7 || _rng.NextDouble() > 0.14) return;
+            int today = _clock != null ? _clock.State.Day : 0;
             float R = _planet.Data.Radius;
             VillagerData who = null;
             SettlementRuntime best = null;
-            float bestScore = 0f;   // Stage 30: the bar depends on the target (see below)
+            float bestScore = 0f;
             string why = null;
             float food = rt.Stock.Food / Mathf.Max(1, rt.Population);
+            bool overcrowded = rt.Population > rt.Data.Beds + 2;
             foreach (var v in rt.Residents)
             {
                 if (!v.Alive || HeadOf(rt, v) != v || v.Possessed || v.Carried || v.CampaignId != 0 || v.Undertaker || v.Verdict != 0 || rt.Data.LeaderId == v.Id) continue;
+                if (today - v.LastMigrationDay65 < 12) continue;
                 var spouse = rt.GetVillager(v.SpouseId);
                 bool homeless = rt.GetBuilding(v.HomeBuildingId) == null && !HasFamilyProject(rt, v);
-                float push = Mathf.Clamp01((55f - v.Happiness) / 55f) + (homeless ? 0.25f : 0f) + (food < 1f ? 0.25f : 0f) + (v.Misdeeds >= 4 ? 0.2f : 0f);
-                // Stage 30: young grown-ups go to a young village gladly (they used to need to be unhappy first)
+                float push = Mathf.Clamp01((48f - v.Happiness) / 48f) + (homeless ? 0.30f : 0f) + (food < 1f ? 0.25f : 0f);
                 bool young = IsYoungAdult(v, SpeciesRegistry.Get(v.SpeciesId));
-                if (push < 0.2f && !young) continue;   // content people stay
+                if (push < 0.30f && !(young && overcrowded)) continue;   // content, housed people stay home!
                 foreach (var o in _runtimes)
                 {
                     if (o == rt || o.Population == 0 || o.Data.Erased) continue;
@@ -72,27 +75,27 @@ namespace VillageLife.Settlements
                     int free = 0;
                     foreach (var b in o.Data.Buildings) if (b != null && b.Type == BuildingType.Hut && b.Usable && b.Residents.Count == 0) free++;
                     float ofood = o.Stock.Food / Mathf.Max(1, o.Population);
-                    float pull = kin * 0.45f + (free > 0 ? 0.35f : 0f) + (ofood > food + 1f ? 0.2f : 0f) + (o.Data.Morale - rt.Data.Morale) / 150f +
-                                 Mathf.Clamp(RelationBetween(rt.Data, o.Data), -50f, 50f) / 250f - d / 700f;
-                    // Stage 30: a young village (under 15 people; a daughter of this one or of the same people) draws settlers
-                    bool colony = o.Population < 15 && (o.Data.MotherSettlementId == rt.Data.Id || o.Data.SpeciesId == rt.Data.SpeciesId) && young;
-                    if (colony) pull += 0.35f + (rt.Population > rt.Data.Beds ? 0.15f : 0f);
-                    float score = push + pull + (float)_rng.NextDouble() * 0.15f;
-                    if (score <= (colony ? 0.5f : 1.05f) || score <= bestScore) continue;
-                    if (!colony && push < 0.2f) continue;   // content people move only to a young village
+                    float pull = kin * 0.45f + (free > 0 ? 0.35f : 0f) + (ofood > food + 1.5f ? 0.2f : 0f) + (o.Data.Morale - rt.Data.Morale) / 160f +
+                                 Mathf.Clamp(RelationBetween(rt.Data, o.Data), -50f, 50f) / 260f - d / 700f;
+                    bool colony = o.Population < 12 && overcrowded && (o.Data.MotherSettlementId == rt.Data.Id || o.Data.SpeciesId == rt.Data.SpeciesId) && young;
+                    if (colony) pull += 0.30f;
+                    float score = push + pull + (float)_rng.NextDouble() * 0.12f;
+                    if (score <= (colony ? 0.90f : 1.30f) || score <= bestScore) continue;
+                    if (!colony && push < 0.30f) continue;
                     bestScore = score;
                     who = v;
                     best = o;
-                    why = colony && kin == 0 ? "допомогти молодому селу" : kin > 0 ? "до рідних" : free > 0 ? "там є вільна хата" : ofood > food + 1f ? "там ситніше" : homeless ? "тут немає де жити" : "там живуть щасливіше";
+                    why = colony && kin == 0 ? "допомогти молодому селу" : kin > 0 ? "до рідних" : free > 0 ? "там є вільна хата" : ofood > food + 1.5f ? "там ситніше" : homeless ? "тут немає де жити" : "там живуть щасливіше";
                 }
             }
-            if (who == null || best == null || _rng.NextDouble() > 0.5) return;
+            if (who == null || best == null || _rng.NextDouble() > 0.35) return;
             var family = HouseholdOf(rt, who);
             foreach (var m in family)
             {
                 if (m.Possessed || m.CampaignId != 0 || m.Undertaker) continue;
+                m.LastMigrationDay65 = today;
                 MoveVillagerTo(m, rt, best);
-                AddHistory(m, _clock.State.Day, "переселився(лася) з «" + rt.Data.Name + "» до «" + best.Data.Name + "»: " + why);
+                AddHistory(m, today, "переселився(лася) з «" + rt.Data.Name + "» до «" + best.Data.Name + "»: " + why);
             }
             AssignHomes(best);
             Notifications.Post("«" + rt.Data.Name + "»: " + (family.Count > 1 ? "сім'я " + who.FamilyName + " (" + family.Count + " осіб) переїжджає" : who.FullName + " переїжджає") +

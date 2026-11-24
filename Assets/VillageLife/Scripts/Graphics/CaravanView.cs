@@ -13,12 +13,12 @@ namespace VillageLife.Graphics
     /// </summary>
     public sealed class CaravanView : MonoBehaviour
     {
-        static AssetMesh _cartMesh, _porterMesh;
+        static AssetMesh _cartMesh, _porterMesh, _draftHorseMesh67;
 
         Caravan _data;
         Planet _planet;
         SimulationClock _clock;
-        Transform _model, _front, _rear;
+        Transform _model, _front, _rear, _draftHorse67;
         GameObject _cart34, _boat34;   // Stage 34: the cart, and the boat for the water
         readonly System.Collections.Generic.List<GameObject> _baskets34 = new System.Collections.Generic.List<GameObject>();
         int _mode34 = -1;
@@ -34,8 +34,26 @@ namespace VillageLife.Graphics
             _model = new GameObject("Model").transform;
             _model.SetParent(transform, false);
             _cart34 = CartMesh().Spawn("Cart", _model);
-            // Stage 30: the people of the village who really travel with this caravan, in their own look and clothes
-            _front = Person30(0, new Vector3(0f, 0f, 1.55f));
+            // Stage 68: hitch the REAL sculpted AnimalModels Horse in front of the shafts!
+            if (data.HorseDrawn67)
+            {
+                var hRoot = new GameObject("DraftHorse68").transform;
+                hRoot.SetParent(_model, false);
+                hRoot.localPosition = new Vector3(0f, 0f, 1.85f);
+                var parts = VillageLife.Animals.AnimalModels.Get(VillageLife.Animals.AnimalKind.Horse, 0, true);
+                parts.Body.Spawn("Body", hRoot);
+                if (parts.Head != null) parts.Head.Spawn("Head", hRoot, parts.HeadPivot, Quaternion.identity, Vector3.one);
+                if (parts.Tail != null) parts.Tail.Spawn("Tail", hRoot, parts.TailPivot, Quaternion.identity, Vector3.one);
+                for (int li = 0; li < parts.LegPivots.Length; li++)
+                    ((li >= 2 && parts.BackLeg != null) ? parts.BackLeg : parts.Leg).Spawn("Leg" + li, hRoot, parts.LegPivots[li], Quaternion.identity, Vector3.one);
+                _draftHorse67 = hRoot;
+                _front = Person30(0, new Vector3(0f, 0.56f, 0.58f)); // seated driver holding reins atop the wagon!
+            }
+            else
+            {
+                // Stage 30: the people of the village who really travel with this caravan, in their own look and clothes
+                _front = Person30(0, new Vector3(0f, 0f, 1.55f));
+            }
             _rear = Person30(1, new Vector3(0.75f, 0f, -0.9f));
             if (_front == null) _front = PorterMesh().Spawn("Porter", _model, new Vector3(0f, 0f, 1.55f), Quaternion.identity, Vector3.one).transform;   // data from before Stage 30
             if (_rear == null) { _rear = new GameObject("NoSecondPorter").transform; _rear.SetParent(_model, false); }
@@ -59,6 +77,7 @@ namespace VillageLife.Graphics
             if (_model != null) _model.gameObject.SetActive(mode != 1);
             if (_boat34 != null) _boat34.SetActive(mode == 1);
             if (_cart34 != null) _cart34.SetActive(mode == 0);
+            if (_draftHorse67 != null) _draftHorse67.gameObject.SetActive(mode == 0);
             foreach (var bk in _baskets34) if (bk != null) bk.SetActive(mode == 2);
             foreach (var cg in _cargo) if (cg != null) cg.SetActive(mode == 0);
         }
@@ -138,6 +157,8 @@ namespace VillageLife.Graphics
             float sway = moving ? Mathf.Sin(_walkPhase) * 4f : 0f;
             _front.localRotation = Quaternion.Euler(0f, 0f, sway);
             _rear.localRotation = Quaternion.Euler(0f, 0f, -sway);
+            if (_draftHorse67 != null)
+                _draftHorse67.localPosition = new Vector3(0f, moving ? Mathf.Abs(Mathf.Sin(_walkPhase * 1.25f)) * 0.08f : 0f, 1.85f);
             Walk30(moving);
         }
 
@@ -257,6 +278,36 @@ namespace VillageLife.Graphics
             b.Octa(new Vector3(-0.3f, 0.82f, -0.05f), 0.07f, skin);
             _porterMesh = b.Build("Caravan_Porter");
             return _porterMesh;
+        }
+
+        static AssetMesh DraftHorseMesh67()
+        {
+            if (_draftHorseMesh67 != null && _draftHorseMesh67.Mesh != null) return _draftHorseMesh67;
+            var b = new MeshBuilder();
+            int coat = b.Col(new Color(0.52f, 0.32f, 0.16f), 0.12f);
+            int mane = b.Col(new Color(0.18f, 0.11f, 0.06f), 0.08f);
+            int harness = b.Col(new Color(0.24f, 0.14f, 0.08f), 0.25f);
+            int brass = b.Col(new Color(0.86f, 0.68f, 0.22f), 0.58f);
+            int hoof = b.Col(new Color(0.12f, 0.11f, 0.10f), 0.2f);
+            b.Ellipsoid(new Vector3(0f, 0.94f, 0f), new Vector3(0.32f, 0.33f, 0.72f), 4, 8, coat);
+            // Leather collar & harness straps connecting back to cart shafts
+            b.Cylinder(new Vector3(0f, 0.94f, 0.40f), 0.34f, 0.32f, 0.12f, 8, harness);
+            b.Beam(new Vector3(-0.30f, 0.88f, 0.35f), new Vector3(-0.30f, 0.82f, -0.55f), 0.035f, 4, harness);
+            b.Beam(new Vector3(0.30f, 0.88f, 0.35f), new Vector3(0.30f, 0.82f, -0.55f), 0.035f, 4, harness);
+            b.Octa(new Vector3(0f, 1.24f, 0.42f), 0.06f, brass);
+            b.Capsule(new Vector3(0f, 1.04f, 0.50f), new Vector3(0f, 1.50f, 0.74f), 0.17f, 0.13f, 7, 1, coat);
+            b.Box(new Vector3(0f, 1.54f, 0.90f), new Vector3(0.19f, 0.21f, 0.42f), coat);
+            b.Box(new Vector3(0f, 1.34f, 0.58f), new Vector3(0.08f, 0.45f, 0.10f), mane);
+            b.Beam(new Vector3(0f, 0.98f, -0.68f), new Vector3(0f, 0.42f, -0.84f), 0.07f, 5, mane);
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                b.Beam(new Vector3(sx * 0.19f, 0.80f, 0.46f), new Vector3(sx * 0.19f, 0.06f, 0.50f), 0.07f, 5, coat);
+                b.Beam(new Vector3(sx * 0.19f, 0.80f, -0.46f), new Vector3(sx * 0.19f, 0.06f, -0.50f), 0.072f, 5, coat);
+                b.Cylinder(new Vector3(sx * 0.19f, 0f, 0.50f), 0.075f, 0.07f, 0.08f, 5, hoof);
+                b.Cylinder(new Vector3(sx * 0.19f, 0f, -0.50f), 0.075f, 0.07f, 0.08f, 5, hoof);
+            }
+            _draftHorseMesh67 = b.BuildSmooth("Caravan_DraftHorse67", 0.01f, 75f);
+            return _draftHorseMesh67;
         }
     }
 }

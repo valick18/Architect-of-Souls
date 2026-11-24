@@ -109,7 +109,7 @@ namespace VillageLife.Graphics
             var go = new GameObject("Atmosphere");
             _atmosphere = go;
             go.transform.SetParent(_planet.transform, false);
-            go.AddComponent<MeshFilter>().sharedMesh = PlanetBuilder.BuildSphere(24, _planet.Data.Radius * 1.075f, "Atmosphere");
+            go.AddComponent<MeshFilter>().sharedMesh = PlanetBuilder.BuildSphere(24, _planet.Data.Radius * 1.105f, "Atmosphere");   // Stage 68 (report 230405): slightly larger atmosphere shell so higher clouds stay strictly inside
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = ShadowCastingMode.Off;
@@ -243,17 +243,24 @@ namespace VillageLife.Graphics
             _clouds = new GameObject("Clouds").transform;
             _clouds.SetParent(_planet.transform, false);
             var rng = new System.Random(91);
-            float r = _planet.Data.Radius + _planet.Data.Settings.LandHeight + 26f;
-            for (int i = 0; i < 70; i++)
+            float baseR = _planet.Data.Radius;
+            // Stage 68 (report 230405): clouds fly well above skyscrapers & mountains while staying strictly inside the 1.105R atmosphere sphere
+            for (int i = 0; i < 88; i++)
             {
                 Vector3 d = SphericalMath.RandomDirection(rng);
-                if (Mathf.Abs(d.y) > 0.92f) continue;
+                if (Mathf.Abs(d.y) > 0.94f) continue;
                 var go = AssetLibrary.Cloud(rng.Next(AssetLibrary.Variants)).Spawn("Cloud", _clouds);
-                go.transform.position = d * (r + (float)rng.NextDouble() * 14f);
+                float surf = _planet.Data.SurfaceRadius(d);
+                float cloudR = Mathf.Min(baseR * 1.078f, Mathf.Max(baseR + 28f, surf + 22f) + (float)rng.NextDouble() * 7.5f);
+                go.transform.position = d * cloudR;
                 go.transform.rotation = Quaternion.FromToRotation(Vector3.up, d) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-                go.transform.localScale = Vector3.one * (1.2f + (float)rng.NextDouble() * 1.6f);
+                float sx = 1.05f + (float)rng.NextDouble() * 1.25f;
+                float sy = sx * (0.48f + (float)rng.NextDouble() * 0.22f);
+                float sz = sx * (0.82f + (float)rng.NextDouble() * 0.30f);
+                go.transform.localScale = new Vector3(sx, sy, sz);
                 var mr = go.GetComponent<MeshRenderer>();
-                mr.shadowCastingMode = ShadowCastingMode.On;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
                 _cloudRenderers.Add(mr);
             }
         }
@@ -324,6 +331,14 @@ namespace VillageLife.Graphics
         void LateUpdate()
         {
             if (_camera == null) return;
+            if (VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife)
+            {
+                if (_stars != null && _stars.gameObject.activeSelf) _stars.gameObject.SetActive(false);
+                if (_rain != null && _rain.isPlaying) _rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                if (_colorAdj != null) _colorAdj.postExposure.Override(0.25f);
+                return;
+            }
+            if (_stars != null && !_stars.gameObject.activeSelf) _stars.gameObject.SetActive(true);
             Vector3 camPos = _camera.transform.position;
             float alt = _camera.Altitude;
             float night = 1f - MathUtil.SmoothRange(-0.12f, 0.2f, _dayNight.SunElevation(_camera.FocusDirection));
@@ -338,9 +353,9 @@ namespace VillageLife.Graphics
                 _starMat.SetColor("_BaseColor", new Color(1f, 1f, 1f, starAlpha));
             }
 
-            // Stage 11: the eye adapts to the dark - more exposure at night near the ground
+            // Stage 11 + 68 (report 225030): night * night keeps twilight transitions crisp without fiery overexposure
             if (_colorAdj != null)
-                _colorAdj.postExposure.Override(0.25f + night * (1f - space) * 0.9f * DayNightCycle.NightBrightness);
+                _colorAdj.postExposure.Override(0.25f + night * night * (1f - space) * 0.85f * DayNightCycle.NightBrightness);
 
             if (_clouds != null && _cloudsOn)
             {

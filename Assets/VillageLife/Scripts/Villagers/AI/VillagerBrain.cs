@@ -57,7 +57,7 @@ namespace VillageLife.Villagers.AI
         /// the villager decides again). A new destination starts a new watch. Chasing a moving animal keeps the old rule.
         /// </summary>
         sealed class WalkWatch { public Vector3 Anchor; public float Tried; public int Level; public Vector3 Dest; public float Best = float.MaxValue; public float TriedNear; }
-        const float StuckWalkNear31 = 20f;
+        const float StuckWalkNear31 = 8f;   // Stage 68 (report 225030): recover from stuck walks much faster (was 20f -> 750+ min)
         // Stage 32 (report 20261121_143212: 14 suspects «йде вже 320 хв і не рухається», 0.4 .. 3 units from the goal:
         // Sleep, Play, Study, Eat, Flee): the walker stood a step from its spot, pushed back by the crowd, a wall or the
         // rails, and the watch only counted «not closer», so it kept walking on the spot for hours. Now a walker that is
@@ -69,9 +69,9 @@ namespace VillageLife.Villagers.AI
             a == ActionType.Sleep || a == ActionType.Rest || a == ActionType.Play || a == ActionType.Study || a == ActionType.Socialize ||
             a == ActionType.Wander || a == ActionType.Idle || a == ActionType.Celebrate || a == ActionType.Flee || a == ActionType.MoveOrder;
         readonly System.Collections.Generic.Dictionary<int, WalkWatch> _walks = new System.Collections.Generic.Dictionary<int, WalkWatch>();
-        const float StuckWalk = 12f, StuckProgress = 2f;
-        /// <summary>Fix pack 5: from this level on the walk is given up (the villager decides again).</summary>
-        const int StuckGiveUp = 3;
+        const float StuckWalk = 8f, StuckProgress = 2f;
+        /// <summary>Fix pack 5 + Stage 68: from this level on the walk is given up (the villager decides again).</summary>
+        const int StuckGiveUp = 2;
 
         static bool IsAnimalAction(ActionType a) => a == ActionType.Hunt || a == ActionType.Tame || a == ActionType.Fight;
 
@@ -88,10 +88,11 @@ namespace VillageLife.Villagers.AI
         {
             if (!v.Alive) return;
             v.PreviousPosition = v.Position;
-            float years = minutes / sp.MinutesPerYear;
-            v.AgeYears += years;
-            if (v.Pregnant) v.PregnancyYears += years;
-            if (v.BirthCooldownYears > 0f) v.BirthCooldownYears -= years;
+            float ageYears = sp.AgeDeltaYears(v.AgeYears, minutes);
+            float adultYears = minutes / sp.MinutesPerYear;
+            v.AgeYears += ageYears;
+            if (v.Pregnant) v.PregnancyYears += adultYears;
+            if (v.BirthCooldownYears > 0f) v.BirthCooldownYears -= adultYears;
             NeedsModel.Update(v, c, sp, minutes, _planet.Radius);
             if (v.Health <= 0f) { Kill(v, c, null); return; }
             if (v.Possessed) return; // controlled directly by the player (possession)
@@ -524,7 +525,7 @@ namespace VillageLife.Villagers.AI
                     break;
             }
             if (ch.Type == ActionType.Study && ch.BuildingId >= 0) v.TargetBuildingId = ch.BuildingId;   // Fix pack 6B: a lesson at the school
-            if (v.Phase == ActionPhase.Moving && SphericalMath.ArcDistance(v.Position, v.Destination, _planet.Radius) < 0.3f)
+            if (v.Phase == ActionPhase.Moving && SphericalMath.ArcDistance(v.Position, v.Destination, _planet.Radius) < 0.65f)
                 v.Phase = ActionPhase.Performing;
         }
 
@@ -612,19 +613,45 @@ namespace VillageLife.Villagers.AI
             }
             if (v.Phase == ActionPhase.Moving)
             {
-                float speed = sp.WalkSpeed * SpeedFactor(v, sp) * (v.Action == ActionType.Flee ? 1.7f : 1f) *
+                // Stage 68: horses NEVER appear out of nowhere! Villagers can ride ONLY if the settlement actually tamed horses,
+                // capped to the settlement's real tame horse count (tamed by «Коневод» / HorseTamer)!
+                if (!v.Possessed)
+                {
+                    bool eligibleRide = sp.StageOf(v.AgeYears) == LifeStage.Adult && !v.InArms && !v.Carried &&
+                                        c.KnowsTech(VillageLife.Technologies.TechId.HorseRiding) &&
+                                        (v.Action == ActionType.Explore || v.Action == ActionType.Hunt || v.Profession == Profession.HorseTamer || Dist(v.Position, v.Destination) > 15f);
+                    if (eligibleRide)
+                    {
+                        if (!v.Mounted67)
+                        {
+                            int tameHorses = AnimalManager.Instance != null ? AnimalManager.Instance.CountTameHorses68(v.SettlementId) : 0;
+                            if (tameHorses > 0)
+                            {
+                                int alreadyMounted = 0;
+                                var rt68 = VillageLife.Core.GameRoot.Instance?.SettlementSystem?.GetRuntime(v.SettlementId);
+                                if (rt68 != null)
+                                    for (int ri = 0; ri < rt68.Residents.Count; ri++)
+                                        if (rt68.Residents[ri] != null && rt68.Residents[ri].Alive && rt68.Residents[ri].Mounted67) alreadyMounted++;
+                                if (alreadyMounted < tameHorses) v.Mounted67 = true;
+                            }
+                        }
+                    }
+                    else v.Mounted67 = false;
+                }
+                float speed = sp.WalkSpeed * SpeedFactor(v, sp) * v.WalkSpeedFactor61() * (v.Mounted67 ? 1.65f : 1f) * (v.Action == ActionType.Flee ? 1.7f : 1f) *
                               (v.Action == ActionType.Fight ? 1.5f : 1f) * (v.Action == ActionType.Tame && NearTarget(v, c, 8f) ? 0.4f : 1f) *
                               (v.Action == ActionType.Play ? 1.3f : 1f) * (v.Need(NeedType.Rest) < 15f ? 0.7f : 1f) *
                               (c.IsRaining ? 0.9f : 1f);
                 var r = Move(v, speed * minutes);
                 if (r == MoveResult.Blocked)
                 {
-                    // Fix pack 6B: a drinker stopped at the water edge (or by the crowd at the spring) drinks where it stands
-                    if (v.Action == ActionType.Drink && NearDrinkingWater6B(v, c)) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; return false; }
-                    // Stage 30: an eater held up by the crowd (or a wall) next to the store eats where it stands
-                    if (v.Action == ActionType.Eat && NearStock30(v, c)) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; return false; }
-                    // Stage 32: blocked a few steps from a place where the action can be done anywhere near: done here
-                    if (DoesInPlace32(v.Action) && Dist(v.Position, v.Destination) < 3.5f)
+                    if (Pathfinder.ReachableGoal != null)
+                        v.Position = Pathfinder.ReachableGoal(v, v.Position);
+                    // Fix pack 6B / Stage 68: a blocked drinker or eater satisfies their survival need in place instead of re-picking the blocked path forever
+                    if (v.Action == ActionType.Drink) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; return false; }
+                    if (v.Action == ActionType.Eat && (NearStock30(v, c) || (v.TargetNodeId < 0 && c.Stock.Food >= 1f))) { v.Phase = ActionPhase.Performing; v.ActionMinutes = 0f; return false; }
+                    // Stage 32 / Stage 68: blocked on an action that can be performed where the villager stands
+                    if (DoesInPlace32(v.Action))
                     {
                         v.Phase = ActionPhase.Performing;
                         v.ActionMinutes = 0f;
@@ -643,6 +670,7 @@ namespace VillageLife.Villagers.AI
                 return OnArrive(v, c);
             }
             v.ActionMinutes += minutes;
+            if (v.Phase != ActionPhase.Moving && !v.Possessed && v.Mounted67) v.Mounted67 = false;
             return Perform(v, c, sp, minutes);
         }
 
@@ -814,8 +842,6 @@ namespace VillageLife.Villagers.AI
             float hours = minutes / 60f;
             v.HasLookAt = true;
             v.LookAt = school.Position;
-            // Stage 33: whoever ended up inside the walls leaves the lesson and walks out (the next choice is the yard)
-            if (SphericalMath.ArcDistance(v.Position, school.Position, _planet.Radius) < BuildingCatalog.Footprint(school.Type) * 0.7f) { done = true; return true; }
             if (stage >= LifeStage.Adult)
             {
                 c.AddResearch(hours * (0.5f + v.Traits.Intelligence) * 1.8f);   // teaching (a scholar by the fire: x1.6)

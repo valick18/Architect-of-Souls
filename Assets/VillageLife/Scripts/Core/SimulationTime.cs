@@ -21,7 +21,8 @@ namespace VillageLife.Core
         // 0.25 s * 2 min/s * 128x / 0.5 min = 128 ticks; 256 leaves headroom and still protects against a spiral of death.
         public const int MaxTicksPerAdvance = 256;
         public const int MinutesPerDay = 1440;
-        public const int DaysPerSeason = 7;
+        // Stage 61: 3 days per season (12 days per year), synchronized 1:1 with SpeciesDefinition.GameDaysPerYear so 1 calendar year = +1 year of villager age!
+        public const int DaysPerSeason = 3;
         public const int DaysPerYear = DaysPerSeason * 4;
 
         public double TotalMinutes = 8 * 60;  // day 1, 08:00 at longitude 0

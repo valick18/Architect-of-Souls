@@ -23,6 +23,9 @@ namespace VillageLife.Animals
         public int AreaId = -1;
         public bool Tame;
         public int OwnerSettlementId = -1;
+        /// <summary>Stage 67: specific villager owner for tame dogs (follows &amp; protects owner instead of sitting in pens!).</summary>
+        public int OwnerVillagerId67 = -1;
+        public bool OwnerPrayedResurrect67;
         public float Health = 50f;
         public bool Alive = true;
         public float Hunger = 80f;            // 100 = full

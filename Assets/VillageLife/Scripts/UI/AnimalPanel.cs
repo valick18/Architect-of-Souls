@@ -71,7 +71,7 @@ namespace VillageLife.UI
             acts.Add(shoo);
             _win.Add(acts);
             var row = UiToolkitRoot.Row();
-            row.Add(UiToolkitRoot.Button("Вселитися / Вийти", null, () =>
+            row.Add(UiToolkitRoot.Button("Вселитися (G)", null, () =>
             {
                 var cur = _interaction.SelectedAnimal;
                 if (cur != null && cur.Data != null && AnimalManager.Instance != null)
@@ -79,7 +79,7 @@ namespace VillageLife.UI
                     AnimalManager.Instance.TogglePossessAnimal48(cur.Data);
                     bool on = AnimalManager.Instance.PossessedAnimalId48 == cur.Data.Id;
                     if (on) _interaction.FocusOnSelectedAnimal();
-                    Notifications.Post(on ? "Ви вселилися у тварину (керуйте WASD, Esc — вийти)" : "Ви залишили тіло тварини");
+                    Notifications.Post(on ? "Ви вселилися у тварину (WASD — рух, G або Esc — вийти)" : "Ви залишили тіло тварини");
                 }
             }));
             row.Add(UiToolkitRoot.Button("Слідувати камерою", null, () => _interaction.FocusOnSelectedAnimal()));
@@ -140,6 +140,12 @@ namespace VillageLife.UI
             }
             Line("Вид", info.Name + (info.Diet == AnimalDiet.Predator ? " (хижак)" : info.Diet == AnimalDiet.Omnivore ? " (всеїдна)" : " (травоїдна)"));
             Line("Статус", d.Tame ? "свійська, " + owner : "дика");
+            if (d.Kind == AnimalKind.Dog && d.Tame && d.OwnerVillagerId67 >= 0 && _settlements != null)
+            {
+                var dogOwner = _settlements.GetVillager(d.OwnerVillagerId67);
+                if (dogOwner != null && dogOwner.Alive)
+                    Line("Господар", dogOwner.FullName + " (захищає власника)", new Color(0.75f, 0.94f, 0.65f));
+            }
             Line("Стать", d.Male ? "самець" : "самка");
             Line("Вік", Mathf.FloorToInt(d.AgeDays) + " дн. (" + (d.AgeDays >= AdultDays ? "доросла" : "молода") + ")");
             Line("Здоров'я", Mathf.RoundToInt(d.Health) + " / " + Mathf.RoundToInt(d.MaxHealth), d.Health < d.MaxHealth * 0.3f ? UiToolkitRoot.Warn : UiToolkitRoot.Text);

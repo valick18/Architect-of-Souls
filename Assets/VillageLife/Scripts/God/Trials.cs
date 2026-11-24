@@ -196,7 +196,7 @@ namespace VillageLife.God
             var rt = _settlements.GetRuntime(s.Id);
             if (rt == null || rt.Population == 0) return list;
             var season = _clock.State.Season;
-            if (VillageLife.Animals.AnimalManager.Instance != null) list.Add(TrialKind.WolfRaid);
+            if (VillageLife.Animals.AnimalManager.Instance != null && rt.Population >= 8) list.Add(TrialKind.WolfRaid);
             if (season == Season.Winter || season == Season.Autumn) list.Add(TrialKind.HarshWinter);
             if (season != Season.Winter) list.Add(TrialKind.Drought);
             if (rt.Population >= 4) list.Add(TrialKind.Epidemic);
@@ -237,7 +237,7 @@ namespace VillageLife.God
                 case TrialKind.WolfRaid:
                     {
                         var am = VillageLife.Animals.AnimalManager.Instance;
-                        int want = Mathf.Clamp(3 + rt.Population / 5, 3, 7);
+                        int want = Mathf.Clamp(1 + rt.Population / 7, 2, 5);
                         t.Spawned = am != null ? am.StartPackAttack(s, VillageLife.Animals.AnimalKind.Wolf, want) : 0;
                         if (t.Spawned <= 0) { message = "Вовки не прийшли"; return false; }
                         t.WolvesLeft = t.Spawned;

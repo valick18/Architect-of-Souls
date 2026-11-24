@@ -55,10 +55,11 @@ namespace VillageLife.Possession
             typeof(SettlementManager).GetMethod("OnBuildingCompleted", BindingFlags.Instance | BindingFlags.NonPublic);
 
         // current interaction target (refreshed every frame)
-        enum TargetKind { None, Node, Water, Stock, Site, Villager, Animal, Corpse, Fire }   // Stage 14: Corpse, Fire
+        enum TargetKind { None, Node, Water, Stock, Site, Villager, Animal, Corpse, Fire, Building67 }   // Stage 14 + 67: all usable village buildings!
         TargetKind _kind;
         ResourceNode _node;
         BuildingData _site;
+        BuildingData _usableBuilding67;
         VillagerData _other;
         CorpseRecord _corpse;          // Stage 14: a body in reach
         SettlementData _corpseOwner;
@@ -331,6 +332,7 @@ namespace VillageLife.Possession
             var pd = _planet.Data;
             bool swimming = Deep(up);   // Stage 24: shallow shore water is waded, not swum
             float speed = Mathf.Max(0.3f, sp.WalkSpeed) * 3.2f * VillagerBrain.SpeedFactor(v, sp) *
+                          (v.Mounted67 ? 1.85f : 1f) *
                           (run ? (swimming ? 1.3f : 1.9f) : 1f) * (v.Need(NeedType.Rest) < 15f ? 0.7f : 1f) *
                           (swimming ? 0.5f : 1f) * (_blocking ? 0.5f : 1f);
             float angle = speed * dt / _planet.Data.Radius;
@@ -535,7 +537,7 @@ namespace VillageLife.Possession
             var prevNode = _node;
             var prevSite = _site;
             _kind = TargetKind.None;
-            _node = null; _site = null; _other = null;
+            _node = null; _site = null; _usableBuilding67 = null; _other = null;
             _prompt = null;
             var v = _target;
             var rt = _settlements.GetRuntime(v.SettlementId);
@@ -649,7 +651,22 @@ namespace VillageLife.Possession
                 {
                     best = ds;
                     _kind = TargetKind.Stock;
-                    _site = null; _node = null; _other = null; _targetDir = stock;
+                    _site = null; _node = null; _other = null; _usableBuilding67 = null; _targetDir = stock;
+                }
+                // Stage 67: ALL usable settlement buildings (Farms, Gardens, Workshops, Smithies, Mills, Bakeries, Factories, Schools, Houses)
+                if (_kind == TargetKind.None || best > 1.8f)
+                {
+                    foreach (var b in rt.Data.Buildings)
+                    {
+                        if (b == null || !b.Usable || b.Burned || b.Type == BuildingType.Storehouse || b.Type == BuildingType.Watchtower) continue;
+                        float d = SphericalMath.ArcDistance(pos, b.Position, R) - BuildingCatalog.Footprint(b.Type) * 0.65f;
+                        if (d < InteractRange + 0.6f && d < best)
+                        {
+                            best = d;
+                            _kind = TargetKind.Building67;
+                            _usableBuilding67 = b; _site = null; _node = null; _other = null; _targetDir = b.Position;
+                        }
+                    }
                 }
             }
             if (_kind != TargetKind.Animal) _animal = null;
@@ -686,8 +703,28 @@ namespace VillageLife.Possession
                 {
                     var info = _animal.Info;
                     string key = InputService.KeyName(GameAction.Attack);
-                    if (_animal.Tame) return "погладити " + info.Accusative + " (" + key + ": вдарити)";
+                    if (_animal.Tame)
+                    {
+                        if (_animal.Kind == VillageLife.Animals.AnimalKind.Horse)
+                            return v.Mounted67 ? "злізти з коня" : "сісти верхи на коня (" + key + ": вдарити)";
+                        if (_animal.Produce >= 0.4f || _animal.Produce2 >= 0.4f)
+                            return "зібрати продукцію (" + VillageLife.Animals.AnimalInfo.ProductName(info.Product) + ") та погладити " + info.Accusative;
+                        return "погладити " + info.Accusative + " (" + key + ": вдарити)";
+                    }
+                    if (info.Tameable)
+                        return "приручити " + info.Accusative + " (утримуйте · " + key + ": полювати)";
                     return key + ": " + (info.Dangerous ? "битися з " : "полювати на ") + info.Accusative + (info.Dangerous ? " (небезпечно!)" : "");
+                }
+                case TargetKind.Building67:
+                {
+                    if (_usableBuilding67 == null) return null;
+                    var bt = _usableBuilding67.Type;
+                    if (bt == BuildingType.Farm || bt == BuildingType.Garden) return "зібрати врожай: " + _usableBuilding67.Name + " (утримуйте)";
+                    if (bt == BuildingType.School || bt == BuildingType.Shrine) return "вивчати науки й мудрість: " + _usableBuilding67.Name + " (утримуйте)";
+                    if (bt == BuildingType.Hut || bt == BuildingType.Castle) return "перепочити в «" + _usableBuilding67.Name + "» (утримуйте)";
+                    if (bt == BuildingType.Well) return "напитися води з колодязя (утримуйте)";
+                    if (bt == BuildingType.Tavern) return "відпочити в корчмі (утримуйте)";
+                    return "працювати у «" + _usableBuilding67.Name + "» (утримуйте)";
                 }
                 case TargetKind.Villager:
                 {
@@ -776,20 +813,133 @@ namespace VillageLife.Possession
                     else if (pressed) Flash("Пожежу вже загашено");
                     break;
                 case TargetKind.Animal:
-                    if (pressed && _animal != null)
+                    if (_animal != null)
                     {
                         if (_animal.Tame)
                         {
+                            if (!pressed) break;
+                            // Stage 67: mount/dismount tame horse!
+                            if (_animal.Kind == VillageLife.Animals.AnimalKind.Horse)
+                            {
+                                v.Mounted67 = !v.Mounted67;
+                                Flash(v.Mounted67 ? "Ви осідлали коня! Швидкість руху значно зросла" : "Ви злізли з коня");
+                                break;
+                            }
+                            // Stage 67: collect milk / eggs / wool (herding)
+                            if (_animal.Produce >= 0.4f || _animal.Produce2 >= 0.4f)
+                            {
+                                var am = VillageLife.Animals.AnimalManager.Instance;
+                                float got = am != null ? am.CollectProduce(v.SettlementId, rt.Stock) : 0f;
+                                Perform(ActionType.Herd);
+                                _actionHold = 1.2f;
+                                if (got > 0.1f) { Flash("Зібрано продукцію худоби (+" + got.ToString("0.0") + ") на склад!"); break; }
+                            }
                             Perform(ActionType.Tame);
                             _actionHold = 1.2f;
-                            VillagerView.Play(v.Id, Gesture.Pet, 0f);   // Stage 13: kneels and strokes it
+                            VillagerView.Play(v.Id, Gesture.Pet, 0f);
                             VillageLife.Graphics.GestureFx.Hearts(GroundOf(_animal.Position) + _animal.Position.normalized * 1.1f, _animal.Position.normalized, 2, 0.5f);
                             v.Happiness = Mathf.Min(100f, v.Happiness + 2f);
                             Flash("Ви гладите " + _animal.Info.Accusative + ". Тварина задоволена");
                         }
-                        else Flash("Дика тварина не підпускає. " + InputService.KeyName(GameAction.Attack) + ": напасти");
+                        else if (_animal.Info.Tameable)
+                        {
+                            // Stage 67: hand-tame wild tameable animal just like a villager tamer!
+                            Perform(ActionType.Tame);
+                            _animal.TameProgress += dt * 36f;
+                            if (_animal.TameProgress >= 100f)
+                            {
+                                var am = VillageLife.Animals.AnimalManager.Instance;
+                                if (am != null && am.Tame(_animal, v.SettlementId))
+                                {
+                                    VillageLife.Graphics.GestureFx.Hearts(GroundOf(_animal.Position) + _animal.Position.normalized * 1.2f, _animal.Position.normalized, 4, 0.5f);
+                                    Flash("Ви приручили " + _animal.Info.Accusative + "! Тепер тварина належить поселенню");
+                                }
+                            }
+                            else if (pressed) Flash("Ви приручаєте " + _animal.Info.Accusative + "... (" + Mathf.RoundToInt(_animal.TameProgress) + "%)");
+                        }
+                        else if (pressed) Flash("Дика тварина не підпускає. " + InputService.KeyName(GameAction.Attack) + ": напасти");
                     }
                     break;
+                case TargetKind.Building67:
+                    WorkUsableBuilding67(rt, dt, pressed);
+                    break;
+            }
+        }
+
+        /// <summary>Stage 67: lets God in a human body perform EVERY normal villager building job (farming, crafting, studying, resting, drinking at wells).</summary>
+        void WorkUsableBuilding67(SettlementRuntime rt, float dt, bool pressed)
+        {
+            var v = _target;
+            var b = _usableBuilding67;
+            if (b == null || rt == null) return;
+            var bt = b.Type;
+            if (bt == BuildingType.Well)
+            {
+                Perform(ActionType.Drink);
+                v.SetNeed(NeedType.Water, Mathf.Min(100f, v.Need(NeedType.Water) + dt * 30f));
+                if (pressed) Flash("Ви п'єте холодну воду з колодязя");
+                return;
+            }
+            if (bt == BuildingType.Hut || bt == BuildingType.Castle || bt == BuildingType.Tavern)
+            {
+                Perform(ActionType.Rest);
+                v.SetNeed(NeedType.Rest, Mathf.Min(100f, v.Need(NeedType.Rest) + dt * 24f));
+                v.SetNeed(NeedType.Sleep, Mathf.Min(100f, v.Need(NeedType.Sleep) + dt * 20f));
+                v.Health = Mathf.Min(100f, v.Health + dt * 6f);
+                if (bt == BuildingType.Tavern) v.Happiness = Mathf.Min(100f, v.Happiness + dt * 8f);
+                if (pressed) Flash("Ви перепочиваєте у «" + b.Name + "» — сили відновлюються");
+                return;
+            }
+            if (bt == BuildingType.School || bt == BuildingType.Shrine)
+            {
+                // Study & generate knowledge (without praying!)
+                Perform(ActionType.Study);
+                _workTimer += dt;
+                if (_workTimer < 1.6f) return;
+                _workTimer -= 1.6f;
+                rt.Data.ResearchPoints += 3.5f;
+                v.AddXp(SkillType.Building, 0.5f);
+                Flash("+3.5 знань для «" + rt.Data.Name + "»");
+                return;
+            }
+            if (bt == BuildingType.Farm || bt == BuildingType.Garden)
+            {
+                Perform(ActionType.Work);
+                _workTimer += dt;
+                if (_workTimer < 1.5f) return;
+                _workTimer -= 1.5f;
+                rt.Stock.AddFood(bt == BuildingType.Garden ? FoodKind.Fruit : FoodKind.Wheat, 2f);
+                v.AddXp(SkillType.Gathering, 1f);
+                v.WorkUnitsDone++;
+                Flash("+2 врожаю на склад «" + rt.Data.Name + "»");
+                return;
+            }
+            // Any workshop, smithy, mill, bakery, dairy, smokehouse, winery, or industrial era plant
+            Perform(ActionType.Build);
+            _workTimer += dt;
+            if (_workTimer < 1.7f) return;
+            _workTimer -= 1.7f;
+            v.WorkUnitsDone++;
+            v.AddXp(SkillType.Building, 1f);
+            switch (bt)
+            {
+                case BuildingType.Bakery: rt.Stock.AddFood(FoodKind.Bread, 2f); Flash("Спечено +2 хліба на склад"); break;
+                case BuildingType.Windmill: case BuildingType.Watermill: rt.Stock.AddFood(FoodKind.Flour, 2f); Flash("Змолото +2 борошна на склад"); break;
+                case BuildingType.Dairy: rt.Stock.AddFood(FoodKind.Cheese, 2f); Flash("Зроблено +2 сиру на склад"); break;
+                case BuildingType.Smokehouse: rt.Stock.AddFood(FoodKind.SmokedMeat, 2f); Flash("Закопчено +2 м'яса на склад"); break;
+                case BuildingType.Apiary: rt.Stock.AddFood(FoodKind.Honey, 2f); Flash("Зібрано +2 меду на склад"); break;
+                case BuildingType.Winery: rt.Stock.AddFood(FoodKind.Wine, 2f); Flash("Зроблено +2 вина на склад"); break;
+                case BuildingType.ClayPit: rt.Stock.Clay += 3f; Flash("Добуто +3 глини на склад"); break;
+                case BuildingType.Brickworks: rt.Stock.Brick += 2f; Flash("Випалено +2 цегли на склад"); break;
+                case BuildingType.SandQuarry: rt.Stock.Sand += 3f; Flash("Добуто +3 піску на склад"); break;
+                case BuildingType.Glassworks: rt.Stock.Glass += 2f; Flash("Зварено +2 скла на склад"); break;
+                case BuildingType.SteelMill: rt.Stock.Steel += 2f; Flash("Виплавлено +2 сталі на склад"); break;
+                case BuildingType.ConcretePlant: rt.Stock.Concrete += 2f; Flash("Виготовлено +2 бетону на склад"); break;
+                case BuildingType.CopperMine: rt.Stock.Copper += 2f; Flash("Добуто +2 міді на склад"); break;
+                case BuildingType.IronMine: rt.Stock.Iron += 2f; Flash("Добуто +2 заліза на склад"); break;
+                case BuildingType.GoldSilverMine: rt.Stock.Silver += 1.5f; rt.Stock.Gold += 0.8f; Flash("Добуто +1.5 срібла та +0.8 золота"); break;
+                case BuildingType.Smithy: rt.Stock.Nails += 4f; Flash("Викувано +4 цвяхів у кузні"); break;
+                default: rt.Stock.Money += 4f; rt.Stock.Wood += 1f; Flash("Робота у «" + b.Name + "»: +4 монети, +1 деревини"); break;
             }
         }
 
@@ -994,15 +1144,15 @@ namespace VillageLife.Possession
             GUI.Box(card, GUIContent.none, UiStyles.Panel);
             _hudRects.Add(card);
             float x = card.x + 10f, y = card.y + 8f, w = cw - 20f;
-            GUI.Label(new Rect(x, y, w, 22f), "Ви — " + v.FullName, UiStyles.Header);
+            GUI.Label(new Rect(x, y, w, 22f), Loc.Tr("Ви — " + v.FullName), UiStyles.Header);
             y += 24f;
-            GUI.Label(new Rect(x, y, w, 20f), Mathf.FloorToInt(v.AgeYears) + " р. · " + ActionInfo.GetName(v.Action), UiStyles.Small);
+            GUI.Label(new Rect(x, y, w, 20f), Loc.Tr(Mathf.FloorToInt(v.AgeYears) + " р. · " + ActionInfo.GetName(v.Action)), UiStyles.Small);
             y += 22f;
-            Row(x, ref y, w, "Здоров'я", v.Health / 100f);
+            Row(x, ref y, w, Loc.Tr("Здоров'я"), v.Health / 100f);
             for (int i = 0; i < needCount && i < v.Needs.Length; i++)
-                Row(x, ref y, w, NeedInfo.GetName((NeedType)i), v.Needs[i] / 100f);
-            if (carry != null) { GUI.Label(new Rect(x, y, w, 20f), "Несе: " + carry, UiStyles.Small); y += 20f; }
-            if (v.Sick) GUI.Label(new Rect(x, y, w, 20f), "Хворіє", UiStyles.Warning);
+                Row(x, ref y, w, Loc.Tr(NeedInfo.GetName((NeedType)i)), v.Needs[i] / 100f);
+            if (carry != null) { GUI.Label(new Rect(x, y, w, 20f), Loc.Tr("Несе: " + carry), UiStyles.Small); y += 20f; }
+            if (v.Sick) GUI.Label(new Rect(x, y, w, 20f), Loc.Tr("Хворіє"), UiStyles.Warning);
 
             // prompt + hint (bottom centre)
             float pw = Mathf.Min(660f, vw - 40f);
@@ -1011,7 +1161,7 @@ namespace VillageLife.Possession
             {
                 var fr = new Rect((vw - pw) * 0.5f, py - 32f, pw, 28f);   // Stage 15: on a panel
                 GUI.Box(fr, GUIContent.none, UiStyles.Panel);
-                GUI.Label(fr, _flash, _hintStyle);
+                GUI.Label(fr, Loc.Tr(_flash), _hintStyle);
             }
             _hudRects.Add(new Rect((vw - pw) * 0.5f, vh - 216f, pw, 216f));   // status, flash, prompt and hint lines
             // Stage 16: compact prompt (only when there is something to do), hints where the player wants them
@@ -1022,7 +1172,7 @@ namespace VillageLife.Possession
                 _promptStyle.fontSize = compactHints ? 15 : 17;
                 Rect pr = new Rect((vw - pw) * 0.5f, py, pw, compactHints ? 32f : 40f);
                 GUI.Box(pr, GUIContent.none, UiStyles.Panel);
-                GUI.Label(pr, _prompt != null ? key + ": " + _prompt : "Підійдіть до дерева, кущів, води, складу, будови або людини", _promptStyle);
+                GUI.Label(pr, Loc.Tr(_prompt != null ? key + ": " + _prompt : "Підійдіть до дерева, кущів, води, складу, будови або людини"), _promptStyle);
             }
             var hintRect = VillageLife.UI.HintSettings.Draw(
                 "G/Esc: вийти · WASD: рух/плавання · Shift: біг · R: дія · X: удар · B: блок · Пробіл: стрибок/ухилення · Z: пакість · V: залицятися · Tab: взаємодії · H: чудеса",

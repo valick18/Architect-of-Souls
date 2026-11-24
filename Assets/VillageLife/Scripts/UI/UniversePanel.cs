@@ -379,10 +379,10 @@ namespace VillageLife.UI
             float fade = Mathf.Clamp01(tk / 1f) * Mathf.Clamp01((CaptionTime - tk) / 0.8f);
             var old = _caption.normal.textColor;
             _caption.normal.textColor = new Color(1f, 0.95f, 0.85f, fade);
-            GUI.Label(new Rect(w * 0.12f, h - 190, w * 0.76f, 110), Story[k], _caption);
+            GUI.Label(new Rect(w * 0.12f, h - 190, w * 0.76f, 110), Loc.Tr(Story[k]), _caption);
             _caption.normal.textColor = old;
-            GUI.Label(new Rect(0, h - 64, w, 24), "Клацніть або натисніть Пробіл, щоб продовжити", _small);
-            if (GUI.Button(new Rect(w - 200, h - 60, 180, 40), "Пропустити ⏭", _btn)) { GoGalaxy(); return; }
+            GUI.Label(new Rect(0, h - 64, w, 24), Loc.Tr("Клацніть або натисніть Пробіл, щоб продовжити"), _small);
+            if (GUI.Button(new Rect(w - 200, h - 60, 180, 40), Loc.Tr("Пропустити ⏭"), _btn)) { GoGalaxy(); return; }
             var ev = Event.current;
             if ((ev.type == EventType.MouseDown && ev.button == 0) || (ev.type == EventType.KeyDown && (ev.keyCode == KeyCode.Space || ev.keyCode == KeyCode.Return)))
             {
@@ -423,12 +423,12 @@ namespace VillageLife.UI
                 if (i == _star) Dot(pos.x, pos.y, 120f * pulse, new Color(1f, 1f, 1f, 0.12f));
             }
             EndDots();
-            GUI.Label(new Rect(0, 26, w, 44), "Оберіть зорю для свого світу", _title);
-            GUI.Label(new Rect(0, 72, w, 24), "Клацніть на одну з п'яти пульсуючих зір галактики", _text);
+            GUI.Label(new Rect(0, 26, w, 44), Loc.Tr("Оберіть зорю для свого світу"), _title);
+            GUI.Label(new Rect(0, 72, w, 24), Loc.Tr("Клацніть на одну з п'яти пульсуючих зір галактики"), _text);
             for (int i = 0; i < stars.Length; i++)
             {
                 var pos = CandidatePos(i, w, h);
-                if (i == _hover || i == _star) GUI.Label(new Rect(pos.x - 120, pos.y + 22, 240, 24), stars[i].Name, _text);
+                if (i == _hover || i == _star) GUI.Label(new Rect(pos.x - 120, pos.y + 22, 240, 24), Loc.Tr(stars[i].Name), _text);
                 if (GUI.Button(new Rect(pos.x - 26, pos.y - 26, 52, 52), GUIContent.none, GUIStyle.none)) _star = i;
             }
             if (_star >= 0)
@@ -437,9 +437,9 @@ namespace VillageLife.UI
                 float pw = Mathf.Min(640f, w - 40f);
                 var r = new Rect((w - pw) * 0.5f, h - 170f, pw, 150f);
                 Fill(r, new Color(0.04f, 0.05f, 0.1f, 0.85f));
-                GUI.Label(new Rect(r.x, r.y + 10, pw, 28), s.Name, _title);
-                GUI.Label(new Rect(r.x + 14, r.y + 44, pw - 28, 44), s.Climate + "  Світло " + Mathf.RoundToInt(s.Intensity * 100f) + "% · " + (s.TempShift >= 0f ? "+" : "") + s.TempShift.ToString("0") + " °C", _text);
-                if (GUI.Button(new Rect(r.x + pw * 0.5f - 160, r.y + 96, 320, 42), "Далі: створити планету", _btn)) GoPlanet();
+                GUI.Label(new Rect(r.x, r.y + 10, pw, 28), Loc.Tr(s.Name), _title);
+                GUI.Label(new Rect(r.x + 14, r.y + 44, pw - 28, 44), Loc.Tr(s.Climate + "  Світло " + Mathf.RoundToInt(s.Intensity * 100f) + "% · " + (s.TempShift >= 0f ? "+" : "") + s.TempShift.ToString("0") + " °C"), _text);
+                if (GUI.Button(new Rect(r.x + pw * 0.5f - 160, r.y + 96, 320, 42), Loc.Tr("Далі: створити планету"), _btn)) GoPlanet();
             }
         }
 
@@ -510,10 +510,10 @@ namespace VillageLife.UI
             Fill(new Rect(r.x, r.y, 1f, r.height), line);
             Fill(new Rect(r.xMax - 1f, r.y, 1f, r.height), line);
             float x = r.x + 22f, y = r.y + 14f, iw = pw - 44f;
-            GUI.Label(new Rect(x, y, iw * 0.5f, 30f), "Ваша планета", _pTitle31);
-            GUI.Label(new Rect(x + iw * 0.4f, y, iw * 0.6f, 30f), "Зоря: " + Universe30.Current.Name, _pStar31);
+            GUI.Label(new Rect(x, y, iw * 0.5f, 30f), Loc.Tr("Ваша планета"), _pTitle31);
+            GUI.Label(new Rect(x + iw * 0.4f, y, iw * 0.6f, 30f), Loc.Tr("Зоря: " + Universe30.Current.Name), _pStar31);
             y += 38f;
-            GUI.Label(new Rect(x, y, iw, 22f), "Суходіл " + Mathf.RoundToInt(Land31 * 100f) + "%   ·   вода " + Mathf.RoundToInt(Water31 * 100f) + "%", _pText31);
+            GUI.Label(new Rect(x, y, iw, 22f), Loc.Tr("Суходіл " + Mathf.RoundToInt(Land31 * 100f) + "%   ·   вода " + Mathf.RoundToInt(Water31 * 100f) + "%"), _pText31);
             y += 26f;
             // the bar: water first, then the biomes of the land, each as wide as its share of the surface
             var bar = new Rect(x, y, iw, 14f);
@@ -532,7 +532,7 @@ namespace VillageLife.UI
             float lx = x;
             for (int i = -1; i < Shares31.Count; i++)
             {
-                string name = i < 0 ? "Вода" : BiomeInfo.GetName(Shares31[i].Key);
+                string name = Loc.Tr(i < 0 ? "Вода" : BiomeInfo.GetName(Shares31[i].Key));
                 float share = i < 0 ? Water31 : Shares31[i].Value;
                 if (share <= 0f) continue;
                 string text = name + " " + Mathf.Max(1, Mathf.RoundToInt(share * 100f)) + "%";
@@ -543,17 +543,17 @@ namespace VillageLife.UI
                 lx += 14f + tw + 18f;
             }
             y += 32f;
-            GUI.Label(new Rect(x, y, 110f, 32f), "Супутники", _pText31);
+            GUI.Label(new Rect(x, y, 110f, 32f), Loc.Tr("Супутники"), _pText31);
             for (int m = 0; m <= 3; m++)
             {
-                string label = m == 0 ? "немає" : m.ToString();
+                string label = m == 0 ? Loc.Tr("немає") : m.ToString();
                 bool on = _moons == m;
                 if (GUI.Button(new Rect(x + 110f + m * 76f, y, 72f, 32f), label, on ? _pSegOn31 : _pSeg31)) { _moons = m; Universe30.Set(_root.World.Settings, _star, _moons); }
             }
             float by = r.yMax - 58f;
-            if (GUI.Button(new Rect(x, by, 210f, 42f), "↻  Інша планета", _pBtn31)) NewPlanet();
-            else if (GUI.Button(new Rect(x + 222f, by, 190f, 42f), "←  Інша зоря", _pBtn31)) GoGalaxy();
-            else if (GUI.Button(new Rect(r.xMax - 22f - 270f, by, 270f, 42f), "Почати життя  →", _pBtnMain31)) Finish();
+            if (GUI.Button(new Rect(x, by, 210f, 42f), Loc.Tr("↻  Інша планета"), _pBtn31)) NewPlanet();
+            else if (GUI.Button(new Rect(x + 222f, by, 190f, 42f), Loc.Tr("←  Інша зоря"), _pBtn31)) GoGalaxy();
+            else if (GUI.Button(new Rect(r.xMax - 22f - 270f, by, 270f, 42f), Loc.Tr("Почати життя  →"), _pBtnMain31)) Finish();
             GUI.matrix = keep;
         }
     }

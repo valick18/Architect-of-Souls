@@ -310,6 +310,18 @@ namespace VillageLife.Settlements
             foreach (var s in _settlements) if (s != null && s.Statues != null) foreach (var st in s.Statues) if (st != null) into.Add(st);
         }
 
+        /// <summary>Stage 68 (report 224703): updates every memorial statue of a villager when their name or surname changes.</summary>
+        public void SyncStatueNames68(VillagerData v)
+        {
+            if (v == null || string.IsNullOrEmpty(v.FullName)) return;
+            foreach (var s in _settlements)
+            {
+                if (s == null || s.Statues == null) continue;
+                foreach (var st in s.Statues)
+                    if (st != null && st.VillagerId == v.Id) st.Name = v.FullName;
+            }
+        }
+
         public bool StatueNear(Vector3 at, float distance, out StatueRecord statue)
         {
             statue = null;
@@ -499,6 +511,21 @@ namespace VillageLife.Settlements
 
         void HourlyGardens27(SettlementRuntime rt, double now)
         {
+            // Stage 68 (report 221703): ensure every garden ResourceNode has a live 3D GardenTreeView in _natureRoots (recovers saves where ClearScenery wiped garden trees)
+            if (_natureRoots.TryGetValue(rt.Data.Id, out var nature) && nature != null)
+            {
+                var existing = new HashSet<int>();
+                for (int i = 0; i < nature.childCount; i++)
+                {
+                    var gtv = nature.GetChild(i).GetComponent<GardenTreeView>();
+                    if (gtv != null && gtv.Node != null) existing.Add(gtv.Node.Id);
+                }
+                foreach (var n in rt.Nodes)
+                {
+                    if (n == null || !FloraInfo.IsGarden(n.Flora) || existing.Contains(n.Id)) continue;
+                    FloraDecorator.SpawnGardenTree(nature, _planet, n.Position, new System.Random(n.Id * 31 + 7), n);
+                }
+            }
             if (rt.Population == 0 || rt.IsNightAt(rt.Data.Center) || _clock.State.Season == Season.Winter) return;
             int busy = 0;
             foreach (var j in _planting27) if (j.SettlementId == rt.Data.Id) busy++;

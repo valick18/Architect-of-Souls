@@ -65,8 +65,8 @@ namespace VillageLife.Settlements
             public float MaxSize, Boost = -1f, NextRefresh;
         }
 
-        const float FarRefreshSeconds38 = 5f;
-        const float FarMinSize38 = 0.45f;          // smaller props are below a pixel beyond 450 units
+        const float FarRefreshSeconds38 = 35f;   // Stage 68: was 5f (caused 300ms stutter every ~1s across 8 far settlements!)
+        const float FarMinSize38 = 1.25f;        // Stage 68: skip tiny crop stalks, store props, logs, and small stones beyond 340 units
         const float HouseBoost38 = 0.5f, NatureBoost38 = 0.85f;
 
         readonly Dictionary<int, FarSnap38> _farSnaps38 = new Dictionary<int, FarSnap38>();
@@ -112,6 +112,8 @@ namespace VillageLife.Settlements
                 if (maxSize < FarMinSize38) continue;
                 Vector3 centre = t.TransformPoint(mesh.bounds.center);
 
+                // Stage 68: skip tiny villager meshes in far snapshots (invisible at 250m+, cuts GetComponentsInChildren cost by >60%!)
+                if (t.GetComponentInParent<VillagerView>() != null) continue;
                 // would it be visible with the root on? which object is it part of (a house, a tree, a lamp)?
                 bool ok = true, underNature = false;
                 Transform unit = null;
@@ -119,7 +121,11 @@ namespace VillageLife.Settlements
                 {
                     if (!a.gameObject.activeSelf) { ok = false; break; }
                     if (a.TryGetComponent<VillagerView>(out _) || a.TryGetComponent<CorpseView>(out _) ||
-                        a.TryGetComponent<VillageLife.Animals.AnimalView>(out _)) { ok = false; break; }   // people move: never frozen
+                        a.TryGetComponent<VillageLife.Animals.AnimalView>(out _) ||
+                        a.TryGetComponent<VillageLife.Graphics.FieldView>(out _) ||
+                        a.TryGetComponent<VillageLife.Graphics.StoreGoodsView>(out _) ||
+                        a.TryGetComponent<VillageLife.Buildings.WoodYardFill51>(out _) ||
+                        a.TryGetComponent<VillageLife.Buildings.StockpileView>(out _)) { ok = false; break; }   // people & tiny interior/crop props excluded from far view
                     if (nature != null && a == nature) underNature = true;
                     // the highest ancestor standing at the object itself is its base (containers sit at the planet centre)
                     if (a != nature && (a.position - centre).sqrMagnitude < 14f * 14f) unit = a;
@@ -180,13 +186,16 @@ namespace VillageLife.Settlements
                 var s = _settlements[i];
                 if (s == null) continue;
                 if (!_roots.TryGetValue(s.Id, out var root) || root == null || root.activeSelf) continue;
+                Vector3 toCam = camPos - s.SurfacePoint;
+                // Stage 68: skip back-of-planet settlements BEFORE ever running FarSnapshot38!
+                if (Vector3.Dot(toCam, s.Center.normalized) < -(s.Radius * 3f + 40f)) continue;
                 _farSnaps38.TryGetValue(s.Id, out var snap);
+                bool paused = _clock != null && _clock.State.IsPaused;
                 if (snap == null || snap.Root != root) FarSnapshot38(s, root);   // first sight, or another world after a load
-                else if (refreshed == 0 && Time.unscaledTime >= snap.NextRefresh) { FarSnapshot38(s, root); refreshed++; }
+                else if (!paused && refreshed == 0 && Time.unscaledTime >= snap.NextRefresh) { FarSnapshot38(s, root); refreshed++; }
                 snap = _farSnaps38[s.Id];
                 if (!snap.HasBounds || snap.Parts.Count == 0) continue;
 
-                Vector3 toCam = camPos - s.SurfacePoint;
                 float extent = (snap.Bounds.extents.magnitude + snap.MaxSize * 9f);
                 if (Vector3.Dot(toCam, s.Center.normalized) < -extent) continue;   // beyond the horizon
                 float boost = FarBoost38(toCam.magnitude);

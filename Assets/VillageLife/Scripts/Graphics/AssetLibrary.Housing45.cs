@@ -164,8 +164,8 @@ namespace VillageLife.Graphics
                     b.Box(new Vector3(0f, 2.4f, 0f), new Vector3(2.8f, 4.5f, 3.8f), marble);
                     b.Box(new Vector3(-1.95f, 1.85f, -0.15f), new Vector3(1.5f, 3.4f, 3.3f), plaster);
                     b.Box(new Vector3(1.95f, 1.85f, -0.15f), new Vector3(1.5f, 3.4f, 3.3f), plaster);
-                    b.Ellipsoid(new Vector3(0f, 4.65f, 0f), new Vector3(1.25f, 1.15f, 1.25f), 6, 12, copper);
-                    b.Cylinder(new Vector3(0f, 5.72f, 0f), 0.10f, 0.02f, 0.95f, 6, gold);
+                    // Stage 68: pitched red roof matching both side wings instead of green dome!
+                    AddHipRoof(b, 3.05f, 4.05f, 4.65f, 5.75f, roof, roofDark, 0f, 0f);
                     AddHipRoof(b, 1.75f, 3.6f, 3.55f, 4.35f, roof, roofDark, -1.95f, -0.15f);
                     AddHipRoof(b, 1.75f, 3.6f, 3.55f, 4.35f, roof, roofDark, 1.95f, -0.15f);
                     b.Box(new Vector3(0f, 0.25f, 2.25f), new Vector3(1.8f, 0.30f, 0.75f), stone);
@@ -222,9 +222,7 @@ namespace VillageLife.Graphics
                     b.Box(new Vector3(0f, 1.78f, 0f), new Vector3(4.72f, 0.12f, 4.02f), stone);
                     b.Box(new Vector3(0f, 5.20f, 0f), new Vector3(4.68f, 0.10f, 3.98f), stone);
                     b.Box(new Vector3(0f, 6.92f, 0f), new Vector3(4.82f, 0.22f, 4.12f), stone);
-                    // Corner turret cleanly tucked at right corner (x=2.24, r=0.52) so it NEVER overlaps front windows!
-                    b.Cylinder(new Vector3(2.24f, 0.20f, 1.80f), 0.54f, 0.52f, 6.85f, 10, limestone);
-                    b.Cylinder(new Vector3(2.24f, 7.05f, 1.80f), 0.62f, 0.03f, 1.65f, 10, copper);
+                    // Stage 68: removed extra side corner turret pillar so the facade is clean & symmetrical!
                     // Steep mansard cap
                     b.Box(new Vector3(0f, 7.45f, 0f), new Vector3(4.25f, 0.95f, 3.55f), slate);
                     AddHipRoof(b, 4.35f, 3.65f, 7.90f, 8.45f, roofDark, roof);
@@ -286,21 +284,45 @@ namespace VillageLife.Graphics
                     }
                     break;
                 }
-                case 15: // Будинок Модерн (Арт-Нуво)
+                case 15: // Будинок Модерн (Арт-Нуво) — Stage 68: refined European Art Nouveau townhouse (stone base, balconies, mansard roof & portico!)
                 {
-                    b.Box(new Vector3(0f, 3.65f, 0f), new Vector3(4.6f, 7.0f, 3.8f), marble, plaster);
-                    b.Ellipsoid(new Vector3(0f, 7.25f, 0.15f), new Vector3(1.45f, 1.35f, 1.35f), 6, 12, copper);
-                    b.Cylinder(new Vector3(0f, 8.55f, 0.15f), 0.08f, 0.02f, 0.85f, 6, gold);
-                    for (int s = -1; s <= 1; s += 2)
-                        b.Ellipsoid(new Vector3(s * 1.85f, 7.25f, 1.45f), new Vector3(0.55f, 0.68f, 0.55f), 5, 8, copper);
-                    b.Box(new Vector3(0f, 2.05f, 2.25f), new Vector3(1.8f, 0.14f, 0.80f), copper);
-                    b.Box(new Vector3(0f, 1.05f, 1.94f), new Vector3(1.1f, 1.8f, 0.10f), door);
-                    for (int fl = 1; fl <= 3; fl++)
+                    // Rusticated warm stone ground plinth
+                    b.Box(new Vector3(0f, 0.95f, 0f), new Vector3(4.78f, 1.62f, 3.98f), limestone, slate);
+                    // Main cream-marble upper facade (3 graceful stories) + horizontal cornice ledges
+                    b.Box(new Vector3(0f, 4.15f, 0f), new Vector3(4.58f, 4.82f, 3.78f), marble, plaster);
+                    b.Box(new Vector3(0f, 1.80f, 0f), new Vector3(4.86f, 0.16f, 4.06f), limestone);
+                    b.Box(new Vector3(0f, 6.60f, 0f), new Vector3(4.92f, 0.22f, 4.12f), limestone, marble);
+                    // Sculpted mansard slate roof with copper ridge crest!
+                    b.Box(new Vector3(0f, 6.92f, 0f), new Vector3(4.56f, 0.55f, 3.80f), slate);
+                    b.Box(new Vector3(0f, 7.36f, 0f), new Vector3(3.85f, 0.52f, 3.05f), slate, copper);
+                    b.Box(new Vector3(0f, 7.66f, 0f), new Vector3(3.92f, 0.10f, 0.14f), copper);
+                    b.Cylinder(new Vector3(0f, 7.70f, 0f), 0.06f, 0.015f, 0.65f, 6, gold);
+                    // Vertical Art Nouveau corner pilasters framing the facade
+                    for (int sx = -1; sx <= 1; sx += 2)
+                        for (int sz = -1; sz <= 1; sz += 2)
+                            b.Box(new Vector3(sx * 2.24f, 4.18f, sz * 1.84f), new Vector3(0.28f, 4.86f, 0.28f), limestone);
+                    // Ornate copper-and-iron entrance portico with twin columns
+                    b.Box(new Vector3(0f, 1.02f, 1.98f), new Vector3(1.22f, 1.66f, 0.10f), door);
+                    b.Box(new Vector3(0f, 1.96f, 2.26f), new Vector3(1.86f, 0.14f, 0.72f), copper);
+                    b.Cylinder(new Vector3(-0.78f, 0.16f, 2.48f), 0.08f, 0.07f, 1.78f, 6, limestone);
+                    b.Cylinder(new Vector3(0.78f, 0.16f, 2.48f), 0.08f, 0.07f, 1.78f, 6, limestone);
+                    // Graceful recessed windows + wrought-iron balconies on floors 2 & 3!
+                    for (int fl = 0; fl < 3; fl++)
                     {
-                        float y = 1.25f + fl * 1.72f;
-                        AddFramedWindowRow(b, y, 1.94f, 3.4f, 3, 0.58f, 0.90f, glow, copper);
-                        AddFramedWindowRow(b, y, -1.94f, 3.4f, 3, 0.58f, 0.90f, glow, copper);
+                        float y = 2.65f + fl * 1.48f;
+                        AddFramedWindowRow(b, y, 1.92f, 3.25f, 3, 0.54f, 0.92f, glow, darkTrim);
+                        AddFramedWindowRow(b, y, -1.92f, 3.25f, 3, 0.54f, 0.92f, glow, darkTrim);
+                        if (fl >= 1)
+                        {
+                            // Central balcony slab & wrought-iron railing
+                            b.Box(new Vector3(0f, y - 0.52f, 2.18f), new Vector3(1.38f, 0.10f, 0.50f), limestone);
+                            b.Box(new Vector3(0f, y - 0.22f, 2.40f), new Vector3(1.34f, 0.06f, 0.06f), darkTrim);
+                            b.Box(new Vector3(-0.66f, y - 0.34f, 2.18f), new Vector3(0.05f, 0.28f, 0.46f), darkTrim);
+                            b.Box(new Vector3(0.66f, y - 0.34f, 2.18f), new Vector3(0.05f, 0.28f, 0.46f), darkTrim);
+                        }
                     }
+                    // Dormer windows in the mansard roof
+                    AddFramedWindowRow(b, 7.18f, 1.46f, 1.95f, 2, 0.44f, 0.52f, glow, copper);
                     break;
                 }
                 case 16: // Арт-Деко висотка — Stage 46: limestone ziggurat, recessed dark-teal glass bays, gold fluted pilasters & stepped crown
@@ -363,13 +385,14 @@ namespace VillageLife.Graphics
                         b.Box(new Vector3(0.42f, y - 0.80f, 2.14f), new Vector3(3.55f, 0.14f, 0.56f), marble);
                         b.Box(new Vector3(0.42f, y - 0.50f, 2.40f), new Vector3(3.55f, 0.42f, 0.05f), glass);
                         b.Box(new Vector3(0.42f, y - 0.28f, 2.40f), new Vector3(3.58f, 0.04f, 0.06f), slate);
-                        // Ribbon window band with vertical steel mullions
+                        // Ribbon window band with vertical steel mullions (strictly inside [-1.25, +2.09] so windows never protrude past wall!)
                         b.Box(new Vector3(0.42f, y - 0.10f, 1.93f), new Vector3(3.35f, 0.92f, 0.06f), glassDark);
                         b.Box(new Vector3(0f, y - 0.10f, -1.93f), new Vector3(3.85f, 0.92f, 0.06f), glassDark);
                         for (int m = 0; m < 4; m++)
                         {
                             float mx = -1.05f + m * 0.98f;
-                            if ((fl + m) % 3 == 0) b.Box(new Vector3(mx + 0.42f, y - 0.10f, 1.95f), new Vector3(0.76f, 0.78f, 0.04f), glow);
+                            if (m < 3 && (fl + m) % 3 == 0)
+                                b.Box(new Vector3(mx + 0.49f, y - 0.10f, 1.95f), new Vector3(0.76f, 0.78f, 0.04f), glow);
                             b.Box(new Vector3(mx, y - 0.10f, 1.96f), new Vector3(0.07f, 0.96f, 0.08f), slate);
                         }
                     }

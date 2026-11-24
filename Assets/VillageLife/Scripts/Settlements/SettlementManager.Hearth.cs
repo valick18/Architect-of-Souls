@@ -311,17 +311,26 @@ namespace VillageLife.Settlements
             foreach (var v in rt.Residents)
             {
                 if (_arson.ContainsKey(v.Id) || !KeeperFree(v, now, false)) continue;
-                if (v.Traits.Aggression < 0.65f || v.Traits.Friendliness > 0.35f) continue;
+                bool wicked = v.Misdeeds >= 2 || (v.Traits.Aggression >= 0.55f && v.Traits.Friendliness <= 0.45f);
+                if (!wicked) continue;
                 if (SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) < LifeStage.Adult) continue;
-                if (_rng.NextDouble() > 0.004) continue;   // rare
+                if (_rng.NextDouble() > (v.Misdeeds >= 3 ? 0.018 : 0.010)) continue;   // Stage 68: wicked villagers occasionally commit arson!
                 Relationship worst = null;
-                foreach (var r in v.Relationships) if (r != null && r.Value <= -70f && (worst == null || r.Value < worst.Value)) worst = r;
-                if (worst == null) continue;
-                var victim = GetVillager(worst.OtherId);
-                if (victim == null || !victim.Alive || victim.SpouseId == v.Id || victim.HomeBuildingId < 0 || victim.HomeBuildingId == v.HomeBuildingId) continue;
-                var home = FindBuilding(victim.HomeBuildingId, out var owner);
+                foreach (var r in v.Relationships) if (r != null && r.Value <= -30f && (worst == null || r.Value < worst.Value)) worst = r;
+                VillagerData victim = worst != null ? GetVillager(worst.OtherId) : null;
+                BuildingData home = null;
+                SettlementRuntime owner = rt;
+                if (victim != null && victim.Alive && victim.SpouseId != v.Id && victim.HomeBuildingId >= 0 && victim.HomeBuildingId != v.HomeBuildingId)
+                    home = FindBuilding(victim.HomeBuildingId, out owner);
+                // Stage 68: hardened wicked villagers can also torch a random neighbor's building even without a deep grudge!
+                if (home == null && v.Misdeeds >= 2 && rt.Data.Buildings.Count > 1)
+                {
+                    var cand = rt.Data.Buildings[_rng.Next(rt.Data.Buildings.Count)];
+                    if (cand != null && cand.Id != v.HomeBuildingId && cand.Usable && !cand.Burned && cand.Type != BuildingType.Well && cand.Type != BuildingType.Farm)
+                    { home = cand; owner = rt; }
+                }
                 if (home == null || owner == null || !home.Usable || home.Burned || WrathState.IsBurning(home.Id, now)) continue;
-                _arson[v.Id] = new ArsonPlan { BuildingId = home.Id, VictimId = victim.Id, GiveUp = now + 180.0 };
+                _arson[v.Id] = new ArsonPlan { BuildingId = home.Id, VictimId = victim != null ? victim.Id : -1, GiveUp = now + 180.0 };
                 _brain.OrderMove(v, rt, SphericalMath.RandomNearby(home.Position, (BuildingCatalog.Footprint(home.Type) + 1.2f) / _planet.Data.Radius, _rng));
             }
         }

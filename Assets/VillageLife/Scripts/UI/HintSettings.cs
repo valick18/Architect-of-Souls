@@ -46,7 +46,7 @@ namespace VillageLife.UI
             if (!Visible) return Rect.zero;
             UiStyles.Ensure();
             if (_style == null) _style = new GUIStyle(UiStyles.Small) { wordWrap = true, alignment = TextAnchor.MiddleCenter, fontSize = 13 };
-            var content = new GUIContent(Compact ? compact : full);
+            var content = new GUIContent(Loc.Tr(Compact ? compact : full));
             var p = Place;
             bool side = p == HintPlace.Left || p == HintPlace.Right;
             float w = side ? 360f : Mathf.Min(p == HintPlace.Bottom ? bottomSlot.width : vw - 40f, _style.CalcSize(content).x + 24f);

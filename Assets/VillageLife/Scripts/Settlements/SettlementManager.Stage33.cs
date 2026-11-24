@@ -139,6 +139,7 @@ namespace VillageLife.Settlements
                     o.FamilyName = name;
                     var rec = GenealogyBook.Get(o.Id);
                     if (rec != null) rec.FamilyName = name;
+                    SyncStatueNames68(o);
                 }
                 AddHistory(v, day, "люди почали звати родину «" + name + "»: " + v.FirstName + " так довго " + TradeWhat33(trade));
                 Notifications.Post("«" + rt.Data.Name + "»: " + v.FirstName + " " + old + " так довго " + TradeWhat33(trade) +

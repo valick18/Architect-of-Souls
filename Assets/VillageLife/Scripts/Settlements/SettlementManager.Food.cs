@@ -89,6 +89,66 @@ namespace VillageLife.Settlements
             return FoodInfo.BasePrice(k) * ratio * hunger;
         }
 
+        /// <summary>Stage 68: If a settlement is low on food, wood, or stone and has coins, it buys supplies from a peaceful neighbor with surplus!</summary>
+        void DailyResourcePurchase68(SettlementRuntime rt)
+        {
+            var buyer = rt.Data;
+            if (buyer == null || buyer.Erased || rt.Population <= 0 || buyer.Stock == null || buyer.Stock.Money < 18f) return;
+            bool needFood = buyer.Stock.Food < rt.Population * 4.2f;
+            bool needWood = !needFood && buyer.Stock.Wood < 14f;
+            bool needStone = !needFood && !needWood && buyer.Stock.Stone < 10f;
+            if (!needFood && !needWood && !needStone) return;
+
+            SettlementData seller = null;
+            float bestSurplus = 0f;
+            for (int i = 0; i < _settlements.Count; i++)
+            {
+                var s = _settlements[i];
+                if (s == null || s == buyer || s.Erased || s.Population <= 0 || s.Stock == null) continue;
+                if (AtWar(buyer, s)) continue;
+                float surplus = needFood ? (s.Stock.Food - s.Population * 7f)
+                              : needWood ? (s.Stock.Wood - 35f)
+                              : (s.Stock.Stone - 25f);
+                if (surplus > 18f && surplus > bestSurplus) { bestSurplus = surplus; seller = s; }
+            }
+            if (seller == null) return;
+            float qty = Mathf.Min(25f, bestSurplus * 0.4f);
+            float price = Mathf.Round(qty * 0.8f);
+            if (buyer.Stock.Money < price) return;
+
+            buyer.Stock.Money -= price;
+            seller.Stock.Money += price;
+            string resName;
+            if (needFood)
+            {
+                float taken = 0f;
+                for (int k = 0; k < FoodInfo.Count && taken < qty; k++)
+                {
+                    var fk = (FoodKind)k;
+                    float avail = seller.Stock.GetFood(fk);
+                    if (avail <= 2f) continue;
+                    float take = Mathf.Min(qty - taken, avail * 0.5f);
+                    seller.Stock.AddFood(fk, -take);
+                    buyer.Stock.AddFood(fk, take);
+                    taken += take;
+                }
+                resName = Mathf.RoundToInt(taken) + " їжі";
+            }
+            else if (needWood)
+            {
+                seller.Stock.Wood -= qty;
+                buyer.Stock.Wood += qty;
+                resName = Mathf.RoundToInt(qty) + " деревини";
+            }
+            else
+            {
+                seller.Stock.Stone -= qty;
+                buyer.Stock.Stone += qty;
+                resName = Mathf.RoundToInt(qty) + " каменю";
+            }
+            Notifications.Post("ТОРГІВЛЯ: «" + buyer.Name + "» купило " + resName + " у «" + seller.Name + "» за " + price.ToString("0") + " монет.", buyer.Center);
+        }
+
         // ---------------------------------------------------------------- hourly
 
         void HourlyFood(SettlementRuntime rt)
@@ -102,9 +162,27 @@ namespace VillageLife.Settlements
                 b.Producing = false;
                 if (!b.Usable || b.Burned || b.UnderConstruction) { ReleaseWorker(b); continue; }
                 if (b.Type == BuildingType.Farm) TickField(rt, b, ref workers);
+                else if (b.Type == BuildingType.Greenhouse)
+                {
+                    // Stage 68: Glass Greenhouse grows fresh vegetables YEAR-ROUND (even in harsh Winter!)
+                    b.Producing = true;
+                    float chemBonus = TechTree.Has(s, TechId.Chemistry) ? 1.20f : 1f;
+                    rt.Stock.AddFood((b.Id & 1) == 0 ? FoodKind.Potato : FoodKind.Cabbage, 1.35f * chemBonus);
+                }
                 else if (IsWorkshop(b.Type)) TickWorkshop(rt, b, ref workers);
                 else if (b.Type == BuildingType.Watchtower) TickTower34(rt, b, ref workers);   // Stage 34: a sentry on the tower
                 else if (b.Type == BuildingType.Barn) TickBarn34(rt, b, ref workers);          // Stage 34: livestock is raised in the barn
+            }
+            // Stage 68: Auto-plan a Greenhouse once «Теплиці» tech is unlocked
+            if (TechTree.Has(s, TechId.Greenhouses) && pop >= 8)
+            {
+                int gh = 0;
+                foreach (var b in s.Buildings) if (b != null && b.Type == BuildingType.Greenhouse) gh++;
+                if (gh < 2 && _rng.NextDouble() < 0.06)
+                {
+                    var spot = FindBuildingSpot(rt, BuildingType.Greenhouse);
+                    if (spot.HasValue) PlaceBuilding(rt, BuildingType.Greenhouse, spot.Value, false);
+                }
             }
         }
 
@@ -432,6 +510,7 @@ namespace VillageLife.Settlements
 
         void DailyFood(SettlementRuntime rt)
         {
+            DailyResourcePurchase68(rt);
             var st = rt.Stock;
             var led = LedgerOf(rt.Data.Id);
             float decay = TechTree.FoodDecayFactor(rt.Data);

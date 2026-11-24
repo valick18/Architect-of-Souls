@@ -81,6 +81,7 @@ namespace VillageLife.UI
         void OnGUI()
         {
             if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
+            if (VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife) return;   // Stage 58: hide Earth villager bubbles in Afterlife
             GUI.depth = 20;   // behind the panels (set for every event, not only Repaint)
             if (!Enabled || _settlements == null || _camera == null || _camera.Cam == null || UiPanels.IsHidden("bubbles")) return;
             if (Event.current.type != EventType.Repaint) return;
@@ -100,7 +101,7 @@ namespace VillageLife.UI
             {
                 _placed[i] = false;
                 var view = _near[i];
-                string text = PhraseFor(view.Data, now);
+                string text = Loc.Tr(PhraseFor(view.Data, now));
                 if (string.IsNullOrEmpty(text)) continue;
                 Vector3 head = view.transform.position + view.transform.up * HeadHeight;
                 Vector3 sp = cam.WorldToScreenPoint(head);
@@ -145,7 +146,7 @@ namespace VillageLife.UI
             for (int i = 0; i < list.Count; i++)
             {
                 var v = list[i];
-                if (!v.Alive) continue;
+                if (!v.Alive || v.Possessed) continue;   // Stage 67: God in a human body never pops autonomous villager speech bubbles!
                 var view = _settlements.GetView(v.Id);
                 if (view == null || !view.gameObject.activeInHierarchy) continue;
                 if (v.Action == ActionType.Sleep && v.Phase == ActionPhase.Performing && v.HomeBuildingId >= 0) continue; // inside the hut

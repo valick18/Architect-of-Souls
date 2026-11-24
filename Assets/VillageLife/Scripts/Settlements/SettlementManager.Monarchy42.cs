@@ -196,6 +196,69 @@ namespace VillageLife.Settlements
             }
         }
 
+        /// <summary>Stage 68 (report 224359): when a king, queen or royal family member is resettled to another settlement, they relinquish the throne of their old settlement immediately.</summary>
+        void OnVillagerMigratedMonarchy68(SettlementRuntime from, SettlementRuntime to, VillagerData v)
+        {
+            if (from == null || from.Data == null || v == null) return;
+            var sFrom = from.Data;
+            var mFrom = EnsureMonarchy42(sFrom);
+            int day = _clock != null ? _clock.State.Day : 1;
+
+            bool wasRuler = mFrom.RulerId == v.Id || sFrom.LeaderId == v.Id;
+            if (wasRuler)
+            {
+                string toName = to != null && to.Data != null ? to.Data.Name : "інше поселення";
+                AddHistory(v, day, "склав(ла) повноваження правителя «" + sFrom.Name + "» через переселення до «" + toName + "»");
+                RecordRulerEnd42(mFrom, v, day, "переселився(лась) до «" + toName + "»");
+                mFrom.RulerId = -1;
+                sFrom.LeaderId = -1;
+                v.RoyalTitle42 = (int)RoyalStatus42.None;
+                v.Dynasty42 = null;
+
+                if (from.Population > 0)
+                {
+                    if (mFrom.Government == (int)GovernmentType42.Monarchy)
+                    {
+                        var heir = FindHeir42(from, v, out string relation);
+                        if (heir != null)
+                        {
+                            InstallRuler42(from, heir, day, true, mFrom.DynastyName);
+                            Notifications.Post("«" + sFrom.Name + "»: після переселення " + v.FullName + " престол успадкував(ла) " +
+                                relation + " — " + MonarchyNames42.RulerTitle(mFrom.Government, heir.Gender == Gender.Female) +
+                                " " + heir.FullName + "!", sFrom.Center);
+                        }
+                        else
+                        {
+                            var next = HandleVacantThrone42(from, day, v, "переселення правителя");
+                            if (next != null)
+                                Notifications.Post("«" + sFrom.Name + "»: після переселення " + v.FullName + " новим правителем став(ла) " + next.FullName, sFrom.Center);
+                        }
+                    }
+                    else
+                    {
+                        var next = HandleVacantThrone42(from, day, v, "переселення керівника");
+                        if (next != null)
+                            Notifications.Post("«" + sFrom.Name + "»: після переселення " + v.FullName + " новим лідером став(ла) " + next.FullName, sFrom.Center);
+                    }
+                }
+            }
+            else if (v.RoyalTitle42 != (int)RoyalStatus42.None)
+            {
+                v.RoyalTitle42 = (int)RoyalStatus42.None;
+                v.Dynasty42 = null;
+                var curRuler = GetValidRuler42(from, mFrom);
+                if (curRuler != null) SyncRoyalTitles42(from, curRuler);
+            }
+
+            if (to != null && to.Data != null)
+            {
+                var mTo = EnsureMonarchy42(to.Data);
+                var toRuler = GetValidRuler42(to, mTo);
+                if (toRuler != null) SyncRoyalTitles42(to, toRuler);
+                else if (to.Population == 1) DailyMonarchy42(to, day);
+            }
+        }
+
         /// <summary>Called immediately from ProcessDeaths when any villager dies.</summary>
         void OnVillagerDiedMonarchy42(SettlementRuntime rt, VillagerData dead, string cause)
         {

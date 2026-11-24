@@ -8,19 +8,23 @@ namespace VillageLife.Graphics
     {
         public static Transform CameraTransform;
         Quaternion _base;
+        Vector3 _pos;
         float _phase, _amp;
+        int _id;
 
         void Start()
         {
             _base = transform.localRotation;
-            _phase = (transform.position.x + transform.position.z) * 0.37f;
+            _pos = transform.position;
+            _phase = (_pos.x + _pos.z) * 0.37f;
             _amp = 1.2f + Mathf.Repeat(_phase, 1f);
+            _id = GetHashCode();
         }
 
         void Update()
         {
-            if (CameraTransform == null) return;
-            if ((CameraTransform.position - transform.position).sqrMagnitude > 140f * 140f) return;
+            if (CameraTransform == null || ((Time.frameCount + _id) & 1) != 0) return;
+            if ((CameraTransform.position - _pos).sqrMagnitude > 85f * 85f) return;
             float t = Time.time * 1.3f + _phase;
             transform.localRotation = _base * Quaternion.Euler(Mathf.Sin(t) * _amp, 0f, Mathf.Sin(t * 0.73f + 1.3f) * _amp * 0.7f);
         }

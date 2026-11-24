@@ -48,12 +48,13 @@ namespace VillageLife.World
         }
     }
 
-    /// <summary>Stage 27: a garden tree grows from a sapling (scale follows ResourceNode.Growth); an empty plot shows nothing.</summary>
+    /// <summary>Stage 27: a garden tree grows from a sapling (scale follows ResourceNode.Growth); unplanted plots show a young sapling so orchards are never empty.</summary>
     public sealed class GardenTreeView : MonoBehaviour
     {
         ResourceNode _node;
         Transform _visual;
         float _shown = -2f, _timer;
+        public ResourceNode Node => _node;
 
         public void Init(ResourceNode node, Transform visual)
         {
@@ -76,10 +77,8 @@ namespace VillageLife.World
             float g = _node.Growth;
             if (Mathf.Abs(g - _shown) < 0.02f) return;
             _shown = g;
-            bool planted = g >= 0f;
-            if (_visual.gameObject.activeSelf != planted) _visual.gameObject.SetActive(planted);
-            if (!planted) return;
-            float k = Mathf.Lerp(0.14f, 0.72f, Mathf.Clamp01(g));   // Stage 40 (report «дерева надто близько»): the six plots are 1-1.6 apart
+            if (!_visual.gameObject.activeSelf) _visual.gameObject.SetActive(true);
+            float k = g < 0f ? 0.24f : Mathf.Lerp(0.26f, 0.74f, Mathf.Clamp01(g));   // Stage 68 (report 221703): always visible sapling -> full orchard tree
             _visual.localScale = new Vector3(k, k, k);
         }
     }

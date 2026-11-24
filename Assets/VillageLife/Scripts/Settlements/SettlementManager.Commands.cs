@@ -146,6 +146,7 @@ namespace VillageLife.Settlements
             v.FamilyName = family;
             if (family != oldFamily) v.FamilyNameByGod33 = true;   // Stage 33: the village never renames it by trade
             _names.Reserve(v.FullName);
+            SyncStatueNames68(v);   // Stage 68 (report 224703): update hero's memorial statue name immediately
             message = family == oldFamily ? "За волею бога " + oldFirst + " тепер зветься " + first
                                           : "За волею бога " + oldFull + " тепер зветься " + v.FullName;
             return true;

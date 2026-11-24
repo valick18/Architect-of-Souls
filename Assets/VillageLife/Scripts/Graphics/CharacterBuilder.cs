@@ -35,10 +35,12 @@ namespace VillageLife.Graphics
         public GameObject Herbs34, RodCarry34;
         /// <summary>Stage 25: metal weapons by the village's techs (bronze / iron spear, bronze short sword, iron sword) and a round shield in the left hand.</summary>
         public GameObject BronzeSpear, IronSpear, ShortSword, IronSword, Shield;
-        /// <summary>Stage 41: fishing net, forged warrior battle armor, and royal crown for the ruling family.</summary>
-        public GameObject FishingNet41, ArmorHelmet41, ArmorChest41, ArmorCape41, Crown41;
+        /// <summary>Stage 41: fishing net, forged warrior battle armor, straw hat, and royal crown for the ruling family.</summary>
+        public GameObject FishingNet41, ArmorHelmet41, ArmorChest41, ArmorCape41, Crown41, StrawHat68;
         /// <summary>Stage 46: era construction tools (masonry trowel, steel wrench, modern power tool &amp; safety hard hat).</summary>
         public GameObject Trowel46, Wrench46, ModernTool46, HardHat46;
+        /// <summary>Stage 68 (report 230204): era night-lighting hand props (torch, oil lamp, electric flashlight).</summary>
+        public GameObject NightTorch68, NightLamp68, NightFlashlight68;
         public MeshFilter MouthFilter;
         /// <summary>0 = frown, 1 = neutral, 2 = smile.</summary>
         public readonly Mesh[] MouthMeshes = new Mesh[3];
@@ -1015,15 +1017,17 @@ namespace VillageLife.Graphics
                     b.Ellipsoid(FacePoint(c, 0f, my - 0.032f * hs, 1.03f), new Vector3(0.016f, 0.024f, 0.012f) * hs, 5, 8, bc);
             }
 
-            // straw hat for outdoor workers
+            // straw hat for outdoor workers (spawned as a child GameObject so it can be hidden when wearing a battle helmet!)
             if (c.Hat)
             {
-                int straw = b.Col(new Color(0.86f, 0.74f, 0.45f), 0.15f), strawDark = b.Col(new Color(0.74f, 0.60f, 0.34f), 0.15f), band = b.Col(c.Accent, FabricSmooth);
+                var hb = new MeshBuilder();
+                int straw = hb.Col(new Color(0.86f, 0.74f, 0.45f), 0.15f), strawDark = hb.Col(new Color(0.74f, 0.60f, 0.34f), 0.15f), band = hb.Col(c.Accent, FabricSmooth);
                 float k = hs;
-                b.SetTRS(C + new Vector3(0f, R.y * 0.5f, -0.004f), Quaternion.Euler(-6f, 0f, 0f), Vector3.one);
+                hb.SetTRS(C + new Vector3(0f, R.y * 0.5f, -0.004f), Quaternion.Euler(-6f, 0f, 0f), Vector3.one);
                 var prof = new[] { V(0.112f * k, 0f), V(0.215f * k, -0.014f * k), V(0.218f * k, -0.004f * k), V(0.125f * k, 0.012f * k), V(0.12f * k, 0.035f * k), V(0.11f * k, 0.085f * k), V(0.08f * k, 0.102f * k), V(0f, 0.106f * k) };
-                b.Lathe(prof, 16, straw, Vector3.zero, new Vector2(1f, 1.1f), 0f, 360f, new[] { strawDark, straw, straw, band, straw, strawDark, straw });
-                b.ResetTransform();
+                hb.Lathe(prof, 16, straw, Vector3.zero, new Vector2(1f, 1.1f), 0f, 360f, new[] { strawDark, straw, straw, band, straw, strawDark, straw });
+                hb.ResetTransform();
+                r.StrawHat68 = Put(r, hb.BuildSmooth("StrawHat68", Weld, Crease), "StrawHat68", r.Joints[CharacterRig.JHead]);
             }
         }
 
@@ -1495,6 +1499,15 @@ namespace VillageLife.Graphics
             r.Wrench46.SetActive(false);
             r.ModernTool46.SetActive(false);
 
+            // Stage 68 (report 230204): era night-lighting props in left hand (Torch -> Oil Lamp -> Electric Flashlight)
+            Vector3 gripL = new Vector3(0.004f, -0.065f, 0.01f) * hk;
+            r.NightTorch68 = TorchProp68().Spawn("NightTorch68", handL, gripL, Quaternion.Euler(22f, 0f, 0f), Vector3.one);
+            r.NightLamp68 = LampProp68().Spawn("NightLamp68", handL, gripL, Quaternion.identity, Vector3.one);
+            r.NightFlashlight68 = FlashlightProp68().Spawn("NightFlashlight68", handL, gripL, Quaternion.Euler(14f, 0f, 0f), Vector3.one);
+            r.NightTorch68.SetActive(false);
+            r.NightLamp68.SetActive(false);
+            r.NightFlashlight68.SetActive(false);
+
             var headJ = r.Joints[CharacterRig.JHead];
             var chestJ = r.Joints[CharacterRig.JChest];
             float headS = c.HeadS;
@@ -1522,6 +1535,64 @@ namespace VillageLife.Graphics
 
         static AssetMesh _armorHelmet41, _armorChest41, _armorCape41, _crown41;
         static AssetMesh _trowel46, _wrench46, _modernTool46, _hardHat46;
+        static AssetMesh _torch68, _lamp68, _flashlight68;
+
+        /// <summary>Stage 68 (report 230204): wooden torch with wrapped cloth head and bright glowing fire flame.</summary>
+        static AssetMesh TorchProp68()
+        {
+            if (_torch68 != null && _torch68.Mesh != null) return _torch68;
+            var b = new MeshBuilder { TwoSided = true };
+            int wood = b.Col(WoodDark, 0.2f);
+            int wrap = b.Col(new Color(0.28f, 0.22f, 0.16f), 0.1f);
+            int flameOuter = b.Col(new Color(1f, 0.45f, 0.08f), 0f, 3.6f);
+            int flameCore = b.Col(new Color(1f, 0.90f, 0.45f), 0f, 4.8f);
+            b.Beam(new Vector3(0f, -0.10f, 0f), new Vector3(0f, 0.28f, 0f), 0.016f, 6, wood);
+            b.Cylinder(new Vector3(0f, 0.25f, 0f), 0.028f, 0.036f, 0.09f, 7, wrap);
+            b.Cylinder(new Vector3(0f, 0.34f, 0f), 0.044f, 0.005f, 0.18f, 6, flameOuter);
+            b.Cylinder(new Vector3(0f, 0.34f, 0f), 0.026f, 0.004f, 0.12f, 6, flameCore);
+            _torch68 = b.Build("NightTorch68");
+            return _torch68;
+        }
+
+        /// <summary>Stage 68 (report 230204): handheld brass-and-glass oil lantern hanging from the left hand with warm golden glow.</summary>
+        static AssetMesh LampProp68()
+        {
+            if (_lamp68 != null && _lamp68.Mesh != null) return _lamp68;
+            var b = new MeshBuilder { TwoSided = true };
+            int brass = b.Col(new Color(0.74f, 0.56f, 0.22f), 0.65f);
+            int dark = b.Col(new Color(0.24f, 0.20f, 0.16f), 0.5f);
+            int glassGlow = b.Col(new Color(1f, 0.80f, 0.34f), 0.2f, 4.0f);
+            // Wire bail handle
+            b.Beam(new Vector3(-0.04f, -0.08f, 0f), new Vector3(0f, 0.01f, 0f), 0.006f, 4, dark);
+            b.Beam(new Vector3(0.04f, -0.08f, 0f), new Vector3(0f, 0.01f, 0f), 0.006f, 4, dark);
+            // Top cap, chimney, glowing glass globe, bottom fuel reservoir & guard struts
+            b.Cylinder(new Vector3(0f, -0.10f, 0f), 0.058f, 0.025f, 0.045f, 8, brass);
+            b.Cylinder(new Vector3(0f, -0.22f, 0f), 0.046f, 0.046f, 0.12f, 8, glassGlow);
+            b.Cylinder(new Vector3(0f, -0.27f, 0f), 0.062f, 0.055f, 0.05f, 8, brass);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * Mathf.PI * 0.5f;
+                b.Beam(new Vector3(Mathf.Cos(a) * 0.052f, -0.10f, Mathf.Sin(a) * 0.052f),
+                       new Vector3(Mathf.Cos(a) * 0.052f, -0.24f, Mathf.Sin(a) * 0.052f), 0.005f, 4, dark);
+            }
+            _lamp68 = b.Build("NightLamp68");
+            return _lamp68;
+        }
+
+        /// <summary>Stage 68 (report 230204): modern electric flashlight pointing forward with glowing cool-white LED lens.</summary>
+        static AssetMesh FlashlightProp68()
+        {
+            if (_flashlight68 != null && _flashlight68.Mesh != null) return _flashlight68;
+            var b = new MeshBuilder { TwoSided = true };
+            int body = b.Col(new Color(0.16f, 0.18f, 0.22f), 0.65f);
+            int bezel = b.Col(new Color(0.70f, 0.74f, 0.80f), 0.78f);
+            int led = b.Col(new Color(0.88f, 0.96f, 1f), 0.1f, 5.5f);
+            b.Beam(new Vector3(0f, 0f, -0.08f), new Vector3(0f, 0f, 0.11f), 0.020f, 8, body);
+            b.Beam(new Vector3(0f, 0f, 0.11f), new Vector3(0f, 0f, 0.155f), 0.032f, 8, bezel);
+            b.Ellipsoid(new Vector3(0f, 0f, 0.158f), new Vector3(0.027f, 0.027f, 0.010f), 3, 8, led);
+            _flashlight68 = b.Build("NightFlashlight68");
+            return _flashlight68;
+        }
 
         static AssetMesh TrowelProp46()
         {
@@ -1556,10 +1627,12 @@ namespace VillageLife.Graphics
             int yellow = b.Col(new Color(0.95f, 0.72f, 0.12f), 0.38f);
             int dark = b.Col(new Color(0.18f, 0.20f, 0.24f), 0.45f);
             int steel = b.Col(new Color(0.75f, 0.79f, 0.84f), 0.80f);
-            // Cordless power drill silhouette
-            b.Box(new Vector3(0f, 0.04f, 0f), new Vector3(0.036f, 0.14f, 0.042f), dark);
-            b.Box(new Vector3(0f, 0.13f, 0.05f), new Vector3(0.052f, 0.062f, 0.18f), yellow);
-            b.Cylinder(new Vector3(0f, 0.13f, 0.15f), 0.016f, 0.008f, 0.11f, 6, steel);
+            // Stage 68 (report 224520): proper cordless power drill silhouette with forward-pointing chuck & steel bit along +Z
+            b.Box(new Vector3(0f, -0.02f, 0f), new Vector3(0.032f, 0.12f, 0.038f), dark);
+            b.Box(new Vector3(0f, -0.09f, 0.005f), new Vector3(0.048f, 0.035f, 0.068f), dark);
+            b.Box(new Vector3(0f, 0.055f, 0.035f), new Vector3(0.046f, 0.055f, 0.15f), yellow);
+            b.Beam(new Vector3(0f, 0.055f, 0.105f), new Vector3(0f, 0.055f, 0.145f), 0.018f, 6, dark);
+            b.Beam(new Vector3(0f, 0.055f, 0.145f), new Vector3(0f, 0.055f, 0.235f), 0.007f, 6, steel);
             _modernTool46 = b.Build("ModernTool46");
             return _modernTool46;
         }
@@ -1581,15 +1654,21 @@ namespace VillageLife.Graphics
         {
             if (_armorHelmet41 != null && _armorHelmet41.Mesh != null) return _armorHelmet41;
             var b = new MeshBuilder();
-            int steel = b.Col(new Color(0.68f, 0.72f, 0.78f), 0.65f);
-            int dark = b.Col(new Color(0.36f, 0.39f, 0.45f), 0.55f);
-            int plume = b.Col(new Color(0.78f, 0.14f, 0.16f));
-            int gold = b.Col(new Color(0.90f, 0.74f, 0.24f), 0.6f);
-            b.Ellipsoid(new Vector3(0f, 0.03f, 0f), new Vector3(0.135f, 0.125f, 0.145f), 6, 10, steel);
-            b.Cylinder(new Vector3(0f, -0.02f, 0f), 0.142f, 0.140f, 0.028f, 10, gold);
-            // Noseguard & cheek plates
-            b.Box(new Vector3(0f, -0.02f, 0.138f), new Vector3(0.024f, 0.085f, 0.018f), dark);
-            b.Box(new Vector3(0f, 0.145f, -0.015f), new Vector3(0.035f, 0.095f, 0.16f), plume);
+            int steel = b.Col(new Color(0.66f, 0.71f, 0.78f), 0.72f);
+            int dark = b.Col(new Color(0.32f, 0.36f, 0.42f), 0.62f);
+            int plume = b.Col(new Color(0.76f, 0.14f, 0.16f));
+            int gold = b.Col(new Color(0.92f, 0.76f, 0.24f), 0.68f);
+            // Anatomical medieval spangenhelm dome & brow band fitted to skull (no oversized spheres)
+            b.Ellipsoid(new Vector3(0f, 0.025f, -0.005f), new Vector3(0.116f, 0.105f, 0.124f), 7, 12, steel);
+            b.Cylinder(new Vector3(0f, -0.015f, -0.005f), 0.120f, 0.118f, 0.022f, 12, gold);
+            // Cross ribs & nasal guard
+            b.Box(new Vector3(0f, 0.055f, -0.005f), new Vector3(0.020f, 0.115f, 0.244f), gold);
+            b.Box(new Vector3(0f, -0.028f, 0.118f), new Vector3(0.018f, 0.068f, 0.014f), dark);
+            // Cheek guards
+            for (int s = -1; s <= 1; s += 2)
+                b.Box(new Vector3(s * 0.110f, -0.045f, 0.032f), new Vector3(0.014f, 0.068f, 0.058f), steel);
+            // Compact crest plume
+            b.Box(new Vector3(0f, 0.135f, -0.020f), new Vector3(0.024f, 0.058f, 0.135f), plume);
             _armorHelmet41 = b.BuildSmooth("ArmorHelmet41", 0.0004f, 55f);
             return _armorHelmet41;
         }
@@ -1598,17 +1677,26 @@ namespace VillageLife.Graphics
         {
             if (_armorChest41 != null && _armorChest41.Mesh != null) return _armorChest41;
             var b = new MeshBuilder();
-            int steel = b.Col(new Color(0.66f, 0.70f, 0.76f), 0.65f);
-            int dark = b.Col(new Color(0.34f, 0.37f, 0.42f), 0.55f);
-            int gold = b.Col(new Color(0.88f, 0.72f, 0.22f), 0.6f);
-            // Sculpted steel cuirass (breastplate)
-            b.Ellipsoid(Vector3.zero, new Vector3(0.185f, 0.21f, 0.145f), 6, 10, steel);
-            b.Box(new Vector3(0f, 0.02f, 0.14f), new Vector3(0.06f, 0.20f, 0.02f), gold);
-            // Layered steel shoulder pauldrons
+            int steel = b.Col(new Color(0.64f, 0.69f, 0.76f), 0.72f);
+            int dark = b.Col(new Color(0.32f, 0.35f, 0.40f), 0.60f);
+            int gold = b.Col(new Color(0.90f, 0.74f, 0.24f), 0.65f);
+            int leather = b.Col(new Color(0.38f, 0.23f, 0.13f), 0.25f);
+            // Fitted contoured steel breastplate & gorget collar
+            b.Cylinder(new Vector3(0f, -0.15f, 0f), 0.152f, 0.168f, 0.30f, 12, steel);
+            b.Cylinder(new Vector3(0f, 0.13f, 0f), 0.145f, 0.125f, 0.045f, 12, dark);
+            // Gold center ridge & waist fauld belt with tassets
+            b.Box(new Vector3(0f, 0.0f, 0.158f), new Vector3(0.036f, 0.26f, 0.016f), gold);
+            b.Cylinder(new Vector3(0f, -0.17f, 0f), 0.158f, 0.164f, 0.038f, 12, leather);
             for (int s = -1; s <= 1; s += 2)
             {
-                b.Ellipsoid(new Vector3(s * 0.21f, 0.14f, 0f), new Vector3(0.095f, 0.085f, 0.105f), 5, 8, steel);
-                b.Ellipsoid(new Vector3(s * 0.23f, 0.08f, 0f), new Vector3(0.082f, 0.065f, 0.092f), 4, 8, dark);
+                // Sleek contoured shoulder pauldrons (no giant Mickey-Mouse spheres!)
+                b.SetTRS(new Vector3(s * 0.178f, 0.105f, 0f), Quaternion.Euler(0f, 0f, -s * 24f), Vector3.one);
+                b.Box(Vector3.zero, new Vector3(0.088f, 0.042f, 0.128f), steel);
+                b.Box(new Vector3(s * 0.022f, -0.026f, 0f), new Vector3(0.072f, 0.032f, 0.114f), dark);
+                b.Box(new Vector3(0f, 0.022f, 0f), new Vector3(0.082f, 0.010f, 0.132f), gold);
+                b.ResetTransform();
+                // Thigh tasset plates
+                b.Box(new Vector3(s * 0.082f, -0.22f, 0.132f), new Vector3(0.068f, 0.075f, 0.018f), steel);
             }
             _armorChest41 = b.BuildSmooth("ArmorChest41", 0.0004f, 55f);
             return _armorChest41;

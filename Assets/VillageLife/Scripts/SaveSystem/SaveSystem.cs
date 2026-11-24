@@ -19,7 +19,52 @@ namespace VillageLife.Saving
 
         static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
 
-        public static string SaveFolder => Path.Combine(Application.persistentDataPath, "Saves");
+        static bool _migrated62;
+
+        public static string SaveFolder
+        {
+            get
+            {
+                string folder = Path.Combine(Application.persistentDataPath, "Saves");
+                if (!_migrated62)
+                {
+                    _migrated62 = true;
+                    TryMigrateLegacySaves62(folder);
+                }
+                return folder;
+            }
+        }
+
+        /// <summary>Stage 62: carry over player saves seamlessly when renaming the game to Architect of Souls.</summary>
+        static void TryMigrateLegacySaves62(string targetSaves)
+        {
+            try
+            {
+                if (Directory.Exists(targetSaves) && Directory.GetFiles(targetSaves, "slot*.json").Length > 0) return;
+                string companyDir = Directory.GetParent(Application.persistentDataPath)?.FullName;
+                if (string.IsNullOrEmpty(companyDir)) return;
+                string[] legacyNames = { "com.unity.template.urp-blank", "VillageLife", "Village Life" };
+                for (int i = 0; i < legacyNames.Length; i++)
+                {
+                    string legacySaves = Path.Combine(companyDir, legacyNames[i], "Saves");
+                    if (!Directory.Exists(legacySaves)) continue;
+                    string[] files = Directory.GetFiles(legacySaves, "slot*.*");
+                    if (files.Length == 0) continue;
+                    Directory.CreateDirectory(targetSaves);
+                    for (int f = 0; f < files.Length; f++)
+                    {
+                        string dst = Path.Combine(targetSaves, Path.GetFileName(files[f]));
+                        if (!File.Exists(dst)) File.Copy(files[f], dst, false);
+                    }
+                    // Also migrate afterlife.json if present
+                    string oldAfter = Path.Combine(companyDir, legacyNames[i], "afterlife55.json");
+                    string newAfter = Path.Combine(Application.persistentDataPath, "afterlife55.json");
+                    if (File.Exists(oldAfter) && !File.Exists(newAfter)) File.Copy(oldAfter, newAfter, false);
+                    break;
+                }
+            }
+            catch (Exception) { }
+        }
 
         public static bool IsValidSlot(int slot) => slot >= 0 && slot < SlotCount;
 

@@ -114,7 +114,7 @@ namespace VillageLife.UI
                     break;
                 case Op.Saves:
                     Close(false);
-                    if (SaveMenuPanel.Instance != null) SaveMenuPanel.Instance.Open();
+                    if (SaveMenuPanel.Instance != null) SaveMenuPanel.Instance.OpenLoadTab(true);
                     break;
                 case Op.Settings:
                     if (settings != null) settings.Visible = true;
@@ -174,25 +174,32 @@ namespace VillageLife.UI
         {
             if (_title != null && _gradient != null) return;
             _white = Tex(Color.white);
-            _gradient = Horizontal(new Color(0.02f, 0.04f, 0.10f, 0.94f), new Color(0.02f, 0.04f, 0.10f, 0.05f), 128);
+            _gradient = Horizontal(new Color(0.02f, 0.04f, 0.10f, 0.90f), new Color(0.02f, 0.04f, 0.10f, 0.0f), 128);
             _btn = Vertical(new Color(0.20f, 0.26f, 0.38f, 0.92f), new Color(0.10f, 0.13f, 0.20f, 0.92f));
             _btnHover = Vertical(new Color(0.32f, 0.40f, 0.58f, 0.98f), new Color(0.16f, 0.21f, 0.33f, 0.98f));
-            _btnMain = Vertical(new Color(0.98f, 0.72f, 0.28f, 1f), new Color(0.78f, 0.45f, 0.12f, 1f));
-            _btnMainHover = Vertical(new Color(1f, 0.82f, 0.42f, 1f), new Color(0.88f, 0.55f, 0.18f, 1f));
-            _title = new GUIStyle(GUI.skin.label) { fontSize = 78, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            _title.normal.textColor = new Color(1f, 0.9f, 0.62f);
+            _btnMain = Vertical(new Color(0.30f, 0.48f, 0.78f, 1f), new Color(0.16f, 0.28f, 0.52f, 1f));
+            _btnMainHover = Vertical(new Color(0.40f, 0.60f, 0.90f, 1f), new Color(0.22f, 0.36f, 0.64f, 1f));
+            _title = new GUIStyle(GUI.skin.label) { fontSize = 66, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            _title.normal.textColor = new Color(0.95f, 0.97f, 1f);
             _titleShadow = new GUIStyle(_title);
             _titleShadow.normal.textColor = new Color(0f, 0f, 0f, 0.55f);
             _subtitle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Italic, wordWrap = true };
             _subtitle.normal.textColor = new Color(0.85f, 0.9f, 1f, 0.92f);
             _small = new GUIStyle(GUI.skin.label) { fontSize = 14, wordWrap = true };
             _small.normal.textColor = new Color(0.75f, 0.8f, 0.9f, 0.85f);
-            _button = new GUIStyle(GUI.skin.button) { fontSize = 22, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(26, 12, 4, 4) };
+            _button = new GUIStyle(GUI.skin.button) { fontSize = 22, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(58, 12, 4, 4) };
             _button.normal.background = _btn; _button.hover.background = _btnHover; _button.active.background = _btnHover;
             _button.normal.textColor = new Color(0.92f, 0.95f, 1f); _button.hover.textColor = Color.white; _button.active.textColor = Color.white;
             _buttonMain = new GUIStyle(_button) { fontStyle = FontStyle.Bold };
             _buttonMain.normal.background = _btnMain; _buttonMain.hover.background = _btnMainHover; _buttonMain.active.background = _btnMainHover;
-            _buttonMain.normal.textColor = new Color(0.15f, 0.08f, 0.02f); _buttonMain.hover.textColor = new Color(0.1f, 0.05f, 0f);
+            _buttonMain.normal.textColor = Color.white; _buttonMain.hover.textColor = Color.white;
+        }
+
+        static bool MenuButton68(Rect r, string iconKey, string label, GUIStyle style)
+        {
+            bool clicked = GUI.Button(r, label, style);
+            Icons.Draw(new Rect(r.x + 14f, r.y + (r.height - 32f) * 0.5f, 32f, 32f), iconKey);
+            return clicked;
         }
 
         void OnGUI()
@@ -206,34 +213,34 @@ namespace VillageLife.UI
             float fade = Mathf.Clamp01((Time.unscaledTime - _openedAt) / 0.8f);
             Color old = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, fade);
-            GUI.DrawTexture(new Rect(0f, 0f, vw * 0.75f, vh), _gradient);
+            GUI.DrawTexture(new Rect(0f, 0f, vw, vh), _gradient);
             float tt = Time.unscaledTime;
             GUI.color = new Color(1f, 1f, 1f, fade);
 
-            // Stage 13: only the title and the control buttons
+            // Stage 13 & Stage 68: title and control buttons with matching dedicated icons
             float bw = 420f, bh = 58f, gap = 14f;
             int buttons = _latest >= 0 ? 5 : 4;
             float x = Mathf.Max(60f, vw * 0.07f);
             float y = vh * 0.5f - (buttons * (bh + gap) - gap) * 0.5f + 40f;
             float glow = 0.5f + 0.5f * Mathf.Sin(tt * 1.3f);
-            GUI.Label(new Rect(x + 4f, y - 125f, 900f, 100f), "Village Life", _titleShadow);
+            GUI.Label(new Rect(x + 4f, y - 125f, 1060f, 100f), "Architect of Souls", _titleShadow);
             var tc = _title.normal.textColor;
-            _title.normal.textColor = Color.Lerp(new Color(1f, 0.86f, 0.55f), new Color(1f, 0.95f, 0.78f), glow);
-            GUI.Label(new Rect(x, y - 130f, 900f, 100f), "Village Life", _title);
+            _title.normal.textColor = Color.Lerp(new Color(0.88f, 0.93f, 1.0f), new Color(1f, 0.98f, 0.92f), glow);
+            GUI.Label(new Rect(x, y - 130f, 1060f, 100f), "Architect of Souls", _title);
             _title.normal.textColor = tc;
             if (_latest >= 0)
             {
-                if (GUI.Button(new Rect(x, y, bw, bh), "▶  Продовжити", _buttonMain)) _pending = Op.Continue;
+                if (MenuButton68(new Rect(x, y, bw, bh), "menu_continue", Loc.Tr("Продовжити"), _buttonMain)) _pending = Op.Continue;
                 y += bh + gap;
-                if (GUI.Button(new Rect(x, y, bw, bh), "✦  Новий світ", _button)) _pending = Op.NewGame;
+                if (MenuButton68(new Rect(x, y, bw, bh), "menu_newworld", Loc.Tr("Новий світ"), _button)) _pending = Op.NewGame;
             }
-            else if (GUI.Button(new Rect(x, y, bw, bh), "✦  Новий світ", _buttonMain)) _pending = Op.NewGame;
+            else if (MenuButton68(new Rect(x, y, bw, bh), "menu_newworld", Loc.Tr("Новий світ"), _buttonMain)) _pending = Op.NewGame;
             y += bh + gap;
-            if (GUI.Button(new Rect(x, y, bw, bh), "☰  Завантажити", _button)) _pending = Op.Saves;
+            if (MenuButton68(new Rect(x, y, bw, bh), "menu_load", Loc.Tr("Завантажити"), _button)) _pending = Op.Saves;
             y += bh + gap;
-            if (GUI.Button(new Rect(x, y, bw, bh), "⚙  Налаштування", _button)) _pending = Op.Settings;
+            if (MenuButton68(new Rect(x, y, bw, bh), "menu_settings", Loc.Tr("Налаштування"), _button)) _pending = Op.Settings;
             y += bh + gap;
-            if (GUI.Button(new Rect(x, y, bw, bh), "✕  Вийти", _button)) _pending = Op.Quit;
+            if (MenuButton68(new Rect(x, y, bw, bh), "menu_quit", Loc.Tr("Вийти"), _button)) _pending = Op.Quit;
             GUI.color = old;
         }
     }

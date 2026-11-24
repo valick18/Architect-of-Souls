@@ -193,7 +193,7 @@ namespace VillageLife.Settlements
             for (int bi = 0; bi < s.Buildings.Count; bi++)
             {
                 var b = s.Buildings[bi];
-                if (b == null || b.Burned || _sceneryCleared44.Contains(b.Id)) continue;
+                if (b == null || b.Burned || b.Type == BuildingType.Garden || _sceneryCleared44.Contains(b.Id)) continue;
                 _sceneryCleared44.Add(b.Id);
                 float sr = b.Type == BuildingType.Farm ? FieldHalf * 1.48f + 0.6f
                          : b.Type == BuildingType.Apiary ? 4.2f

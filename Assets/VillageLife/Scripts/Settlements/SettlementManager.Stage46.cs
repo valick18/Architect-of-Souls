@@ -23,6 +23,8 @@ namespace VillageLife.Settlements
             bool hasClayPit = false, hasBrickworks = false;
             bool hasSandQuarry = false, hasGlassworks = false;
             bool hasSteelMill = false, hasConcretePlant = false;
+            bool hasCopperMine = false, hasIronMine = false;
+            bool hasGoldSilverMine = false;
             bool busyProject = false;
 
             for (int i = 0; i < s.Buildings.Count; i++)
@@ -38,6 +40,9 @@ namespace VillageLife.Settlements
                     case BuildingType.Glassworks: hasGlassworks = true; break;
                     case BuildingType.SteelMill: hasSteelMill = true; break;
                     case BuildingType.ConcretePlant: hasConcretePlant = true; break;
+                    case BuildingType.CopperMine: hasCopperMine = true; break;
+                    case BuildingType.IronMine: hasIronMine = true; break;
+                    case BuildingType.GoldSilverMine: hasGoldSilverMine = true; break;
                 }
                 if (b.Usable && IsStage46Plant(b.Type))
                     RunStage46Plant(rt, b);
@@ -50,6 +55,23 @@ namespace VillageLife.Settlements
             }
 
             if (busyProject) return;
+
+            // Stage 69: auto-plan metal mines and coin mint in historical progression order
+            if (!hasCopperMine && rt.Population >= 10 && s.Stock.Wood >= 16f && BuildingCatalog.Unlocked(BuildingType.CopperMine, s))
+            {
+                TryAutoBuildStage46(rt, BuildingType.CopperMine, "закладено Мідну шахту для видобутку міді");
+                return;
+            }
+            if (!hasIronMine && rt.Population >= 14 && s.Stock.Wood >= 22f && BuildingCatalog.Unlocked(BuildingType.IronMine, s))
+            {
+                TryAutoBuildStage46(rt, BuildingType.IronMine, "закладено Залізну шахту для видобутку залізної руди");
+                return;
+            }
+            if (!hasGoldSilverMine && rt.Population >= 16 && s.Stock.Wood >= 26f && BuildingCatalog.Unlocked(BuildingType.GoldSilverMine, s))
+            {
+                TryAutoBuildStage46(rt, BuildingType.GoldSilverMine, "закладено Золото-срібну шахту для видобутку дорогоцінних металів");
+                return;
+            }
 
             // Auto-plan era construction material buildings in logical production-chain order
             if (!hasClayPit && rt.Population >= 12 && s.Stock.Wood >= 12f && BuildingCatalog.Unlocked(BuildingType.ClayPit, s))
@@ -86,7 +108,9 @@ namespace VillageLife.Settlements
         static bool IsStage46Plant(BuildingType t) =>
             t == BuildingType.ClayPit || t == BuildingType.Brickworks ||
             t == BuildingType.SandQuarry || t == BuildingType.Glassworks ||
-            t == BuildingType.SteelMill || t == BuildingType.ConcretePlant;
+            t == BuildingType.SteelMill || t == BuildingType.ConcretePlant ||
+            t == BuildingType.CopperMine || t == BuildingType.IronMine ||
+            t == BuildingType.GoldSilverMine || t == BuildingType.Smithy;
 
         static Profession ProfessionForPlant46(BuildingType t)
         {
@@ -96,8 +120,13 @@ namespace VillageLife.Settlements
                 case BuildingType.SandQuarry: return Profession.ClayDigger;
                 case BuildingType.Brickworks: return Profession.Brickmaker;
                 case BuildingType.Glassworks: return Profession.Glassmaker;
-                case BuildingType.SteelMill: return Profession.Steelworker;
+                case BuildingType.SteelMill:
+                case BuildingType.Mint:
+                case BuildingType.Smithy: return Profession.Steelworker;
                 case BuildingType.ConcretePlant: return Profession.ConcreteWorker;
+                case BuildingType.CopperMine:
+                case BuildingType.IronMine:
+                case BuildingType.GoldSilverMine: return Profession.Miner;
                 default: return Profession.Builder;
             }
         }
@@ -175,10 +204,16 @@ namespace VillageLife.Settlements
                     }
                     break;
                 case BuildingType.SteelMill:
-                    if (st.Steel < cap && st.Stone >= 1.0f && st.Wood >= 0.5f)
+                    if (st.Steel < cap && st.Iron >= 1.0f && st.Wood >= 0.4f)
+                    {
+                        st.Iron -= 1.0f; st.Wood -= 0.4f;
+                        st.Steel = Mathf.Min(cap, st.Steel + 2.4f * bonus);
+                        b.Producing = true;
+                    }
+                    else if (st.Steel < cap && st.Stone >= 1.0f && st.Wood >= 0.5f)
                     {
                         st.Stone -= 1.0f; st.Wood -= 0.5f;
-                        st.Steel = Mathf.Min(cap, st.Steel + 2.0f * bonus);
+                        st.Steel = Mathf.Min(cap, st.Steel + 1.8f * bonus);
                         b.Producing = true;
                     }
                     break;
@@ -187,6 +222,30 @@ namespace VillageLife.Settlements
                     {
                         st.Stone -= 0.8f; st.Sand -= 0.8f; st.Clay -= 0.4f;
                         st.Concrete = Mathf.Min(cap, st.Concrete + 2.4f * bonus);
+                        b.Producing = true;
+                    }
+                    break;
+                case BuildingType.CopperMine:
+                    if (st.Copper < cap) { st.Copper = Mathf.Min(cap, st.Copper + 2.4f * bonus); b.Producing = true; }
+                    break;
+                case BuildingType.IronMine:
+                    if (st.Iron < cap) { st.Iron = Mathf.Min(cap, st.Iron + 2.2f * bonus); b.Producing = true; }
+                    break;
+                case BuildingType.GoldSilverMine:
+                    if (st.Silver < cap || st.Gold < cap)
+                    {
+                        if (st.Silver < cap) st.Silver = Mathf.Min(cap, st.Silver + 1.4f * bonus);
+                        if (st.Gold < cap) st.Gold = Mathf.Min(cap, st.Gold + 0.8f * bonus);
+                        b.Producing = true;
+                    }
+                    break;
+                case BuildingType.Smithy:
+                    if ((TechTree.Has(s, TechId.IronTools) || TechTree.Has(s, TechId.Iron)) &&
+                        st.Nails < cap && st.Iron >= 0.8f && st.Wood >= 0.2f)
+                    {
+                        st.Iron -= 0.8f; st.Wood -= 0.2f;
+                        float nailRate = TechTree.Has(s, TechId.IronTools) ? 4.0f : 2.5f;
+                        st.Nails = Mathf.Min(cap, st.Nails + nailRate * bonus);
                         b.Producing = true;
                     }
                     break;
@@ -219,33 +278,37 @@ namespace VillageLife.Settlements
             return best;
         }
 
-        /// <summary>Stage 46 + 48: checks whether the settlement has the era-appropriate construction materials (Glass from L7+).</summary>
+        /// <summary>Stage 46 + 48 + 69: checks whether the settlement has the era-appropriate construction materials (Nails, Copper, Iron, Glass).</summary>
         public static bool HasEraMaterials46(SettlementData s, int level)
         {
             if (s == null) return false;
             var st = s.Stock;
             if (level <= 2) return true;
+            bool needNails = TechTree.Has(s, TechId.IronTools) && TechTree.HasBuilding(s, BuildingType.Smithy) && TechTree.HasBuilding(s, BuildingType.IronMine);
+            bool needCopper = TechTree.HasBuilding(s, BuildingType.CopperMine);
+            bool needIron = TechTree.HasBuilding(s, BuildingType.IronMine);
             if (level == 3) return st.Stone >= 10f;
-            if (level == 4) return st.Stone >= 18f;
-            if (level <= 6) return st.Brick >= 8f + (level - 5) * 2f && st.Stone >= 6f;
-            if (level <= 10) return st.Brick >= 10f + (level - 6) * 2f && st.Glass >= 4f + (level - 7) * 2f;
-            if (level <= 15) return st.Brick >= 14f + (level - 11) * 2f && st.Glass >= 8f + (level - 11) * 2f;
-            if (level <= 18) return st.Concrete >= 10f + (level - 16) * 4f && st.Steel >= 8f + (level - 16) * 3f && st.Glass >= 12f;
-            return st.Concrete >= 18f + (level - 19) * 5f && st.Steel >= 14f + (level - 19) * 4f && st.Glass >= 16f + (level - 19) * 4f;
+            if (level == 4) return st.Stone >= 18f && (!needNails || st.Nails >= 4f);
+            if (level <= 6) return st.Brick >= 8f + (level - 5) * 2f && st.Stone >= 6f && (!needNails || st.Nails >= 4f + (level - 4));
+            if (level <= 10) return st.Brick >= 10f + (level - 6) * 2f && st.Glass >= 4f + (level - 7) * 2f && (!needNails || st.Nails >= 6f) && (!needCopper || st.Copper >= 2f);
+            if (level <= 15) return st.Brick >= 14f + (level - 11) * 2f && st.Glass >= 8f + (level - 11) * 2f && (!needNails || st.Nails >= 8f) && (!needIron || st.Iron >= 3f);
+            if (level <= 18) return st.Concrete >= 10f + (level - 16) * 4f && st.Steel >= 8f + (level - 16) * 3f && st.Glass >= 12f && (!needCopper || st.Copper >= 4f);
+            return st.Concrete >= 18f + (level - 19) * 5f && st.Steel >= 14f + (level - 19) * 4f && st.Glass >= 16f + (level - 19) * 4f && (!needCopper || st.Copper >= 6f);
         }
 
-        /// <summary>Stage 46 + 48: consumes the era-appropriate construction materials when starting a residential build/upgrade.</summary>
+        /// <summary>Stage 46 + 48 + 69: consumes the era-appropriate construction materials when starting a residential build/upgrade.</summary>
         public static bool TryConsumeEraMaterials46(SettlementData s, int level)
         {
             if (!HasEraMaterials46(s, level)) return false;
             var st = s.Stock;
-            if (level == 3) { st.Stone -= 10f; return true; }
-            if (level == 4) { st.Stone -= 18f; return true; }
-            if (level <= 6) { st.Brick -= 8f + (level - 5) * 2f; st.Stone -= 6f; return true; }
-            if (level <= 10) { st.Brick -= 10f + (level - 6) * 2f; st.Glass -= 4f + (level - 7) * 2f; return true; }
-            if (level <= 15) { st.Brick -= 14f + (level - 11) * 2f; st.Glass -= 8f + (level - 11) * 2f; return true; }
-            if (level <= 18) { st.Concrete -= 10f + (level - 16) * 4f; st.Steel -= 8f + (level - 16) * 3f; st.Glass -= 12f; return true; }
-            if (level >= 19) { st.Concrete -= 18f + (level - 19) * 5f; st.Steel -= 14f + (level - 19) * 4f; st.Glass -= 16f + (level - 19) * 4f; return true; }
+            if (level == 2) { if (st.Nails >= 2f) st.Nails -= 2f; return true; }
+            if (level == 3) { st.Stone -= 10f; if (st.Nails >= 2f) st.Nails -= 2f; return true; }
+            if (level == 4) { st.Stone -= 18f; st.Nails = Mathf.Max(0f, st.Nails - 4f); return true; }
+            if (level <= 6) { st.Brick -= 8f + (level - 5) * 2f; st.Stone -= 6f; st.Nails = Mathf.Max(0f, st.Nails - (4f + (level - 4))); return true; }
+            if (level <= 10) { st.Brick -= 10f + (level - 6) * 2f; st.Glass -= 4f + (level - 7) * 2f; st.Nails = Mathf.Max(0f, st.Nails - 6f); st.Copper = Mathf.Max(0f, st.Copper - 2f); return true; }
+            if (level <= 15) { st.Brick -= 14f + (level - 11) * 2f; st.Glass -= 8f + (level - 11) * 2f; st.Nails = Mathf.Max(0f, st.Nails - 8f); st.Iron = Mathf.Max(0f, st.Iron - 3f); return true; }
+            if (level <= 18) { st.Concrete -= 10f + (level - 16) * 4f; st.Steel -= 8f + (level - 16) * 3f; st.Glass -= 12f; st.Copper = Mathf.Max(0f, st.Copper - 4f); return true; }
+            if (level >= 19) { st.Concrete -= 18f + (level - 19) * 5f; st.Steel -= 14f + (level - 19) * 4f; st.Glass -= 16f + (level - 19) * 4f; st.Copper = Mathf.Max(0f, st.Copper - 6f); return true; }
             return true;
         }
 

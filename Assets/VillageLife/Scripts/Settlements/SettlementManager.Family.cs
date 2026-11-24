@@ -21,6 +21,7 @@ namespace VillageLife.Settlements
         const float LeaveHomeYears = 3f;
 
         static int Cap => BuildingCatalog.HouseCapacity;
+        static int HomeCap68(BuildingData b) => b != null ? Mathf.Max(BuildingCatalog.HouseCapacity, b.Beds) : BuildingCatalog.HouseCapacity;
 
         static bool IsMinor(VillagerData v) => SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) < LifeStage.Adult;
 
@@ -72,9 +73,10 @@ namespace VillageLife.Settlements
             if (head == null || !head.Alive || IsMinor(head)) return false;
             var home = rt.GetBuilding(head.HomeBuildingId);
             if (home == null || !home.Usable) return true;
+            if (home.Type == BuildingType.Castle) return false;    // Stage 68: ruling family living in the Castle already has a royal home
             if (OwnsHome(rt, head, home)) return false;
             if (head.IsMarried) return true;                       // a married couple lives on its own
-            if (home.Residents.Count > Cap) return true;            // the house is crowded
+            if (home.Residents.Count > HomeCap68(home)) return true; // the house is crowded
             var sp = SpeciesRegistry.Get(head.SpeciesId);
             return head.AgeYears >= sp.AdultAge + LeaveHomeYears;   // a grown-up child leaves the parents' home
         }
@@ -130,13 +132,21 @@ namespace VillageLife.Settlements
                 if (home.Type != BuildingType.Hut || !home.Usable || home.OwnerFamilyId < 0) continue;
                 var head = HeadOf(rt, rt.GetVillager(home.OwnerFamilyId));
                 if (head == null) continue;
+                // Stage 68: if the head of this household now resides in the Castle, release the old Hut instead of yanking them back out of the Castle!
+                var headCurHome = rt.GetBuilding(head.HomeBuildingId);
+                if (headCurHome != null && headCurHome.Usable && headCurHome.Type == BuildingType.Castle)
+                {
+                    home.OwnerFamilyId = PickOwner(rt, home);
+                    continue;
+                }
                 if (head.Id != home.OwnerFamilyId) home.OwnerFamilyId = head.Id;
                 bool movedIn = false;
                 foreach (var m in HouseholdOf(rt, head))
                 {
                     if (m.HomeBuildingId == home.Id) continue;
-                    if (home.Residents.Count >= Cap) break;
+                    if (home.Residents.Count >= HomeCap68(home)) break;
                     var cur = rt.GetBuilding(m.HomeBuildingId);
+                    if (cur != null && cur.Usable && cur.Type == BuildingType.Castle) continue;   // Stage 68: never pull a castle resident into a hut
                     if (cur != null && cur.Usable && OwnsHome(rt, m, cur) && cur.OwnerFamilyId == m.Id) continue;   // keeps a home of his own
                     if (cur != null && cur.Usable && cur.OwnerFamilyId == head.Id) continue;   // Stage 30: already in a home of this family
                     // Stage 40 (report 20261121_195928: «сім'я Мороз / Ковальчук оселилася у власній хаті» every game hour and a
@@ -162,7 +172,7 @@ namespace VillageLife.Settlements
                 }
                 if (best == null) continue;
                 home.OwnerFamilyId = best.Id;
-                foreach (var m in HouseholdOf(rt, best)) if (home.Residents.Count < Cap) MoveHome(rt, m, home.Id);
+                foreach (var m in HouseholdOf(rt, best)) if (home.Residents.Count < HomeCap68(home)) MoveHome(rt, m, home.Id);
                 Notifications.Post("«" + s.Name + "»: " + best.FirstName + (best.IsMarried ? " і сім'я отримали" : " отримав(ла)") + " вільну хату", home.Position);
             }
             // 4. homeless people: children to their parents, single grown-ups to their parents or a relative with room
@@ -175,7 +185,7 @@ namespace VillageLife.Settlements
                 {
                     var p = rt.GetVillager(pid);
                     var ph = p != null && p.Alive ? rt.GetBuilding(p.HomeBuildingId) : null;
-                    if (ph != null && ph.Usable && ph.Residents.Count < Cap) { target = ph; break; }
+                    if (ph != null && ph.Usable && ph.Residents.Count < HomeCap68(ph)) { target = ph; break; }
                 }
                 if (target == null && IsMinor(v))
                     foreach (var home in s.Buildings)
@@ -206,8 +216,20 @@ namespace VillageLife.Settlements
         void PlanFamilyHomes(SettlementRuntime rt)
         {
             var s = rt.Data;
+            // Stage 68: Do NOT build extra houses when the settlement already has plenty of free beds!
+            int totalBeds = 0, plannedBeds = 0;
             int projects = 0;
-            foreach (var b in s.Buildings) if (b.Type == BuildingType.Hut && b.OwnerFamilyId >= 0 && b.Level == 0) projects++;
+            foreach (var b in s.Buildings)
+            {
+                if (b == null || b.Type != BuildingType.Hut) continue;
+                if (b.Usable) totalBeds += BuildingCatalog.Beds(b.Type, b.Level);
+                else if (b.UnderConstruction)
+                {
+                    plannedBeds += BuildingCatalog.Beds(b.Type, Mathf.Max(1, b.Level));
+                    if (b.OwnerFamilyId >= 0 && b.Level == 0) projects++;
+                }
+            }
+            if (totalBeds + plannedBeds >= rt.Population + Mathf.Max(4, rt.Population / 8)) return;
             if (projects >= MaxFamilyProjects + Mathf.Min(10, rt.Population / 20)) return;   // Fix pack 6B / Stage 26: one more home at once per 20 people (a village of 300 builds up to 12)
             VillagerData best = null;
             foreach (var v in rt.Residents)
@@ -245,13 +267,13 @@ namespace VillageLife.Settlements
             foreach (var c in rt.Residents) if (c.Alive && IsMinor(c) && IsParentOf(woman, c) && !IsParentOf(man, c)) wives.Add(c);
             var his = new List<VillagerData> { man };
             foreach (var c in rt.Residents) if (c.Alive && IsMinor(c) && IsParentOf(man, c) && !IsParentOf(woman, c)) his.Add(c);
-            if (mh != null && mh.Usable && OwnsHome(rt, man, mh) && mh.Residents.Count + wives.Count <= Cap)
+            if (mh != null && mh.Usable && OwnsHome(rt, man, mh) && mh.Residents.Count + wives.Count <= HomeCap68(mh))
             {
                 mh.OwnerFamilyId = man.Id;
                 foreach (var m in wives) MoveHome(rt, m, mh.Id);
                 return;
             }
-            if (wh != null && wh.Usable && OwnsHome(rt, woman, wh) && wh.Residents.Count + his.Count <= Cap)
+            if (wh != null && wh.Usable && OwnsHome(rt, woman, wh) && wh.Residents.Count + his.Count <= HomeCap68(wh))
             {
                 wh.OwnerFamilyId = man.Id;
                 foreach (var m in his) MoveHome(rt, m, wh.Id);

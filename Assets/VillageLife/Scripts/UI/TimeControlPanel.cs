@@ -223,8 +223,9 @@ namespace VillageLife.UI
             r2.Add(Preset("До ранку (07:00)", -1f, cw, 6f));
             _win.Add(r2);
             var r3 = Line(30f, 4f);
-            r3.Add(Preset("+1 тиждень (7 д.)", 7f * day, cw, 0f));
-            r3.Add(Preset("+1 сезон (" + SimulationTime.DaysPerSeason + " д.)", (float)SimulationTime.DaysPerSeason * day, cw, 6f));
+            // Stage 67: match actual game calendar (3 days = 1 season, 6 days = 2 seasons / half-year, 12 days = 1 year)
+            r3.Add(Preset("+1 сезон (" + SimulationTime.DaysPerSeason + " д.)", (float)SimulationTime.DaysPerSeason * day, cw, 0f));
+            r3.Add(Preset("+пів року (" + (SimulationTime.DaysPerSeason * 2) + " д.)", (float)(SimulationTime.DaysPerSeason * 2) * day, cw, 6f));
             _win.Add(r3);
             var r4 = Line(30f, 8f);
             r4.Add(Preset("+1 рік (" + SimulationTime.DaysPerYear + " д.)", (float)SimulationTime.DaysPerYear * day, Inner, 0f));

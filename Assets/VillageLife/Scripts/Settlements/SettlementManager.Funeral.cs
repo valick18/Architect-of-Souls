@@ -46,21 +46,20 @@ namespace VillageLife.Settlements
 
         // Stage 26: yards, slots and the growing cemetery live in SettlementManager.Cemetery26.cs
 
-        /// <summary>A free spot for a cemetery, searching ever wider around the village (a body must never stay unburied).</summary>
+        /// <summary>Stage 67: cemeteries always spawn close to the town outskirts (never 4x-7x radius away).</summary>
         bool FindCemeterySpot(SettlementRuntime rt, out Vector3 spot)
         {
-            float fr = CemeteryView.FenceRadius + 1.5f;   // Stage 26: room for the fence to grow
-            float r = Mathf.Max(rt.Radius, 6f);
-            // Fix pack 5: first a place whose gate opens onto free ground, with a walkable lane round the fence; the old
-            // tiers below (lanes of 1.0 / 0.4 or even overlapping fences, fields in front of the gate) stay as a fallback
+            float fr = CemeteryView.FenceRadius + 0.8f;
+            float r = Mathf.Clamp(rt.Radius, 6f, 26f);
             System.Func<Vector3, bool> open = d => YardSpotOpen(rt, d);
-            if (FindFreeSpot(rt, r * 0.95f, r * 1.5f, fr + 1.5f, out spot, open)) return true;
-            if (FindFreeSpot(rt, r * 1.3f, r * 2.6f, fr + 1.5f, out spot, open)) return true;
-            if (FindFreeSpot(rt, r * 2f, r * 4.5f, fr + 1.5f, out spot, open)) return true;
-            if (FindFreeSpot(rt, r * 0.95f, r * 1.5f, fr + 1.5f, out spot)) return true;
-            if (FindFreeSpot(rt, r * 1.3f, r * 2.6f, fr + 1.0f, out spot)) return true;
-            if (FindFreeSpot(rt, r * 2f, r * 4.5f, fr + 0.4f, out spot)) return true;
-            return FindFreeSpot(rt, r * 3f, r * 7f, fr * 0.8f, out spot);
+            // 1. Prefer right on the near outskirts with open gate
+            if (FindFreeSpot(rt, r * 0.85f, r * 1.45f, fr + 0.8f, out spot, open)) return true;
+            if (FindFreeSpot(rt, r * 0.85f, r * 1.55f, fr + 0.4f, out spot)) return true;
+            // 2. Slightly further outskirt ring (still clearly beside the settlement!)
+            if (FindFreeSpot(rt, r * 1.25f, r * 2.05f, fr + 0.6f, out spot, open)) return true;
+            if (FindFreeSpot(rt, r * 1.25f, r * 2.15f, fr * 0.9f, out spot)) return true;
+            // 3. Last resort: compact fallback still capped within 2.8x radius
+            return FindFreeSpot(rt, r * 1.5f, r * 2.8f, fr * 0.72f, out spot);
         }
 
         /// <summary>
@@ -1193,6 +1192,8 @@ namespace VillageLife.Settlements
             var lover = GetVillager(v.LoverId);
             if (lover == null || lover.LoverId != v.Id) v.LoverId = -1;
             AddVillager(v, rt);
+            // Stage 60: remove soul from Heaven/Hell/Queue immediately on cemetery/corpse resurrection (no duplicates!)
+            VillageLife.Afterlife.AfterlifeManager55.Instance?.OnVillagerResurrected(v.Id, v.FullName);
             if (s.Deaths > 0) s.Deaths--;
 
             _planet.TryGetGround(v.Position, out var ground, out _);

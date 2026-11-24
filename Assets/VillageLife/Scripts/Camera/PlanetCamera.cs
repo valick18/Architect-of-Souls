@@ -33,8 +33,12 @@ namespace VillageLife.CameraSystem
         Transform _follow;
 
         public UnityEngine.Camera Cam => _cam;
-        public float Altitude => _altitude;
-        public Vector3 FocusDirection => _focus;
+        public float Altitude => (ExternalControl && _planet != null)
+            ? Mathf.Max(MinAltitude, (transform.position - _planet.Center).magnitude - _planet.Data.Radius)
+            : _altitude;
+        public Vector3 FocusDirection => (ExternalControl && _planet != null && (transform.position - _planet.Center).sqrMagnitude > 1f)
+            ? (transform.position - _planet.Center).normalized
+            : _focus;
         public Transform FollowTarget => _follow;
 
         /// <summary>While true another controller (Possession.PossessionController) owns the camera transform:

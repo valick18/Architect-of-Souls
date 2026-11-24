@@ -159,7 +159,11 @@ namespace VillageLife.Settlements
                     continue;
                 }
 
-                wb.Travelled += WarbandSpeed * minutes;
+                // Stage 68 (report 225747): if wild wolves/bears attack warband members on the march, warriors immediately fight back and kill them!
+                if (DefendWarbandFromPredators68(wb, minutes, R)) continue;
+
+                bool hasCavalry67 = TechTree.Has(wb.HomeRt.Data, TechId.HorseRiding);
+                wb.Travelled += WarbandSpeed * (hasCavalry67 ? 1.38f : 1f) * minutes;
                 float t = Mathf.Min(wb.Travelled, wb.Distance);
                 wb.Position = SphericalMath.MoveTowards(wb.Start, wb.End, t / R);
                 wb.Heading = SphericalMath.ProjectTangent(wb.End - wb.Position, wb.Position, wb.Heading);
@@ -168,6 +172,60 @@ namespace VillageLife.Settlements
                 if (wb.Phase == 0) BeginBattle(wb);
                 else { ReturnHome(wb); _warbands.RemoveAt(i); }
             }
+        }
+
+        bool DefendWarbandFromPredators68(Warband wb, float minutes, float R)
+        {
+            var am = VillageLife.Animals.AnimalManager.Instance;
+            if (am == null || wb.Members.Count == 0) return false;
+            VillageLife.Animals.AnimalData threat = null;
+            float best = 14f;
+            var all = am.Animals;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var a = all[i];
+                if (a == null || !a.Alive || a.Tame || !VillageLife.Animals.AnimalInfo.IsPredator(a.Kind)) continue;
+                bool attackingMember = false;
+                if (a.TargetVillagerId >= 0)
+                {
+                    for (int m = 0; m < wb.Members.Count; m++)
+                        if (wb.Members[m] != null && wb.Members[m].Id == a.TargetVillagerId) { attackingMember = true; break; }
+                }
+                float d = SphericalMath.ArcDistance(a.Position, wb.Position, R);
+                if (!attackingMember && a.State != VillageLife.Animals.AnimalState.Chase && a.State != VillageLife.Animals.AnimalState.Attack && a.State != VillageLife.Animals.AnimalState.Raid && d > 7f)
+                    continue;
+                if (d < best) { best = d; threat = a; }
+            }
+            if (threat == null) return false;
+
+            for (int k = 0; k < wb.Members.Count; k++)
+            {
+                var m = wb.Members[k];
+                if (m == null || !m.Alive || m.Possessed) continue;
+                m.PreviousPosition = m.Position;
+                float dist = SphericalMath.ArcDistance(m.Position, threat.Position, R);
+                if (dist > 1.8f)
+                {
+                    float step = Mathf.Min(dist - 1.3f, WarbandSpeed * (m.Mounted67 ? 2.2f : 1.7f) * minutes);
+                    m.Position = m.Destination = SphericalMath.MoveTowards(m.Position, threat.Position, step / R);
+                    m.Action = ActionType.Fight;
+                    m.Phase = ActionPhase.Moving;
+                    m.HasLookAt = false;
+                }
+                else
+                {
+                    m.Destination = m.Position;
+                    m.Action = ActionType.Fight;
+                    m.Phase = ActionPhase.Performing;
+                    m.LookAt = threat.Position;
+                    m.HasLookAt = true;
+                    float dmg = (6f + (m.Traits != null ? m.Traits.Bravery * 4f : 2f)) * TechTree.MilitaryFactor(wb.HomeRt.Data) * minutes;
+                    am.Damage(threat, dmg, m);
+                    if (_rng.NextDouble() < 0.25 * minutes)
+                        VillagerView.Play(m.Id, k % 2 == 0 ? Gesture.Slash : Gesture.Thrust, 0f);
+                }
+            }
+            return true;
         }
 
         static void Provision(VillagerData m)
@@ -180,19 +238,36 @@ namespace VillageLife.Settlements
 
         void PlaceInFormation(Warband wb, float R)
         {
+            // Stage 67: structured military column! Commander in front vanguard, Shield-line in rank 1, Spearmen in rank 2, Cavalry on flanks!
             Vector3 up = wb.Position;
             Vector3 fwd = wb.Heading;
             Vector3 right = Vector3.Cross(up, fwd);
+            bool hasCavalry = wb.HomeRt != null && TechTree.Has(wb.HomeRt.Data, TechId.HorseRiding);
             for (int k = 0; k < wb.Members.Count; k++)
             {
                 var m = wb.Members[k];
                 if (m.Possessed) continue; // the god walks this body himself
-                float side = (k % 3 - 1) * 1.3f;
-                float back = (k / 3) * 1.5f;
+                float side, back;
+                bool flankRider = hasCavalry && (k == 0 || k >= wb.Members.Count - 2);
+                if (k == 0) { side = 0f; back = -1.6f; }   // Commander at the spearhead!
+                else if (flankRider)
+                {
+                    side = (k % 2 == 0 ? -3.4f : 3.4f);
+                    back = 0.6f;
+                }
+                else
+                {
+                    int idx = k - 1;
+                    int rank = idx / 4;
+                    int col = idx % 4;
+                    side = (col - 1.5f) * 1.45f;
+                    back = rank * 1.85f;
+                }
                 Vector3 off = right * side - fwd * back;
                 Vector3 p = off.sqrMagnitude > 1e-6f ? SphericalMath.Rotate(up, off, off.magnitude / R) : up;
                 m.PreviousPosition = m.Position;
                 m.Position = m.Destination = p;
+                m.Mounted67 = flankRider;
                 m.Action = ActionType.Wander;
                 m.Phase = ActionPhase.Moving;
                 m.HasLookAt = false;
@@ -216,50 +291,110 @@ namespace VillageLife.Settlements
                 v.CampaignId = -wb.Id;   // negative: defending against this warband
                 wb.Defenders.Add(v);
             }
-            Notifications.Post("НАПАД: загін «" + wb.HomeRt.Data.Name + "» (" + wb.Members.Count + ") атакує «" + def.Data.Name +
-                               "»! На захист стали " + wb.Defenders.Count + " осіб.");
+            // Tactical battle-cry war horn & spark burst on arrival!
+            if (_planet != null && _planet.TryGetGround(wb.Position, out var bg, out _))
+                GestureFx.Sparkles(bg + wb.Position.normalized * 1.6f, wb.Position.normalized, wb.Banner, 18, 3.2f, 0f);
+            Notifications.Post("БИТВА: військо «" + wb.HomeRt.Data.Name + "» (" + wb.Members.Count + " бійців у строю) штурмує «" + def.Data.Name +
+                               "»! На оборону вийшли " + wb.Defenders.Count + " захисників.");
         }
 
         void AnimateBattle(Warband wb, float minutes)
         {
+            // Stage 67: 3-phase tactical battle (1: Shield-Line Formation & Battle Cry -> 2: Paired Melee Duels with Blade Sparks & Gestures -> 3: Flanking Surge / Morale Push)
             float R = _planet.Data.Radius;
-            var front = wb.Position;
-            var all = new List<VillagerData>(wb.Members);
-            all.AddRange(wb.Defenders);
-            for (int k = 0; k < all.Count; k++)
+            float progress = 1f - Mathf.Clamp01(wb.BattleMinutes / BattleDuration);
+            Vector3 up = wb.Position.normalized;
+            Vector3 fwd = wb.Heading.sqrMagnitude > 0.01f ? SphericalMath.ProjectTangent(wb.Heading, up, Vector3.forward) : SphericalMath.ProjectTangent(Vector3.forward, up, Vector3.right);
+            Vector3 right = Vector3.Cross(up, fwd).normalized;
+
+            int attCount = wb.Members.Count;
+            int defCount = wb.Defenders.Count;
+            for (int sideIdx = 0; sideIdx < 2; sideIdx++)
             {
-                var v = all[k];
-                if (!v.Alive || v.Possessed) continue;
-                bool attacker = k < wb.Members.Count;
+                bool attacker = sideIdx == 0;
+                var friends = attacker ? wb.Members : wb.Defenders;
                 var foes = attacker ? wb.Defenders : wb.Members;
-                VillagerData foe = null;
-                float best = float.MaxValue;
-                foreach (var f in foes)
+                float sideSign = attacker ? -1f : 1f;
+                for (int k = 0; k < friends.Count; k++)
                 {
-                    if (!f.Alive) continue;
-                    float d = SphericalMath.ArcDistance(v.Position, f.Position, R);
-                    if (d < best) { best = d; foe = f; }
+                    var v = friends[k];
+                    if (v == null || !v.Alive || v.Possessed) continue;
+                    v.PreviousPosition = v.Position;
+                    // Phase 1 (0..22%): Form disciplined opposing battle lines across a 4.5-unit clash zone before charging!
+                    if (progress < 0.22f)
+                    {
+                        int rank = k / 4;
+                        int col = k % 4;
+                        float spread = (col - 1.5f) * 1.55f;
+                        float depth = (2.3f + rank * 1.6f) * sideSign;
+                        Vector3 off = right * spread + fwd * depth;
+                        Vector3 slot = off.sqrMagnitude > 1e-6f ? SphericalMath.Rotate(up, off, off.magnitude / R) : up;
+                        float distSlot = SphericalMath.ArcDistance(v.Position, slot, R);
+                        if (distSlot > 0.7f)
+                        {
+                            v.Position = SphericalMath.MoveTowards(v.Position, slot, Mathf.Min(distSlot, WarbandSpeed * 1.8f * minutes) / R);
+                            v.Action = ActionType.Wander;
+                            v.Phase = ActionPhase.Moving;
+                            v.HasLookAt = false;
+                        }
+                        else
+                        {
+                            v.Action = ActionType.Fight;
+                            v.Phase = ActionPhase.Performing;
+                            v.LookAt = SphericalMath.Rotate(up, fwd * -sideSign, 4f / R);
+                            v.HasLookAt = true;
+                            if (_rng.NextDouble() < 0.08 * minutes)
+                                VillagerView.Play(v.Id, k == 0 ? Gesture.Cheer : Gesture.Block, 0.8f);
+                        }
+                        v.Destination = v.Position;
+                        continue;
+                    }
+
+                    // Phase 2 & 3 (22..100%): Structured paired duels + flanking clashes + real weapon gestures & metallic hit sparks!
+                    VillagerData foe = null;
+                    if (foes.Count > 0 && foes[k % foes.Count] != null && foes[k % foes.Count].Alive)
+                        foe = foes[k % foes.Count];
+                    else
+                    {
+                        float best = float.MaxValue;
+                        foreach (var f in foes)
+                        {
+                            if (f == null || !f.Alive) continue;
+                            float d = SphericalMath.ArcDistance(v.Position, f.Position, R);
+                            if (d < best) { best = d; foe = f; }
+                        }
+                    }
+                    Vector3 goal = foe != null ? foe.Position : wb.Position;
+                    float dist = SphericalMath.ArcDistance(v.Position, goal, R);
+                    if (dist > 1.35f)
+                    {
+                        float step = Mathf.Min(dist - 1.15f, WarbandSpeed * (v.Mounted67 ? 2.1f : 1.65f) * minutes);
+                        v.Position = SphericalMath.MoveTowards(v.Position, goal, step / R);
+                        v.Action = ActionType.Wander;
+                        v.Phase = ActionPhase.Moving;
+                        v.HasLookAt = false;
+                    }
+                    else
+                    {
+                        v.Action = ActionType.Fight;
+                        v.Phase = ActionPhase.Performing;
+                        v.LookAt = goal;
+                        v.HasLookAt = true;
+                        if (_rng.NextDouble() < 0.14 * minutes)
+                        {
+                            int roll = _rng.Next(4);
+                            Gesture g = roll == 0 ? Gesture.Slash : roll == 1 ? Gesture.Thrust : roll == 2 ? Gesture.Smash : Gesture.Block;
+                            VillagerView.Play(v.Id, g, 0f, 0f, foe != null ? foe.Id : -1);
+                            if (foe != null && roll < 3 && _planet.TryGetGround(foe.Position, out var fg, out _))
+                            {
+                                GestureFx.Hit(fg + foe.Position.normalized * 1.1f, foe.Position.normalized, roll == 2, 0.2f);
+                                VillagerView.Play(foe.Id, roll == 2 ? Gesture.HitReact : Gesture.BlockImpact, 0f, 0.2f, v.Id);
+                            }
+                        }
+                        if (_rng.NextDouble() < 0.022 * minutes) v.Health = Mathf.Max(28f, v.Health - 4.5f);
+                    }
+                    v.Destination = v.Position;
                 }
-                v.PreviousPosition = v.Position;
-                Vector3 goal = foe != null ? foe.Position : front;
-                float dist = SphericalMath.ArcDistance(v.Position, goal, R);
-                if (dist > 1.2f)
-                {
-                    float step = Mathf.Min(dist - 1.1f, WarbandSpeed * 1.5f * minutes);
-                    v.Position = SphericalMath.MoveTowards(v.Position, goal, step / R);
-                    v.Action = ActionType.Wander;
-                    v.Phase = ActionPhase.Moving;
-                    v.HasLookAt = false;
-                }
-                else
-                {
-                    v.Action = ActionType.Fight;
-                    v.Phase = ActionPhase.Performing;
-                    v.LookAt = goal;
-                    v.HasLookAt = true;
-                    if (_rng.NextDouble() < 0.02 * minutes) v.Health = Mathf.Max(30f, v.Health - 4f); // scratches during the melee
-                }
-                v.Destination = v.Position;
             }
         }
 
@@ -307,7 +442,17 @@ namespace VillageLife.Settlements
             if (TechTree.Has(winnerRt.Data, TechId.Warfare)) winnerDead = 0;
             int ld = KillAmong(losers, loserRt, loserDead, "ран у битві з «" + winnerRt.Data.Name + "»");
             int wd = KillAmong(winners, winnerRt, winnerDead, "ран у битві з «" + loserRt.Data.Name + "»");
-            foreach (var v in losers) if (v.Alive) v.Health = Mathf.Max(10f, v.Health - (10f + (float)_rng.NextDouble() * 20f));
+            foreach (var v in losers)
+            {
+                if (!v.Alive) continue;
+                v.Health = Mathf.Max(10f, v.Health - (10f + (float)_rng.NextDouble() * 20f));
+                if (_rng.NextDouble() < 0.34) InflictBattleInjury62(loserRt, v, "«" + winnerRt.Data.Name + "»");
+            }
+            foreach (var v in winners)
+            {
+                if (!v.Alive) continue;
+                if (_rng.NextDouble() < 0.16) InflictBattleInjury62(winnerRt, v, "«" + loserRt.Data.Name + "»");
+            }
             if (ld > 0)
             {
                 var hero = Hero(winnerRt, ld);
@@ -315,6 +460,24 @@ namespace VillageLife.Settlements
             }
 
             int attDead = attWins ? wd : ld, defDead = attWins ? ld : wd;
+            // Stage 68: Attackers who kill defenders commit a raid murder (requires 10 good deeds to atone);
+            // Defenders who kill attacking invaders act in self-defense of their home (forgiven!).
+            if (defDead > 0 && wb.Members.Count > 0)
+            {
+                for (int k = 0; k < defDead; k++)
+                {
+                    var killer = wb.Members[(k + wb.Id) % wb.Members.Count];
+                    if (killer != null) Karma.RecordKill68(killer, "жителя «" + def.Data.Name + "» у набігу", false);
+                }
+            }
+            if (attDead > 0 && wb.Defenders.Count > 0)
+            {
+                for (int k = 0; k < attDead; k++)
+                {
+                    var defender = wb.Defenders[(k + wb.Id) % wb.Defenders.Count];
+                    if (defender != null) Karma.RecordKill68(defender, "нападника з «" + att.Data.Name + "»", true);
+                }
+            }
             RecordBattle(WarWith(att.Data, def.Data.Id), attWins, attDead, defDead);
             RecordBattle(WarWith(def.Data, att.Data.Id), !attWins, defDead, attDead);
             winnerRt.Data.BattlesWon++;
@@ -399,6 +562,7 @@ namespace VillageLife.Settlements
         {
             if (m == null) return;
             m.CampaignId = 0;
+            if (!m.Possessed) m.Mounted67 = false;
             if (_views.TryGetValue(m.Id, out var view) && view != null && _roots.TryGetValue(m.SettlementId, out var root) && root != null)
                 view.transform.SetParent(root.transform, true);
             if (!m.Alive || m.Possessed) return;

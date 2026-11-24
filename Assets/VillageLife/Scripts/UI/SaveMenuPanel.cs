@@ -102,7 +102,18 @@ namespace VillageLife.UI
             if (_open) Close(true); else Open(false);
         }
 
+        bool _fromMainMenu69;
+
         public void Open() => Open(false);
+
+        /// <summary>Stage 69 (report 120602): opens directly on the Load Saves tab (including player saves &amp; autosave).</summary>
+        public void OpenLoadTab(bool fromMainMenu = false)
+        {
+            Open(false);
+            _fromMainMenu69 = fromMainMenu;
+            _menuTab53 = 0;
+            RefreshInfos();
+        }
 
         void Open(bool startup)
         {
@@ -124,9 +135,12 @@ namespace VillageLife.UI
         public void Close(bool restoreSpeed)
         {
             if (!_open) return;
+            bool backToMain = _fromMainMenu69 && restoreSpeed;
+            _fromMainMenu69 = false;
             _open = false;
             _startup = false;
             _confirmNewGame = false;
+            if (backToMain && MainMenuPanel.Instance != null) { MainMenuPanel.Instance.Open(); return; }
             if (restoreSpeed && _root != null && _root.Clock != null) _root.Clock.State.SetSpeedIndex(_resumeSpeed);
         }
 
@@ -479,12 +493,17 @@ namespace VillageLife.UI
             _win.Add(layout);
 
             _statusLabel = Text("", Inner, 13, SmallColor);
+            _statusLabel.style.width = Length.Percent(100);
+            _statusLabel.style.whiteSpace = WhiteSpace.Normal;
             _statusLabel.style.minHeight = 22;
             _statusLabel.style.marginBottom = 6;
             _statusLabel.style.flexShrink = 0;
             _win.Add(_statusLabel);
 
-            var hint = Text("F5 — швидке збереження (слот 1) · F9 — завантажити останнє · F10 / Esc — закрити меню", Inner, 13, SmallColor);
+            var hint = Text("F5 — швидке збереження (слот 1) · F9 — завантажити останнє · F10 / Esc — закрити меню", Inner, 12, SmallColor);
+            hint.style.width = Length.Percent(100);
+            hint.style.whiteSpace = WhiteSpace.Normal;
+            hint.style.unityTextAlign = TextAnchor.MiddleCenter;
             hint.style.flexShrink = 0;
             _win.Add(hint);
 

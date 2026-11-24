@@ -48,6 +48,8 @@ namespace VillageLife.Settlements
         public Vector3 Heading33;
         /// <summary>Stage 34: this leg crosses water by boat; on land the people carry the goods in baskets.</summary>
         public bool ByBoat34;
+        /// <summary>Stage 67: pulled by a hitched draft horse when the home settlement knows Carts (+45% speed &amp; +50% load!).</summary>
+        public bool HorseDrawn67;
 
         public float Progress01 => Distance > 0.001f ? Mathf.Clamp01(Travelled / Distance) : 1f;
         public Stockpile Goods => Returning ? Payment : Cargo;
@@ -254,9 +256,52 @@ namespace VillageLife.Settlements
         void DailyDiplomacy(int day)
         {
             DailyRelations();
+            DailyEconomy67();   // Stage 67: deeper settlement economy (workshops, taverns, factories, taxes & trade balance)
             DailyTrade();
             int count = _runtimes.Count; // migration adds runtimes: new colonies wait for tomorrow
             for (int i = 0; i < count; i++) TryMigrate(_runtimes[i], day);
+        }
+
+        /// <summary>Stage 67: estimates daily treasury coin income for a settlement from its economy (population taxes, workshops, taverns, mills, factories, trade).</summary>
+        public float DailyEconomyIncome67(SettlementData s)
+        {
+            if (s == null || s.Erased || s.Population <= 0) return 0f;
+            float income = s.Population * (TechTree.Has(s, TechId.Currency) ? 0.85f : 0.35f);
+            if (s.Buildings != null)
+            {
+                foreach (var b in s.Buildings)
+                {
+                    if (b == null || !b.Usable || b.Burned) continue;
+                    switch (b.Type)
+                    {
+                        case BuildingType.Workshop: income += 5f + b.Level * 2.5f; break;
+                        case BuildingType.Smithy: income += 7f; break;
+                        case BuildingType.Tavern: income += 6f; break;
+                        case BuildingType.Bakery: case BuildingType.Dairy: case BuildingType.Smokehouse: case BuildingType.Winery: income += 4.5f; break;
+                        case BuildingType.Windmill: case BuildingType.Watermill: case BuildingType.Apiary: income += 3.5f; break;
+                        case BuildingType.Brickworks: case BuildingType.Glassworks: case BuildingType.SteelMill: case BuildingType.ConcretePlant: income += 10f; break;
+                        case BuildingType.Shipyard: income += 8f; break;
+                    }
+                }
+            }
+            if (TechTree.Has(s, TechId.Carts)) income *= 1.18f;
+            if (s.Path == (int)CivPath.Trade) income *= 1.25f;
+            return income;
+        }
+
+        void DailyEconomy67()
+        {
+            for (int i = 0; i < _settlements.Count; i++)
+            {
+                var s = _settlements[i];
+                if (s == null || s.Erased || s.Population <= 0 || s.Stock == null) continue;
+                float earn = DailyEconomyIncome67(s);
+                if (earn > 0f)
+                {
+                    s.Stock.Money += earn;
+                    LedgerOf(s.Id).MoneyEarned += earn;
+                }
+            }
         }
 
         /// <summary>+1 per trade of the day, -2 when both sides are quarrelsome, old grudges slowly fade.</summary>
@@ -391,7 +436,8 @@ namespace VillageLife.Settlements
                 Cargo = cargo,
                 Banner = from.Data.Banner,
                 HomeRt = from,
-                PartnerRt = to
+                PartnerRt = to,
+                HorseDrawn67 = TechTree.Has(from.Data, TechId.Carts)
             };
             if (!AssignEscorts30(c, from, CaravanEscorts30)) { AddGoods(from.Stock, cargo); return false; }   // Stage 30: nobody can go
             StartLeg(c, CaravanParkSpot53(from, c.Id), CaravanParkSpot53(to, c.Id));
@@ -494,7 +540,7 @@ namespace VillageLife.Settlements
                 MoveEscorts30(c);   // Stage 30: the people walk with the carts
                 c.PreviousPosition = c.Position;
                 if (c.LoadMinutes > 0f) { c.LoadMinutes -= minutes; continue; }   // Stage 21: loading
-                c.Travelled += CaravanSpeed * minutes;
+                c.Travelled += CaravanSpeed * (c.HorseDrawn67 ? 1.45f : 1f) * minutes;
                 if (c.Travelled < c.Distance)
                 {
                     c.Position = RoutePoint33(c, c.Travelled);   // Stage 33: along the way by land
@@ -822,6 +868,7 @@ namespace VillageLife.Settlements
             v.HasLookAt = false;
             v.DecisionCounter = v.Id % VillagerBrain.DecisionInterval;
             to.AddResident(v);
+            OnVillagerMigratedMonarchy68(from, to, v);   // Stage 68 (report 224359): former ruler relinquishes old throne immediately
             CarryKnowledge30(v, from, to);   // Stage 30 (task part 8): migrants bring what they know
             if (_views.TryGetValue(v.Id, out var view) && view != null && _roots.TryGetValue(to.Data.Id, out var root) && root != null)
                 view.transform.SetParent(root.transform, true);

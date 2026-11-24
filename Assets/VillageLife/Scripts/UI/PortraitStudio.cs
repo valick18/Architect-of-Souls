@@ -6,31 +6,34 @@ using VillageLife.Villagers;
 namespace VillageLife.UI
 {
     /// <summary>
-    /// Stage 21: the villager card shows the person's real face. The same 3D model the game builds for the person
-    /// (CharacterBuilder: face, eyes, brows, hair, beard, wrinkles of old age, clothes) is built once more in a
-    /// small hidden studio far below the planet, lit by its own lamp, and photographed into a texture by a
-    /// camera that sees only the studio layer. One portrait per frame; it is taken again when the person grows
-    /// into another age or the look changes. Until it is ready the painted portrait is shown.
+    /// Stage 21 + Stage 65: real 3D face portraits rendered in a hidden studio below the planet.
+    /// Stage 65 upgrade:
+    /// - Proper request queue (up to 4 portraits rendered per LateUpdate via Camera.Render), so opening
+    ///   FamilyTreePanel or AfterlifePanel55 with many people renders ALL 3D faces in a few frames instead of
+    ///   dropping requests or showing 2D icons!
+    /// - Automatic recovery if a RenderTexture is ever lost (!IsCreated()).
+    /// - Generous 160-slot cache so portraits never disappear while browsing.
     /// </summary>
     public sealed class PortraitStudio : MonoBehaviour
     {
         const int Layer = 31;
         const int Size = 192;
+        const int MaxCache = 160;
+        const int RendersPerFrame = 4;
         static PortraitStudio _instance;
 
-        sealed class Shot { public RenderTexture Tex; public string Key; public float Used; }
+        sealed class Shot { public RenderTexture Tex; public string Key; public float Used; public bool Ready; }
+        struct Job { public VillagerData Data; public string Key; }
 
         readonly Dictionary<int, Shot> _shots = new Dictionary<int, Shot>();
+        readonly Queue<Job> _queue = new Queue<Job>();
+        readonly HashSet<int> _queuedIds = new HashSet<int>();
         Camera _cam;
         Transform _stage;
-        GameObject _model;
-        CharacterRig _rig;
-        int _jobId = -1, _jobFrames;
-        string _jobKey;
 
         static readonly Vector3 StudioPos = new Vector3(0f, -9000f, 0f);
 
-        /// <summary>The photograph of this villager's face (null until the first one is taken).</summary>
+        /// <summary>The photograph of this villager's face (null until captured, usually ready on the very next frame).</summary>
         public static Texture Get(VillagerData v)
         {
             if (v == null) return null;
@@ -50,7 +53,7 @@ namespace VillageLife.UI
             var a = v.Appearance;
             Color32 sk = a != null ? a.Skin : new Color32(), hr = a != null ? a.Hair : new Color32(), cl = a != null ? a.Clothes : new Color32();
             return (int)stage + "_" + v.Profession + "_" + v.RoyalTitle42 + "_" + (v.Sick ? 1 : 0) + "_" + sk.r + sk.g + "_" + hr.r + hr.g + hr.b + "_" + cl.r + cl.g + "_" + (a != null ? a.HairStyle : 0) +
-                   (a != null ? "_" + a.Ears + a.Horns + a.Tail + a.EyeColor + "_" + a.HairCut + a.Beard + "_" + Mathf.RoundToInt(a.HeadScale * 100f) + "_" + Mathf.RoundToInt(a.Height * 100f) : "") + "_b" + Mathf.RoundToInt(sp.BodyScale * 100f);   // Stage 27 + Stage 42: refresh portrait on royal title change
+                   (a != null ? "_" + a.Ears + a.Horns + a.Tail + a.EyeColor + "_" + a.HairCut + a.Beard + "_" + Mathf.RoundToInt(a.HeadScale * 100f) + "_" + Mathf.RoundToInt(a.Height * 100f) : "") + "_b" + Mathf.RoundToInt(sp.BodyScale * 100f);
         }
 
         Texture Request(VillagerData v)
@@ -58,8 +61,13 @@ namespace VillageLife.UI
             string key = KeyOf(v);
             _shots.TryGetValue(v.Id, out var shot);
             if (shot != null) shot.Used = Time.unscaledTime;
-            if ((shot == null || shot.Key != key) && _jobId < 0) StartShot(v, key);
-            return shot != null ? shot.Tex : null;
+            bool texValid = shot != null && shot.Ready && shot.Tex != null && shot.Tex.IsCreated();
+            if ((!texValid || shot.Key != key) && !_queuedIds.Contains(v.Id))
+            {
+                _queuedIds.Add(v.Id);
+                _queue.Enqueue(new Job { Data = v, Key = key });
+            }
+            return texValid ? shot.Tex : null;
         }
 
         void EnsureStudio()
@@ -97,62 +105,97 @@ namespace VillageLife.UI
             fill.color = new Color(0.8f, 0.86f, 1f);
         }
 
-        void StartShot(VillagerData v, string key)
+        void LateUpdate()
+        {
+            int done = 0;
+            while (_queue.Count > 0 && done < RendersPerFrame)
+            {
+                var job = _queue.Dequeue();
+                if (job.Data == null) continue;
+                _queuedIds.Remove(job.Data.Id);
+                RenderOne(job.Data, job.Key);
+                done++;
+            }
+        }
+
+        void RenderOne(VillagerData v, string key)
         {
             EnsureStudio();
             var sp = SpeciesRegistry.Get(v.SpeciesId);
             var stage = sp.StageOf(v.AgeYears);
-            _model = new GameObject("Sitter");
-            _model.transform.SetParent(_stage, false);
-            _model.transform.localPosition = Vector3.zero;
-            _model.transform.localRotation = Quaternion.identity;
-            try { _rig = CharacterBuilder.Build(_model.transform, v, stage, sp); }
-            catch (System.Exception e) { Debug.LogException(e); Destroy(_model); _model = null; return; }
-            SetLayer(_model.transform);
-            Vector3 head = _rig != null && _rig.Joints[CharacterRig.JHead] != null ? _rig.Joints[CharacterRig.JHead].position : _model.transform.position + Vector3.up * 1.6f;
-            head += Vector3.up * 0.06f;
-            // Stage 30: the races of the god are 0.6x .. 1.5x tall with heads up to 1.3x and horns; the camera stood at a
-            // fixed 0.95 from the head, so their faces were cut off (big races) or lost in the frame (small ones).
-            // Now the distance follows the real size of the figure and its head, and tall horns / hair stay inside.
+            var model = new GameObject("Sitter");
+            model.transform.SetParent(_stage, false);
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            CharacterRig rig = null;
+            try { rig = CharacterBuilder.Build(model.transform, v, stage, sp); }
+            catch (System.Exception e) { Debug.LogException(e); Destroy(model); return; }
+
+            SetLayer(model.transform);
+            // Stage 69 (report 114401): Measure strictly HeadMesh local mesh bounds transformed to world space
+            // so long HairTail, hats, or uninitialized Renderer.bounds on newborns NEVER pull the camera off the face!
+            Transform headJoint = rig != null ? rig.Joints[CharacterRig.JHead] : null;
+            Transform headMeshTr = headJoint != null ? headJoint.Find("HeadMesh") : null;
+            var headMf = headMeshTr != null ? headMeshTr.GetComponent<MeshFilter>() : null;
+            bool hasHeadBounds = false;
+            Vector3 headCenter = Vector3.zero;
+            float headH = 0.24f;
+            if (headMf != null && headMf.sharedMesh != null)
+            {
+                Bounds lb = headMf.sharedMesh.bounds;
+                headCenter = headMeshTr.TransformPoint(lb.center);
+                headH = Mathf.Clamp(lb.size.y * Mathf.Abs(headMeshTr.lossyScale.y), 0.14f, 0.55f);
+                hasHeadBounds = true;
+            }
             bool any = false;
             Bounds all = default;
-            foreach (var rd in _model.GetComponentsInChildren<Renderer>(true)) { if (!any) { all = rd.bounds; any = true; } else all.Encapsulate(rd.bounds); }
-            float k = any ? Mathf.Lerp(1f, Mathf.Clamp(all.size.y / 1.75f, 0.35f, 2.2f), 0.75f) : 1f;
-            float headScale = v.Appearance != null ? Mathf.Clamp(v.Appearance.HeadScale, 0.6f, 1.6f) : 1f;
-            float above = any ? all.max.y - head.y : 0f;   // hair, horns
-            Vector3 aim = head;
-            if (above > 0.32f * k) aim += Vector3.up * Mathf.Min(above - 0.25f * k, 0.6f * k) * 0.45f;
-            float dist = 0.95f * k * Mathf.Lerp(1f, headScale, 0.8f) * (above > 0.4f * k ? 1.2f : 1f);
-            // Stage 42: keep the royal crown cleanly visible above the head without overlapping the face
-            if (_rig != null && _rig.Crown41 != null)
+            foreach (var rd in model.GetComponentsInChildren<Renderer>(false))
             {
-                aim += Vector3.up * (0.022f * k);
-                dist *= 1.07f;
+                if (!rd.enabled || !rd.gameObject.activeInHierarchy) continue;
+                if (!any) { all = rd.bounds; any = true; }
+                else all.Encapsulate(rd.bounds);
+            }
+            Vector3 aim;
+            float dist;
+            if (hasHeadBounds)
+            {
+                aim = headCenter + Vector3.down * (headH * 0.05f);
+                dist = Mathf.Clamp(headH * 3.1f, 0.52f, 2.0f);
+            }
+            else
+            {
+                Vector3 head = headJoint != null ? headJoint.position : model.transform.position + Vector3.up * (any ? all.size.y * 0.82f : 1.55f);
+                float k = any ? Mathf.Clamp(all.size.y / 1.75f, 0.35f, 2.0f) : 1f;
+                aim = head + Vector3.up * (0.06f * k);
+                dist = 0.95f * k;
+            }
+            if (rig != null && rig.Crown41 != null && rig.Crown41.activeInHierarchy)
+            {
+                aim += Vector3.up * 0.02f;
+                dist *= 1.08f;
             }
             _cam.farClipPlane = Mathf.Max(6f, dist * 4f);
-            _cam.transform.position = aim + _model.transform.forward * dist + Vector3.up * 0.02f * k;
-            _cam.transform.LookAt(aim - Vector3.up * 0.05f * k, Vector3.up);
-            if (!_shots.TryGetValue(v.Id, out var shot)) { shot = new Shot(); _shots[v.Id] = shot; Trim(); }
-            if (shot.Tex == null) { shot.Tex = new RenderTexture(Size, Size, 16) { name = "Portrait_" + v.Id, antiAliasing = 2 }; shot.Tex.Create(); }
-            _cam.targetTexture = shot.Tex;
-            _cam.enabled = true;
-            _jobId = v.Id;
-            _jobKey = key;
-            _jobFrames = 0;
-        }
+            _cam.transform.position = aim + model.transform.forward * dist + Vector3.up * (dist * 0.025f);
+            _cam.transform.LookAt(aim, Vector3.up);
 
-        void LateUpdate()
-        {
-            if (_jobId < 0) return;
-            if (++_jobFrames < 3) return;   // the camera has drawn the sitter into the texture
-            _cam.enabled = false;
+            if (!_shots.TryGetValue(v.Id, out var shot)) { shot = new Shot(); _shots[v.Id] = shot; Trim(v.Id); }
+            if (shot.Tex == null || !shot.Tex.IsCreated())
+            {
+                if (shot.Tex != null) shot.Tex.Release();
+                shot.Tex = new RenderTexture(Size, Size, 16) { name = "Portrait_" + v.Id, antiAliasing = 2 };
+                shot.Tex.Create();
+            }
+
+            _cam.targetTexture = shot.Tex;
+            _cam.Render();
             _cam.targetTexture = null;
-            if (_shots.TryGetValue(_jobId, out var shot)) shot.Key = _jobKey;
-            if (_rig != null) _rig.DestroyMeshes();
-            if (_model != null) Destroy(_model);
-            _model = null;
-            _rig = null;
-            _jobId = -1;
+
+            shot.Key = key;
+            shot.Ready = true;
+            shot.Used = Time.unscaledTime;
+
+            if (rig != null) rig.DestroyMeshes();
+            Destroy(model);
         }
 
         static void SetLayer(Transform t)
@@ -161,14 +204,20 @@ namespace VillageLife.UI
             for (int i = 0; i < t.childCount; i++) SetLayer(t.GetChild(i));
         }
 
-        /// <summary>Keeps at most 48 portraits (the least recently looked at go first).</summary>
-        void Trim()
+        /// <summary>Keeps at most MaxCache portraits (never evicts portraits used recently).</summary>
+        void Trim(int keepId)
         {
-            if (_shots.Count <= 48) return;
-            int oldest = -1;
+            if (_shots.Count <= MaxCache) return;
+            int oldest = int.MinValue;
             float t = float.MaxValue;
-            foreach (var kv in _shots) if (kv.Key != _jobId && kv.Value.Used < t) { t = kv.Value.Used; oldest = kv.Key; }
-            if (oldest < 0) return;
+            float now = Time.unscaledTime;
+            foreach (var kv in _shots)
+            {
+                if (kv.Key == keepId || _queuedIds.Contains(kv.Key)) continue;
+                if (now - kv.Value.Used < 20f) continue;
+                if (kv.Value.Used < t) { t = kv.Value.Used; oldest = kv.Key; }
+            }
+            if (oldest == int.MinValue) return;
             if (_shots[oldest].Tex != null) _shots[oldest].Tex.Release();
             _shots.Remove(oldest);
         }

@@ -54,12 +54,47 @@ namespace VillageLife.Settlements
                 var v = rt.Residents[i];
                 if (!v.Alive || v.Possessed || v.Carried || v.Traits == null || IsChild(v) || v.IsCaptive) continue;
 
-                float mischief = v.Traits.Aggression * 0.6f + v.Traits.Curiosity * 0.3f + (1f - v.Traits.Friendliness) * 0.4f - 0.35f;
-                if (v.Happiness < 35f) mischief += 0.2f;
-                if (mischief > 0f && now - v.LastMischiefMinutes > 360.0 && _rng.NextDouble() < 0.02 * mischief * crime)
+                // Stage 64: Cumulative conflict tension system (0..100) — NO constant random brawls!
+                // Tension slowly builds from unhappiness, hunger, aggressive personality, or active grudges, and decays when peaceful & happy.
+                float delta = -2.2f;
+                if (v.Happiness < 45f) delta += (45f - v.Happiness) * 0.14f;
+                else if (v.Happiness > 65f) delta -= 2.0f;
+                if (v.Need(NeedType.Food) < 35f) delta += 2.2f;
+                if (v.Traits.Aggression > 0.62f) delta += (v.Traits.Aggression - 0.55f) * 5.0f;
+                if (v.Traits.Friendliness < 0.35f) delta += 1.4f;
+                if (HasRival64(rt, v)) delta += 2.4f;
+                v.ConflictTension64 = Mathf.Clamp(v.ConflictTension64 + delta, 0f, 100f);
+
+                // Incidents only have a chance to fire once cumulative tension passes 48, with long cooldown (1080 min = ~18h)
+                if (v.ConflictTension64 >= 48f && now - v.LastMischiefMinutes > 1080.0)
                 {
-                    v.LastMischiefMinutes = now;
-                    Prank(rt, v);
+                    float tNorm = Mathf.InverseLerp(48f, 100f, v.ConflictTension64);
+                    double triggerChance = (0.012 + 0.055 * tNorm * tNorm) * crime;
+                    if (_rng.NextDouble() < triggerChance)
+                    {
+                        v.LastMischiefMinutes = now;
+                        double roll = _rng.NextDouble();
+                        if (v.ConflictTension64 >= 88f && IsGrownUp(v) && v.Traits.Aggression > 0.68f && HasRival64(rt, v) && roll < 0.14)
+                        {
+                            MurderAttempt61(rt, v);
+                            v.ConflictTension64 = 0f;
+                        }
+                        else if (v.ConflictTension64 >= 72f && roll < 0.40)
+                        {
+                            Quarrel61(rt, v);
+                            v.ConflictTension64 *= 0.25f;
+                        }
+                        else if (v.ConflictTension64 >= 64f && roll < 0.62)
+                        {
+                            EvilDeed61(rt, v);
+                            v.ConflictTension64 *= 0.20f;
+                        }
+                        else
+                        {
+                            Prank(rt, v);
+                            v.ConflictTension64 *= 0.35f;
+                        }
+                    }
                 }
                 if (!IsGrownUp(v)) continue;
 
@@ -161,7 +196,8 @@ namespace VillageLife.Settlements
                 string verb = PrankInfo.Verb(t, v.Gender == Gender.Female);
                 string vicWord = victim.Gender == Gender.Female ? "постраждала " : "постраждав ";
                 Karma.Bad(v, verb + " (" + vicWord + victim.FirstName + ")");   // Stage 23 + Stage 48 gendered
-                bool brawl = victim.Traits != null && !IsChild(victim) && victim.Traits.Aggression > 0.55f && _rng.NextDouble() < 0.5;
+                victim.ConflictTension64 = Mathf.Min(100f, victim.ConflictTension64 + 18f);
+                bool brawl = victim.Traits != null && !IsChild(victim) && victim.ConflictTension64 >= 72f && victim.Traits.Aggression > 0.58f && _rng.NextDouble() < 0.30;
                 if (brawl) { Brawl(rt, victim, v, "пакості"); return; }
                 if ((t == PrankType.StealFood || _rng.NextDouble() < 0.35) && CanPostSocial(s))
                     Notifications.Post("«" + s.Name + "»: " + v.FirstName + " " + verb + ", " + vicWord + victim.FirstName + ". Винуватця спіймали.");
@@ -211,10 +247,138 @@ namespace VillageLife.Settlements
             Karma.Bad(b, "бійка з " + a.FirstName);
             a.Happiness = Mathf.Max(0f, a.Happiness - 6f);
             b.Happiness = Mathf.Max(0f, b.Happiness - 6f);
+            a.ConflictTension64 = 0f;
+            b.ConflictTension64 = 0f;
+            a.LastMischiefMinutes = rt.Now;
+            b.LastMischiefMinutes = rt.Now;
             s.Brawls++;
+            // Stage 61: real brawls can inflict injuries (wounds, eye injury, or rare severe limb loss!)
+            if (_rng.NextDouble() < 0.34)
+            {
+                double rInj = _rng.NextDouble();
+                var kind = rInj < 0.35 ? InjuryKind61.ArmWound
+                         : rInj < 0.65 ? InjuryKind61.LegWound
+                         : rInj < 0.80 ? InjuryKind61.EyeInjury
+                         : rInj < 0.92 ? InjuryKind61.DeepWound
+                         : (rInj < 0.96 ? InjuryKind61.MissingArm : InjuryKind61.MissingLeg);
+                InflictInjury61(rt, loser, kind, "бійка з " + winner.FirstName);
+                // Stage 66: only permanent maiming in a brawl counts as a severe crime
+                if (kind == InjuryKind61.MissingArm || kind == InjuryKind61.MissingLeg || kind == InjuryKind61.EyeInjury)
+                    winner.SevereCrimes66++;
+            }
             if (a.SettlementId == b.SettlementId) StartFistfight(a, b); // Stage 10: they really fight for a while
             if (CanPostSocial(s))
                 Notifications.Post("«" + s.Name + "»: бійка! " + a.FirstName + " і " + b.FirstName + " побилися через " + reason + ". Верх узяв(ла) " + winner.FirstName + ".");
+        }
+
+        // ---------- Stage 61: quarrels, thefts/sabotage & murders (so real sinners exist alongside the righteous!) ----------
+
+        static bool HasRival64(SettlementRuntime rt, VillagerData v)
+        {
+            if (v.Relationships == null) return false;
+            for (int i = 0; i < v.Relationships.Count; i++)
+                if (v.Relationships[i].Value <= -25f && rt.GetVillager(v.Relationships[i].OtherId) != null) return true;
+            return false;
+        }
+
+        void Quarrel61(SettlementRuntime rt, VillagerData v)
+        {
+            var victim = PickVictim(rt, v);
+            if (victim == null) return;
+            var s = rt.Data;
+            SocialUtil.Change(v, victim, -(12f + (float)_rng.NextDouble() * 10f));
+            v.Happiness = Mathf.Max(0f, v.Happiness - 5f);
+            victim.Happiness = Mathf.Max(0f, victim.Happiness - 6f);
+            victim.ConflictTension64 = Mathf.Min(100f, victim.ConflictTension64 + 22f);
+            v.Misdeeds++;
+            Karma.Bad(v, "сварка та образи (" + victim.FirstName + ")");
+            int day = _clock != null ? _clock.State.Day : 1;
+            AddHistory(v, day, "посварився(лась) з " + victim.FirstName);
+            // Stage 64: Quarrel escalates to a fistfight ONLY when cumulative tension is high (>= 75) or real mutual hostility exists!
+            float rel = SocialUtil.ValueOf(v, victim.Id);
+            float combinedTension = Mathf.Max(v.ConflictTension64, victim.ConflictTension64);
+            if (!IsChild(victim) && (combinedTension >= 75f || rel <= -35f) && _rng.NextDouble() < 0.28)
+            {
+                Brawl(rt, v, victim, "накопичену ворожнечу");
+                return;
+            }
+            if (CanPostSocial(s))
+                Notifications.Post("«" + s.Name + "»: гучна сварка між " + v.FirstName + " та " + victim.FirstName + "!", v.Position);
+        }
+
+        void EvilDeed61(SettlementRuntime rt, VillagerData v)
+        {
+            var s = rt.Data;
+            var victim = PickVictim(rt, v);
+            int kind = _rng.Next(3);
+            int day = _clock != null ? _clock.State.Day : 1;
+            if (kind == 0) // Theft from granary/storehouse
+            {
+                if (rt.Stock.Wood >= 3f) rt.Stock.Wood -= 3f;
+                else if (rt.Stock.Berries >= 3f) rt.Stock.Berries -= 3f;
+                v.Misdeeds += 2;
+                v.SevereCrimes66 += 1;
+                Karma.Bad(v, "крадіжка зі складу");
+                AddHistory(v, day, "обікрав(ла) поселення");
+                if (CanPostSocial(s))
+                    Notifications.Post("«" + s.Name + "»: " + v.FirstName + " вчинив(ла) крадіжку зі складу!", v.Position);
+            }
+            else if (kind == 1 && victim != null) // Brutal assault / ambush
+            {
+                victim.Health = Mathf.Max(6f, victim.Health - (14f + (float)_rng.NextDouble() * 14f));
+                SocialUtil.Change(v, victim, -26f);
+                v.Misdeeds += 3;
+                v.SevereCrimes66 += 2;
+                Karma.Bad(v, "підступний напад на " + victim.FirstName);
+                AddHistory(v, day, "напав(ла) на " + victim.FirstName);
+                if (_rng.NextDouble() < 0.48)
+                {
+                    var ik = _rng.NextDouble() < 0.4 ? InjuryKind61.DeepWound : (_rng.NextDouble() < 0.6 ? InjuryKind61.ArmWound : InjuryKind61.LegWound);
+                    InflictInjury61(rt, victim, ik, "напад " + v.FirstName);
+                }
+                if (CanPostSocial(s))
+                    Notifications.Post("«" + s.Name + "»: напад! " + v.FirstName + " підступно побив(ла) " + victim.FirstName + "!", v.Position);
+            }
+            else // Vandalism / sabotage
+            {
+                v.Misdeeds += 2;
+                v.SevereCrimes66 += 1;
+                Karma.Bad(v, "шкідництво у поселенні");
+                AddHistory(v, day, "псував(ла) спільне майно");
+                if (CanPostSocial(s))
+                    Notifications.Post("«" + s.Name + "»: " + v.FirstName + " пошкодив(ла) майно громади!", v.Position);
+            }
+        }
+
+        void MurderAttempt61(SettlementRuntime rt, VillagerData killer)
+        {
+            if (rt.Population < 4) return;   // never wipe out a tiny founder couple
+            var victim = PickVictim(rt, killer);
+            if (victim == null || IsChild(victim) || victim == killer) return;
+            float rel = SocialUtil.ValueOf(killer, victim.Id);
+            if (rel > -10f && killer.Misdeeds < 2) { Quarrel61(rt, killer); return; }
+
+            var s = rt.Data;
+            int day = _clock != null ? _clock.State.Day : 1;
+            // 55% chance the victim survives with a severe injury/limb loss; 45% fatal murder!
+            if (_rng.NextDouble() < 0.55)
+            {
+                victim.Health = Mathf.Max(8f, victim.Health - 32f);
+                var severe = _rng.NextDouble() < 0.35 ? InjuryKind61.MissingArm
+                           : _rng.NextDouble() < 0.70 ? InjuryKind61.MissingLeg : InjuryKind61.DeepWound;
+                InflictInjury61(rt, victim, severe, "замах " + killer.FirstName);
+                killer.Misdeeds += 4;
+                killer.SevereCrimes66 += 3;
+                Karma.Bad(killer, "замах на вбивство " + victim.FullName);
+                AddHistory(killer, day, "скоїв(ла) замах на " + victim.FullName);
+                Notifications.Post("«" + s.Name + "»: жорстокий замах! " + killer.FirstName + " важко скалічив(ла) " + victim.FirstName + "!", victim.Position);
+                return;
+            }
+
+            killer.SevereCrimes66 += 5;
+            Karma.RecordKill68(killer, victim.FullName, false);
+            Notifications.Post("«" + s.Name + "»: ВБИВСТВО! " + killer.FullName + " вбив(ла) " + victim.FullName + "!", victim.Position);
+            _brain.Kill(victim, rt, "вбивства (" + killer.FirstName + ")");
         }
 
         // ---------- affairs, betrayal, divorce ----------
@@ -516,7 +680,10 @@ namespace VillageLife.Settlements
                     message = o.FirstName + " тікає (здоров'я " + Mathf.RoundToInt(o.Health) + ")";
                 }
             }
-            if (killed || !alreadyFighting) ReportAssault(v, o, killed, true);
+            // Stage 68: If the target was an enemy raider attacking our settlement or already attacking us, killing them is forgiven as self-defense!
+            bool selfDefense = (o.CampaignId > 0 && o.SettlementId != v.SettlementId) ||
+                               (o.Action == ActionType.Fight && o.PartnerId == v.Id && !v.Brawling);
+            if (killed || !alreadyFighting) ReportAssault(v, o, killed, true, selfDefense);
             return true;
         }
 

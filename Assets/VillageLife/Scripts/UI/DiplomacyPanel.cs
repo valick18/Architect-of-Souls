@@ -240,6 +240,10 @@ namespace VillageLife.UI
                          (s.Path != 0 ? ". " + CivInfo.PathEffect((CivPath)s.Path) : " (обирається з доби ремесел)"));
             SmallLine(c, "Військова сила: " + _settlements.MilitaryStrength(s).ToString("0.0") + "   ·   Перемог: " + s.BattlesWon +
                          ", поразок: " + s.BattlesLost + ", воєн: " + s.WarsFought + ", союзів: " + s.AlliancesMade);
+            // Stage 67: clear Settlement Economy & Treasury summary
+            float coinsNow = s.Stock != null ? s.Stock.Money : 0f;
+            float dailyCoins = _settlements.DailyEconomyIncome67(s);
+            SmallLine(c, "Скарбниця: " + coinsNow.ToString("0") + " монет   ·   Дохід: +" + dailyCoins.ToString("0.0") + " мон./день   ·   Угод торгівлі: " + s.TradesDone);
             BarRow(c, "Бойовий дух", s.Morale / 100f, new Color(0.45f, 0.8f, 0.45f));
             BarRow(c, "Втома від війни", s.WarWeariness / 100f, new Color(0.9f, 0.45f, 0.3f));
             if (s.TributeTo >= 0)
@@ -337,6 +341,20 @@ namespace VillageLife.UI
                         if (!_settlements.IsAllied(s, o)) row.Add(PowerButton("Благословити союз", AllianceCost, "matchmake", () => Queue(GodAct.Alliance, AllianceCost, s, o)));
                         row.Add(PowerButton("Посіяти ворожнечу", InciteCost, "curse", () => Queue(GodAct.Incite, InciteCost, s, o)));
                         row.Add(PowerButton("Наказати війну", WarCost, "fight", () => Queue(GodAct.War, WarCost, s, o)));
+                        // Stage 67: Buy & Merge neighbor settlement for treasury coins!
+                        float buyPrice = _settlements.BuyoutPrice67(s, o);
+                        bool canBuy = s.Stock != null && s.Stock.Money >= buyPrice;
+                        var buyBtn = Btn("Купити й об'єднати (" + buyPrice.ToString("0") + " мон.)", "money", () =>
+                        {
+                            _pending = () =>
+                            {
+                                _settlements.BuyAndMergeSettlement67(s, o, out string bMsg);
+                                if (!string.IsNullOrEmpty(bMsg)) Notifications.Post(bMsg);
+                                _dirty = true;
+                            };
+                        }, 26f);
+                        Enable(buyBtn, canBuy);
+                        row.Add(buyBtn);
                     }
                 }
             }

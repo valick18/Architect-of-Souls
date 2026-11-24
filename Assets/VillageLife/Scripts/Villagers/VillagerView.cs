@@ -21,8 +21,8 @@ namespace VillageLife.Villagers
     public sealed partial class VillagerView : MonoBehaviour
     {
         public static Transform CameraTransform;
-        public const float HideDistance = 320f;
-        public const float AnimationDistance = 110f;
+        public const float HideDistance = 240f;
+        public const float AnimationDistance = 85f;
 
         public VillagerData Data { get; private set; }
         public Vector3 CarryWorldPosition;
@@ -34,7 +34,9 @@ namespace VillageLife.Villagers
         const float BodySharpness = 14f;
         const float BlinkTime = 0.16f;
 
-        static AssetMesh _ringMesh;
+        static AssetMesh _ringMesh, _mountHorseMesh67;
+        GameObject _horseMount67;
+        bool _horseShown67;
         // registry of live views (neighbour waving, talking-partner look-at); no per-frame allocation
         static readonly List<VillagerView> s_all = new List<VillagerView>(256);
         static readonly Dictionary<int, VillagerView> s_byId = new Dictionary<int, VillagerView>(256);
@@ -95,6 +97,7 @@ namespace VillageLife.Villagers
             _blinkTimer = 1f + (CharacterBuilder.Hash(data.Id, 77) % 400) / 100f;
             _idleTimer = 2f + (CharacterBuilder.Hash(data.Id, 78) % 600) / 100f;
             _scanTimer = (data.Id % 10) * 0.13f;
+            _stageTimer = (data.Id % 20) * 0.05f;   // Stage 68: stagger 1s checks across frames so 170+ villagers never spike together!
             _idleVariant = CharacterBuilder.Hash(data.Id, 79) % 7;
             if (!s_all.Contains(this)) s_all.Add(this);
             s_byId[data.Id] = this;
@@ -149,6 +152,7 @@ namespace VillageLife.Villagers
             _shownEra41 = CurrentEra41();
             _shownRoyalTitle42 = Data.RoyalTitle42;
             _armorShown41 = false;
+            _nightLightShown68 = 0;
 
             if (_ring == null)
             {
@@ -169,6 +173,7 @@ namespace VillageLife.Villagers
             }
             _renderers = GetComponentsInChildren<Renderer>(true);
             _renderersOn = true;
+            ResetInjuriesVisual62();
         }
 
         /// <summary>Overall size: species, personal height and growth (stage proportions are built into the model).</summary>
@@ -194,9 +199,32 @@ namespace VillageLife.Villagers
             _rig = null;
         }
 
-        Vector3 Ground(Vector3 dir)
+        Vector3 _cachedGroundDir68, _cachedGroundPos68;
+        float _cachedGroundOffset68;
+        float _groundRayTimer68;
+        bool _hasCachedGround68;
+        Vector3 _visualDir68;
+
+        Vector3 Ground(Vector3 dir, float dt = 0f, float camDist = 0f)
         {
+            // Stage 68 (report 225716): cache terrain collider offset above ApproxSurfacePoint so moving horses/villagers always follow smooth terrain relief without 0.14s flat-sphere steps!
+            if (_hasCachedGround68 && !Planet.CollidersDirty)
+            {
+                if ((dir - _cachedGroundDir68).sqrMagnitude < 1e-9f)
+                    return _cachedGroundPos68;
+                if (dt > 0f)
+                {
+                    _groundRayTimer68 -= dt;
+                    if (_groundRayTimer68 > 0f)
+                        return _planet.ApproxSurfacePoint(dir) + dir * _cachedGroundOffset68;
+                }
+            }
             _planet.TryGetGround(dir, out var p, out _);
+            _cachedGroundDir68 = dir;
+            _cachedGroundPos68 = p;
+            _cachedGroundOffset68 = (p - _planet.Center).magnitude - (_planet.ApproxSurfacePoint(dir) - _planet.Center).magnitude;
+            _groundRayTimer68 = camDist < 75f ? 0.14f : 0.35f;
+            _hasCachedGround68 = true;
             return p;
         }
 
@@ -210,18 +238,21 @@ namespace VillageLife.Villagers
                 if (_renderers[i] != null && _renderers[i].gameObject != _ring) _renderers[i].enabled = on;
         }
 
-        /// <summary>Carry prop by Data.CarryType while CarryAmount &gt; 0 (logs and fish are put away while the tools are in use).</summary>
+        /// <summary>Carry prop by Data.CarryType while CarryAmount &gt; 0 (logs and fish are put away while the tools are in use, or while in battle/campaign).</summary>
         void UpdateCarry(bool performing)
         {
             int carry = Data.CarryAmount > 0f ? (int)Data.CarryType : -1;
             if (carry < 0 && Data.VisualCarry34 >= 0) carry = Data.VisualCarry34;   // Stage 34: a porter's basket
-            if (carry < 0 && Data.Profession == Profession.Gatherer && _stage == LifeStage.Adult && IdleLike(Data.Action))
+            // Stage 68 (report 225656): warriors in a campaign or fighting NEVER carry berry baskets ("ковшики")!
+            if (Data.CampaignId != 0 || Data.Action == ActionType.Fight || Data.Action == ActionType.Hunt || Data.Brawling || ArmedForFight)
+                carry = -1;
+            else if (carry < 0 && Data.Profession == Profession.Gatherer && _stage == LifeStage.Adult && IdleLike(Data.Action))
                 carry = (int)ResourceType.Berries;   // Stage 34: the gatherer goes about with an empty basket
             if (performing && (Data.Action == ActionType.Build || (Data.Action == ActionType.Work && carry != (int)ResourceType.Berries))) carry = -1;
             if (carry == _carryShown) return;
             _carryShown = carry;
             _carryLogs.SetActive(carry == (int)ResourceType.Wood);
-            _carryBasket.SetActive(carry == (int)ResourceType.Berries || carry == (int)ResourceType.Stone);   // Stage 14: stones in the basket
+            _carryBasket.SetActive(!HasUnreplacedMissingArm62() && (carry == (int)ResourceType.Berries || carry == (int)ResourceType.Stone));   // Stage 14: stones in the basket
             _carryFish.SetActive(carry == (int)ResourceType.Fish);
         }
 
@@ -267,6 +298,7 @@ namespace VillageLife.Villagers
             if (_rig.ArmorHelmet41 != null) _rig.ArmorHelmet41.SetActive(armored);
             if (_rig.ArmorChest41 != null) _rig.ArmorChest41.SetActive(armored);
             if (_rig.ArmorCape41 != null) _rig.ArmorCape41.SetActive(armored);
+            if (_rig.StrawHat68 != null) _rig.StrawHat68.SetActive(!armored && (_rig.HardHat46 == null || !_rig.HardHat46.activeSelf));
         }
 
         /// <summary>Stage 44: when sitting/resting near the campfire, lift neatly onto the log bench facing the fire.</summary>
@@ -310,7 +342,7 @@ namespace VillageLife.Villagers
             if (r.IronSpear != null) r.IronSpear.SetActive(tool == ToolIronSpear);
             if (r.ShortSword != null) r.ShortSword.SetActive(tool == ToolShortSword);
             if (r.IronSword != null) r.IronSword.SetActive(tool == ToolIronSword);
-            if (r.Shield != null) r.Shield.SetActive(tool == ToolIronSword);
+            if (r.Shield != null) r.Shield.SetActive(tool == ToolIronSword && !HasUnreplacedMissingArm62());
         }
 
         /// <summary>Fighters with the hunter profession (and every third villager) use a spear, the rest a club.</summary>
@@ -322,6 +354,88 @@ namespace VillageLife.Villagers
         public bool ArmedForFight;
         int _weaponTier = -1;
         float _weaponCheckAt;
+        int _nightLightTier68 = -1, _nightLightShown68;
+        float _nightLightCheckAt68;
+        Light _nightLight68;
+
+        int NightLightTier68()
+        {
+            if (_nightLightTier68 < 0 || Time.time >= _nightLightCheckAt68)
+            {
+                _nightLightCheckAt68 = Time.time + 5.5f + (Data.Id % 13) * 0.25f;
+                var root = GameRoot.Instance;
+                var s = root != null && root.SettlementSystem != null ? root.SettlementSystem.GetSettlement(Data.SettlementId) : null;
+                _nightLightTier68 = VillageLife.Technologies.TechTree.NightLightTier68(s);
+            }
+            return _nightLightTier68;
+        }
+
+        /// <summary>Stage 68 (report 230204): villagers walking/working outdoors at night carry era lighting (Torch -> Oil Lamp -> Flashlight) unlocked via Tech Tree.</summary>
+        void UpdateNightLight68(Vector3 dir, float camDist, bool visible)
+        {
+            if (_rig == null || _clock == null || Data == null) return;
+            int want = 0;
+            if (visible && Data.Alive && !Data.Carried && !Data.IsBound && Data.Action != ActionType.Sleep && _stage != LifeStage.Child)
+            {
+                float lh = SphericalMath.LocalSolarHour(_clock.State.HourOfDay, dir);
+                bool isNight = lh < 5.7f || lh > 18.5f;
+                if (isNight)
+                {
+                    bool leftFree = !HasUnreplacedMissingArm62() &&
+                                    (_rig.Shield == null || !_rig.Shield.activeSelf) &&
+                                    (_carryBasket == null || !_carryBasket.activeSelf) &&
+                                    (_carryLogs == null || !_carryLogs.activeSelf);
+                    if (leftFree) want = NightLightTier68();
+                }
+            }
+            if (want != _nightLightShown68)
+            {
+                _nightLightShown68 = want;
+                if (_rig.NightTorch68 != null) _rig.NightTorch68.SetActive(want == 1);
+                if (_rig.NightLamp68 != null) _rig.NightLamp68.SetActive(want == 2);
+                if (_rig.NightFlashlight68 != null) _rig.NightFlashlight68.SetActive(want == 3);
+            }
+            bool wantLight = want > 0 && visible && camDist < 42f;
+            if (wantLight)
+            {
+                if (_nightLight68 == null)
+                {
+                    var lgo = new GameObject("NightLight68");
+                    lgo.transform.SetParent(transform, false);
+                    _nightLight68 = lgo.AddComponent<Light>();
+                    _nightLight68.type = LightType.Point;
+                    _nightLight68.shadows = LightShadows.None;
+                    _nightLight68.renderMode = LightRenderMode.Auto;
+                }
+                if (!_nightLight68.enabled) _nightLight68.enabled = true;
+                if (want == 1)
+                {
+                    float flick = 0.88f + 0.16f * Mathf.Sin(Time.time * 13f + Data.Id * 1.7f) + 0.08f * Mathf.Sin(Time.time * 29f + Data.Id);
+                    _nightLight68.color = new Color(1f, 0.58f, 0.22f);
+                    _nightLight68.range = 7.5f;
+                    _nightLight68.intensity = 2.4f * flick;
+                    _nightLight68.transform.localPosition = new Vector3(-0.28f, 1.35f, 0.45f);
+                }
+                else if (want == 2)
+                {
+                    _nightLight68.color = new Color(1f, 0.80f, 0.42f);
+                    _nightLight68.range = 10.5f;
+                    _nightLight68.intensity = 3.0f;
+                    _nightLight68.transform.localPosition = new Vector3(-0.28f, 1.15f, 0.55f);
+                }
+                else
+                {
+                    _nightLight68.color = new Color(0.86f, 0.94f, 1f);
+                    _nightLight68.range = 14.0f;
+                    _nightLight68.intensity = 4.2f;
+                    _nightLight68.transform.localPosition = new Vector3(-0.18f, 1.18f, 1.45f);
+                }
+            }
+            else if (_nightLight68 != null && _nightLight68.enabled)
+            {
+                _nightLight68.enabled = false;
+            }
+        }
 
         /// <summary>Stage 25: 0 = no metal (club / wooden spear), 1 = Bronze, 2 = Iron.</summary>
         public static int WeaponTierOf(VillageLife.Settlements.SettlementData s) =>
@@ -365,7 +479,8 @@ namespace VillageLife.Villagers
         {
             var d = Data;
             if (action == ActionType.Hunt) return ToolSpear;
-            if (action == ActionType.Fight) return UsesSpear() ? ToolSpear : ToolClub;
+            // Stage 68 (report 225656): warriors on a warband campaign ALWAYS carry their weapon & shield even while marching!
+            if (action == ActionType.Fight || d.CampaignId != 0 || d.Brawling || ArmedForFight) return UsesSpear() ? ToolSpear : ToolClub;
             if (action == ActionType.Herd) return ToolStaff;
             // Stage 33 (report «кожен поселенець має носити в руках свої інструменти»): the tool is carried on the way to the work too
             if (!performing && d.CarryAmount <= 0f && (action == ActionType.Work || action == ActionType.Build)) { int wt = WorkTool33(action); if (wt >= 0) return wt; }
@@ -376,7 +491,7 @@ namespace VillageLife.Villagers
                 if (action == ActionType.Study) return ToolScroll;
                 if (!IdleLike(action)) return -1;
             }
-            if (IdleLike(action) && d.CarryAmount <= 0f)
+            if (IdleLike(action) && d.CarryAmount <= 0f && !d.Possessed)
             {
                 if (d.Profession == Profession.ClayDigger) return ToolShovel;
                 if (d.Profession == Profession.Brickmaker) return ToolTrowel46;
@@ -399,10 +514,14 @@ namespace VillageLife.Villagers
         void Update()
         {
             if (Data == null || _rig == null) return;
+            // Stage 68: clear stale Mounted67 flag on non-possessed villagers who are no longer moving or in an active warband campaign
+            if (Data.Mounted67 && !Data.Possessed && Data.CampaignId == 0 && Data.Phase != ActionPhase.Moving)
+                Data.Mounted67 = false;
             _stageTimer -= Time.deltaTime;
             if (_stageTimer <= 0f)
             {
                 _stageTimer = 1f;
+                UpdateInjuriesVisual62();
                 var stage = _species.StageOf(Data.AgeYears);
                 int era41 = CurrentEra41();
                 if (stage != _stage || (era41 != _shownEra41 && _shownEra41 >= 0) || Data.RoyalTitle42 != _shownRoyalTitle42) BuildModel();   // proportions, clothes, era fashion, crown & hair
@@ -414,6 +533,7 @@ namespace VillageLife.Villagers
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             if (Data.Carried)
             {
+                if (_horseShown67) UpdateHorseMount67(false, false, dt);
                 SetRenderers(true);
                 Vector3 up = _planet.DirectionOf(CarryWorldPosition);
                 Vector3 pos = Vector3.Lerp(transform.position, CarryWorldPosition, MathUtil.Damp(14f, dt));
@@ -427,7 +547,12 @@ namespace VillageLife.Villagers
             }
             if (UpdateInfant(dt)) return;   // Stage 23: a baby on the shoulder of its mother
 
-            Vector3 dir = Vector3.Slerp(Data.PreviousPosition, Data.Position, _clock.State.TickAlpha).normalized;
+            Vector3 targetDir = Vector3.Slerp(Data.PreviousPosition, Data.Position, _clock.State.TickAlpha).normalized;
+            if (_visualDir68.sqrMagnitude < 0.5f || SphericalMath.ArcDistance(_visualDir68, targetDir, _planet.Data.Radius) > 6f)
+                _visualDir68 = targetDir;
+            else
+                _visualDir68 = Vector3.Slerp(_visualDir68, targetDir, MathUtil.Damp(20f, dt)).normalized;
+            Vector3 dir = _visualDir68;
             float camDist = CameraTransform != null ? (CameraTransform.position - transform.position).magnitude : 0f;
             bool sleepingInside = Data.Action == ActionType.Sleep && Data.Phase == ActionPhase.Performing && Data.HomeBuildingId >= 0 &&
                                   !VillageLife.Buildings.HousePeek.ShowsSleeperInside(Data);   // look inside: shown on the bed
@@ -436,12 +561,14 @@ namespace VillageLife.Villagers
             UpdateCaptiveProps(visible);   // prisoners of war: ropes (VillagerView.Captive)
             if (!visible)
             {
+                if (_horseShown67) UpdateHorseMount67(false, false, dt);
+                if (_nightLightShown68 != 0 || (_nightLight68 != null && _nightLight68.enabled)) UpdateNightLight68(dir, camDist, false);
                 transform.position = _planet.ApproxSurfacePoint(dir);
                 _lastPos = transform.position;
                 return;
             }
 
-            Vector3 p = Ground(dir);
+            Vector3 p = Ground(dir, dt, camDist);
             Vector3 planar = Vector3.ProjectOnPlane(p - _lastPos, dir);
             _lastPos = p;
             bool moved = Data.Phase == ActionPhase.Moving && planar.sqrMagnitude > 1e-7f;
@@ -473,7 +600,90 @@ namespace VillageLife.Villagers
 
             bool performing = Data.Phase == ActionPhase.Performing;
             UpdateCarry(performing);
+            UpdateHorseMount67(visible && Data.Mounted67 && !InDeepWater(dir, p), moving, dt);
             if (camDist < AnimationDistance) Animate(moving, planar.magnitude, dt);
+            UpdateNightLight68(dir, camDist, visible && !InDeepWater(dir, p));
+        }
+
+        Transform[] _horseLegs68;
+        Transform _horseHead68;
+        float _horsePhase68;
+        float _horseGallop68;
+        float _horsePitch68;
+
+        Vector3 RiderLocalPosition68()
+        {
+            float sc = _visual != null ? _visual.localScale.y : 1f;
+            float seatLocalY = (_rig != null ? (_rig.HipsRest.y - _rig.HipJointOffset - 0.05f) : 0.84f) * sc;
+            return new Vector3(0f, 1.52f - seatLocalY + _horseGallop68, -0.04f);
+        }
+
+        /// <summary>Stage 68: spawns the REAL sculpted AnimalModels Horse (with animated legs!) beneath mounted villagers.</summary>
+        void UpdateHorseMount67(bool show, bool moving, float dt)
+        {
+            if (show && _horseMount67 == null)
+            {
+                var root = new GameObject("RideHorse68");
+                root.transform.SetParent(transform, false);
+                int coat = Mathf.Abs(Data.Id) % 4;
+                var parts = VillageLife.Animals.AnimalModels.Get(VillageLife.Animals.AnimalKind.Horse, coat, true);
+                parts.Body.Spawn("Body", root.transform);
+                if (parts.Head != null) _horseHead68 = parts.Head.Spawn("Head", root.transform, parts.HeadPivot, Quaternion.identity, Vector3.one).transform;
+                if (parts.Tail != null) parts.Tail.Spawn("Tail", root.transform, parts.TailPivot, Quaternion.identity, Vector3.one);
+                _horseLegs68 = new Transform[parts.LegPivots.Length];
+                for (int i = 0; i < parts.LegPivots.Length; i++)
+                {
+                    var lm = (i >= 2 && parts.BackLeg != null) ? parts.BackLeg : parts.Leg;
+                    _horseLegs68[i] = lm.Spawn("Leg" + i, root.transform, parts.LegPivots[i], Quaternion.identity, Vector3.one).transform;
+                }
+                // Compact sculpted leather saddle with front pommel, rear cantle, and stirrup straps on the horse's back
+                var sb = new MeshBuilder();
+                int leather = sb.Col(new Color(0.32f, 0.16f, 0.08f), 0.22f);
+                int brass = sb.Col(new Color(0.84f, 0.66f, 0.24f), 0.55f);
+                sb.Ellipsoid(new Vector3(0f, parts.BodyHeight + 0.26f, -0.04f), new Vector3(0.25f, 0.065f, 0.28f), 8, 5, leather);
+                sb.Ellipsoid(new Vector3(0f, parts.BodyHeight + 0.31f, 0.16f), new Vector3(0.15f, 0.06f, 0.07f), 6, 4, brass);
+                sb.Ellipsoid(new Vector3(0f, parts.BodyHeight + 0.32f, -0.24f), new Vector3(0.21f, 0.065f, 0.08f), 6, 4, leather);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    sb.Box(new Vector3(s * 0.245f, parts.BodyHeight + 0.04f, 0.02f), new Vector3(0.025f, 0.38f, 0.05f), leather);
+                    sb.Box(new Vector3(s * 0.255f, parts.BodyHeight - 0.15f, 0.02f), new Vector3(0.05f, 0.04f, 0.08f), brass);
+                }
+                sb.BuildSmooth("HorseSaddle68", 0.004f, 65f).Spawn("Saddle", root.transform);
+                _horseMount67 = root;
+            }
+            if (_horseMount67 != null && _horseShown67 != show)
+            {
+                _horseShown67 = show;
+                _horseMount67.SetActive(show);
+            }
+            if (show && _horseMount67 != null && _visual != null)
+            {
+                if (moving) _horsePhase68 += dt * 11f;
+                _horseGallop68 = moving ? Mathf.Abs(Mathf.Sin(_horsePhase68)) * 0.06f : 0f;
+                _horsePitch68 = moving ? Mathf.Sin(_horsePhase68) * 3.5f : 0f;
+                _horseMount67.transform.localPosition = new Vector3(0f, _horseGallop68, 0f);
+                _horseMount67.transform.localRotation = Quaternion.Euler(_horsePitch68, 0f, 0f);
+                if (_horseLegs68 != null)
+                {
+                    for (int i = 0; i < _horseLegs68.Length; i++)
+                    {
+                        if (_horseLegs68[i] == null) continue;
+                        float off = i < 2 ? 0f : Mathf.PI * 0.65f;
+                        float swing = moving ? Mathf.Sin(_horsePhase68 + off + (i % 2) * 0.4f) * 36f : 0f;
+                        _horseLegs68[i].localRotation = Quaternion.Euler(swing, 0f, 0f);
+                    }
+                }
+                if (_horseHead68 != null)
+                    _horseHead68.localRotation = Quaternion.Euler(moving ? Mathf.Sin(_horsePhase68) * 6f : Mathf.Sin(Time.time * 1.4f + Data.Id) * 2.5f, 0f, 0f);
+                // Stage 68: Rider's pelvis rests squarely on top of the 1.52m saddle (also enforced inside ApplyPose!)
+                _visual.localPosition = RiderLocalPosition68();
+            }
+            else if (!show && _visual != null && _visual.localPosition.y > 0.35f)
+            {
+                _horseGallop68 = 0f;
+                _horsePitch68 = 0f;
+                _visual.localPosition = Vector3.zero;
+            }
         }
 
         void Animate(bool moving, float distance, float dt)
@@ -507,9 +717,32 @@ namespace VillageLife.Villagers
             BeginPose();
             if (performing) ActionPose(action, d.WorkType, t, dt);
             else StandPose(t, dt);
-            if (_moveBlend > 0.001f)
-                GaitPose(_phase, _run, elder, action == ActionType.Play, _stage == LifeStage.Child && _run < 0.5f && d.Happiness > 40f && action != ActionType.Tame);
-            BlendPose(_moveBlend);
+            if (_horseShown67)
+            {
+                // Stage 68: Proper seated riding posture! Thighs spread straddling the saddle, knees bent down outside the horse's barrel!
+                _tSit = 0f;
+                _tLie = 0f;
+                _tHop = 0f;
+                _tSpin = false;
+                _poseTwistL = _poseTwistR = 0f;
+                float rideBob = moving ? Mathf.Sin(_horsePhase68) * 3.5f : Mathf.Sin(t * 1.5f) * 1f;
+                _pose[JHips] = new Vector3(4f + rideBob * 0.4f, 0f, 0f);
+                Torso(_pose, 6f + rideBob * 0.5f, 3f, -3f, -4f);
+                Leg(_pose, 0, -46f, 34f, 58f, -8f, -10f);
+                Leg(_pose, 1, -46f, 34f, 58f, -8f, -10f);
+                if (!performing || action != ActionType.Fight)
+                {
+                    Arm(_pose, 0, -38f + rideBob * 0.8f, 8f, -54f, -14f, 0f);
+                    Arm(_pose, 1, -38f + rideBob * 0.8f, 8f, -54f, -14f, 0f);
+                }
+                BlendPose(0f);
+            }
+            else
+            {
+                if (_moveBlend > 0.001f)
+                    GaitPose(_phase, _run, elder, action == ActionType.Play, _stage == LifeStage.Child && _run < 0.5f && d.Happiness > 40f && action != ActionType.Tame);
+                BlendPose(_moveBlend);
+            }
             // a new pose (action, idle variant, emotion, dance move) cross-fades slower than the per-frame follow
             if (_key != _poseKey) { if (_poseKey >= 0 && _moveBlend < 0.05f) _blendSlow = CrossfadeTime; _poseKey = _key; }
 
@@ -534,7 +767,8 @@ namespace VillageLife.Villagers
             if (_waveTimer > 0f) _waveTimer -= dt;
             _scanTimer -= dt;
             if (_scanTimer > 0f) return;
-            _scanTimer = 1.1f + (CharacterBuilder.Hash(Data.Id, 84) % 10) * 0.05f;
+            // Stage 68: scale neighbour scan interval with population so 110+ villagers never cause frame drops!
+            _scanTimer = (s_all.Count > 80 ? 2.8f : 1.1f) + (CharacterBuilder.Hash(Data.Id, 84) % 10) * 0.08f;
             VillagerView best = null;
             float bestSq = NeighbourRadius * NeighbourRadius;
             Vector3 p = transform.position;
@@ -1475,8 +1709,15 @@ namespace VillageLife.Villagers
 
             // pregnant: a hand resting on the belly
             if (d.Pregnant && !lying && handsFree && _key != 500 && _key != 501 &&
-                _carryShown != (int)ResourceType.Berries && _carryShown != (int)ResourceType.Wood)
+                _carryShown != (int)ResourceType.Berries && _carryShown != (int)ResourceType.Wood && _nightLightShown68 == 0)
                 Arm(a, 0, -20f, -6f, -92f, -48f, 14f);
+
+            // Stage 68 (report 230204): hold torch / oil lamp / flashlight forward in the left hand at night
+            if (_nightLightShown68 > 0 && !lying && handsFree)
+            {
+                if (_nightLightShown68 == 2) Arm(a, 0, -34f + swing * 4f, 10f, -38f, -6f, 0f);
+                else Arm(a, 0, -52f + swing * 4f, 10f, -56f, -8f, 0f);
+            }
 
             // waving at a neighbour while walking past
             if (_waveTimer > 0f && moving && tool < 0 && _carryShown != (int)ResourceType.Wood && _carryShown != (int)ResourceType.Fish)
@@ -1529,14 +1770,23 @@ namespace VillageLife.Villagers
             }
 
             // hips height from foot / knee / seat contact, so feet stay planted in every pose
-            _lie = Mathf.MoveTowards(_lie, _tLie, dt * 1.5f);
-            _sit = Mathf.MoveTowards(_sit, _tSit, dt * 3f);
-            _hop = Mathf.Lerp(_hop, _tHop, MathUtil.Damp(18f, dt));
+            if (_horseShown67)
+            {
+                _lie = 0f;
+                _sit = 0f;
+                _hop = 0f;
+            }
+            else
+            {
+                _lie = Mathf.MoveTowards(_lie, _tLie, dt * 1.5f);
+                _sit = Mathf.MoveTowards(_sit, _tSit, dt * 3f);
+                _hop = Mathf.Lerp(_hop, _tHop, MathUtil.Damp(18f, dt));
+            }
             _sway = Mathf.Lerp(_sway, _tSway, kB);
             var hips = J[JHips];
             Vector3 hp = r.HipsRest + new Vector3(_sway, 0f, 0f);
             hips.localPosition = hp;
-            if (contact) hp.y += Mathf.Lerp(-LowestPoint(), 0f, _lie);
+            if (contact && !_horseShown67) hp.y += Mathf.Lerp(-LowestPoint(), 0f, _lie);
             hp.y += _hop;
             hips.localPosition = hp;
 
@@ -1544,8 +1794,16 @@ namespace VillageLife.Villagers
             {
                 _spin = Mathf.MoveTowardsAngle(_spin, _tSpin ? _tSpinAngle : 0f, dt * 720f);
                 float sc = _visual.localScale.y;
-                _visual.localRotation = Quaternion.Euler(0f, _spin, 0f) * Quaternion.Euler(0f, 0f, 90f * _lie);
-                _visual.localPosition = new Vector3(0f, _lie * (r.ShoulderHalfWidth + 2f * r.ArmRadius) * sc, 0f);
+                if (_horseShown67)
+                {
+                    _visual.localRotation = Quaternion.Euler(_horsePitch68 * 0.45f, _spin, 0f);
+                    _visual.localPosition = RiderLocalPosition68();
+                }
+                else
+                {
+                    _visual.localRotation = Quaternion.Euler(0f, _spin, 0f) * Quaternion.Euler(0f, 0f, 90f * _lie);
+                    _visual.localPosition = new Vector3(0f, _lie * (r.ShoulderHalfWidth + 2f * r.ArmRadius) * sc, 0f);
+                }
             }
 
             // dress / tunic skirt follows the thighs; hair tail hangs with gravity

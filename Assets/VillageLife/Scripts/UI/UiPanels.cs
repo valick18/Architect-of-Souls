@@ -64,7 +64,7 @@ namespace VillageLife.UI
                 _close = new GUIStyle(GUI.skin.button) { fontSize = 13, alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 1) };
                 _close.normal.textColor = new Color(1f, 0.85f, 0.8f);
             }
-            if (GUI.Button(new Rect(panel.xMax - 24f, panel.y + 3f, 21f, 19f), new GUIContent("✕", "Закрити (відкрити знову: «Вікна» вгорі)"), _close))
+            if (GUI.Button(new Rect(panel.xMax - 24f, panel.y + 3f, 21f, 19f), new GUIContent("✕", Loc.Tr("Закрити (відкрити знову: «Вікна» вгорі)")), _close))
             {
                 Hide(key);
                 return true;

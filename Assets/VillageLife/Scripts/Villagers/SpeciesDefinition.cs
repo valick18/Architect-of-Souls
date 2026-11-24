@@ -19,21 +19,25 @@ namespace VillageLife.Villagers
         public float TeenAge = 10f;
         public float AdultAge = 16f;
         [Tooltip("Stage 23: a newborn spends this long (years; one year = GameDaysPerYear days) on the mother's shoulder.")]
-        public float InfantAge = 1f;
+        public float InfantAge = 0.35f;
         public float ElderAge = 60f;
         public float FertileMaxAge = 45f;
-        [Tooltip("Accelerated life: how many game days one year of a villager's life lasts.")]
-        public float GameDaysPerYear = 1f;
-        public float PregnancyYears = 0.6f;
-        public float BirthCooldownYears = 1.5f;
+        [Tooltip("Stage 69 (Option 3): non-linear aging — childhood (0..AdultAge) advances briskly so new generations grow up in ~32 game days.")]
+        public float ChildDaysPerYear = 2f;
+        [Tooltip("Stage 69 (Option 3): adulthood (AdultAge+) advances calmly at 6 game days per year so heroes, rulers, and families live long lives.")]
+        public float GameDaysPerYear = 6f;
+        public float PregnancyYears = 0.25f;
+        public float BirthCooldownYears = 0.5f;
         public int MinFounders = 1;
         public int MaxFounders = 20;
         public int DefaultFounders = 2;
 
         public float MinutesPerYear => GameDaysPerYear * 1440f;
+        public float DaysPerYearAt(float age) => age < AdultAge ? Mathf.Max(0.25f, ChildDaysPerYear) : Mathf.Max(0.25f, GameDaysPerYear);
+        public float AgeDeltaYears(float age, float minutes) => minutes / (DaysPerYearAt(age) * 1440f);
 
-        /// <summary>Stage 23: still a baby carried by the mother (at least one game day).</summary>
-        public bool IsInfant(float age) => age < Mathf.Max(InfantAge, 1f / Mathf.Max(0.01f, GameDaysPerYear));
+        /// <summary>Stage 23 + 69: still a baby carried by the mother (~1 game day using ChildDaysPerYear).</summary>
+        public bool IsInfant(float age) => age < Mathf.Max(InfantAge, 1f / Mathf.Max(0.01f, ChildDaysPerYear));
 
         public LifeStage StageOf(float age) =>
             age < TeenAge ? LifeStage.Child : age < AdultAge ? LifeStage.Teen : age < ElderAge ? LifeStage.Adult : LifeStage.Elder;

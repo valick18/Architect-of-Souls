@@ -25,7 +25,7 @@ namespace VillageLife.Settlements
             var s = rt.Data;
             float bonus = TechTree.ResearchBonus(s);
             foreach (var v in rt.Residents)
-                if (v.AgeYears >= 16f) s.ResearchPoints += 0.05f * (0.5f + v.Traits.Intelligence) * bonus;
+                if (v.AgeYears >= 16f) s.ResearchPoints += 0.015f * (0.5f + v.Traits.Intelligence) * bonus;   // Stage 61: slower, more rewarding tech pace
             var current = s.Researching >= 0 ? TechTree.Get((TechId)s.Researching) : null;
             if (current == null || TechTree.Has(s, current.Id))
             {
@@ -53,8 +53,8 @@ namespace VillageLife.Settlements
         {
             var rt = RuntimeNear(dir, 120f, out message);
             if (rt == null) return false;
-            rt.Data.ResearchPoints += 30f;
-            message = "Осяяння: мудреці «" + rt.Data.Name + "» отримали 30 знань";
+            rt.Data.ResearchPoints += 18f;
+            message = "Осяяння: мудреці «" + rt.Data.Name + "» отримали 18 знань";
             return true;
         }
 
