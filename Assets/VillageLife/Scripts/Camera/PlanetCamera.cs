@@ -192,13 +192,15 @@ namespace VillageLife.CameraSystem
         bool _pinching70;
         float _prevPinchDist70;
         float _prevPinchAngle70;
+        bool _touchPanning74;
+        Vector2 _prevTouchPos74;
 
-        /// <summary>Stage 70: Mobile browser 2-finger pinch-to-zoom &amp; 2-finger twist rotate.</summary>
+        /// <summary>Stage 70 + 74: Mobile 1-finger planet pan + 2-finger pinch-to-zoom &amp; twist rotate.</summary>
         void HandleTouch70()
         {
 #if ENABLE_INPUT_SYSTEM
             var ts = UnityEngine.InputSystem.Touchscreen.current;
-            if (ts == null) { _pinching70 = false; return; }
+            if (ts == null) { _pinching70 = false; _touchPanning74 = false; return; }
             Vector2 p0 = Vector2.zero, p1 = Vector2.zero;
             int found = 0;
             var list = ts.touches;
@@ -209,6 +211,29 @@ namespace VillageLife.CameraSystem
                 else p1 = list[i].position.ReadValue();
                 found++;
             }
+            if (found == 1)
+            {
+                _pinching70 = false;
+                if (UiBlocker.IsPointerOverUi) { _touchPanning74 = false; return; }
+                if (_touchPanning74)
+                {
+                    Vector2 delta = p0 - _prevTouchPos74;
+                    if (delta.sqrMagnitude > 4f && delta.sqrMagnitude < 40000f)
+                    {
+                        _follow = null;
+                        Vector3 up = _targetFocus;
+                        Vector3 fwd = SphericalMath.ProjectTangent(_targetHeading, up, Vector3.up);
+                        Vector3 right = Vector3.Cross(up, fwd);
+                        float scale = (_altitude / Mathf.Max(1f, _planet.Data.Radius)) * (1.85f / Mathf.Max(400f, Screen.height));
+                        Vector3 pan = -right * (delta.x * scale) - fwd * (delta.y * scale);
+                        if (pan.sqrMagnitude > 1e-10f) MoveFocus(pan.normalized, pan.magnitude);
+                    }
+                }
+                _prevTouchPos74 = p0;
+                _touchPanning74 = true;
+                return;
+            }
+            _touchPanning74 = false;
             if (found < 2) { _pinching70 = false; return; }
             float dist = Vector2.Distance(p0, p1);
             float ang = Mathf.Atan2(p1.y - p0.y, p1.x - p0.x) * Mathf.Rad2Deg;

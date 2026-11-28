@@ -119,7 +119,7 @@ namespace VillageLife.Core
             R("черствість, жадібність та відмова допомогти ближнім", "callousness, greed, and refusal to help neighbors");
             R("часті сварки, плітки та підбурювання сусідів", "frequent quarrels, gossip, and inciting neighbors");
             R("дрібні крадіжки з комори та обман односельців", "petty theft from the granary and deceiving villagers");
-            R("» спорожніло: хати стоять покинуті. Його можна закрити в списку поселень (✕).", "» is now empty: huts stand abandoned. You can dismiss it in the settlements list (✕).");
+            R("» спорожніло: хати стоять покинуті. Його можна закрити в списку поселень (×).", "» is now empty: huts stand abandoned. You can dismiss it in the settlements list (×).");
             R("Покійних спорожнілого «", "The deceased of empty «");
             R("» поховали на його кладовищі (", "» were buried in its cemetery (");
             R("Люди з «", "People from «");

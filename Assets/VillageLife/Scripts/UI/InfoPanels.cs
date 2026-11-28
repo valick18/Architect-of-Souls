@@ -434,9 +434,9 @@ namespace VillageLife.UI
                 foreach (var q in d.Requires)
                 {
                     var rd = TechTree.Get(q);
-                    if (rd != null) req += (req.Length > 0 ? ", " : "") + rd.Name + (TechTree.Has(_current, q) ? " ✓" : "");
+                    if (rd != null) req += (req.Length > 0 ? ", " : "") + rd.Name + (TechTree.Has(_current, q) ? " √" : "");
                 }
-            string status = has ? "ВІДКРИТО ✓" : active ? "ВИВЧАЄТЬСЯ ЗАРАЗ" : avail ? "ДОСТУПНО (" + d.Cost.ToString("0") + " знань)" : "ЗАБЛОКОВАНО (" + d.Cost.ToString("0") + " знань)";
+            string status = has ? "ВІДКРИТО √" : active ? "ВИВЧАЄТЬСЯ ЗАРАЗ" : avail ? "ДОСТУПНО (" + d.Cost.ToString("0") + " знань)" : "ЗАБЛОКОВАНО (" + d.Cost.ToString("0") + " знань)";
             _detailTitle48.text = d.Name + "  ·  " + status;
             _detailBody48.text = d.Description + "\nЕфект: " + d.Effect + (req.Length > 0 ? "\nПотрібні гілки: " + req : "\nБазова технологія (гілка 1)");
             InfoPanelsToolkitUi.Show(_detailResearchBtn48, avail && !has && !active);
@@ -471,7 +471,7 @@ namespace VillageLife.UI
                     var rd = TechTree.Get(q);
                     if (rd != null) req += (req.Length > 0 ? ", " : "") + rd.Name;
                 }
-                string state = has ? "відкрито ✓" : active ? "вивчається..." : avail ? d.Cost.ToString("0") + " знань" : "потрібна гілка";
+                string state = has ? "відкрито √" : active ? "вивчається..." : avail ? d.Cost.ToString("0") + " знань" : "потрібна гілка";
                 r.State.text = state;
                 r.State.style.color = has ? new Color(0.55f, 0.90f, 0.55f) : active ? new Color(1f, 0.85f, 0.35f) : InfoPanelsToolkitUi.SmallColor;
                 bool locked = !has && !avail;
@@ -634,7 +634,7 @@ namespace VillageLife.UI
             // Stage 12: a click on a line with a place flies the camera there
             if (e.HasWhere)
             {
-                var link = InfoPanelsToolkitUi.Text("◎ День " + e.Day + ": " + e.Text, 13, InfoPanelsToolkitUi.SmallColor, ContentWidth - 12f);
+                var link = InfoPanelsToolkitUi.Text("● День " + e.Day + ": " + e.Text, 13, InfoPanelsToolkitUi.SmallColor, ContentWidth - 12f);
                 link.style.marginBottom = 2;
                 var entry = e;
                 link.AddManipulator(new Clickable(() => UiPanels.FocusOn(entry)));

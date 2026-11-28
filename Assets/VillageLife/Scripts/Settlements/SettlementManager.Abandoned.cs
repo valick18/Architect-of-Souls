@@ -39,7 +39,7 @@ namespace VillageLife.Settlements
                 if (s.AbandonedDay < 0)
                 {
                     s.AbandonedDay = day;
-                    if (s.Deaths > 0 || s.Births > 0) Notifications.Post("«" + s.Name + "» спорожніло: хати стоять покинуті. Його можна закрити в списку поселень (✕).", s.Center);
+                    if (s.Deaths > 0 || s.Births > 0) Notifications.Post("«" + s.Name + "» спорожніло: хати стоять покинуті. Його можна закрити в списку поселень (×).", s.Center);
                     continue;
                 }
                 int age = day - s.AbandonedDay;

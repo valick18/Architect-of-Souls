@@ -50,8 +50,8 @@ namespace VillageLife.Afterlife
 
         static float SampleHeavenHeight(float x, float z)
         {
-            // Grand Ceremonial Bridge approach corridor & flat Gate Landing lip (z = -175 to GateZ+8, width 24) at exact bridge deck height 0.04f
-            if (z < GateZ + 8f && Mathf.Abs(x) < 12f) return 0.04f;
+            // Grand Ceremonial Bridge approach corridor & flat Gate Landing lip (y = -0.02f so marble Gate Apron at y = 0.06f NEVER Z-fights!)
+            if (z < GateZ + 8f && Mathf.Abs(x) < 12f) return -0.02f;
 
             Vector2 rel = new Vector2(x, z - IslandCZ);
             float dist = rel.magnitude;
@@ -72,7 +72,7 @@ namespace VillageLife.Afterlife
             float mainAveMask = (z >= GateZ - 4f && z <= 138f) ? (1f - Smooth01(8.5f, 18f, Mathf.Abs(x))) : 0f;
             float crossAveMask = (Mathf.Abs(x) <= 135f) ? (1f - Smooth01(5.5f, 14f, Mathf.Abs(z - CrossRoadZ))) : 0f;
             float flatMask = Mathf.Max(Mathf.Max(plazaMask, gateLandingMask), Mathf.Max(mainAveMask, crossAveMask));
-            h = Mathf.Lerp(h, 0.04f, flatMask);
+            h = Mathf.Lerp(h, -0.02f, flatMask);
 
             // Northern Grand Sanctuary Acropolis Terrace around (0, 185) at y = 7.5
             float dTemple = Vector2.Distance(new Vector2(x, z), new Vector2(0f, TempleZ));
@@ -559,11 +559,11 @@ namespace VillageLife.Afterlife
             float len = GateZ - BridgeStartZ + 4f; // 164 units long!
             float midZ = (BridgeStartZ + GateZ) * 0.5f;
 
-            // Grand dressed-stone deck (12.5u wide, extending cleanly through the Golden Arch into the Gate Plaza!)
+            // Grand dressed-stone deck (top at y = 0.00f) + raised golden carpet (top at y = 0.11f) + flush marble Gate Apron (top at y = 0.08f, cleanly above terrain y = 0.00f -> ZERO Z-fighting!)
             b.Box(new Vector3(0f, -0.55f, midZ), new Vector3(12.5f, 1.1f, len), marbleDark, paver);
-            b.Box(new Vector3(0f, 0.04f, midZ), new Vector3(4.2f, 0.08f, len - 2f), gold);
-            // Stage 74 (report 171133): flush marble Gate Apron slab bridging the Golden Arch to the island avenue with ZERO clipping
-            b.Box(new Vector3(0f, -0.32f, GateZ + 4.5f), new Vector3(18.5f, 0.72f, 12.5f), marbleDark, paver);
+            b.Box(new Vector3(0f, 0.08f, midZ), new Vector3(4.2f, 0.06f, len - 2f), gold);
+            // Stage 74 (report 171133 + Z-fighting fix): marble Gate Apron top at y = 0.06f, cleanly above terrain y = 0.00f
+            b.Box(new Vector3(0f, -0.30f, GateZ + 4.5f), new Vector3(18.5f, 0.72f, 12.5f), marbleDark, paver);
 
             // Carved marble balustrades & ceremonial pillars along both sides
             for (int side = -1; side <= 1; side += 2)

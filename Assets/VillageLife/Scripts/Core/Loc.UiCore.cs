@@ -8,14 +8,14 @@ namespace VillageLife.Core
         {
             R("Не вдалося завантажити збереження", "Failed to load save");
             A("Новий світ. Створіть чоловіка й жінку (панель внизу, клавіші M і N).", "New world. Create a man and a woman (bottom panel, keys M and N).");
-            R("▶  Продовжити", "▶  Continue");
+            R("►  Продовжити", "►  Continue");
             R("Продовжити", "Continue");
-            R("✦  Новий світ", "✦  New World");
+            R("♦  Новий світ", "♦  New World");
             R("Новий світ", "New World");
-            R("☰  Завантажити", "☰  Load");
-            R("⚙  Налаштування", "⚙  Settings");
-            R("🌐  Мова: Українська", "🌐  Language: English");
-            R("✕  Вийти", "✕  Quit");
+            R("=  Завантажити", "=  Load");
+            R("*  Налаштування", "*  Settings");
+            R("  Мова: Українська", "  Language: English");
+            R("×  Вийти", "×  Quit");
             R("Вийти", "Quit");
             R("Останнє збереження — ", "Last save — ");
             R("Автозбереження (день ", "Autosave (day ");
@@ -87,8 +87,8 @@ namespace VillageLife.Core
             R("Поселень:", "Settlements:");
             R("День ", "Day ");
             R("Рік ", "Year ");
-            R("Вікна ▴", "Windows ▴");
-            R("Вікна ▾", "Windows ▾");
+            R("Вікна ▲", "Windows ▲");
+            R("Вікна ▼", "Windows ▼");
             R("Плем'я (C)", "Tribe (C)");
             R("Створити плем'я (C)", "Create Tribe (C)");
             R("Віра", "Faith");
@@ -174,7 +174,7 @@ namespace VillageLife.Core
             R(", зоря ", ", star ");
             R(", супутників ", ", moons ");
             R("Клацніть або натисніть Пробіл, щоб продовжити", "Click or press Space to continue");
-            R("Пропустити ⏭", "Skip ⏭");
+            R("Пропустити »", "Skip »");
             R("Оберіть зорю для свого світу", "Choose a star for your world");
             A("Клацніть на одну з п'яти пульсуючих зір галактики", "Click one of the five pulsing stars in the galaxy");
             R("  Світло ", "  Light ");
@@ -186,7 +186,7 @@ namespace VillageLife.Core
             R("Вода", "Water");
             R("Супутники", "Moons");
             R("немає", "none");
-            R("↻  Інша планета", "↻  Another Planet");
+            R("→  Інша планета", "→  Another Planet");
             R("←  Інша зоря", "←  Another Star");
             R("Почати життя  →", "Begin Life  →");
             A("Перемотка не триває. Світ і далі видно під час перемотки.", "Fast-forward is idle. The world remains visible during fast-forward.");
@@ -343,8 +343,8 @@ namespace VillageLife.Core
             A("Святкові вогняні салюти й піротехнічні вистави в нічному небі.", "Festive aerial displays and pyrotechnic celebrations in the night sky.");
             A("Щастя мешканців під час свят і в будні +6, висока культура поселення.", "Villager happiness +6 during festivals and daily life, high settlement culture.");
             // Stage 72 (reports 165457, 170108): crisp icons & Acid Rain notification localization
-            A("Вікна ▴", "Windows ▴");
-            A("Вікна ▾", "Windows ▾");
+            A("Вікна ▲", "Windows ▲");
+            A("Вікна ▼", "Windows ▼");
             R("КИСЛОТНИЙ ДОЩ над «", "ACID RAIN over «");
             R("»! Люди тікають ховатися у будинки — ті, хто лишиться надворі, захворіють і загинуть!", "»! Villagers flee indoors — those caught outside will sicken and die!");
             A("КИСЛОТНИЙ ДОЩ накрив місцевість!", "ACID RAIN has engulfed the region!");

@@ -60,7 +60,7 @@ namespace VillageLife.Core
         {
             if (!IsEn || string.IsNullOrEmpty(text)) return text;
             // Keep the Ukrainian language selector button label in Settings untouched
-            if (text == "Українська" || text == "🌐  Мова: Українська") return text;
+            if (text == "Українська" || text == "  Мова: Українська") return text;
             if (_cache.TryGetValue(text, out string cached)) return cached;
             EnsureTables();
             string res = TranslateInternal(text);
@@ -379,13 +379,13 @@ namespace VillageLife.Core
             R("Мова / Language", "Language");
 
             // Core menu & HUD canonical labels
-            R("▶  Продовжити", "▶  Continue");
-            R("✦  Новий світ", "✦  New World");
-            R("☰  Завантажити", "☰  Load Game");
-            R("⚙  Налаштування", "⚙  Settings");
-            R("✕  Вийти", "✕  Quit");
-            R("Вікна ▾", "Windows ▾");
-            R("Вікна ▴", "Windows ▴");
+            R("►  Продовжити", "►  Continue");
+            R("♦  Новий світ", "♦  New World");
+            R("=  Завантажити", "=  Load Game");
+            R("*  Налаштування", "*  Settings");
+            R("×  Вийти", "×  Quit");
+            R("Вікна ▼", "Windows ▼");
+            R("Вікна ▲", "Windows ▲");
             R("Меню (F10)", "Menu (F10)");
             R("Створити плем'я (C)", "Create Tribe (C)");
             R("Плем'я (C)", "Tribe (C)");

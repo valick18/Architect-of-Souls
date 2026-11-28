@@ -740,7 +740,7 @@ namespace VillageLife.UI
                     var crop = (CropKind)i;
                     string locked = _settlements.KnowsCrop(rt.Data, crop) ? null : "Заблоковано: " + SettlementManager.CropLockReason(crop);
                     bool current = b.Crop == i;
-                    Add(CropInfo.FieldName(crop) + (current ? " ✓" : "") + (CropInfo.CanSow(crop, GameRoot.Instance != null ? GameRoot.Instance.Clock.State.Season : Season.Summer) ? "" : " (сіють навесні)"),
+                    Add(CropInfo.FieldName(crop) + (current ? " √" : "") + (CropInfo.CanSow(crop, GameRoot.Instance != null ? GameRoot.Instance.Clock.State.Season : Season.Summer) ? "" : " (сіють навесні)"),
                         !current, () =>
                         {
                             _settlements.SetCrop(b, crop, out string msg);

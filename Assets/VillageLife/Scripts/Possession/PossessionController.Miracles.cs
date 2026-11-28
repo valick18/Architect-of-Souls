@@ -349,7 +349,7 @@ namespace VillageLife.Possession
             _hudRects.Add(r);
             GUI.Box(r, GUIContent.none, UiStyles.Panel);
             GUI.Label(new Rect(r.x + 12f, r.y + 8f, w - 60f, 24f), Loc.Tr("Чудеса" + (powers != null ? " · віра " + powers.Faith.ToString("0") : "")), UiStyles.Header);
-            if (GUI.Button(new Rect(r.xMax - 34f, r.y + 6f, 26f, 24f), "✕", UiStyles.Button)) _miracleMenu = false;
+            if (GUI.Button(new Rect(r.xMax - 34f, r.y + 6f, 26f, 24f), "×", UiStyles.Button)) _miracleMenu = false;
             float y = r.y + 40f;
             for (int i = 0; i < Miracles.Length; i++)
             {

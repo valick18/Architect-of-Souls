@@ -398,7 +398,7 @@ namespace VillageLife.UI
 
             if (_camera != null)
             {
-                var focus = UiToolkitRoot.Button("◎", null, () =>
+                var focus = UiToolkitRoot.Button("●", null, () =>
                 {
                     if (_camera == null) return;
                     AudioManager.Play2D(AudioManager.Sfx.UiClick);

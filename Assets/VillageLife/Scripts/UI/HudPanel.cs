@@ -105,7 +105,7 @@ namespace VillageLife.UI
             string weather = focus != null ? (focus.IsRaining ? Loc.T(t.Season == Season.Winter ? " · Сніг" : " · Дощ", t.Season == Season.Winter ? " · Snow" : " · Rain") : Loc.Tr(" · Ясно")) : "";
             string people = Loc.Tr("Населення:") + " " + _settlements.TotalPopulation + "   " + Loc.Tr("Поселень:") + " " + _settlements.Settlements.Count;
             string when = Loc.Tr("День ") + t.Day + " · " + Loc.Tr("Рік ") + t.Year + " · " + Loc.Tr(SeasonNames[(int)t.Season]) + "   " + hh.ToString("00") + ":" + mm.ToString("00") + weather;
-            if (GUI.Button(WindowsButtonRect31, Loc.Tr(_windowsOpen ? "Вікна ▴" : "Вікна ▾"), _windowsOpen ? UiStyles.ButtonActive : UiStyles.Button)) _windowsOpen = !_windowsOpen;
+            if (GUI.Button(WindowsButtonRect31, Loc.Tr(_windowsOpen ? "Вікна ▲" : "Вікна ▼"), _windowsOpen ? UiStyles.ButtonActive : UiStyles.Button)) _windowsOpen = !_windowsOpen;
 
             // Fix pack (UI): the right-hand group is laid out from the right edge with measured widths. Before, every
             // block had a fixed offset from the right edge (w-1236, w-990, ...): the faith value ran into the "Планета"
@@ -303,7 +303,7 @@ namespace VillageLife.UI
             }
             var st = focus.Stock;
             // Stage 49: collapsible, neatly aligned vertical column list of resources
-            if (GUILayout.Button((_resExpanded49 ? "▾ " : "▸ ") + Loc.Tr("Ресурси"), UiStyles.Button, GUILayout.Height(22f)))
+            if (GUILayout.Button((_resExpanded49 ? "▼ " : "► ") + Loc.Tr("Ресурси"), UiStyles.Button, GUILayout.Height(22f)))
                 _resExpanded49 = !_resExpanded49;
             if (_resExpanded49)
             {
@@ -331,7 +331,7 @@ namespace VillageLife.UI
             GUILayout.Label(Loc.Tr("Населення: " + focus.Population + "/" + fCap + "   Ліжок: " + focus.Beds + "   Будівель: " + done + (building > 0 ? " (+" + building + " будується)" : "")), UiStyles.Small);
             GUILayout.Label(Loc.Tr("Народилося: " + focus.Births + "   Сімей: " + focus.Marriages + "   Померло: " + focus.Deaths), UiStyles.Small);
             GUILayout.Space(4f);
-            if (GUILayout.Button((_prioExpanded54 ? "▾ " : "▸ ") + Loc.Tr("Пріоритети роботи"), UiStyles.Button, GUILayout.Height(22f)))
+            if (GUILayout.Button((_prioExpanded54 ? "▼ " : "► ") + Loc.Tr("Пріоритети роботи"), UiStyles.Button, GUILayout.Height(22f)))
                 _prioExpanded54 = !_prioExpanded54;
             if (_prioExpanded54)
             {
@@ -440,7 +440,7 @@ namespace VillageLife.UI
                 if (guard > 14 || r.y < 48f || r.yMax > h - 4f) break;   // no free line left
                 _toastRects.Add(r);
                 // Stage 12: a click flies the camera to the event
-                if (GUI.Button(r, Loc.Tr((e.HasWhere ? "◎ " : "") + "День " + e.Day + ": " + e.Text), UiStyles.Toast)) UiPanels.FocusOn(e);
+                if (GUI.Button(r, Loc.Tr((e.HasWhere ? "● " : "") + "День " + e.Day + ": " + e.Text), UiStyles.Toast)) UiPanels.FocusOn(e);
                 y = r.y + step;
                 row++;
             }
@@ -466,7 +466,7 @@ namespace VillageLife.UI
         // відкриваються»): the menu was one column of 20 buttons (about 600 px high) that ran under the card of the person
         // the god lives in (that card is drawn later and covered the lower half), it showed no sign which windows were
         // open, and a window opened from it could appear behind another window. Now:
-        //  - two short columns: «На екрані» (parts of the screen, with ☑ / ☐) and «Вікна» (with their key and ● when open);
+        //  - two short columns: «На екрані» (parts of the screen, with [+] / [ ]) and «Вікна» (with their key and ● when open);
         //  - the menu is drawn above every other IMGUI panel while it is open (GUI.depth);
         //  - a window opened from the menu closes the menu and comes to the front (UiToolkitRoot.RaiseNewlyShown31);
         //  - Esc, × or a click outside closes the menu; «Закрити всі вікна» closes every open window at once.
@@ -522,7 +522,7 @@ namespace VillageLife.UI
             foreach (var it in items)
             {
                 bool on = !UiPanels.IsHidden(it.Key);
-                if (GUI.Button(new Rect(x0, y, colW, 26f), (on ? "☑ " : "☐ ") + Loc.Tr(it.Label), on ? UiStyles.Button : UiStyles.PowerButton)) UiPanels.Toggle(it.Key);
+                if (GUI.Button(new Rect(x0, y, colW, 26f), (on ? "[+] " : "[ ] ") + Loc.Tr(it.Label), on ? UiStyles.Button : UiStyles.PowerButton)) UiPanels.Toggle(it.Key);
                 y += rowH;
             }
             y = top + 32f;

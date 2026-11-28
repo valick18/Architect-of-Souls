@@ -140,7 +140,7 @@ namespace VillageLife.UI
             if (IconButton(new Rect(x + 146f, y, 112f, 32f), "hell", hellLbl, UiStyles.Button, Loc.Tr("Перейти у Вулканічне Чистилище")))
                 _mgr.EnterRealm(2);
 
-            if (GUI.Button(new Rect(x + 264f, y, 24f, 32f), new GUIContent("▴", Loc.Tr("Приховати")), UiStyles.Button))
+            if (GUI.Button(new Rect(x + 264f, y, 24f, 32f), new GUIContent("▲", Loc.Tr("Приховати")), UiStyles.Button))
                 _barHidden = true;
         }
 
@@ -189,7 +189,7 @@ namespace VillageLife.UI
             float rx = vw - 10f;
             // Collapse entire Afterlife HUD button
             rx -= 32f;
-            if (GUI.Button(new Rect(rx, y, 32f, 32f), new GUIContent("▴", Loc.Tr("Приховати панель")), UiStyles.Button))
+            if (GUI.Button(new Rect(rx, y, 32f, 32f), new GUIContent("▲", Loc.Tr("Приховати панель")), UiStyles.Button))
                 _realmHudHidden = true;
 
             rx -= 182f;
@@ -331,7 +331,7 @@ namespace VillageLife.UI
                 string lifeTag = " · Життя #" + Mathf.Max(1, focusSoul.LivesLived);
                 GUILayout.Label(Loc.Tr(badge + " — " + focusSoul.FullName + " (" + Mathf.FloorToInt(focusSoul.AgeAtDeath) + " р., «" + focusSoul.SettlementName + "»)" + lifeTag), UiStyles.Header);
                 string repentStr = focusSoul.BadDeeds > 0
-                    ? (focusSoul.Repented67 ? (focusSoul.Female ? " · Розкаялася ✓" : " · Розкаявся ✓")
+                    ? (focusSoul.Repented67 ? (focusSoul.Female ? " · Розкаялася √" : " · Розкаявся √")
                                             : (focusSoul.Female ? " · Не розкаялася" : " · Не розкаявся"))
                     : "";
                 if (focusSoul.Murders68 > 0)
@@ -530,7 +530,7 @@ namespace VillageLife.UI
 
             GUILayout.Label(Loc.Tr("Причина смерті: " + (string.IsNullOrEmpty(s.CauseOfDeath) ? "невідомо" : s.CauseOfDeath)), UiStyles.Small);
             string dRep = s.BadDeeds > 0
-                ? (s.Repented67 ? (s.Female ? "Розкаялася перед смертю ✓" : "Розкаявся перед смертю ✓")
+                ? (s.Repented67 ? (s.Female ? "Розкаялася перед смертю √" : "Розкаявся перед смертю √")
                                 : (s.Female ? "Не розкаялася у гріхах" : "Не розкаявся у гріхах"))
                 : "Без тяжких гріхів";
             GUILayout.Label(Loc.Tr("Карма: " + s.KarmaScore + " (Добро: " + s.GoodDeeds + " · Гріхи: " + s.BadDeeds + ")"), UiStyles.Header);

@@ -125,7 +125,7 @@ namespace VillageLife.UI
             float food = st.Food;
             _title.text = "«" + rt.Data.Name + "» · населення " + rt.Population;
             _summary.text = "Їжі: " + food.ToString("0") + " (вистачить на " + (food / daily).ToString("0.0") + " дн.) · на зиму треба: " + reserve.ToString("0") +
-                            (food >= reserve ? " ✓" : " — бракує " + (reserve - food).ToString("0"));
+                            (food >= reserve ? " √" : " — бракує " + (reserve - food).ToString("0"));
             _summary.style.color = food >= reserve ? UiToolkitRoot.Text : UiToolkitRoot.Warn;
             _money.text = "Монет: " + st.Money.ToString("0") + " · виручено вчора " + led.MoneyEarned.ToString("0") + ", витрачено " + led.MoneySpent.ToString("0");
             _tabs.Select(_group + 1, false);

@@ -199,7 +199,7 @@ namespace VillageLife.UI
             var home = _settlements.GetSettlement(v.SettlementId);
             text.Add(UiToolkitRoot.Label(v.FullName + " · " + Mathf.FloorToInt(v.AgeYears) + " р." + (home != null ? " · «" + home.Name + "»" : ""), 14, null, true));
             string repentTag = !good && v.Misdeeds > 0
-                ? (v.Repented67 ? (v.Gender == Gender.Female ? " · Розкаялася ✓" : " · Розкаявся ✓")
+                ? (v.Repented67 ? (v.Gender == Gender.Female ? " · Розкаялася √" : " · Розкаявся √")
                                 : (v.Gender == Gender.Female ? " · Не розкаялася" : " · Не розкаявся"))
                 : "";
             text.Add(UiToolkitRoot.Label("Добрих справ: " + v.GoodDeeds + " · провин: " + v.Misdeeds + repentTag + (v.Verdict != 0 ? " · чекає вироку" : ""), 12,

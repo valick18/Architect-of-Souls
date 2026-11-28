@@ -171,7 +171,7 @@ namespace VillageLife.Core
             A("Натисніть на будь-яку технологію у дереві, щоб побачити деталі.", "Click any technology in the tree to view details.");
             R("Вивчати першою", "Research First");
             R("Закрити (T)", "Close (T)");
-            R("ВІДКРИТО ✓", "UNLOCKED ✓");
+            R("ВІДКРИТО √", "UNLOCKED √");
             R("ВИВЧАЄТЬСЯ ЗАРАЗ", "RESEARCHING NOW");
             R("ДОСТУПНО (", "AVAILABLE (");
             R(" знань)", " knowledge)");
@@ -182,7 +182,7 @@ namespace VillageLife.Core
             R("Знання: ", "Knowledge: ");
             R("Відкрито ", "Unlocked ");
             R(" з ", " of ");
-            R("відкрито ✓", "unlocked ✓");
+            R("відкрито √", "unlocked √");
             R("вивчається...", "researching...");
             R(" знань", " knowledge");
             R("потрібна гілка", "prerequisite needed");
@@ -202,7 +202,7 @@ namespace VillageLife.Core
             R("Зниклі люди", "Missing People");
             R("Історія ще не почалася.", "History has not yet begun.");
             R("Закрити (J)", "Close (J)");
-            R("◎ День ", "◎ Day ");
+            R("● День ", "● Day ");
             R("День ", "Day ");
 
             // ===== Building Panel & Descriptions (lines 192-277) =====
@@ -491,7 +491,7 @@ namespace VillageLife.Core
             R(" vs лоялісти ", " vs loyalists ");
             R("Претендент у вигнанні: ", "Exiled pretender: ");
             R("Дерево спадкоємців", "Succession Tree");
-            R("  └── Прямих нащадків поки немає", "  └── No direct descendants yet");
+            R("  +-- Прямих нащадків поки немає", "  +-- No direct descendants yet");
             R(" · Спадкоємець: ", " · Heir: ");
             R(" [Спадкоємець #1]", " [Heir #1]");
             R(" р., онук/онука)", " yrs, grandchild)");
@@ -512,8 +512,8 @@ namespace VillageLife.Core
             R("Усі поселення планети", "All Settlements on the Planet");
             A("Поки ніхто не відзначився добрими справами.", "No one has distinguished themselves with good deeds yet.");
             R("Лиходіїв немає.", "No villains.");
-            R(" · Розкаялася ✓", " · Repented ✓");
-            R(" · Розкаявся ✓", " · Repented ✓");
+            R(" · Розкаялася √", " · Repented √");
+            R(" · Розкаявся √", " · Repented √");
             R(" · Не розкаялася", " · Unrepentant");
             R(" · Не розкаявся", " · Unrepentant");
             R(" · чекає вироку", " · awaiting verdict");
@@ -526,8 +526,8 @@ namespace VillageLife.Core
             // ===== Relocation, Goals & Prayers (lines 569-601) =====
             R("Переселення: ", "Relocation: ");
             R(" — клацніть на землі. ПКМ або Esc — скасувати", " — click on the ground. RMB or Esc — cancel");
-            R("Цілі ▾", "Goals ▾");
-            R("Цілі v ", "Goals ▾ ");
+            R("Цілі ▼", "Goals ▼");
+            R("Цілі v ", "Goals ▼ ");
             R("Цілі ", "Goals ");
             // Stage 74: complete UA <-> EN dictionary entries (eliminates Cyrillic->Latin transliteration leaks!)
             R("Корабель повернувся до порту «", "Ship returned to port «");
@@ -574,7 +574,7 @@ namespace VillageLife.Core
             R("Цілі недоступні.", "Goals unavailable.");
             R(" Думки людей над головами", " Villager thoughts overhead");
             R("Закрити (відкрити знову: «Вікна» вгорі)", "Close (reopen via \"Windows\" at the top)");
-            R("Цілі ▸", "Goals ▸");
+            R("Цілі ►", "Goals ►");
             R("   · молитв: ", "   · prayers: ");
             R("   · випробувань: ", "   · trials: ");
             R("» молиться ", "\" is praying ");
@@ -1005,7 +1005,7 @@ namespace VillageLife.Core
             R("Пекло ", "Hell ");
             R("Перейти у Вулканічне Чистилище", "Go to Volcanic Purgatory");
             R("Приховати", "Hide");
-            R("Показати панель ▾", "Show Panel ▾");
+            R("Показати панель ▼", "Show Panel ▼");
             R("← На Землю (Esc)", "← To Earth (Esc)");
             R("Рай (", "Heaven (");
             R("Пекло (", "Hell (");
@@ -1015,7 +1015,7 @@ namespace VillageLife.Core
             R("Вулканічне Чистилище · Грішників: ", "Volcanic Purgatory · Sinners: ");
             R(" · Поглинуто Азазелем: ", " · Consumed by Azazel: ");
             R("Приховати панель", "Hide Panel");
-            R("Список душ ▴", "Soul List ▴");
+            R("Список душ ▲", "Soul List ▲");
             R("Список душ (", "Soul List (");
             R("Суд: Ручний", "Judgment: Manual");
             R("Суд: Авто", "Judgment: Auto");
@@ -1040,7 +1040,7 @@ namespace VillageLife.Core
             R("Скасувати переродж.", "Cancel Rebirth");
             R("Злитися з Духом (+15)", "Merge with Spirit (+15)");
             R("Злитися з Азазелем (+12)", "Merge with Azazel (+12)");
-            R("Картка ▴", "Card ▴");
+            R("Картка ▲", "Card ▲");
             A("ЛКМ: обрати душу · WASD / Shift: рух по острову · ПКМ / Q,E: обертання · Колесо: масштаб · Esc: на Землю", "LMB: select soul · WASD / Shift: move on island · RMB / Q,E: rotate · Wheel: zoom · Esc: to Earth");
             R("Душі у Раю (", "Souls in Heaven (");
             R("Грішники у Пеклі (", "Sinners in Hell (");
@@ -1063,8 +1063,8 @@ namespace VillageLife.Core
             R("Поселення: «", "Settlement: \"");
             R("» · День смерті: ", "\" · Day of death: ");
             R("Причина смерті: ", "Cause of death: ");
-            R("Розкаялася перед смертю ✓", "Repented before death ✓");
-            R("Розкаявся перед смертю ✓", "Repented before death ✓");
+            R("Розкаялася перед смертю √", "Repented before death √");
+            R("Розкаявся перед смертю √", "Repented before death √");
             R("Не розкаялася у гріхах", "Did not repent of sins");
             R("Не розкаявся у гріхах", "Did not repent of sins");
             R("Без тяжких гріхів", "No grave sins");

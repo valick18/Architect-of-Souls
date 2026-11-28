@@ -218,6 +218,7 @@ namespace VillageLife.Possession
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             _target.Carried = false;
+            UpdateMobileTouch74(dt);
             HandleLook(dt);
             bool moving = HandleMovement(dt);
             FindTarget();
@@ -304,8 +305,8 @@ namespace VillageLife.Possession
             Vector3 up = v.Position.normalized;
             var sp = SpeciesRegistry.Get(v.SpeciesId);
 
-            // jump (Space = the Pause key; the pause hotkey is blocked while possessed)
-            if (InputService.Pressed(GameAction.Pause) && _jumpHeight <= 0f && !Deep(up)) _jumpVel = JumpVelocity;
+            // jump (Space = the Pause key; or Mobile Jump button)
+            if ((InputService.Pressed(GameAction.Pause) || _mobileJumpPressed74) && _jumpHeight <= 0f && !Deep(up)) _jumpVel = JumpVelocity;
             if (_jumpHeight > 0f || _jumpVel > 0f)
             {
                 _jumpVel -= Gravity * dt;
@@ -313,7 +314,7 @@ namespace VillageLife.Possession
                 if (_jumpHeight <= 0f) { _jumpHeight = 0f; _jumpVel = 0f; }
             }
 
-            Vector2 input = Vector2.zero;
+            Vector2 input = _mobileMove74;
             if (InputService.Held(GameAction.MoveForward)) input.y += 1f;
             if (InputService.Held(GameAction.MoveBack)) input.y -= 1f;
             if (InputService.Held(GameAction.MoveRight)) input.x += 1f;
@@ -325,8 +326,8 @@ namespace VillageLife.Possession
                 if (v.Phase == ActionPhase.Moving) { v.Phase = ActionPhase.Performing; v.Action = ActionType.Idle; }
                 return false;
             }
-            input.Normalize();
-            bool run = InputService.Held(GameAction.FastMove);
+            if (input.sqrMagnitude > 1f) input.Normalize();
+            bool run = InputService.Held(GameAction.FastMove) || _mobileRun74;
             Vector3 fwd = _camFwd;
             Vector3 right = Vector3.Cross(up, fwd);
             var pd = _planet.Data;
@@ -762,8 +763,8 @@ namespace VillageLife.Possession
         {
             var v = _target;
             if (moving) return;
-            bool pressed = InputService.Pressed(GameAction.Interact);
-            bool held = InputService.Held(GameAction.Interact);
+            bool pressed = InputService.Pressed(GameAction.Interact) || _mobileInteractPressed74;
+            bool held = InputService.Held(GameAction.Interact) || _mobileInteractHeld74;
             if (!held && !pressed)
             {
                 _workTimer = 0f;
@@ -1187,6 +1188,7 @@ namespace VillageLife.Possession
             DrawCombatHud(vw, vh);
             DrawSocialMenu(vw, vh);
             DrawMiracleMenu(vw, vh);   // Stage 12
+            DrawMobileTouchHud74(vw, vh);
         }
 
         static void Row(float x, ref float y, float w, string label, float v01)

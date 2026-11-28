@@ -530,8 +530,8 @@ namespace VillageLife.Afterlife
 
             Vector3 worldPos = origin + localPos;
             _camera.Cam.transform.SetPositionAndRotation(worldPos, Quaternion.LookRotation((center - worldPos).normalized, Vector3.up));
-            _camera.Cam.nearClipPlane = Mathf.Clamp(_camDist * 0.008f, 0.28f, 2.2f);
-            _camera.Cam.farClipPlane = 2600f;
+            _camera.Cam.nearClipPlane = Mathf.Clamp(_camDist * 0.015f, 0.65f, 3.0f);
+            _camera.Cam.farClipPlane = 1800f;
         }
 
         void HandleSoulClick3D()

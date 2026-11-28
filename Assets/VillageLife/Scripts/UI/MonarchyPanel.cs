@@ -152,7 +152,7 @@ namespace VillageLife.UI
             if (portrait != null)
                 GUI.DrawTexture(new Rect(portRect.x + 3f, portRect.y + 3f, portRect.width - 6f, portRect.height - 6f), portrait, ScaleMode.ScaleToFit);
             else
-                GUI.Label(portRect, "★", UiStyles.Title);
+                GUI.Label(portRect, "♦", UiStyles.Title);
 
             GUILayout.Space(14f);
             GUILayout.BeginVertical();
@@ -231,7 +231,7 @@ namespace VillageLife.UI
             if (ruler != null)
             {
                 var spouse = ruler.SpouseId >= 0 ? _settlements.GetVillager(ruler.SpouseId) : null;
-                string rootLine = "★ " + ruler.FullName + " (" + Mathf.FloorToInt(ruler.AgeYears) + " р.)" +
+                string rootLine = "♦ " + ruler.FullName + " (" + Mathf.FloorToInt(ruler.AgeYears) + " р.)" +
                                   (spouse != null && spouse.Alive ? "  +  " + spouse.FullName + " (" + Mathf.FloorToInt(spouse.AgeYears) + " р.)" : "");
                 GUILayout.Label(Loc.Tr(rootLine), UiStyles.Small);
 
@@ -244,7 +244,7 @@ namespace VillageLife.UI
                 kids.Sort((a, b) => b.AgeYears.CompareTo(a.AgeYears));
                 if (kids.Count == 0)
                 {
-                    GUILayout.Label(Loc.Tr("  └── Прямих нащадків поки немає" + (heir != null ? " · Спадкоємець: " + heir.FullName : "")), UiStyles.Small);
+                    GUILayout.Label(Loc.Tr("  +-- Прямих нащадків поки немає" + (heir != null ? " · Спадкоємець: " + heir.FullName : "")), UiStyles.Small);
                 }
                 else
                 {
@@ -252,7 +252,7 @@ namespace VillageLife.UI
                     {
                         var k = kids[ki];
                         bool last = ki == kids.Count - 1;
-                        string branch = last ? "  └── " : "  ├── ";
+                        string branch = last ? "  +-- " : "  +-- ";
                         string badge = (heir != null && k.Id == heir.Id) ? " [Спадкоємець #1]" : " [#" + (ki + 1) + "]";
                         GUILayout.BeginHorizontal();
                         GUILayout.Label(Loc.Tr(branch + k.FullName + " (" + Mathf.FloorToInt(k.AgeYears) + " р.)" + badge), UiStyles.Small);
@@ -265,7 +265,7 @@ namespace VillageLife.UI
                         {
                             var gv = _settlements.GetVillager(gkids[gi]);
                             if (gv == null || !gv.Alive) continue;
-                            string gPrefix = (last ? "        " : "  │     ") + (gi == gkids.Count - 1 ? "└── " : "├── ");
+                            string gPrefix = (last ? "        " : "  |     ") + (gi == gkids.Count - 1 ? "+-- " : "+-- ");
                             GUILayout.Label(Loc.Tr(gPrefix + gv.FullName + " (" + Mathf.FloorToInt(gv.AgeYears) + " р., онук/онука)"), UiStyles.Small);
                         }
                     }
