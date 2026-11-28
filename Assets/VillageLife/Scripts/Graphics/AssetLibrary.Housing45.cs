@@ -73,6 +73,7 @@ namespace VillageLife.Graphics
                     b.Quad(new Vector3(-2.3f, 1.90f, 2.38f), new Vector3(2.3f, 1.90f, 2.38f), new Vector3(2.3f, 2.28f, 1.45f), new Vector3(-2.3f, 2.28f, 1.45f), roofDark, new Vector3(0f, 1.5f, 1.9f));
                     b.Box(new Vector3(0f, 0.98f, 1.48f), new Vector3(0.84f, 1.42f, 0.08f), door);
                     AddFramedWindowRow(b, 1.25f, 1.48f, 3.2f, 2, 0.56f, 0.54f, glow, darkTrim);
+                    AddFramedWindowRow(b, 1.25f, -1.78f, 3.0f, 2, 0.56f, 0.54f, glow, darkTrim);
                     b.Box(new Vector3(1.3f, 3.3f, -0.6f), new Vector3(0.55f, 1.5f, 0.55f), stone);
                     break;
                 }
@@ -87,7 +88,16 @@ namespace VillageLife.Graphics
                     for (int bx = -3; bx <= 3; bx++) b.Box(new Vector3(bx * 0.28f, 2.12f, 2.38f), new Vector3(0.04f, 0.36f, 0.04f), steel);
                     AddFramedWindowRow(b, 2.72f, 1.83f, 2.4f, 3, 0.46f, 0.66f, glow, darkTrim);
                     AddFramedWindowRow(b, 4.18f, 1.83f, 2.4f, 3, 0.46f, 0.62f, glow, darkTrim);
+                    // Stage 74 (report 233044): matching upper-floor back windows & side windows so every facade looks rich!
                     AddFramedWindowRow(b, 2.72f, -1.83f, 2.4f, 2, 0.46f, 0.65f, glow, darkTrim);
+                    AddFramedWindowRow(b, 4.18f, -1.83f, 2.4f, 2, 0.46f, 0.62f, glow, darkTrim);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        b.Box(new Vector3(side * 1.83f, 2.72f, 0f), new Vector3(0.08f, 0.72f, 0.58f), darkTrim);
+                        b.Box(new Vector3(side * 1.85f, 2.72f, 0f), new Vector3(0.06f, 0.58f, 0.44f), glow);
+                        b.Box(new Vector3(side * 1.83f, 4.18f, 0f), new Vector3(0.08f, 0.68f, 0.56f), darkTrim);
+                        b.Box(new Vector3(side * 1.85f, 4.18f, 0f), new Vector3(0.06f, 0.54f, 0.42f), glow);
+                    }
                     break;
                 }
                 case 7: // Купецький особняк — Stage 46: removed boxy bay window, added refined merchant facade, quoins & dormer
@@ -359,9 +369,10 @@ namespace VillageLife.Graphics
                             b.Box(new Vector3(bx, wy - 0.56f, 1.98f), new Vector3(0.60f, 0.16f, 0.08f), slate);
                         }
                     }
-                    // Tier 2 recessed bays & pilasters
-                    for (int fx = -1; fx <= 1; fx++)
-                        b.Box(new Vector3(fx * 1.05f, 7.95f, 1.56f), new Vector3(0.20f, 2.75f, 0.12f), gold);
+                    // Tier 2 recessed bays & pilasters — Stage 70: pilasters placed BETWEEN/OUTSIDE windows (zero overlap!)
+                    float[] t2Pil = { -1.58f, -0.54f, 0.54f, 1.58f };
+                    for (int pi = 0; pi < t2Pil.Length; pi++)
+                        b.Box(new Vector3(t2Pil[pi], 7.95f, 1.56f), new Vector3(0.16f, 2.75f, 0.10f), gold);
                     AddFramedWindowRow(b, 7.45f, 1.55f, 2.15f, 3, 0.44f, 0.72f, glassTeal, darkTrim);
                     AddFramedWindowRow(b, 8.55f, 1.55f, 2.15f, 3, 0.44f, 0.72f, glow, darkTrim);
                     // Grand gilded Art Deco lobby entrance
@@ -528,7 +539,9 @@ namespace VillageLife.Graphics
                     b.Box(new Vector3(0f, 1.40f, 0f), new Vector3(4.95f, 2.55f, 4.30f), marble);
                     b.Box(new Vector3(0f, 1.32f, 2.17f), new Vector3(4.05f, 2.05f, 0.08f), glass);
                     b.Box(new Vector3(0f, 1.32f, -2.17f), new Vector3(4.05f, 2.05f, 0.08f), glass);
-                    b.Box(new Vector3(0f, 0.96f, 2.22f), new Vector3(1.55f, 1.42f, 0.06f), glow);
+                    // Stage 74 (report 003619): dark glass lobby door with steel frame (doors must NEVER glow bright white!)
+                    b.Box(new Vector3(0f, 0.96f, 2.22f), new Vector3(1.55f, 1.42f, 0.06f), glassDark);
+                    b.Box(new Vector3(0f, 0.96f, 2.24f), new Vector3(0.08f, 1.44f, 0.06f), slate);
                     b.Box(new Vector3(0f, 2.74f, 0f), new Vector3(5.16f, 0.18f, 4.50f), marble);
 
                     // Lower crystal shaft (bright reflective silver-cyan glass)
@@ -552,29 +565,41 @@ namespace VillageLife.Graphics
                             b.Box(new Vector3(sx * 2.20f, 6.95f, sz * 1.92f), new Vector3(0.18f, 8.30f, 0.18f), marble);
                             b.Box(new Vector3(sx * 1.80f, 14.35f, sz * 1.56f), new Vector3(0.16f, 6.25f, 0.16f), marble);
                         }
+                    // Stage 74 (report 233752): individual framed apartment windows across ALL floors with varied lit/unlit rooms (not a single solid bar!)
                     for (int fl = 0; fl < 5; fl++)
                     {
                         float y = 3.60f + fl * 1.56f;
-                        b.Box(new Vector3(0f, y - 0.72f, 0f), new Vector3(4.50f, 0.12f, 3.95f), steel);
+                        b.Box(new Vector3(0f, y - 0.72f, 0f), new Vector3(4.50f, 0.14f, 3.95f), steel);
                         for (int m = -2; m <= 2; m++)
                         {
-                            b.Box(new Vector3(m * 0.92f, y, 1.92f), new Vector3(0.05f, 1.48f, 0.06f), slate);
-                            b.Box(new Vector3(m * 0.92f, y, -1.92f), new Vector3(0.05f, 1.48f, 0.06f), slate);
+                            b.Box(new Vector3(m * 0.92f, y, 1.92f), new Vector3(0.08f, 1.48f, 0.08f), slate);
+                            b.Box(new Vector3(m * 0.92f, y, -1.92f), new Vector3(0.08f, 1.48f, 0.08f), slate);
                         }
-                        if (fl == 2) // Clean full-width glowing sky-lobby band
+                        for (int bay = 0; bay < 4; bay++)
                         {
-                            b.Box(new Vector3(0f, y, 1.91f), new Vector3(3.60f, 0.72f, 0.04f), glow);
-                            b.Box(new Vector3(0f, y, -1.91f), new Vector3(3.60f, 0.72f, 0.04f), glow);
+                            float bx = -1.38f + bay * 0.92f;
+                            bool litFront = ((fl * 3 + bay + v) % 5) == 0 || ((fl + bay * 2 + v) % 7) == 0;
+                            bool litBack  = ((fl * 5 + bay + v) % 4) == 1;
+                            b.Box(new Vector3(bx, y, 1.92f), new Vector3(0.76f, 0.96f, 0.05f), litFront ? glow : glassDark);
+                            b.Box(new Vector3(bx, y, -1.92f), new Vector3(0.76f, 0.96f, 0.05f), litBack ? glow : glassDark);
                         }
                     }
                     for (int fl = 0; fl < 4; fl++)
                     {
                         float y = 12.05f + fl * 1.50f;
-                        b.Box(new Vector3(0f, y - 0.68f, 0f), new Vector3(3.70f, 0.12f, 3.24f), steel);
+                        b.Box(new Vector3(0f, y - 0.68f, 0f), new Vector3(3.70f, 0.14f, 3.24f), steel);
                         for (int m = -1; m <= 1; m++)
                         {
-                            b.Box(new Vector3(m * 0.98f, y, 1.57f), new Vector3(0.05f, 1.44f, 0.06f), slate);
-                            b.Box(new Vector3(m * 0.98f, y, -1.57f), new Vector3(0.05f, 1.44f, 0.06f), slate);
+                            b.Box(new Vector3(m * 0.98f, y, 1.57f), new Vector3(0.08f, 1.44f, 0.08f), slate);
+                            b.Box(new Vector3(m * 0.98f, y, -1.57f), new Vector3(0.08f, 1.44f, 0.08f), slate);
+                        }
+                        for (int bay = 0; bay < 3; bay++)
+                        {
+                            float bx = -0.98f + bay * 0.98f;
+                            bool litF = ((fl * 2 + bay + v) % 3) == 0;
+                            bool litB = ((fl * 3 + bay + v) % 4) == 0;
+                            b.Box(new Vector3(bx, y, 1.57f), new Vector3(0.76f, 0.92f, 0.05f), litF ? glow : glassDark);
+                            b.Box(new Vector3(bx, y, -1.57f), new Vector3(0.76f, 0.92f, 0.05f), litB ? glow : glassDark);
                         }
                     }
                     // Stage 51: sky-terrace greenery, warm glowing architectural crown halo & sleek twin spire

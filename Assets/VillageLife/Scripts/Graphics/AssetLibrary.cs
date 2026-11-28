@@ -38,6 +38,15 @@ namespace VillageLife.Graphics
 
         public static AssetMesh TreeTrunk(int v) => Cached("trunk" + v, () =>
         {
+            // Stage 73 (report 182757): sculpted Blender 5.3 broadleaf trunks — variant 2 is a Silver Birch (white bark + dark roots/lenticels)!
+            bool birch = (Mathf.Abs(v) % Variants) == 2;
+            Color barkCol = birch ? new Color(0.90f, 0.89f, 0.85f) : Bark;
+            Color barkDarkCol = birch ? new Color(0.24f, 0.23f, 0.22f) : BarkDark;
+            var bl = BlenderModelLoader72.TryLoadAssetMesh(
+                "Models/TreeTrunk" + (birch ? 1 : (Mathf.Abs(v) % 2)),
+                VillageLife.Core.MaterialFactory.Get(barkCol),
+                VillageLife.Core.MaterialFactory.Get(barkDarkCol));
+            if (bl != null) return bl;
             var b = new MeshBuilder();
             var rng = new System.Random(100 + v);
             int bark = b.Col(Bark), dark = b.Col(BarkDark);
@@ -53,18 +62,29 @@ namespace VillageLife.Graphics
 
         public static AssetMesh TreeCrown(int v) => Cached("crown" + v, () =>
         {
+            // Stage 73: use sculpted Blender 5.3 multi-layered canopies (variant 2 uses slender Birch crown #1)
+            bool birch = (Mathf.Abs(v) % Variants) == 2;
+            var bl = BlenderModelLoader72.TryLoadAssetMesh(
+                "Models/TreeCrown" + (birch ? 1 : (Mathf.Abs(v) % 2)),
+                VillageLife.Core.MaterialFactory.Get(LeafA[v % LeafA.Length]),
+                VillageLife.Core.MaterialFactory.Get(LeafB[v % LeafB.Length]));
+            if (bl != null) return bl;
             var b = new MeshBuilder();
             int a = b.Col(LeafA[v % LeafA.Length]), c = b.Col(LeafB[v % LeafB.Length]);
             float h = TreeHeight(v);
             b.Blob(new Vector3(0f, h + 0.6f, 0f), new Vector3(1.7f, 1.45f, 1.7f), 1, 0.22f, 11 + v, a, c, 0.4f, -0.55f);
             b.Blob(new Vector3(0.95f, h + 0.1f, 0.3f), new Vector3(1.05f, 0.9f, 1.05f), 1, 0.2f, 23 + v, c, a, 0.3f, -0.5f);
             b.Blob(new Vector3(-0.8f, h + 0.25f, -0.5f), new Vector3(1.1f, 0.95f, 1.1f), 1, 0.2f, 37 + v, a, c, 0.4f, -0.5f);
-            b.Blob(new Vector3(0.1f, h + 1.65f, -0.1f), new Vector3(0.95f, 0.8f, 0.95f), 1, 0.2f, 41 + v, a, c, 0.25f);
+            b.Blob(new Vector3(0.1f, h + 1.65f, -0.1f), new Vector3(0.95f, 0.8f, 0.95f), 1, 0.25f, 41 + v, a, c, 0.25f);
             return b.Build("TreeCrown" + v);
         });
 
         public static AssetMesh PineTrunk(int v) => Cached("ptrunk" + v, () =>
         {
+            var bl = BlenderModelLoader72.TryLoadAssetMesh(
+                "Models/PineTrunk0",
+                VillageLife.Core.MaterialFactory.Get(BarkDark));
+            if (bl != null) return bl;
             var b = new MeshBuilder();
             int bark = b.Col(BarkDark);
             b.Cylinder(Vector3.zero, 0.24f, 0.12f, 1.6f, 6, bark, bark, 0.1f, new System.Random(200 + v));
@@ -73,6 +93,17 @@ namespace VillageLife.Graphics
 
         public static AssetMesh PineLeaves(int v, bool snowy) => Cached("pine" + v + snowy, () =>
         {
+            var bl = snowy
+                ? BlenderModelLoader72.TryLoadAssetMesh(
+                    "Models/PineLeavesSnow0",
+                    VillageLife.Core.MaterialFactory.Get(PineA),
+                    VillageLife.Core.MaterialFactory.Get(PineB),
+                    VillageLife.Core.MaterialFactory.Get(Snow))
+                : BlenderModelLoader72.TryLoadAssetMesh(
+                    "Models/PineLeaves0",
+                    VillageLife.Core.MaterialFactory.Get(PineA),
+                    VillageLife.Core.MaterialFactory.Get(PineB));
+            if (bl != null) return bl;
             var b = new MeshBuilder();
             var rng = new System.Random(300 + v);
             int a = b.Col(PineA), c = b.Col(PineB), s = b.Col(Snow);
@@ -91,6 +122,13 @@ namespace VillageLife.Graphics
 
         public static AssetMesh Bush(int v) => Cached("bush" + v, () =>
         {
+            // Stage 74 (reports 232106, 165006): crisp faceted woodland bushes — all 3 foliage clusters use lush green tones (no dark-brown top blob!)
+            var bl = BlenderModelLoader72.TryLoadAssetMesh(
+                "Models/Bush" + (Mathf.Abs(v) % 2),
+                VillageLife.Core.MaterialFactory.Get(BushA),
+                VillageLife.Core.MaterialFactory.Get(BushB),
+                VillageLife.Core.MaterialFactory.Get(new Color(0.24f, 0.52f, 0.18f)));
+            if (bl != null) return bl;
             var b = new MeshBuilder();
             int a = b.Col(BushA), c = b.Col(BushB);
             b.Blob(new Vector3(0f, 0.45f, 0f), new Vector3(0.75f, 0.55f, 0.75f), 1, 0.25f, 51 + v, a, c, 0.4f, -0.6f);
@@ -126,6 +164,13 @@ namespace VillageLife.Graphics
 
         public static AssetMesh Cactus(int v) => Cached("cactus" + v, () =>
         {
+            // Stage 74 (reports 222530, 001414): sculpted fluted Blender 5.3 Saguaro cacti — keep all body/arm slots natural cactus green!
+            var bl = BlenderModelLoader72.TryLoadAssetMesh(
+                "Models/Cactus" + (Mathf.Abs(v) % 2),
+                VillageLife.Core.MaterialFactory.Get(CactusA),
+                VillageLife.Core.MaterialFactory.Get(CactusB),
+                VillageLife.Core.MaterialFactory.Get(CactusA));
+            if (bl != null) return bl;
             var b = new MeshBuilder();
             int a = b.Col(CactusA), c = b.Col(CactusB), flower = b.Col(new Color(0.95f, 0.45f, 0.6f));
             b.Cylinder(Vector3.zero, 0.28f, 0.24f, 2.0f, 8, a, c, 0f, null, c);
@@ -143,6 +188,13 @@ namespace VillageLife.Graphics
 
         public static AssetMesh Cloud(int v) => Cached("cloud67_" + v, () =>
         {
+            // Stage 74 (report 222516): sculpted flat-bottomed Blender 5.3 volumetric cumulus clouds (3 tonal layers)!
+            var bl = BlenderModelLoader72.TryLoadAssetMesh(
+                "Models/Cloud" + (Mathf.Abs(v) % 2),
+                VillageLife.Core.MaterialFactory.GetLit(new Color(1.0f, 0.99f, 0.97f), 0.04f, 0f),
+                VillageLife.Core.MaterialFactory.GetLit(new Color(0.93f, 0.95f, 0.98f), 0.04f, 0f),
+                VillageLife.Core.MaterialFactory.GetLit(new Color(0.80f, 0.85f, 0.93f), 0.04f, 0f));
+            if (bl != null) return bl;
             // Stage 67: sculpted multi-layered fluffy cumulus clouds (warm sunlit ivory crown, soft pearl-white body, gentle sky-blue underside)
             var b = new MeshBuilder();
             var rng = new System.Random(567 + v * 31);

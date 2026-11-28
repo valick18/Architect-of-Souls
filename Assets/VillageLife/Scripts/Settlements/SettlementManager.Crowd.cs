@@ -18,7 +18,7 @@ namespace VillageLife.Settlements
     /// </summary>
     public sealed partial class SettlementManager
     {
-        const float PersonGap = 0.6f;
+        const float PersonGap = 0.85f;
         /// <summary>Stage 23: fence of a pen (AssetLibrary.Pen) and the half thickness of every fence.</summary>
         const float PenFenceRadius = 3.3f, FenceHalf = 0.4f;
         /// <summary>Stage 23: cosine of the half angle of a door opening (about 32 degrees).</summary>
@@ -167,13 +167,15 @@ namespace VillageLife.Settlements
                     continue;
                 }
                 float r = BuildingCatalog.Footprint(b.Type) * 0.7f;
+                if (b.Burned) r += 1.0f;   // Stage 71: route around burned/smoldering ruins
                 var o = new Pathfinder.Obstacle { Dir = b.Position, Radius = r };
                 bool destIn = SphericalMath.ArcDistance(dest, b.Position, R) < r;
                 bool fromIn = SphericalMath.ArcDistance(from, b.Position, R) < r + 0.3f;
-                if (destIn || fromIn) { o.HasGate = true; o.Gate = DoorOf(b, rt); o.GateCos = DoorCos; }
+                if ((destIn || fromIn) && !b.Burned) { o.HasGate = true; o.Gate = DoorOf(b, rt); o.GateCos = DoorCos; }
                 list.Add(o);
             }
-            if (SphericalMath.ArcDistance(dest, rt.Data.Center, R) > 2.5f) list.Add(new Pathfinder.Obstacle { Dir = rt.Data.Center, Radius = 1.1f });
+            // Stage 71 (report 134546): NEVER walk through the campfire flames — always keep a 1.85u exclusion ring!
+            list.Add(new Pathfinder.Obstacle { Dir = rt.Data.Center, Radius = 1.85f });
             foreach (var n in rt.Nodes)
             {
                 if (n == null || n.Type != ResourceType.Wood || n.Felled) continue;
@@ -230,9 +232,10 @@ namespace VillageLife.Settlements
                     continue;
                 }
                 float r = BuildingCatalog.Footprint(b.Type) * 0.62f;
-                if ((from - b.Position).sqrMagnitude * R * R < r * r * 0.8f) continue;            // already inside: let it out
+                if (b.Burned) r += 1.0f;   // Stage 71: keep clear of burned/smoldering ruins
+                if ((from - b.Position).sqrMagnitude * R * R < r * r * 0.8f && !b.Burned) continue;            // already inside: let it out
                 bool destIn = (dest - b.Position).sqrMagnitude * R * R < r * r;
-                if (destIn)
+                if (destIn && !b.Burned)
                 {
                     // Stage 23: going in: only through the door
                     var door = new Pathfinder.Obstacle { Dir = b.Position, HasGate = true, Gate = DoorOf(b, rt), GateCos = DoorCos };
@@ -240,8 +243,8 @@ namespace VillageLife.Settlements
                 }
                 CrowdAvoidance.Push(ref p, from, b.Position, dest, r, R, hint);
             }
-            var camp = rt.Data.Center;
-            if ((dest - camp).sqrMagnitude * R * R > 4f) CrowdAvoidance.Push(ref p, from, camp, dest, 0.9f, R, hint);
+            // Stage 71 (report 134546): unconditionally keep villagers out of the central campfire flames!
+            CrowdAvoidance.Push(ref p, from, rt.Data.Center, dest, 1.75f, R, hint);
 
             foreach (var n in rt.Nodes)
             {
@@ -252,20 +255,27 @@ namespace VillageLife.Settlements
                 CrowdAvoidance.Push(ref p, from, n.Position, dest, 0.45f, R, hint);
             }
 
-            var res = rt.Residents;
-            for (int i = 0; i < res.Count; i++)
+            if (v.Action != ActionType.Sleep && v.Action != ActionType.Idle && v.Action != ActionType.Rest)
             {
-                var o = res[i];
-                if (o == v || !o.Alive || o.Carried || o.CarrierId >= 0 || o.Id == v.PartnerId || o.Id == v.SpouseId && v.Action == ActionType.Socialize) continue;
-                Vector3 dO = o.Position - p;
-                if (dO.sqrMagnitude > 1.5f * invR2) continue;
-                if ((dest - o.Position).sqrMagnitude < 1.1f * invR2) continue;
-                CrowdAvoidance.Push(ref p, from, o.Position, dest, PersonGap, R, hint);
+                var res = rt.Residents;
+                for (int i = 0; i < res.Count; i++)
+                {
+                    var o = res[i];
+                    if (o == v || !o.Alive || o.Carried || o.CarrierId >= 0 || o.Id == v.PartnerId || o.Id == v.SpouseId && v.Action == ActionType.Socialize) continue;
+                    Vector3 dO = o.Position - p;
+                    if (dO.sqrMagnitude > 2.2f * invR2) continue;
+                    if ((dest - o.Position).sqrMagnitude < 0.35f * invR2) continue;
+                    CrowdAvoidance.Push(ref p, from, o.Position, dest, PersonGap, R, hint);
+                }
             }
 
             // Stage 23: fences last, so nothing above pushes a walker through the rails
             if (!FencePass(v))   // Fix pack 5: ... unless it is squeezing through after being stuck
                 foreach (var f in FencesOf(rt)) p = KeepOffFence(p, from, f, R);
+
+            // Stage 71 (report 134528): crowd/obstacle pushing must NEVER shove a dry-land villager into water!
+            if (_planet != null && !_planet.Data.IsWater(from) && _planet.Data.IsWater(p))
+                p = from;
             return p.normalized;
         }
 

@@ -92,6 +92,8 @@ namespace VillageLife.Economy
         public float Clay, Brick, Sand, Glass, Steel, Concrete;
         /// <summary>Stage 69: mined metals (copper, iron, silver, gold) and forged iron nails for construction.</summary>
         public float Copper, Iron, Silver, Gold, Nails;
+        /// <summary>Stage 74: crude oil pumped by Oil Derricks, refined Rocket Fuel, Batteries, Tobacco/Cigarettes &amp; Alcohol.</summary>
+        public float Oil, Fuel, Batteries, Tobacco, Cigarettes, Alcohol;
         /// <summary>Animal goods (Stage 7): meat from hunting, milk / eggs / wool from tame animals.</summary>
         public float Meat, Milk, Eggs, Wool;
 

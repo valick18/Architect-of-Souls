@@ -11,7 +11,7 @@ namespace VillageLife.UI
     /// </summary>
     public static class Icons
     {
-        const int N = 64;
+        const int N = 96;
         static readonly Dictionary<string, Texture2D> Cache = new Dictionary<string, Texture2D>();
 
         public static Texture2D Get(string key)
@@ -339,6 +339,116 @@ namespace VillageLife.UI
                     c.Rect(0.23f, 0.21f, 0.34f, 0.58f, Brown);
                     c.Circle(0.51f, 0.50f, 0.035f, Gold);
                     Arrow(c, 0.44f, 0.50f, 0.88f, 0.50f, Red);
+                    break;
+                // Stage 70: unique icons (zero duplicates across tabs) + Hospital & Library
+                case "greenhouse":
+                    c.Rect(0.14f, 0.72f, 0.72f, 0.16f, DarkBrown);
+                    c.Ellipse(0.50f, 0.56f, 0.36f, 0.32f, new Color(0.55f, 0.85f, 0.96f, 0.85f));
+                    c.Rect(0.14f, 0.56f, 0.72f, 0.18f, new Color(0.45f, 0.78f, 0.92f, 0.85f));
+                    c.Circle(0.38f, 0.60f, 0.11f, Green); c.Circle(0.62f, 0.60f, 0.11f, new Color(0.45f, 0.85f, 0.35f));
+                    c.Line(0.50f, 0.24f, 0.50f, 0.72f, 0.03f, White);
+                    c.Line(0.18f, 0.52f, 0.82f, 0.52f, 0.03f, White);
+                    break;
+                case "coop":
+                    c.Poly(Orange, 0.14f, 0.44f, 0.50f, 0.16f, 0.86f, 0.44f);
+                    c.Rect(0.20f, 0.44f, 0.60f, 0.40f, Brown);
+                    c.Ellipse(0.50f, 0.66f, 0.14f, 0.17f, White);
+                    c.Circle(0.50f, 0.62f, 0.05f, Yellow);
+                    break;
+                case "castle":
+                    c.Rect(0.14f, 0.34f, 0.18f, 0.52f, Grey); c.Rect(0.68f, 0.34f, 0.18f, 0.52f, Grey);
+                    c.Rect(0.30f, 0.44f, 0.40f, 0.42f, new Color(0.72f, 0.74f, 0.78f));
+                    c.Rect(0.12f, 0.26f, 0.22f, 0.10f, Grey); c.Rect(0.66f, 0.26f, 0.22f, 0.10f, Grey);
+                    c.Rect(0.42f, 0.62f, 0.16f, 0.24f, DarkBrown);
+                    c.Poly(Gold, 0.50f, 0.12f, 0.64f, 0.18f, 0.50f, 0.24f);
+                    c.Line(0.50f, 0.12f, 0.50f, 0.44f, 0.03f, Gold);
+                    break;
+                case "plateau":
+                    c.Poly(new Color(0.58f, 0.46f, 0.32f), 0.08f, 0.84f, 0.24f, 0.36f, 0.76f, 0.36f, 0.92f, 0.84f);
+                    c.Rect(0.22f, 0.32f, 0.56f, 0.09f, new Color(0.45f, 0.85f, 0.35f));
+                    break;
+                case "cull":
+                    c.Circle(0.50f, 0.50f, 0.36f, new Color(0.65f, 0.22f, 0.18f));
+                    c.Line(0.24f, 0.76f, 0.76f, 0.24f, 0.08f, Yellow);
+                    c.Line(0.24f, 0.24f, 0.76f, 0.76f, 0.08f, White);
+                    break;
+                case "hospital":
+                    c.Rect(0.16f, 0.32f, 0.68f, 0.54f, White);
+                    c.Poly(new Color(0.84f, 0.22f, 0.22f), 0.12f, 0.34f, 0.50f, 0.12f, 0.88f, 0.34f);
+                    c.Rect(0.43f, 0.44f, 0.14f, 0.32f, Red);
+                    c.Rect(0.34f, 0.53f, 0.32f, 0.14f, Red);
+                    break;
+                case "library":
+                    c.Poly(new Color(0.42f, 0.56f, 0.78f), 0.12f, 0.34f, 0.50f, 0.12f, 0.88f, 0.34f);
+                    c.Rect(0.18f, 0.34f, 0.64f, 0.50f, new Color(0.86f, 0.82f, 0.72f));
+                    c.Rect(0.24f, 0.46f, 0.22f, 0.28f, new Color(0.72f, 0.28f, 0.24f));
+                    c.Rect(0.54f, 0.46f, 0.22f, 0.28f, new Color(0.24f, 0.46f, 0.72f));
+                    c.Line(0.50f, 0.44f, 0.50f, 0.76f, 0.04f, Gold);
+                    break;
+                // Stage 70: Heaven & Hell Editor icons
+                case "ed_gazebo":
+                    c.Ellipse(0.50f, 0.34f, 0.34f, 0.16f, Gold);
+                    c.Rect(0.24f, 0.38f, 0.08f, 0.38f, White); c.Rect(0.68f, 0.38f, 0.08f, 0.38f, White);
+                    c.Rect(0.16f, 0.74f, 0.68f, 0.12f, White);
+                    break;
+                case "ed_arch":
+                    c.Arc(0.50f, 0.56f, 0.30f, 0.10f, 180f, 360f, White);
+                    c.Rect(0.18f, 0.54f, 0.10f, 0.30f, White); c.Rect(0.72f, 0.54f, 0.10f, 0.30f, White);
+                    c.Circle(0.32f, 0.32f, 0.08f, Red); c.Circle(0.50f, 0.25f, 0.08f, new Color(1f, 0.55f, 0.70f)); c.Circle(0.68f, 0.32f, 0.08f, Red);
+                    break;
+                case "ed_harp":
+                    c.Arc(0.46f, 0.52f, 0.30f, 0.08f, 230f, 95f, Gold);
+                    c.Line(0.28f, 0.22f, 0.28f, 0.82f, 0.08f, Gold);
+                    c.Line(0.38f, 0.34f, 0.38f, 0.76f, 0.03f, Yellow);
+                    c.Line(0.48f, 0.38f, 0.48f, 0.76f, 0.03f, Yellow);
+                    c.Line(0.58f, 0.46f, 0.58f, 0.76f, 0.03f, Yellow);
+                    break;
+                case "ed_flowerbed":
+                    c.Rect(0.14f, 0.64f, 0.72f, 0.20f, Green);
+                    c.Circle(0.28f, 0.50f, 0.10f, Red); c.Circle(0.50f, 0.44f, 0.11f, Yellow); c.Circle(0.72f, 0.50f, 0.10f, new Color(0.85f, 0.45f, 0.95f));
+                    break;
+                case "ed_edentree":
+                    c.Rect(0.44f, 0.52f, 0.12f, 0.34f, Brown);
+                    c.Circle(0.50f, 0.36f, 0.22f, new Color(1f, 0.66f, 0.80f));
+                    c.Circle(0.36f, 0.44f, 0.15f, new Color(1f, 0.78f, 0.88f));
+                    c.Circle(0.64f, 0.44f, 0.15f, new Color(1f, 0.78f, 0.88f));
+                    break;
+                case "ed_lightpillar":
+                    c.Rect(0.36f, 0.16f, 0.28f, 0.68f, Yellow);
+                    c.Rect(0.42f, 0.16f, 0.16f, 0.68f, White);
+                    c.Rect(0.26f, 0.76f, 0.48f, 0.12f, Gold);
+                    break;
+                case "ed_magma":
+                    c.Ellipse(0.50f, 0.60f, 0.32f, 0.24f, new Color(0.24f, 0.22f, 0.24f));
+                    c.Ellipse(0.50f, 0.42f, 0.26f, 0.10f, Orange);
+                    c.Circle(0.42f, 0.34f, 0.07f, Yellow); c.Circle(0.58f, 0.32f, 0.06f, Red);
+                    break;
+                case "ed_torment":
+                    c.Ellipse(0.50f, 0.62f, 0.30f, 0.22f, new Color(0.20f, 0.18f, 0.20f));
+                    c.Ellipse(0.50f, 0.44f, 0.24f, 0.09f, new Color(0.65f, 0.90f, 0.22f));
+                    c.Line(0.34f, 0.22f, 0.34f, 0.40f, 0.05f, Orange); c.Line(0.66f, 0.22f, 0.66f, 0.40f, 0.05f, Orange);
+                    break;
+                case "ed_altar":
+                    c.Rect(0.18f, 0.54f, 0.64f, 0.30f, new Color(0.34f, 0.30f, 0.32f));
+                    c.Rect(0.12f, 0.44f, 0.76f, 0.12f, new Color(0.84f, 0.80f, 0.72f));
+                    c.Circle(0.50f, 0.32f, 0.11f, White);
+                    break;
+                case "ed_obelisk":
+                    c.Poly(new Color(0.22f, 0.18f, 0.24f), 0.34f, 0.86f, 0.40f, 0.24f, 0.50f, 0.12f, 0.60f, 0.24f, 0.66f, 0.86f);
+                    c.Line(0.50f, 0.30f, 0.50f, 0.74f, 0.05f, Red);
+                    break;
+                case "ed_brazier":
+                    c.Poly(new Color(0.28f, 0.24f, 0.24f), 0.24f, 0.52f, 0.76f, 0.52f, 0.64f, 0.84f, 0.36f, 0.84f);
+                    Flame(c, 0.50f, 0.36f, 0.65f);
+                    break;
+                case "ed_bonearch":
+                    c.Arc(0.50f, 0.62f, 0.32f, 0.11f, 185f, 355f, new Color(0.88f, 0.84f, 0.74f));
+                    c.Line(0.24f, 0.50f, 0.34f, 0.60f, 0.06f, White);
+                    c.Line(0.76f, 0.50f, 0.66f, 0.60f, 0.06f, White);
+                    break;
+                case "ed_reset":
+                    c.Arc(0.50f, 0.50f, 0.28f, 0.09f, 40f, 320f, Yellow);
+                    c.Poly(Yellow, 0.70f, 0.18f, 0.84f, 0.38f, 0.60f, 0.38f);
                     break;
                 default: c.Circle(0.5f, 0.5f, 0.25f, Grey); break;
             }
@@ -689,7 +799,7 @@ namespace VillageLife.UI
 
             public Texture2D ToTexture(string name)
             {
-                // soft dark outline under the shapes: readable on any button colour
+                // Stage 70: HD 96x96 icons with subtle top-left specular sheen, soft drop shadow, and crisp dark outline
                 var outline = new Color[_px.Length];
                 for (int y = 0; y < N; y++)
                     for (int x = 0; x < N; x++)
@@ -700,18 +810,34 @@ namespace VillageLife.UI
                             {
                                 int xx = x + ox, yy = y + oy;
                                 if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue;
-                                float k = (ox * ox + oy * oy) <= 2 ? 1f : 0.5f;
+                                float k = (ox * ox + oy * oy) <= 2 ? 1f : 0.55f;
                                 a = Mathf.Max(a, _px[yy * N + xx].a * k);
                             }
-                        outline[y * N + x] = new Color(0.05f, 0.05f, 0.08f, a * 0.75f);
+                        // Soft directional drop shadow slightly below-right
+                        int sx = x - 1, sy = y + 2;
+                        float sh = (sx >= 0 && sx < N && sy >= 0 && sy < N) ? _px[sy * N + sx].a * 0.42f : 0f;
+                        float bgA = Mathf.Clamp01(Mathf.Max(a * 0.82f, sh));
+                        outline[y * N + x] = new Color(0.04f, 0.05f, 0.09f, bgA);
                     }
                 var result = new Color[_px.Length];
-                for (int i = 0; i < _px.Length; i++)
+                for (int y = 0; y < N; y++)
                 {
-                    Color f = _px[i], b = outline[i];
-                    float outA = f.a + b.a * (1f - f.a);
-                    Color rgb = outA > 1e-5f ? (f * f.a + b * b.a * (1f - f.a)) / outA : Color.clear;
-                    result[i] = new Color(rgb.r, rgb.g, rgb.b, outA);
+                    float grad = (y / (float)(N - 1)) * 0.18f - 0.08f; // subtle top-to-bottom illumination
+                    for (int x = 0; x < N; x++)
+                    {
+                        int i = y * N + x;
+                        Color f = _px[i], b = outline[i];
+                        if (f.a > 0.02f)
+                        {
+                            float hi = Mathf.Clamp01(grad + (0.5f - x / (float)N) * 0.08f);
+                            f.r = Mathf.Clamp01(f.r + hi * 0.22f);
+                            f.g = Mathf.Clamp01(f.g + hi * 0.22f);
+                            f.b = Mathf.Clamp01(f.b + hi * 0.20f);
+                        }
+                        float outA = f.a + b.a * (1f - f.a);
+                        Color rgb = outA > 1e-5f ? (f * f.a + b * b.a * (1f - f.a)) / outA : Color.clear;
+                        result[i] = new Color(rgb.r, rgb.g, rgb.b, outA);
+                    }
                 }
                 var t = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "VL_Icon_" + name, hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
                 t.SetPixels(result);

@@ -20,12 +20,15 @@ namespace VillageLife.Animals
         public bool HasPen;
         /// <summary>Stage 14: every finished pen of the village; each kind of animal gets its own (big herds share out).</summary>
         public readonly List<Vector3> Pens = new List<Vector3>();
+        public readonly List<Vector3> Barns = new List<Vector3>();
         public readonly Dictionary<int, int> PenOf = new Dictionary<int, int>();
         public readonly List<Vector3> Coops = new List<Vector3>();
         public bool HasCoop => Coops.Count > 0;
+        public bool HasBarn => Barns.Count > 0;
 
         public int PenIndex(AnimalData a) => HasPen && PenOf.TryGetValue(a.Id, out var i) && i >= 0 && i < Pens.Count ? i : 0;
-        public Vector3 PenFor(AnimalData a) => HasPen && Pens.Count > 0 ? Pens[PenIndex(a)] : Pen;
+        public Vector3 PenFor(AnimalData a) => HasPen && Pens.Count > 0 ? Pens[PenIndex(a)] : (HasBarn ? Barns[Mathf.Abs(a.Id) % Barns.Count] : Pen);
+        public Vector3 BarnFor(AnimalData a) => HasBarn ? Barns[Mathf.Abs(a.Id) % Barns.Count] : PenFor(a);
         public Vector3 CoopFor(AnimalData a) => Coops.Count > 0 ? Coops[Mathf.Abs(a.Id) % Coops.Count] : PenFor(a);
         /// <summary>Stage 12: the fenced pasture of the village (tame animals graze there by day).</summary>
         public Vector3 Pasture;
@@ -362,26 +365,30 @@ namespace VillageLife.Animals
                 else SetState(a, AnimalState.Idle, a.Position, Rand(4f, 12f));
                 return;
             }
-            // Livestock stay strictly in their Barn / Pen (or Pasture if no barn/pen yet)
-            bool hasEnclosure = area.HasPen;
-            Vector3 homeSpot = hasEnclosure ? area.PenFor(a) : (area.HasPasture ? area.Pasture : area.Camp);
+            // Stage 73 (reports 173025, 173242): Seasonal herding + strict enclosure containment!
+            // Winter -> shelter inside/tightly at Barn (if built); Warm seasons -> graze outdoors strictly inside Pen (or Pasture).
+            bool winter73 = VillageLife.Core.GameRoot.Instance != null && VillageLife.Core.GameRoot.Instance.Clock != null && VillageLife.Core.GameRoot.Instance.Clock.State.Season == VillageLife.Core.Season.Winter;
+            bool inBarn73 = winter73 && area.HasBarn;
+            bool inPen73 = !inBarn73 && area.HasPen;
+            Vector3 homeSpot = inBarn73 ? area.BarnFor(a) : (inPen73 ? area.PenFor(a) : (area.HasPasture ? area.Pasture : (area.HasBarn ? area.BarnFor(a) : area.Camp)));
             float homeDist = Dist(a.Position, homeSpot);
-            float homeR = hasEnclosure ? 3.2f : (area.HasPasture ? area.PastureRadius - 1.0f : 4.0f);
+            float homeR = inBarn73 ? 1.85f : (inPen73 ? 3.7f : (area.HasPasture ? Mathf.Max(2.5f, area.PastureRadius - 1.2f) : 3.5f));
+            Vector3 insideTarget = Ring(homeSpot, 0.35f, Mathf.Max(0.8f, homeR - 0.55f));
             if (night)
             {
-                if (homeDist > homeR + 1.5f) { SetState(a, AnimalState.Follow, hasEnclosure ? PenSpot(a, area) : PastureSpot(a, area), 60f); return; }
+                if (homeDist > homeR) { SetState(a, AnimalState.Follow, insideTarget, 50f); return; }
                 if (a.State != AnimalState.Sleep) SetState(a, AnimalState.Sleep, a.Position, Rand(60f, 160f));
                 return;
             }
-            if (homeDist > homeR + 0.4f && a.State != AnimalState.Wander)
+            if (homeDist > homeR + 0.25f)
             {
-                SetState(a, AnimalState.Wander, hasEnclosure ? PenSpot(a, area) : PastureSpot(a, area), 30f);
+                SetState(a, AnimalState.Follow, insideTarget, 35f);
                 return;
             }
             if (a.State == AnimalState.Follow || a.State == AnimalState.Wander) return;
             double roll = _rng.NextDouble();
-            if (roll < 0.5) SetState(a, AnimalState.Graze, a.Position, Rand(8f, 25f));
-            else if (roll < 0.85) SetState(a, AnimalState.Wander, hasEnclosure ? PenSpot(a, area) : PastureSpot(a, area), 30f);
+            if (roll < 0.52) SetState(a, AnimalState.Graze, a.Position, Rand(8f, 25f));
+            else if (roll < 0.86) SetState(a, AnimalState.Wander, insideTarget, 26f);
             else SetState(a, AnimalState.Idle, a.Position, Rand(4f, 12f));
         }
 

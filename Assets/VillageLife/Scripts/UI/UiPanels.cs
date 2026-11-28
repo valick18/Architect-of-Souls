@@ -5,7 +5,7 @@ using VillageLife.Core;
 namespace VillageLife.UI
 {
     /// <summary>
-    /// Stage 12: every window can be closed (✕ in its corner) and opened again from the "Вікна" menu in the top
+    /// Stage 12: every window can be closed (× in its corner) and opened again from the "Вікна" menu in the top
     /// bar. Hidden windows are remembered between sessions. Changes are applied at the start of the next frame, so
     /// an IMGUI pass never sees a window vanish halfway.
     /// </summary>
@@ -55,7 +55,7 @@ namespace VillageLife.UI
             Save();
         }
 
-        /// <summary>A small ✕ in the top-right corner of a window. True when it was clicked (the window hides next frame).</summary>
+        /// <summary>A small × in the top-right corner of a window. True when it was clicked (the window hides next frame).</summary>
         public static bool CloseButton(Rect panel, string key)
         {
             if (panel.width < 30f || panel.height < 20f) return false;
@@ -64,7 +64,7 @@ namespace VillageLife.UI
                 _close = new GUIStyle(GUI.skin.button) { fontSize = 13, alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 1) };
                 _close.normal.textColor = new Color(1f, 0.85f, 0.8f);
             }
-            if (GUI.Button(new Rect(panel.xMax - 24f, panel.y + 3f, 21f, 19f), new GUIContent("✕", Loc.Tr("Закрити (відкрити знову: «Вікна» вгорі)")), _close))
+            if (GUI.Button(new Rect(panel.xMax - 24f, panel.y + 3f, 21f, 19f), new GUIContent("×", Loc.Tr("Закрити (відкрити знову: «Вікна» вгорі)")), _close))
             {
                 Hide(key);
                 return true;

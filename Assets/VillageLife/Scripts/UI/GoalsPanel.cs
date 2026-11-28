@@ -15,7 +15,7 @@ namespace VillageLife.UI
     /// Right edge under the top bar: a short summary of the settlements' prayers ("Відкрити молитви (P)" opens
     /// PrayersPanel), the running trials with progress, then the
     /// goals of the world with progress bars and faith rewards, and the thought-bubble checkbox. Collapsible
-    /// ("Цілі ▾"). Hidden while the villager or building panel (same screen corner) or life creation is shown.
+    /// ("Цілі v"). Hidden while the villager or building panel (same screen corner) or life creation is shown.
     /// UI Toolkit since the move from IMGUI (stage 26): built lazily once the toolkit root exists, refreshed on a
     /// timer; the goal rows are made once and only updated, so the scroll position stays. The toolkit root blocks
     /// world clicks under it, so this is no longer an IUiPanel.
@@ -47,6 +47,7 @@ namespace VillageLife.UI
         bool _collapsed;
         bool _showDone;
         bool _dirty = true;
+        bool _builtEn69;
         float _refresh;
 
         VisualElement _host, _win, _body, _prayerList, _trialList, _checkmark;
@@ -127,7 +128,7 @@ namespace VillageLife.UI
             _win.style.overflow = Overflow.Hidden;
             _host.Add(_win);
 
-            _caption = UiToolkitRoot.Button("Цілі ▾", null, ToggleCollapsed);
+            _caption = UiToolkitRoot.Button("Цілі v", null, ToggleCollapsed);
             _caption.style.width = Inner;
             _caption.style.height = 24;
             _caption.style.marginLeft = _caption.style.marginRight = 0;
@@ -198,8 +199,8 @@ namespace VillageLife.UI
             _bubbles.RegisterValueChangedCallback(e => { ThoughtBubbles.Enabled = e.newValue; PaintCheck(); });
             _body.Add(_bubbles);
 
-            // ✕ under the window (open again from «Вікна» in the top bar)
-            var close = new Button(() => UiPanels.Hide("goals")) { text = "✕" };
+            // × under the window (open again from «Вікна» in the top bar)
+            var close = new Button(() => UiPanels.Hide("goals")) { text = "×" };
             close.tooltip = "Закрити (відкрити знову: «Вікна» вгорі)";
             close.style.width = 21;
             close.style.height = 19;
@@ -302,7 +303,7 @@ namespace VillageLife.UI
             int done = _goals != null ? _goals.DoneCount : 0;
             int praying = _prayers != null ? _prayers.OpenCount : 0;
             var trials = Trials.Instance;
-            string caption = (_collapsed ? "Цілі ▸" : "Цілі ▾") + "   " + done + "/" + GoalCatalog.Count +
+            string caption = (_collapsed ? "Цілі >" : "Цілі v") + "   " + done + "/" + GoalCatalog.Count +
                              (praying > 0 ? "   · молитв: " + praying : "") +
                              (trials != null && trials.Active.Count > 0 ? "   · випробувань: " + trials.Active.Count : "");
             if (_caption.text != caption) _caption.text = caption;
@@ -382,6 +383,7 @@ namespace VillageLife.UI
 
         void BuildGoalRows()
         {
+            _builtEn69 = Loc.IsEn;
             foreach (var r in _rows)
             {
                 r.Root.RemoveFromHierarchy();
@@ -441,14 +443,27 @@ namespace VillageLife.UI
                 return;
             }
             _noGoals.style.display = DisplayStyle.None;
-            if (_rows.Count != GoalCatalog.Count) BuildGoalRows();
+            if (_rows.Count != GoalCatalog.Count || _builtEn69 != Loc.IsEn) BuildGoalRows();
+            // Stage 69: Progressive reveal — show only the next 5 active uncompleted goals at a time!
+            const int MaxVisibleActive69 = 5;
+            int shownActive = 0;
             for (int id = 0; id < _rows.Count; id++)
             {
                 var r = _rows[id];
                 bool isDone = _goals.IsDone(id);
-                r.Root.style.display = isDone ? DisplayStyle.None : DisplayStyle.Flex;
                 r.Done.style.display = _showDone && isDone ? DisplayStyle.Flex : DisplayStyle.None;
-                if (isDone) continue;
+                if (isDone)
+                {
+                    r.Root.style.display = DisplayStyle.None;
+                    continue;
+                }
+                if (shownActive >= MaxVisibleActive69)
+                {
+                    r.Root.style.display = DisplayStyle.None;
+                    continue;
+                }
+                shownActive++;
+                r.Root.style.display = DisplayStyle.Flex;
                 float p = _goals.Progress(id, out string text);
                 SetBar(r.Fill, p);
                 if (r.Progress.text != text) r.Progress.text = text ?? "";

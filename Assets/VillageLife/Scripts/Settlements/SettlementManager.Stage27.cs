@@ -479,6 +479,8 @@ namespace VillageLife.Settlements
                 {
                     Vector3 off = right * (ix * 1.6f) + fwd * (iz * 1.0f);
                     Vector3 d = SphericalMath.Rotate(up, off.normalized, off.magnitude / R);
+                    // Stage 74 (report 145904): NEVER plant garden tree plots on water or underwater shoreline!
+                    if (_planet.Data.IsWaterRaw(d) || _planet.Data.ElevationAt(d) < 0.22f) continue;
                     var n = CreateNode(rt, ResourceType.Berries, d, 0f, 0f);
                     n.Flora = (int)FloraInfo.GardenKinds[(first + k) % FloraInfo.GardenKinds.Length];
                     n.Crop = FloraInfo.Product(n.Flora);

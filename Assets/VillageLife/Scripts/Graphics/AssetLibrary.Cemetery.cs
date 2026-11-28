@@ -42,20 +42,25 @@ namespace VillageLife.Graphics
             });
         }
 
-        /// <summary>Two stone pillars, a beam with a small gable roof and a cross on top (width along local X).</summary>
+        /// <summary>Two stone pillars, a beam resting solidly on the capitals, a gable roof and a cross on top (width along local X).</summary>
         public static AssetMesh CemeteryGate() => Cached("cem_gate", () =>
         {
             var b = new MeshBuilder { TwoSided = true };
             int s = b.Col(GraveStone), d = b.Col(GraveStoneDark), w = b.Col(GraveWood), roof = b.Col(new Color(0.36f, 0.30f, 0.26f));
             foreach (float x in new[] { -1.5f, 1.5f })
             {
-                b.Box(new Vector3(x, 0.7f, 0f), new Vector3(0.42f, 1.9f, 0.42f), s, d);
-                b.Box(new Vector3(x, 1.7f, 0f), new Vector3(0.5f, 0.12f, 0.5f), d);
+                // Grounded stone pillar from y=-0.35 to y=1.88, with stone capital from y=1.86 to y=1.98 (flush under beam at y=1.96)
+                b.Box(new Vector3(x, 0.765f, 0f), new Vector3(0.42f, 2.23f, 0.42f), s, d);
+                b.Box(new Vector3(x, 1.92f, 0f), new Vector3(0.52f, 0.12f, 0.52f), d);
             }
-            b.Box(new Vector3(0f, 2.05f, 0f), new Vector3(3.5f, 0.18f, 0.3f), w);
+            // Crossbeam resting directly on the pillar capitals (bottom at y=1.96, top at y=2.14)
+            b.Box(new Vector3(0f, 2.05f, 0f), new Vector3(3.56f, 0.18f, 0.34f), w);
             Vector3 inside = new Vector3(0f, 1.8f, 0f);
-            b.Quad(new Vector3(-1.8f, 2.1f, -0.45f), new Vector3(1.8f, 2.1f, -0.45f), new Vector3(1.8f, 2.55f, 0f), new Vector3(-1.8f, 2.55f, 0f), roof, inside);
-            b.Quad(new Vector3(-1.8f, 2.1f, 0.45f), new Vector3(1.8f, 2.1f, 0.45f), new Vector3(1.8f, 2.55f, 0f), new Vector3(-1.8f, 2.55f, 0f), roof, inside);
+            b.Quad(new Vector3(-1.82f, 2.10f, -0.46f), new Vector3(1.82f, 2.10f, -0.46f), new Vector3(1.82f, 2.55f, 0f), new Vector3(-1.82f, 2.55f, 0f), roof, inside);
+            b.Quad(new Vector3(-1.82f, 2.10f, 0.46f), new Vector3(1.82f, 2.10f, 0.46f), new Vector3(1.82f, 2.55f, 0f), new Vector3(-1.82f, 2.55f, 0f), roof, inside);
+            // Solid wooden gable end-caps so the roof rests cleanly on the beam
+            foreach (float x in new[] { -1.72f, 1.72f })
+                b.Tri(new Vector3(x, 2.12f, -0.42f), new Vector3(x, 2.12f, 0.42f), new Vector3(x, 2.54f, 0f), w, inside);
             b.Box(new Vector3(0f, 2.9f, 0f), new Vector3(0.08f, 0.7f, 0.08f), w);
             b.Box(new Vector3(0f, 3.02f, 0f), new Vector3(0.4f, 0.08f, 0.08f), w);
             return b.Build("CemGate");

@@ -33,7 +33,19 @@ namespace VillageLife.Technologies
         // Stage 68 (report 230204): Era night lighting (Torches -> Oil Lamps -> Electric Flashlights)
         Torches, OilLamps, Flashlights,
         // Stage 69: Historical metal mining (Copper, Iron, Gold & Silver) and Iron Tools & Nails
-        CopperMining, IronMining, PreciousMining, IronTools
+        CopperMining, IronMining, PreciousMining, IronTools,
+        // Stage 70: Ceramics (early clay era) & Glassware (glass era) with gameplay buffs
+        Ceramics, Glassware,
+        // Stage 71 (report 161824): Fertilizer, Fountains (cultural), Gunpowder & Fireworks
+        Fertilizer, Fountains, Gunpowder, Fireworks,
+        // Stage 74 (report 223323): Rocketry, Spaceport & Lunar Dome Colonization (final tier!)
+        Rocketry,
+        // Stage 74 (report 004544): Era-placed Hemp, Brewing, Tobacco, Distillation & Modern Batteries!
+        HempCultivation, Brewing, TobaccoCultivation, Distillation, Batteries,
+        // Stage 74 (report 142301): Engines, Helicopters & Flying Cars with Landing Pads!
+        Engines, Helicopters, FlyingCars,
+        // Stage 74 (report 165420): Dedicated Tech Tree nodes raising settlement population cap (30 -> 60 -> 100 -> 200)
+        SettlementExpansion60, UrbanDistricts100, Metropolis200
     }
 
     public sealed class TechDef
@@ -77,6 +89,7 @@ namespace VillageLife.Technologies
             Add(TechId.Farming, "Землеробство", "Насіння, мотики й перші поля.", "Відкриває поле: постійне джерело їжі біля села.", 55f, TechId.Gathering, TechId.StoneTools);
             Add(TechId.Taming, "Приручення тварин", "Терпіння й годування з руки.", "Можна приручати диких тварин. Відкриває загін для худоби.", 45f, TechId.Hunting);
             Add(TechId.Pottery, "Гончарство", "Глиняні горщики, глеки й печі для випалу.", "Їжа псується вдвічі повільніше. Відкриває майстерню та комору.", 50f, TechId.Cooking);
+            Add(TechId.Ceramics, "Кераміка", "Випалений глиняний посуд, черепиця та міцні амфори.", "Їжа псується ще на 20% повільніше, швидкість будівництва +8%.", 58f, TechId.Pottery);
             Add(TechId.Wells, "Колодязі", "Копання криниць до ґрунтових вод.", "Відкриває колодязь: вода просто в селі.", 55f, TechId.Construction);
             Add(TechId.Medicine, "Цілительство", "Системні ліки, перев'язки й догляд за хворими.", "Хвороби ще рідші й легші, життя +10 років.", 60f, TechId.Herbalism);
             Add(TechId.Smoking, "Копчення", "Дим вільхи й солоний розсіл.", "Відкриває коптильню: м'ясо й риба зберігаються всю зиму.", 55f, TechId.Cooking, TechId.Hunting);
@@ -101,13 +114,18 @@ namespace VillageLife.Technologies
             Add(TechId.Writing, "Писемність", "Знаки на глиняних табличках для обліку запасів.", "Дослідження +25%. Відкриває школу для дітей.", 80f, TechId.Pottery, TechId.Storage);
             Add(TechId.Brickmaking, "Цегельне виробництво", "Видобуток глини та випалювання цегли в печах.", "Відкриває глиняний кар'єр і цегельню. Цегла потрібна для будинків 5+ рівнів.", 85f, TechId.Pottery, TechId.Construction);
             Add(TechId.Irrigation, "Зрошення", "Канави від колодязів до полів.", "Поля родять у півтора раза більше.", 85f, TechId.Farming, TechId.Wells);
+            Add(TechId.Fertilizer, "Добрива для полів", "Компост, зола й гній для збагачення родючості ґрунту.", "Поля та городи родять ще на 30% рясніше.", 90f, TechId.Farming, TechId.Herding);
             Add(TechId.RiceFarming, "Рисівництво", "Затоплені чеки.", "Відкриває рисові поля (тепло й волога, найкраще біля води).", 80f, TechId.Irrigation);
             Add(TechId.Milling, "Млинарство", "Жорна й вітряки.", "Відкриває млин: пшениця стає борошном.", 75f, TechId.Farming, TechId.Wheel);
             Add(TechId.Baking, "Хлібопечення", "Закваска й піч.", "Відкриває пекарню: з борошна печуть ситний хліб.", 65f, TechId.Milling, TechId.Cooking);
             Add(TechId.Winemaking, "Виноробство", "Чани, бочки й бродіння.", "Відкриває виноробню: з винограду роблять вино — найдорожчий товар.", 80f, TechId.Viticulture, TechId.Pottery);
+            Add(TechId.HempCultivation, "Вирощування коноплі", "Волокниста технічна культура для канатів, тканин і паперу.", "Поселення вирощує коноплю для міцних канатів і полотна.", 78f, TechId.Farming, TechId.Weaving);
+            Add(TechId.Brewing, "Пивоваріння", "Солод, хміль і хмільне пиво в корчмах.", "Поселення варить пиво; у частини мешканців може з'явитися звичка до алкоголю (знижує здоров'я й тривалість життя).", 82f, TechId.Farming, TechId.Pottery);
+            Add(TechId.TobaccoCultivation, "Вирощування тютюну", "Сушіння тютюнового листя та виготовлення сигарет.", "У поселенні з'являються тютюн і сигарети; окремі мешканці можуть починати або кидати курити (знижує здоров'я й тривалість життя).", 185f, TechId.Farming, TechId.Shipbuilding);
             Add(TechId.Carts, "Вози й тележки", "Упряж і дерев'яні вози, запряжені кіньми.", "Каравани прикріплюють вози до коней: +45% швидкості караванів і +50% вантажопідйомності.", 95f, TechId.HorseRiding, TechId.Wheel);
 
             Add(TechId.Bronze, "Бронза", "Сплав міді й олова в горні.", "Уся робота +10%. Відкриває кузню й бронзову зброю.", 95f, TechId.CopperMining, TechId.Pottery);
+            Add(TechId.SettlementExpansion60, "Розширення селища", "Планування вулиць, додаткові ділянки й спільне управління для зростаючого поселення.", "Підвищує максимальне населення поселення з 30 до 60 мешканців.", 85f, TechId.Construction, TechId.Farming);
             Add(TechId.Masonry, "Кам'яна кладка", "Тесаний металевим зубилом камінь і вапно.", "Кам'яні будинки, вартова вежа, будівництво +10%.", 95f, TechId.Architecture, TechId.CopperMining);
             Add(TechId.Warfare, "Військова справа", "Стрій, щити й бронзові списи.", "Військова сила ×1.3, менше втрат у битвах.", 115f, TechId.Bronze, TechId.Hunting);
             Add(TechId.Fortification, "Фортифікація", "Кам'яні мури й ворота.", "Захист у битвах ×1.4, набіги ворогів частіше відбиті.", 125f, TechId.Masonry, TechId.Defense);
@@ -124,31 +142,43 @@ namespace VillageLife.Technologies
             Add(TechId.Currency, "Гроші та карбування", "Карбування монет із міді, срібла й золота.", "Відкриває Монетний двір: карбує монети з металів. Каравани везуть у 1.5 раза більше.", 135f, TechId.PreciousMining, TechId.Mathematics);
             Add(TechId.Astronomy, "Астрономія", "Календар і навігація за зорями.", "Дослідження ще +15%.", 135f, TechId.Mathematics);
             Add(TechId.Philosophy, "Філософія", "Суперечки мудреців про добро й устрій світу.", "Люди щасливіші й рідше зраджують, дослідження +10%.", 145f, TechId.Writing, TechId.Law);
+            Add(TechId.Fountains, "Фонтани", "Культурна архітектура водограїв і кам'яних басейнів на площах.", "Культура та щоденне щастя мешканців +4, прохолода влітку.", 140f, TechId.Masonry, TechId.Wells, TechId.Architecture);
             Add(TechId.Waterwheel, "Водяне колесо", "Сила річки на жорнах і механізмах.", "Відкриває водяний млин біля води: меле швидше за вітряк.", 125f, TechId.Milling, TechId.Iron);
             Add(TechId.Cartography, "Картографія", "Мапи земель і морів за зорями.", "Поселення помічають сусідів у 1.6 раза далі, переселенці йдуть далі.", 130f, TechId.Astronomy, TechId.Writing);
             Add(TechId.OilLamps, "Масляні лампи", "Скляні ліхтарі з ґнотом і олією.", "Уночі мешканці носять теплі лампи, що світять яскравіше й далі за смолоскипи.", 155f, TechId.Glassmaking, TechId.Torches);
+            Add(TechId.Glassware, "Скляний посуд", "Глечики, келихи, пляшки й столовий посуд зі скла.", "Їжа ситніша ще на 15%, дослідження +10%.", 165f, TechId.Glassmaking, TechId.Ceramics);
 
             // === 5. Середньовіччя та Епоха Князівства ===
             Add(TechId.Armorsmithing, "Ковальство обладунків", "Шоломи, лати й щити для війська.", "У кузнях кують обладунки із заліза, які воїни носять у походах і битвах.", 175f, TechId.IronTools, TechId.Warfare);
             Add(TechId.Shipbuilding, "Кораблебудівництво", "Верфі, міцні корпуси на залізних цвяхах і вітрила.", "Відкриває верф на березі: люди будують кораблі й засновують заморські поселення.", 180f, TechId.Cartography, TechId.IronTools);
             Add(TechId.Castlecraft, "Замкове будівництво", "Кам'яні башти й цитадель правителя.", "Відкриває замок для головної сім'ї (від 30 мешканців).", 200f, TechId.Fortification, TechId.Law, TechId.IronTools);
+            Add(TechId.UrbanDistricts100, "Міські квартали", "Упорядковані райони, водогін і міське самоврядування.", "Підвищує максимальне населення поселення з 60 до 100 мешканців.", 195f, TechId.SettlementExpansion60, TechId.Masonry);
             Add(TechId.Greenhouses, "Теплиці", "Скляні оранжереї для вирощування овочів у будь-яку пору.", "Відкриває Теплицю: вирощує свіжу їжу цілий рік, навіть лютої зими.", 205f, TechId.Glassmaking, TechId.Gardening, TechId.Architecture);
             Add(TechId.GrandArchitecture, "Велична архітектура", "Двоповерхові садиби й висока культура.", "Кам'яні будинки можна покращити до садиб, жителі носять вишукане вбрання.", 230f, TechId.Castlecraft, TechId.Philosophy, TechId.Brickmaking);
 
             // === 6. Ренесанс, Просвітництво і Наукова революція ===
             Add(TechId.UrbanPlanning, "Містобудування", "Квартали, кам'яниці та купецькі особняки.", "Відкриває житло 5–7 рівнів: хата з верандою, кам'яниця, купецький особняк.", 260f, TechId.GrandArchitecture, TechId.Currency);
             Add(TechId.Physics, "Фізика", "Закони руху, оптики, механіки й енергії.", "Дослідження +15%, виробництво й будівництво +15%.", 265f, TechId.Mathematics, TechId.Astronomy, TechId.Philosophy);
-            Add(TechId.Chemistry, "Хімія", "Речовини, добрива, ліки й промислові сплави.", "Здоров'я мешканців і врожайність +15%, відкриває шлях до сталі й бетону.", 275f, TechId.Medicine, TechId.Glassmaking, TechId.Iron);
+            Add(TechId.Chemistry, "Хімія", "Речовини, добрива, ліки й промислові сплави.", "Здоров'я мешканців і врожайність +15%, відкриває шлях до пороху, сталі й бетону.", 275f, TechId.Medicine, TechId.Glassmaking, TechId.Iron);
+            Add(TechId.Gunpowder, "Порох", "Суміш селітри, сірки й деревного вугілля.", "Військова сила армії ×1.35, відкриває шлях до феєрверків.", 295f, TechId.Chemistry, TechId.Warfare);
+            Add(TechId.Distillation, "Дистиляція і горілка", "Перегінні куби та міцні спиртні напої.", "Відкриває виробництво горілки та міцного алкоголю; надмірне вживання шкодить здоров'ю, скорочує тривалість життя і загрожує нещасними випадками.", 290f, TechId.Winemaking, TechId.Brewing, TechId.Chemistry);
             Add(TechId.RenaissanceArt, "Ренесанс і Палаццо", "Шляхетні вілли, бароко й малі палаци.", "Відкриває житло 8–10 рівнів: шляхетська вілла, велика резиденція, барокова садиба.", 305f, TechId.UrbanPlanning, TechId.Astronomy);
+            Add(TechId.Fireworks, "Феєрверки", "Святкові вогняні салюти й піротехнічні вистави в нічному небі.", "Щастя мешканців під час свят і в будні +6, висока культура поселення.", 325f, TechId.Gunpowder, TechId.RenaissanceArt);
             Add(TechId.Classicism, "Класицизм і цегла", "Портики, прибуткові доми й вікторіанський стиль.", "Відкриває житло 11–13 рівнів: класицистичний маєток, прибутковий дім, вікторіанський особняк.", 355f, TechId.RenaissanceArt, TechId.Mathematics);
 
             // === 7. Індустріальна та Сучасна епоха ===
             Add(TechId.Steelmaking, "Сталеваріння", "Доменні печі та виплавка міцної сталі із заліза.", "Відкриває сталеварню. Сталь потрібна для індустріальних висоток і хмарочосів.", 340f, TechId.IronTools, TechId.Chemistry);
             Add(TechId.Industrialization, "Індустріалізація", "Парові машини, багатоповерхові цегляні будинки й арт-деко.", "Відкриває житло 14–16 рівнів: квартальний дім, модерн, арт-деко висотка.", 415f, TechId.Classicism, TechId.Steelmaking, TechId.Physics);
-            Add(TechId.Flashlights, "Ліхтарики", "Електричні ручні ліхтарі сучасної епохи.", "Уночі мешканці освітлюють дорогу яскравим променем електричного ліхтарика.", 420f, TechId.Industrialization, TechId.Physics, TechId.OilLamps);
+            Add(TechId.Metropolis200, "Мегаполіс", "Сучасна інфраструктура, багатоповерхові мікрорайони й логістика великого міста.", "Підвищує максимальне населення поселення зі 100 до 200 мешканців.", 360f, TechId.UrbanDistricts100, TechId.UrbanPlanning);
+            Add(TechId.Batteries, "Акумулятори", "Хімічні елементи живлення та промислові акумулятори.", "Відкриває Завод акумуляторів. Акумулятори живлять електричні ліхтарики, транспорт та космічні ракети!", 425f, TechId.Industrialization, TechId.Physics, TechId.Chemistry);
+            Add(TechId.Engines, "Двигуни", "Двигуни внутрішнього згоряння й реактивні турбіни.", "Відкриває шлях до авіації, вертольотів та літаючих машин.", 435f, TechId.Industrialization, TechId.Steelmaking, TechId.Chemistry);
+            Add(TechId.Flashlights, "Ліхтарики", "Електричні ручні ліхтарі на акумуляторах сучасної епохи.", "Уночі мешканці освітлюють дорогу яскравим променем ліхтарика (використовує акумулятори).", 450f, TechId.Batteries, TechId.OilLamps);
             Add(TechId.ConcreteTech, "Виробництво бетону", "Портландцемент: змішування каменю, піску й глини у монолітний бетон.", "Відкриває бетонний завод. Бетон потрібен для модерністських будинків і хмарочосів.", 440f, TechId.Industrialization, TechId.Chemistry, TechId.Brickmaking);
-            Add(TechId.Modernism, "Модернізм", "Бетон, скло, панорамні балкони й сучасні комплекси.", "Відкриває житло 17–18 рівнів: модерністський дім і сучасний житловий комплекс.", 490f, TechId.Industrialization, TechId.ConcreteTech, TechId.Steelmaking);
+            Add(TechId.Modernism, "Модернізм", "Бетон, скло, панорамні балкони й сучасні комплекси.", "Відкриває житло 17–18 рівнів, перебудову замків на Парламент і посаду Президента.", 490f, TechId.Industrialization, TechId.ConcreteTech, TechId.Steelmaking);
+            Add(TechId.Helicopters, "Вертольоти", "Гвинтокрили для швидких перельотів між поселеннями.", "Відкриває Майданчик для транспорту: мешканці сідають у вертольоти, перелітають між містами, приземляються і виходять!", 525f, TechId.Engines, TechId.Modernism, TechId.Batteries);
             Add(TechId.Skyscrapers, "Еко-архітектура і хмарочоси", "Вертикальні сади та скляні хмарочоси-резиденції.", "Відкриває житло 19–21 рівнів: еко-вежа, панорамна резиденція, скляний хмарочос.", 580f, TechId.Modernism, TechId.ConcreteTech, TechId.Glassmaking);
+            Add(TechId.FlyingCars, "Літаючі машини", "Антигравітаційні літаючі авто з вертикальним зльотом.", "Мешканці перелітають між майданчиками поселень на сучасних літаючих машинах!", 640f, TechId.Helicopters, TechId.Skyscrapers, TechId.Batteries);
+            Add(TechId.Rocketry, "Ракетобудівництво", "Космічні ракети, космодроми та колонізація супутників.", "Відкриває Космодром: люди завантажують паливо, акумулятори й ресурси у ракету та засновують колонію на супутнику!", 680f, TechId.Skyscrapers, TechId.Batteries, TechId.Chemistry);
 
             foreach (var d in All) d.Tier = TierOf(d, 0);
         }
@@ -159,11 +189,12 @@ namespace VillageLife.Technologies
             Has(s, TechId.OilLamps) ? 2 :
             Has(s, TechId.Torches) ? 1 : 0;
 
-        /// <summary>Civilization era of a settlement (0 Stone Age .. 7 Modern Skyscraper Era).</summary>
+        /// <summary>Civilization era of a settlement (0 Stone Age .. 8 Space Age).</summary>
         public static int EraOf(SettlementData s)
         {
             if (s == null || s.Techs == null) return 0;
             int n = s.Techs.Count;
+            if (Has(s, TechId.Rocketry)) return 8;
             if (Has(s, TechId.Skyscrapers) || Has(s, TechId.Modernism)) return 7;
             if (Has(s, TechId.Industrialization)) return 6;
             if (Has(s, TechId.Classicism) || Has(s, TechId.RenaissanceArt)) return 5;
@@ -185,7 +216,8 @@ namespace VillageLife.Technologies
                 case 4: return "Епоха Князівства";
                 case 5: return "Ренесанс і Просвітництво";
                 case 6: return "Індустріальна доба";
-                default: return "Сучасна епоха";
+                case 7: return "Сучасна епоха";
+                default: return "Космічна епоха";
             }
         }
 
@@ -268,6 +300,7 @@ namespace VillageLife.Technologies
                     if (Has(s, TechId.Masonry)) k *= 1.1f;
                     if (Has(s, TechId.Wheel)) k *= 1.1f;
                     if (Has(s, TechId.IronTools)) k *= 1.15f;
+                    if (Has(s, TechId.Ceramics)) k *= 1.08f;
                     break;
             }
             k *= GeneralWorkBonus(s);
@@ -287,7 +320,7 @@ namespace VillageLife.Technologies
             return k;
         }
 
-        public static float FoodBonus(SettlementData s) => Has(s, TechId.Cooking) ? 1.3f : 1f;
+        public static float FoodBonus(SettlementData s) => (Has(s, TechId.Cooking) ? 1.3f : 1f) * (Has(s, TechId.Glassware) ? 1.15f : 1f);
 
         public static float MedicineFactor(SettlementData s)
         {
@@ -300,11 +333,22 @@ namespace VillageLife.Technologies
         public static float LifespanBonus(SettlementData s) =>
             (Has(s, TechId.Medicine) ? 10f : 0f) + (Has(s, TechId.Herbalism) ? 5f : 0f);
 
+        /// <summary>Stage 74 (report 165420): Dedicated Tech Tree population cap (30 -> 60 -> 100 -> 200) per settlement.</summary>
+        public static int PopulationCap(SettlementData s)
+        {
+            if (s == null) return 30;
+            if (Has(s, TechId.Metropolis200)) return 200;
+            if (Has(s, TechId.UrbanDistricts100)) return 100;
+            if (Has(s, TechId.SettlementExpansion60)) return 60;
+            return 30;
+        }
+
         /// <summary>Multiplier for food spoilage (1 = normal). Pottery 0.5, a finished granary another 0.6.</summary>
         public static float FoodDecayFactor(SettlementData s)
         {
             float k = 1f;
             if (Has(s, TechId.Pottery)) k *= 0.5f;
+            if (Has(s, TechId.Ceramics)) k *= 0.8f;
             if (HasBuilding(s, BuildingType.Granary)) k *= 0.6f;
             return k;
         }
@@ -317,6 +361,7 @@ namespace VillageLife.Technologies
             if (Has(s, TechId.Mathematics)) k *= 1.15f;
             if (Has(s, TechId.Astronomy)) k *= 1.15f;
             if (Has(s, TechId.Philosophy)) k *= 1.1f;
+            if (Has(s, TechId.Glassware)) k *= 1.1f;
             if (s != null && s.Path == (int)CivPath.Science) k *= 1.2f;
             return k;
         }
@@ -333,13 +378,13 @@ namespace VillageLife.Technologies
         /// <summary>Multiplier for building wood cost (wheel: -20%).</summary>
         public static float BuildCostFactor(SettlementData s) => Has(s, TechId.Wheel) ? 0.8f : 1f;
 
-        /// <summary>Multiplier for farm field yield / regrowth (irrigation: x1.5).</summary>
+        /// <summary>Multiplier for farm field yield / regrowth (irrigation: x1.5, fertilizer: x1.3).</summary>
         public static float FarmYieldFactor(SettlementData s) =>
-            (Has(s, TechId.Irrigation) ? 1.5f : 1f) * (s != null && s.Path == (int)CivPath.Agrarian ? 1.15f : 1f);
+            (Has(s, TechId.Irrigation) ? 1.5f : 1f) * (Has(s, TechId.Fertilizer) ? 1.3f : 1f) * (s != null && s.Path == (int)CivPath.Agrarian ? 1.15f : 1f);
 
         // ---------- Stage 8: war, society and diplomacy factors ----------
 
-        /// <summary>Attack strength multiplier: bronze, iron, warfare, the military path.</summary>
+        /// <summary>Attack strength multiplier: bronze, iron, warfare, gunpowder, the military path.</summary>
         public static float MilitaryFactor(SettlementData s)
         {
             float k = 1f;
@@ -347,6 +392,7 @@ namespace VillageLife.Technologies
             if (Has(s, TechId.Bronze)) k *= 1.15f;
             if (Has(s, TechId.Iron)) k *= 1.25f;
             if (Has(s, TechId.Warfare)) k *= 1.3f;
+            if (Has(s, TechId.Gunpowder)) k *= 1.35f;
             if (s != null && s.Path == (int)CivPath.Military) k *= 1.25f;
             return k;
         }
@@ -386,8 +432,11 @@ namespace VillageLife.Technologies
 
         public static bool CanAlly(SettlementData s) => Has(s, TechId.Diplomacy);
 
-        /// <summary>Daily happiness bonus from clothes (weaving); larger when wool is available.</summary>
-        public static float ClothingHappiness(SettlementData s, bool hasWool) => !Has(s, TechId.Weaving) ? 0f : hasWool ? 6f : 2f;
+        /// <summary>Daily happiness bonus from clothes (weaving), cultural fountains, and fireworks.</summary>
+        public static float ClothingHappiness(SettlementData s, bool hasWool) =>
+            (!Has(s, TechId.Weaving) ? 0f : hasWool ? 6f : 2f) +
+            (Has(s, TechId.Fountains) ? 4f : 0f) +
+            (Has(s, TechId.Fireworks) ? 6f : 0f);
 
         public static bool CanHunt(SettlementData s) => Has(s, TechId.Hunting);
         public static bool CanTame(SettlementData s) => Has(s, TechId.Taming);

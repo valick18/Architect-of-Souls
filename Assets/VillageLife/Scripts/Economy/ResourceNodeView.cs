@@ -245,7 +245,9 @@ namespace VillageLife.Economy
         public string Describe()
         {
             if (Node == null) return "";
-            string name = ResourceInfo.GetName(Node.Type);
+            // Stage 74 (report 140858): show the real fruit tree / wild plant name (e.g. «Дика яблуня», «Бананова пальма») instead of generic «Ягоди»!
+            string floraName = Node.Flora > 0 ? FloraInfo.Name(Node.Flora) : null;
+            string name = !string.IsNullOrEmpty(floraName) ? floraName : ResourceInfo.GetName(Node.Type);
             if (_isTree && Node.Felled)
                 return Node.Amount >= 1f ? "Зрубане дерево: колод " + Mathf.FloorToInt(Node.Amount)
                      : Node.Growth >= 0.15f ? "Молоде дерево: " + Mathf.RoundToInt(Node.Growth * 100f) + "%" : "Вирубка: чиста ділянка";

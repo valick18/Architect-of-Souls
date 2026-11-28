@@ -67,7 +67,8 @@ namespace VillageLife.UI.Toolkit
             if (theme != null) _settings.themeStyleSheet = theme;
             _doc = gameObject.AddComponent<UIDocument>();
             _doc.panelSettings = _settings;
-            try { _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); } catch (Exception) { _font = null; }
+            _font = UiStyles.WebFont;
+            if (_font == null) try { _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); } catch (Exception) { _font = null; }
             InputService.TextInputProbe = TextInputFocus.IsEditing;   // Stage 30
         }
 
@@ -306,7 +307,7 @@ namespace VillageLife.UI.Toolkit
             head.Add(t);
             if (onClose != null)
             {
-                var x = Button("✕", null, onClose);
+                var x = Button("×", null, onClose);
                 x.style.width = 30;
                 head.Add(x);
             }

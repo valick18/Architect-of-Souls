@@ -29,7 +29,8 @@ namespace VillageLife.Graphics
             Place();
             // Stage 68: Statue archetype strictly matches what the person ACTUALLY did (NO Astronomer, NO random mismatched props!)
             int archetype = PickArchetype68(rec, data);
-            Pedestal(archetype % 4).Spawn("Pedestal", transform);
+            if (BlenderModelLoader72.TrySpawn("Models/StatuePedestal", "Pedestal", transform) == null)
+                Pedestal(archetype % 4).Spawn("Pedestal", transform);
 
             var sp = SpeciesRegistry.Get(data.SpeciesId);
             var stage = sp.StageOf(data.AgeYears);
@@ -45,7 +46,8 @@ namespace VillageLife.Graphics
             if (isRoyalStatue) data.RoyalTitle42 = (int)RoyalStatus42.Monarch;
             _rig = CharacterBuilder.Build(figure, data, stage, sp);
             PoseArchetype68(archetype, rec.Kind, figure);
-            Petrify(figure, isRoyalStatue ? _rig?.Crown41 : null);
+            bool bronzeStatue = isRoyalStatue || rec.Kind == 1 || rec.Kind == 2;
+            Petrify(figure, isRoyalStatue ? _rig?.Crown41 : null, bronzeStatue);
             if ((rec.Kind >= 3 && rec.Kind <= 6) && _rig != null && _rig.Joints[CharacterRig.JHead] != null)   // Stage 34: the messiah's golden halo
                 AssetLibrary.Halo34().Spawn("Halo", _rig.Joints[CharacterRig.JHead], new Vector3(0f, 0.3f, -0.04f), Quaternion.Euler(-12f, 0f, 0f), Vector3.one, false);
 
@@ -250,15 +252,15 @@ namespace VillageLife.Graphics
             b.Build("StatueProp_" + propName).Spawn(propName, parent);
         }
 
-        /// <summary>Every material of the figure becomes stone of the same lightness (royal crown keeps a gilded bronze sheen).</summary>
-        static void Petrify(Transform figure, GameObject keepGildedCrown = null)
+        /// <summary>Stage 73: Sculpted statue materials — burnished antique bronze for monarchs &amp; war heroes, polished Carrara marble for scholars/prophets/citizens, gilded gold for royal crowns.</summary>
+        static void Petrify(Transform figure, GameObject keepGildedCrown = null, bool bronzeStatue = false)
         {
             foreach (var mr in figure.GetComponentsInChildren<Renderer>(true))
             {
                 if (keepGildedCrown != null && (mr.gameObject == keepGildedCrown || mr.transform.IsChildOf(keepGildedCrown.transform)))
                 {
                     var gmats = mr.sharedMaterials;
-                    for (int i = 0; i < gmats.Length; i++) gmats[i] = MaterialFactory.Get(new Color(0.84f, 0.68f, 0.28f), 0.55f);
+                    for (int i = 0; i < gmats.Length; i++) gmats[i] = MaterialFactory.GetLit(new Color(0.92f, 0.74f, 0.24f), 0.68f, 0.80f);
                     mr.sharedMaterials = gmats;
                     continue;
                 }
@@ -268,10 +270,24 @@ namespace VillageLife.Graphics
                     Color c = Color.grey;
                     if (mats[i] != null) c = mats[i].HasProperty("_BaseColor") ? mats[i].GetColor("_BaseColor") : mats[i].HasProperty("_Color") ? mats[i].color : Color.grey;
                     float l = Mathf.Clamp01(0.3f * c.r + 0.59f * c.g + 0.11f * c.b);
-                    float stone = Mathf.Lerp(0.5f, 0.82f, l);
-                    Color s = new Color(stone * 1.02f, stone, stone * 0.95f);
+                    Color s;
+                    float smooth, metal;
+                    if (bronzeStatue)
+                    {
+                        float shade = Mathf.Lerp(0.68f, 1.18f, l);
+                        s = new Color(Mathf.Clamp01(0.58f * shade), Mathf.Clamp01(0.44f * shade), Mathf.Clamp01(0.24f * shade));
+                        smooth = 0.48f;
+                        metal = 0.62f;
+                    }
+                    else
+                    {
+                        float marble = Mathf.Lerp(0.76f, 0.96f, l);
+                        s = new Color(marble, marble * 0.985f, marble * 0.955f);
+                        smooth = 0.30f;
+                        metal = 0.04f;
+                    }
                     s = new Color(Mathf.Round(s.r * 24f) / 24f, Mathf.Round(s.g * 24f) / 24f, Mathf.Round(s.b * 24f) / 24f);   // few shared materials
-                    mats[i] = MaterialFactory.Get(s, 0.12f);
+                    mats[i] = MaterialFactory.GetLit(s, smooth, metal);
                 }
                 mr.sharedMaterials = mats;
             }

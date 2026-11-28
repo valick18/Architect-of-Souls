@@ -77,5 +77,48 @@ namespace VillageLife.Settlements
                       (wood >= 1f ? ". Деревини повернулося на склад: " + Mathf.RoundToInt(wood) : "") + ".";
             return true;
         }
+
+        /// <summary>Stage 70: lets the Demolish power remove a planted or settlement tree (e.g. one growing inside a statue).</summary>
+        public bool GodRemoveTreeNear70(Vector3 dir, out string message)
+        {
+            message = null;
+            float R = _planet.Data.Radius;
+            SettlementRuntime bestRt = null;
+            VillageLife.Economy.ResourceNode bestNode = null;
+            float bestD = 3.8f;
+            foreach (var rt in _runtimes)
+            {
+                if (rt == null || rt.Nodes == null) continue;
+                foreach (var n in rt.Nodes)
+                {
+                    if (n == null || n.Type != VillageLife.Economy.ResourceType.Wood) continue;
+                    float d = SphericalMath.ArcDistance(n.Position, dir, R);
+                    if (d < bestD) { bestD = d; bestNode = n; bestRt = rt; }
+                }
+            }
+            if (bestNode == null || bestRt == null) return false;
+            Vector3 at = bestNode.Position.normalized;
+            bestNode.Amount = 0f;
+            bestRt.Nodes.Remove(bestNode);
+            // Destroy its visual tree object under the settlement's nature container
+            var nature = NatureOf30(bestRt);
+            if (nature != null)
+            {
+                Transform bestTr = null;
+                float bestDist = 2.5f;
+                for (int i = 0; i < nature.childCount; i++)
+                {
+                    var ch = nature.GetChild(i);
+                    float d = SphericalMath.ArcDistance(_planet.DirectionOf(ch.position), at, R);
+                    if (d < bestDist) { bestDist = d; bestTr = ch; }
+                }
+                if (bestTr != null) UnityEngine.Object.Destroy(bestTr.gameObject);
+            }
+            _planet.TryGetGround(at, out var ground, out _);
+            GestureFx.Dust(ground, at);
+            AudioManager.PlayAt(AudioManager.Sfx.Stone, ground);
+            message = "Дерево прибрано.";
+            return true;
+        }
     }
 }

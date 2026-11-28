@@ -304,6 +304,50 @@ namespace VillageLife.Core
             R("Легенда карти світу", "World Map Legend");
             R("Думки людей над головами", "People's Thoughts Overhead");
             R("Підказки клавіш", "Keybind Hints");
+            // Stage 71 (reports 154954, 161054, 161400): native English translations for all Stage 71 powers, UI & descriptions
+            A("Планета чекає на життя. Створіть чоловіка й жінку (панель внизу, клавіші M і N).", "The planet awaits life. Create a man and a woman (bottom panel, keys M and N).");
+            R("Створити чоловіка", "Create Man");
+            R("Створити жінку", "Create Woman");
+            R("клавіша", "key");
+            R("клавіші", "keys");
+            A("Кислотний дощ", "Acid Rain");
+            A("Отруйна атмосфера", "Toxic Atmosphere");
+            A("Очистити атмосферу", "Clear Atmosphere");
+            A("Зменшити суходіл", "Shrink Land");
+            A("Розплавити планету", "Melt Planet");
+            A("Відновити планету", "Restore Planet");
+            A("Воїни поселення:", "Settlement Warriors:");
+            A("Ч та Ж", "M & F");
+            A("Чоловіки", "Men");
+            A("Жінки", "Women");
+            A("Усі", "All");
+            A("Опускає обрану ділянку суші під воду, дозволяючи відрізати частину землі або поселення від сусідів.",
+              "Sinks the selected land patch below sea level, allowing you to cut a settlement or peninsula off into an island.");
+            A("Робить атмосферу планети зеленою та непридатною для дихання — люди задихаються (повторне натискання очищує повітря).",
+              "Turns the planet's atmosphere toxic green and unbreathable — people suffocate (click again to clear the air).");
+            A("Зелена токсична злива над поселенням — ті, хто встигне сховатися в будинках, виживуть, а хто лишиться надворі — захворіють і загинуть.",
+              "Toxic green downpour over a settlement — villagers who shelter indoors survive, while those caught outside sicken and die.");
+            A("Розплавити планету (тільки для бога): перетворює океани на розплавлену лаву, а всю планету — на вулканічний попіл (повторне натискання охолоджує й відновлює планету).",
+              "Turns the oceans into molten lava and reduces the entire world to volcanic ash (click again to cool and restore the planet).");
+            // Stage 71 (report 161824): 4 new technologies
+            A("Добрива для полів", "Field Fertilizers");
+            A("Компост, зола й гній для збагачення родючості ґрунту.", "Compost, ash, and manure to enrich soil fertility.");
+            A("Поля та городи родять ще на 30% рясніше.", "Fields and gardens yield +30% more crops.");
+            A("Фонтани", "Fountains");
+            A("Культурна архітектура водограїв і кам'яних басейнів на площах.", "Cultural architecture of stone fountains and basins on town squares.");
+            A("Культура та щоденне щастя мешканців +4, прохолода влітку.", "Culture and daily villager happiness +4, summer refreshment.");
+            A("Порох", "Gunpowder");
+            A("Суміш селітри, сірки й деревного вугілля.", "A volatile blend of saltpeter, sulfur, and charcoal.");
+            A("Військова сила армії ×1.35, відкриває шлях до феєрверків.", "Army military strength ×1.35, unlocks Fireworks.");
+            A("Феєрверки", "Fireworks");
+            A("Святкові вогняні салюти й піротехнічні вистави в нічному небі.", "Festive aerial displays and pyrotechnic celebrations in the night sky.");
+            A("Щастя мешканців під час свят і в будні +6, висока культура поселення.", "Villager happiness +6 during festivals and daily life, high settlement culture.");
+            // Stage 72 (reports 165457, 170108): crisp icons & Acid Rain notification localization
+            A("Вікна ▴", "Windows ▴");
+            A("Вікна ▾", "Windows ▾");
+            R("КИСЛОТНИЙ ДОЩ над «", "ACID RAIN over «");
+            R("»! Люди тікають ховатися у будинки — ті, хто лишиться надворі, захворіють і загинуть!", "»! Villagers flee indoors — those caught outside will sicken and die!");
+            A("КИСЛОТНИЙ ДОЩ накрив місцевість!", "ACID RAIN has engulfed the region!");
         }
     }
 }

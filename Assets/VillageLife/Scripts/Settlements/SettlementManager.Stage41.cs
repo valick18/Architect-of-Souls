@@ -82,15 +82,15 @@ namespace VillageLife.Settlements
                 }
             }
 
-            // 4. Auto-build Castle when Era >= 3 (Castlecraft), population >= 30, and resources ready
-            if (!hasCastle && rt.Population >= 30 && TechTree.EraOf(s) >= 3 &&
+            // 4. Stage 74 (report 233840): Auto-build Castle right in Middle Ages (Era 3, pop >= 16) long before skyscrapers!
+            if (!hasCastle && rt.Population >= 16 && TechTree.EraOf(s) >= 3 &&
                 BuildingCatalog.Unlocked(BuildingType.Castle, s) &&
-                s.Stock.Stone >= 20f && s.Stock.Wood >= 40f)
+                s.Stock.Stone >= 12f && s.Stock.Wood >= 24f)
             {
                 var spot = FindBuildingSpot(rt, BuildingType.Castle);
                 if (spot.HasValue)
                 {
-                    s.Stock.Stone -= 20f;
+                    s.Stock.Stone -= 12f;
                     PlaceBuilding(rt, BuildingType.Castle, spot.Value, false);
                     Notifications.Post("«" + s.Name + "»: розпочато будівництво Замку для правлячої родини!", spot.Value);
                 }

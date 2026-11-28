@@ -17,6 +17,8 @@ namespace VillageLife.Economy
         // wild plants people gather
         Porcini = 20, Chanterelle = 21, Hazel = 22, Herbs = 23, WildApple = 24, Raspberry = 25, Blueberry = 26, WildGarlic = 27,
         Honeyagaric = 28, Strawberry = 29,
+        // Stage 74 (reports 004839, 005241): wild fruit & nut trees across biomes!
+        WildBanana = 30, WildPear = 31, WildCherry = 32, WildSweetCherry = 33, WildApricot = 34, WildWalnut = 35,
         // garden trees planted by the villagers
         GardenApple = 40, GardenPear = 41, GardenCherry = 42, GardenPlum = 43, GardenWalnut = 44
     }
@@ -25,6 +27,7 @@ namespace VillageLife.Economy
     {
         public static bool IsTree(int f) => f >= 1 && f < 20;
         public static bool IsWild(int f) => f >= 20 && f < 40;
+        public static bool IsWildFruitTree(int f) => f == (int)FloraKind.WildApple || (f >= 30 && f <= 35);
         public static bool IsGarden(int f) => f >= 40 && f < 60;
         public static bool IsMushroom(int f) => f == (int)FloraKind.Porcini || f == (int)FloraKind.Chanterelle || f == (int)FloraKind.Honeyagaric;
 
@@ -51,6 +54,12 @@ namespace VillageLife.Economy
                 case FloraKind.Blueberry: return "Чорниці";
                 case FloraKind.Strawberry: return "Суниці";
                 case FloraKind.WildGarlic: return "Черемша";
+                case FloraKind.WildBanana: return "Бананова пальма";
+                case FloraKind.WildPear: return "Дика груша";
+                case FloraKind.WildCherry: return "Дика вишня";
+                case FloraKind.WildSweetCherry: return "Черешня";
+                case FloraKind.WildApricot: return "Абрикосове дерево";
+                case FloraKind.WildWalnut: return "Дикий горіх";
                 case FloraKind.GardenApple: return "Яблуня в саду";
                 case FloraKind.GardenPear: return "Груша в саду";
                 case FloraKind.GardenCherry: return "Вишня в саду";
@@ -69,11 +78,17 @@ namespace VillageLife.Economy
                 case FloraKind.Chanterelle:
                 case FloraKind.Honeyagaric: return (int)FoodKind.Mushrooms;
                 case FloraKind.Hazel:
+                case FloraKind.WildWalnut:
                 case FloraKind.GardenWalnut: return (int)FoodKind.Nuts;
                 case FloraKind.Herbs: return (int)FoodKind.Herbs;
                 case FloraKind.WildApple:
+                case FloraKind.WildBanana:
+                case FloraKind.WildApricot:
                 case FloraKind.GardenApple: return (int)FoodKind.Fruit;
+                case FloraKind.WildPear:
                 case FloraKind.GardenPear: return (int)FoodKind.Pears;
+                case FloraKind.WildCherry:
+                case FloraKind.WildSweetCherry:
                 case FloraKind.GardenCherry: return (int)FoodKind.Cherries;
                 case FloraKind.GardenPlum: return (int)FoodKind.Plums;
                 case FloraKind.WildGarlic: return (int)FoodKind.Onion;
@@ -91,13 +106,19 @@ namespace VillageLife.Economy
             if (IsMushroom(f)) return s == Season.Winter ? 0f : s == Season.Autumn ? 2.2f : s == Season.Summer ? 1f : 0.5f;
             switch ((FloraKind)f)
             {
+                case FloraKind.WildBanana: return 1.2f; // tropical oases bear bananas all year!
                 case FloraKind.Hazel:
+                case FloraKind.WildWalnut:
                 case FloraKind.GardenWalnut: return s == Season.Autumn ? 1.8f : s == Season.Summer ? 0.6f : 0f;
                 case FloraKind.Herbs:
                 case FloraKind.WildGarlic: return s == Season.Winter ? 0f : s == Season.Spring ? 1.4f : 1f;
+                case FloraKind.WildCherry:
+                case FloraKind.WildSweetCherry:
+                case FloraKind.WildApricot:
                 case FloraKind.GardenCherry:
                 case FloraKind.Strawberry: return s == Season.Summer ? 1.6f : s == Season.Spring ? 0.5f : s == Season.Autumn ? 0.3f : 0f;
                 case FloraKind.WildApple:
+                case FloraKind.WildPear:
                 case FloraKind.GardenApple:
                 case FloraKind.GardenPear:
                 case FloraKind.GardenPlum: return s == Season.Autumn ? 1.7f : s == Season.Summer ? 1f : s == Season.Spring ? 0.15f : 0f;
@@ -132,12 +153,19 @@ namespace VillageLife.Economy
             switch (biome)
             {
                 case VillageLife.World.Biome.Forest:
-                    return h < 24 ? (int)FloraKind.Porcini : h < 40 ? (int)FloraKind.Chanterelle : h < 50 ? (int)FloraKind.Honeyagaric :
-                           h < 62 ? (int)FloraKind.Hazel : h < 72 ? (int)FloraKind.Blueberry : h < 80 ? (int)FloraKind.Raspberry :
-                           h < 88 ? (int)FloraKind.WildGarlic : h < 94 ? (int)FloraKind.Herbs : (int)FloraKind.WildApple;
+                    // Stage 74 (reports 004839, 005241): rich forest fruit & nut trees (apples, pears, cherries, sweet cherries, apricots, walnuts, hazel) + mushrooms & berries!
+                    return h < 14 ? (int)FloraKind.Porcini : h < 24 ? (int)FloraKind.Chanterelle : h < 30 ? (int)FloraKind.Honeyagaric :
+                           h < 40 ? (int)FloraKind.Hazel : h < 48 ? (int)FloraKind.WildWalnut : h < 56 ? (int)FloraKind.WildApple :
+                           h < 64 ? (int)FloraKind.WildPear : h < 72 ? (int)FloraKind.WildCherry : h < 79 ? (int)FloraKind.WildSweetCherry :
+                           h < 86 ? (int)FloraKind.WildApricot : h < 92 ? (int)FloraKind.Blueberry : h < 96 ? (int)FloraKind.Raspberry : (int)FloraKind.Herbs;
                 case VillageLife.World.Biome.Grassland:
-                    return h < 26 ? (int)FloraKind.Herbs : h < 44 ? (int)FloraKind.Strawberry : h < 58 ? (int)FloraKind.WildApple :
-                           h < 70 ? (int)FloraKind.Raspberry : h < 80 ? (int)FloraKind.Hazel : h < 90 ? (int)FloraKind.Porcini : (int)FloraKind.WildGarlic;
+                    return h < 18 ? (int)FloraKind.Herbs : h < 30 ? (int)FloraKind.Strawberry : h < 44 ? (int)FloraKind.WildApple :
+                           h < 56 ? (int)FloraKind.WildPear : h < 66 ? (int)FloraKind.WildApricot : h < 76 ? (int)FloraKind.WildCherry :
+                           h < 84 ? (int)FloraKind.WildSweetCherry : h < 92 ? (int)FloraKind.Hazel : (int)FloraKind.Raspberry;
+                case VillageLife.World.Biome.Desert:
+                case VillageLife.World.Biome.Beach:
+                    // Desert oases & warm beaches grow harvestable Banana palms!
+                    return h < 70 ? (int)FloraKind.WildBanana : (int)FloraKind.WildApricot;
                 case VillageLife.World.Biome.Tundra:
                     return h < 45 ? (int)FloraKind.Blueberry : h < 70 ? (int)FloraKind.Porcini : h < 85 ? (int)FloraKind.Herbs : 0;
                 case VillageLife.World.Biome.Mountain:

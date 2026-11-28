@@ -24,8 +24,8 @@ namespace VillageLife.Villagers
         public float FertileMaxAge = 45f;
         [Tooltip("Stage 69 (Option 3): non-linear aging — childhood (0..AdultAge) advances briskly so new generations grow up in ~32 game days.")]
         public float ChildDaysPerYear = 2f;
-        [Tooltip("Stage 69 (Option 3): adulthood (AdultAge+) advances calmly at 6 game days per year so heroes, rulers, and families live long lives.")]
-        public float GameDaysPerYear = 6f;
+        [Tooltip("Stage 69 + 71: balanced adulthood pace (1.6 game days per year) so generations age and turn over naturally.")]
+        public float GameDaysPerYear = 1.6f;
         public float PregnancyYears = 0.25f;
         public float BirthCooldownYears = 0.5f;
         public int MinFounders = 1;

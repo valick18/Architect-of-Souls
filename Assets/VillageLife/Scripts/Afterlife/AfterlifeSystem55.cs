@@ -67,6 +67,7 @@ namespace VillageLife.Afterlife
         public int AbsorbedByDarkLordCount;
         public bool Rebalanced68;
         public List<AfterlifeSoul55> Souls = new List<AfterlifeSoul55>();
+        public List<AfterlifeDecorItem69> CustomDecor69 = new List<AfterlifeDecorItem69>();
     }
 
     /// <summary>
@@ -393,11 +394,14 @@ namespace VillageLife.Afterlife
             {
                 if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                 {
+                    if (EditorOpen69 && EditTool69 != -1) { EditTool69 = -1; return; }
+                    if (EditorOpen69) { EditorOpen69 = false; return; }
                     EnterRealm(0);
                     return;
                 }
                 UpdateRealmCamera(Time.unscaledDeltaTime);
-                HandleSoulClick3D();
+                if (EditorOpen69 && EditTool69 != -1) TickEditor69();
+                else HandleSoulClick3D();
                 AnimateWorld3D(Time.unscaledDeltaTime);
                 UpdateSelectionRing();
             }
@@ -741,11 +745,12 @@ namespace VillageLife.Afterlife
                         rig = CreateSingleSoulRig63(soul, QueueSlot(0));
                     if (rig != null)
                     {
-                        // Stage 63: ALWAYS walk straight down the bridge THROUGH the Golden Gate first, NEVER diagonally over midair!
+                        // Stage 63 + 74 (report 163802): pass through Golden Gate and immediately fan out across Heaven instead of marching single-file!
                         rig.WalkingThroughGate = true;
                         rig.GatePhase = 1;
-                        rig.Target = new Vector3(0f, 0.08f, GateZ + 6.5f);
-                        rig.FinalTarget = HeavenCourtyardSlot(Mathf.Abs(soul.SoulId * 11 + _souls.Count));
+                        float laneX = (((soul.SoulId * 37) % 7) - 3) * 1.15f;
+                        rig.Target = new Vector3(laneX, 0.08f, GateZ + 5.5f);
+                        rig.FinalTarget = HeavenCourtyardSlot(Mathf.Abs(soul.SoulId * 17 + _souls.Count * 7));
                         if (rig.Halo == null && rig.Rig != null && rig.Rig.Joints[CharacterRig.JHead] != null)
                         {
                             var h = AssetLibrary.Halo34().Spawn("Halo", rig.Rig.Joints[CharacterRig.JHead],
@@ -1124,17 +1129,10 @@ namespace VillageLife.Afterlife
 
         public void SaveState()
         {
+            if (_activeSlot69 >= 0) SaveToSlot69(_activeSlot69);
             try
             {
-                var blob = new AfterlifeSaveBlob55
-                {
-                    ManualJudgment = ManualJudgment,
-                    NextSoulId = _nextSoulId,
-                    UnitedWithSpiritCount = UnitedWithSpiritCount,
-                    AbsorbedByDarkLordCount = AbsorbedByDarkLordCount,
-                    Rebalanced68 = true
-                };
-                blob.Souls.AddRange(_souls);
+                var blob = BuildBlob69();
                 PlayerPrefs.SetString(PrefsKey, JsonUtility.ToJson(blob));
                 PlayerPrefs.Save();
             }

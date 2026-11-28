@@ -193,6 +193,8 @@ namespace VillageLife.Settlements
         public int PastureLevel;
         /// <summary>Stage 14: day the settlement became empty (-1 = inhabited) and whether its ruins are gone for good.</summary>
         public int AbandonedDay = -1;
+        /// <summary>Stage 71 (report 152214): conscription policy (0 = Men &amp; Women, 1 = Men only, 2 = Women only, 3 = Everyone Teen+).</summary>
+        public int ConscriptionPolicy71;
         public bool Erased;
         /// <summary>Stage 30: blast radius of the meteor that erased it (0 = the ruins just overgrew); replayed on loading.</summary>
         public float MeteorBlastRadius;

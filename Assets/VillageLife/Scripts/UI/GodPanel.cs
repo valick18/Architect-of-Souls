@@ -115,13 +115,13 @@ namespace VillageLife.UI
             _host.Add(_info);
             BuildGifts30();   // Stage 30: the choice of the gift (food / wood / stone)
 
-            // tabs, with the window's ✕ just right of them
+            // tabs, with the window's × just right of them
             var tabsRow = UiToolkitRoot.Row();
             tabsRow.pickingMode = PickingMode.Ignore;
             tabsRow.style.alignItems = Align.FlexStart;
             tabsRow.style.flexShrink = 0;
             _tabsBox = Box();
-            _tabsBox.style.width = tabsTotal + 2f;   // + the border (widths include padding and border)
+            _tabsBox.style.width = tabsTotal + 18f;   // Stage 70: generous width + NoWrap so 6th tab (Buildings) never wraps onto a 2nd row
             _tabsBox.style.paddingLeft = _tabsBox.style.paddingRight = 8;
             _tabsBox.style.paddingTop = 3;
             _tabsBox.style.paddingBottom = 3;
@@ -131,7 +131,8 @@ namespace VillageLife.UI
             _tabBar = new TabBar(names, Mathf.Clamp(_tab, 0, names.Length - 1), OnTab);
             _tabBar.style.marginTop = 0;
             _tabBar.style.marginBottom = 0;
-            _tabBar.style.width = names.Length * (Tw + TGap) - TGap;
+            _tabBar.style.flexWrap = Wrap.NoWrap;
+            _tabBar.style.width = names.Length * (Tw + TGap) - TGap + 12f;
             _tabBar.style.borderBottomWidth = 0;
             var tabButtons = _tabBar.Query<Button>().ToList();
             for (int i = 0; i < tabButtons.Count; i++)
@@ -139,13 +140,15 @@ namespace VillageLife.UI
                 var b = tabButtons[i];
                 b.style.width = Tw;
                 b.style.height = Th;
+                b.style.flexShrink = 0;
+                b.style.whiteSpace = WhiteSpace.NoWrap;
                 b.style.marginRight = i < tabButtons.Count - 1 ? TGap : 0f;
                 b.style.marginBottom = 0;
                 b.style.paddingLeft = b.style.paddingRight = 4;
             }
             _tabsBox.Add(_tabBar);
             tabsRow.Add(_tabsBox);
-            var close = new Button(() => UiPanels.Hide("god")) { text = "✕" };
+            var close = new Button(() => UiPanels.Hide("god")) { text = "×" };
             close.tooltip = "Закрити (відкрити знову: «Вікна» вгорі)";
             close.style.width = 21;
             close.style.height = 19;
@@ -161,7 +164,7 @@ namespace VillageLife.UI
             close.style.borderTopLeftRadius = close.style.borderTopRightRadius = close.style.borderBottomLeftRadius = close.style.borderBottomRightRadius = 4;
             close.style.flexShrink = 0;
             tabsRow.Add(close);
-            // the row is centred over the bar without the ✕ (it sticks out on the right like before)
+            // the row is centred over the bar without the × (it sticks out on the right like before)
             tabsRow.style.marginLeft = 24;
             _host.Add(tabsRow);
 
@@ -342,7 +345,7 @@ namespace VillageLife.UI
                 gb.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == pGender) _hovered = GodPower.None; });
                 _personBar67.Add(gb);
             }
-            var pClose = new Button(() => _personBar67.style.display = DisplayStyle.None) { text = "✕" };
+            var pClose = new Button(() => _personBar67.style.display = DisplayStyle.None) { text = "×" };
             pClose.style.marginLeft = 8; pClose.style.width = 28; pClose.style.height = 28;
             _personBar67.Add(pClose);
             _host.Add(_personBar67);
@@ -381,7 +384,7 @@ namespace VillageLife.UI
                 rb.style.height = 28;
                 _meteorBar54.Add(rb);
             }
-            var mClose = new Button(() => _meteorBar54.style.display = DisplayStyle.None) { text = "✕" };
+            var mClose = new Button(() => _meteorBar54.style.display = DisplayStyle.None) { text = "×" };
             mClose.style.marginLeft = 6; mClose.style.height = 28;
             _meteorBar54.Add(mClose);
             _host.Add(_meteorBar54);
@@ -408,7 +411,7 @@ namespace VillageLife.UI
                 tb.style.height = 26;
                 _trials48.Add(tb);
             }
-            var tClose = new Button(() => _trials48.style.display = DisplayStyle.None) { text = "✕" };
+            var tClose = new Button(() => _trials48.style.display = DisplayStyle.None) { text = "×" };
             tClose.style.marginLeft = 6;
             tClose.style.height = 26;
             _trials48.Add(tClose);
@@ -507,7 +510,7 @@ namespace VillageLife.UI
                 b.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == gift) { _hovered = GodPower.None; _hoveredGiftLock67 = null; } });
                 _gifts30.Add(b);
             }
-            var close = new Button(() => _gifts30.style.display = DisplayStyle.None) { text = "✕" };
+            var close = new Button(() => _gifts30.style.display = DisplayStyle.None) { text = "×" };
             close.style.marginLeft = 4;
             close.style.width = 28; close.style.height = 28;
             _gifts30.Add(close);

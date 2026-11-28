@@ -155,8 +155,13 @@ namespace VillageLife.Villagers.AI
                 case ActionType.Drink: return 3f;
                 case ActionType.Flee: return 2.5f;
                 case ActionType.MoveOrder: return 1.6f;
-                case ActionType.Sleep: return Urgency(v.Need(NeedType.Sleep)) + (WorkShifts.IsRestTime(v, c) ? 0.85f : 0.05f);   // fix pack: shifts
-                case ActionType.Rest: return Urgency(v.Need(NeedType.Rest)) * 0.9f + 0.2f;
+                case ActionType.Sleep:
+                    // Stage 71 (report 134836): wake up promptly once morning comes and sleep is restored!
+                    if (!WorkShifts.IsRestTime(v, c) && v.Need(NeedType.Sleep) > 65f) return 0.05f;
+                    return Urgency(v.Need(NeedType.Sleep)) + (WorkShifts.IsRestTime(v, c) ? 0.85f : 0.05f);   // fix pack: shifts
+                case ActionType.Rest:
+                    if (!WorkShifts.IsRestTime(v, c) && v.Need(NeedType.Rest) > 75f) return 0.08f;
+                    return Urgency(v.Need(NeedType.Rest)) * 0.75f + 0.12f;
                 case ActionType.Socialize: return 0.7f;
                 case ActionType.Work:
                     if (v.Delivering) return 2f;
@@ -373,10 +378,10 @@ namespace VillageLife.Villagers.AI
             if (node == null && need < VillagerBrain.UrgentWater) node = c.FindWaterAnywhere(v.Position, c.Radius * 9f);
             if (node == null)
             {
-                // Stage 15: no spring or well yet: walk to the nearest lake / sea shore and drink there
-                if (need > 70f) return ch;   // Fix pack 6B: was 60
-                Vector3 shore = ShoreUtil.SnapToShore(_planet, v.Position, c.Radius * 10f, 0.6f);
-                if (_planet.IsWater(shore) || SphericalMath.ArcDistance(shore, v.Position, _planet.Radius) < 0.5f) return ch;
+                // Stage 15 + 71 (report 151054): walk right to the actual water's edge to drink, never empty air!
+                if (need > 70f) return ch;
+                Vector3 shore = ShoreUtil.SnapToShore(_planet, v.Position, c.Radius * 10f, 0.35f);
+                if (_planet.IsWater(shore) || SphericalMath.ArcDistance(shore, v.Position, _planet.Radius) < 0.3f) return ch;
                 ch.Target = shore;
                 float s0 = Urgency(need) * 2.0f;
                 if (need < 55f) s0 += (55f - need) * 0.12f;
@@ -384,7 +389,14 @@ namespace VillageLife.Villagers.AI
                 return ch;
             }
             ch.NodeId = node.Id;
-            ch.Target = Approach(node.Position, v.Position, 1.1f);
+            // Stage 71 (report 151054): if water node is a shoreline spot rather than an inland well, stand right at the water edge!
+            Vector3 drinkPos = Approach(node.Position, v.Position, 0.55f);
+            if (ShoreUtil.NearestWater(_planet, node.Position, 8f, out _, out _))
+            {
+                Vector3 edge = ShoreUtil.SnapToShore(_planet, node.Position, 8f, 0.35f);
+                if (!_planet.IsWater(edge)) drinkPos = edge;
+            }
+            ch.Target = drinkPos;
             float s = Urgency(need) * 2.0f;
             if (need < 55f) s += (55f - need) * 0.12f;
             // Fix pack 6B: far water: set off in good time (before work, before the night)
@@ -397,9 +409,12 @@ namespace VillageLife.Villagers.AI
         {
             var ch = ActionChoice.None(ActionType.Sleep, v.Position);
             float need = v.Need(NeedType.Sleep);
-            if (need > 92f) return ch;
+            bool restTime = WorkShifts.IsRestTime(v, c);
+            // Stage 71 (report 134836): don't lie down and sleep in broad daylight unless truly exhausted (< 25)
+            if (!restTime && need >= 25f) return ch;
+            if (need > 90f) return ch;
             ch.Target = c.SleepSpot(v);
-            ch.Score = Urgency(need) + (WorkShifts.IsRestTime(v, c) ? 0.55f : -0.25f);   // fix pack: the night shift sleeps by day
+            ch.Score = Urgency(need) + (restTime ? 0.55f : -0.15f);   // fix pack: the night shift sleeps by day
             return ch;
         }
 
@@ -407,8 +422,9 @@ namespace VillageLife.Villagers.AI
         {
             var ch = ActionChoice.None(ActionType.Rest, v.Position);
             float need = v.Need(NeedType.Rest);
-            if (need > 80f) return ch;
-            ch.Score = Urgency(need) * 0.9f;
+            // Stage 71 (report 134836): only sit/rest when actually tired (< 58), not idling all day
+            if (need > 58f) return ch;
+            ch.Score = Urgency(need) * 0.75f;
             // Stage 17: in the rain or at night people rest under a roof / by the fire, not out in the field
             if (c.IsRaining || c.IsNightAt(v.Position)) { ch.Target = c.SleepSpot(v); ch.Score *= 1.1f; }
             return ch;
@@ -664,6 +680,17 @@ namespace VillageLife.Villagers.AI
             return ch;
         }
 
+        /// <summary>Stage 71 (report 143756): fast check whether an open-water barrier lies between a and b, so hunters/tamers/explorers never jam against the shoreline chasing targets across the sea.</summary>
+        bool CrossesWater71(Vector3 a, Vector3 b)
+        {
+            for (int k = 1; k <= 5; k++)
+            {
+                Vector3 p = Vector3.Slerp(a.normalized, b.normalized, k / 6f).normalized;
+                if (_planet.IsWater(p)) return true;
+            }
+            return false;
+        }
+
         ActionChoice Explore(VillagerData v, IVillageContext c, SpeciesDefinition sp)
         {
             var ch = ActionChoice.None(ActionType.Explore, v.Position);
@@ -673,7 +700,9 @@ namespace VillageLife.Villagers.AI
             if (v.Profession == Profession.Explorer) s = WorkFactor(v, c, sp) * 1.3f;
             else if (v.Profession == Profession.None && v.Traits.Curiosity > 0.78f) s = 0.16f;
             else return ch;
-            ch.Target = c.ExploreTarget(v);
+            Vector3 target = c.ExploreTarget(v);
+            if (CrossesWater71(v.Position, target)) return ch;
+            ch.Target = target;
             ch.Score = s;
             return ch;
         }
@@ -696,7 +725,8 @@ namespace VillageLife.Villagers.AI
         {
             var ch = ActionChoice.None(ActionType.Celebrate, v.Position);
             if (!c.IsFestival || v.Sick) return ch;
-            ch.Target = AroundPoint(c.Camp, 3.2f + (v.Id % 4) * 0.9f, v.Id + 17);
+            float spread = Mathf.Clamp(c.Population * 0.04f, 0f, 8f);
+            ch.Target = AroundPoint(c.Camp, 3.6f + (v.Id % 6) * (0.9f + spread * 0.14f), v.Id + 17);
             ch.Score = 1.35f;
             return ch;
         }
@@ -731,8 +761,10 @@ namespace VillageLife.Villagers.AI
                 s = s0 * Mathf.Max(0.45f, need) * (0.55f + 0.55f * v.Traits.Bravery);
             else return ch;
             s *= PriorityInfo.Multiplier(c.PriorityFor(WorkCategory.Food));
-            var prey = c.NearestAnimal(v.Position, c.Radius * 6f, true, true);
-            if (prey == null) return ch;
+            // Stage 71 (report 143756): cap hunting range & reject prey across open ocean so hunters never pile up on the shore!
+            float huntRadius = Mathf.Min(75f, Mathf.Max(32f, c.Radius * 1.5f));
+            var prey = c.NearestAnimal(v.Position, huntRadius, true, true);
+            if (prey == null || CrossesWater71(v.Position, prey.Position)) return ch;
             ch.AnimalId = prey.Id;
             ch.Target = Approach(prey.Position, v.Position, HuntRange - 1f);
             ch.Score = s;
@@ -754,12 +786,14 @@ namespace VillageLife.Villagers.AI
             if (tame >= cap) return ch;
             float s0 = WorkFactor(v, c, sp);
             if (s0 <= 0f) return ch;
-            // Stage 68: HorseTamer («Коневод») specifically seeks out and tames wild horses!
+            // Stage 68 + 71: HorseTamer («Коневод») seeks reachable wild horses on the same landmass!
+            float tameRadius = Mathf.Min(80f, Mathf.Max(36f, c.Radius * 1.6f));
             AnimalData a = horseTamer && AnimalManager.Instance != null
-                ? AnimalManager.Instance.FindWildHorse68(v.Position, c.Radius * 6.5f)
+                ? AnimalManager.Instance.FindWildHorse68(v.Position, tameRadius)
                 : null;
-            if (a == null) a = c.FindTameable(v, c.Radius * 3f);
-            if (a == null) return ch;
+            if (a != null && CrossesWater71(v.Position, a.Position)) a = null;
+            if (a == null) a = c.FindTameable(v, tameRadius);
+            if (a == null || CrossesWater71(v.Position, a.Position)) return ch;
             ch.AnimalId = a.Id;
             ch.Target = Approach(a.Position, v.Position, TameGap);
             ch.Score = s0 * (horseTamer ? 1.65f : herder ? 1.2f : 0.35f) * (tame < 3 ? 1.3f : 1f);
@@ -824,7 +858,10 @@ namespace VillageLife.Villagers.AI
             if (c.IsNightAt(v.Position) && v.Need(NeedType.Sleep) < 60f) return ch;
             float s = prayer ? 0.2f + 0.15f * (1f - v.Traits.Diligence) + (stage == LifeStage.Elder ? 0.1f : 0f) : 0f;
             if (raid) s = Mathf.Max(s, stage == LifeStage.Elder ? 0.9f : 0.35f * (1f - v.Traits.Bravery));
-            ch.Target = AroundPoint(c.Camp, 2.2f + (v.Id % 4) * 0.5f, v.Id + 53);
+            float spread = Mathf.Clamp(c.Population * 0.035f, 0f, 7f);
+            ch.Target = (v.HomeBuildingId >= 0 && (v.Id & 1) == 0)
+                ? AroundPoint(c.SleepSpot(v), 1.8f + (v.Id % 3) * 0.5f, v.Id + 53)
+                : AroundPoint(c.Camp, 3.2f + (v.Id % 6) * (0.65f + spread * 0.12f), v.Id + 53);
             ch.Score = s;
             return ch;
         }
@@ -832,14 +869,16 @@ namespace VillageLife.Villagers.AI
         ActionChoice Wander(VillagerData v, IVillageContext c)
         {
             var ch = ActionChoice.None(ActionType.Wander, v.Position);
-            float range = c.Radius * (0.5f + v.Traits.Curiosity * 0.9f);
+            float range = c.Radius * (0.45f + v.Traits.Curiosity * 0.55f);
             bool brave = v.Traits.Bravery > 0.7f;
             for (int i = 0; i < 6; i++)
             {
+                // Stage 71 (report 134625): spread daytime strolls across the whole settlement instead of clumping at the central plaza
                 Vector3 d = SphericalMath.RandomNearby(c.Camp, range / _planet.Radius, _rng);
                 if (_planet.IsWater(d) || (!brave && c.DangerAt(d) > 0f)) continue;
+                if (SphericalMath.ArcDistance(d, c.Camp, _planet.Radius) < 4.5f) continue;
                 ch.Target = d;
-                ch.Score = (0.1f + 0.15f * v.Traits.Curiosity) * (c.IsNightAt(v.Position) ? 0.35f : 1f);
+                ch.Score = (0.16f + 0.18f * v.Traits.Curiosity) * (c.IsNightAt(v.Position) ? 0.3f : 1f);
                 return ch;
             }
             return ch;

@@ -20,8 +20,8 @@ namespace VillageLife.Graphics
             JUpperLegR = 16, JLowerLegR = 17, JFootR = 18,
             JointCount = 19;
 
-        /// <summary>Eyelid rotation about X (degrees): open, closed.</summary>
-        public const float LidOpen = 2f, LidClosed = 64f;
+        /// <summary>Eyelid rotation about X (degrees): open (bright alert eyes), closed.</summary>
+        public const float LidOpen = -16f, LidClosed = 62f;
 
         public Transform Root;
         public readonly Transform[] Joints = new Transform[JointCount];
@@ -91,14 +91,15 @@ namespace VillageLife.Graphics
             public bool LongSleeves, Boots, Hat, Scarf, Apron, Shawl, Vest, Mantle, RopeBelt;
         }
 
-        const float SkinSmooth = 0.35f, FabricSmooth = 0.08f, LeatherSmooth = 0.22f, EyeSmooth = 0.8f;
+        // Stage 72: crisper stylized-realistic shading for all villagers (livelier eyes, warmer skin, richer fabric & leather sheen)
+        const float SkinSmooth = 0.42f, FabricSmooth = 0.14f, LeatherSmooth = 0.34f, EyeSmooth = 0.92f;
         /// <summary>Smooth-shading weld distance and crease angle (faces meeting at more than this stay hard).</summary>
-        const float Weld = 0.0004f, Crease = 76f;
+        const float Weld = 0.0004f, Crease = 78f;
 
         static readonly Color[] Accents =
         {
-            new Color(0.62f, 0.20f, 0.18f), new Color(0.22f, 0.29f, 0.50f), new Color(0.78f, 0.60f, 0.25f),
-            new Color(0.36f, 0.46f, 0.25f), new Color(0.46f, 0.26f, 0.42f), new Color(0.86f, 0.82f, 0.70f)
+            new Color(0.76f, 0.22f, 0.20f), new Color(0.22f, 0.36f, 0.64f), new Color(0.88f, 0.68f, 0.24f),
+            new Color(0.28f, 0.56f, 0.32f), new Color(0.58f, 0.26f, 0.54f), new Color(0.92f, 0.87f, 0.74f)
         };
         static readonly Color[] EyeColors =
         {
@@ -333,20 +334,21 @@ namespace VillageLife.Graphics
                 c.Skin = Color.Lerp(a.Skin, new Color(grey * 1.02f, grey * 0.97f, grey * 0.94f), 0.22f);
             }
             c.Hair = hair;
-            c.HairHi = Color.Lerp(hair, new Color(1f, 0.94f, 0.82f), 0.12f);
-            c.Brow = Color.Lerp(hair, Color.black, 0.2f);
-            c.Clothes = a.Clothes;
-            c.ClothesDark = Color.Lerp(a.Clothes, Color.black, 0.2f);
-            c.Linen = new Color(0.88f, 0.84f, 0.74f);
+            c.HairHi = Color.Lerp(hair, new Color(1f, 0.95f, 0.84f), 0.24f);   // Stage 72: richer hair sheen highlight
+            c.Brow = Color.Lerp(hair, Color.black, 0.22f);
+            // Stage 72: slightly richer, cleaner garment saturation & embroidered trim contrast so villagers pop crisply against terrain!
+            c.Clothes = Color.Lerp(a.Clothes, Accents[Hash(c.Id, 2) % Accents.Length], 0.16f);
+            c.ClothesDark = Color.Lerp(c.Clothes, Color.black, 0.24f);
+            c.Linen = new Color(0.92f, 0.88f, 0.78f);
             c.Accent = Accents[Hash(c.Id, 3) % Accents.Length];
-            c.Trim = Hash(c.Id, 4) % 2 == 0 ? Color.Lerp(a.Clothes, c.Linen, 0.55f) : Color.Lerp(c.Accent, a.Clothes, 0.25f);
+            c.Trim = Hash(c.Id, 4) % 2 == 0 ? Color.Lerp(c.Clothes, c.Linen, 0.62f) : Color.Lerp(c.Accent, c.Linen, 0.28f);
             c.Pants = a.Pants;
-            c.PantsDark = Color.Lerp(a.Pants, Color.black, 0.2f);
-            float lb = 0.85f + Hash01(c.Id, 5) * 0.3f;
-            c.Leather = new Color(0.38f * lb, 0.25f * lb, 0.15f * lb);
-            c.LeatherDark = new Color(0.24f, 0.155f, 0.095f);
-            c.Sole = new Color(0.15f, 0.10f, 0.07f);
-            c.Metal = new Color(0.72f, 0.64f, 0.42f);
+            c.PantsDark = Color.Lerp(a.Pants, Color.black, 0.24f);
+            float lb = 0.88f + Hash01(c.Id, 5) * 0.28f;
+            c.Leather = new Color(0.42f * lb, 0.27f * lb, 0.16f * lb);
+            c.LeatherDark = new Color(0.24f, 0.15f, 0.09f);
+            c.Sole = new Color(0.14f, 0.09f, 0.06f);
+            c.Metal = new Color(0.86f, 0.72f, 0.34f);   // brighter warm brass buckles & clasps
             c.Lip = Color.Lerp(a.Skin, new Color(0.70f, 0.30f, 0.30f), c.Female ? 0.5f : 0.33f);
             c.Blush = Color.Lerp(a.Skin, new Color(0.96f, 0.50f, 0.50f), c.Female || c.Child ? 0.28f : 0.15f);
             c.Stocking = Color.Lerp(a.Pants, c.Linen, 0.35f);
@@ -388,19 +390,19 @@ namespace VillageLife.Graphics
             if (c.Female)
             {
                 int f = ov % 5;
-                c.Apron = f == 0 || f == 2 || (c.Child && ov % 2 == 0);
+                c.Apron = f == 0 || f == 2 || f == 3 || (c.Child && ov % 2 == 0);
                 c.Scarf = !c.Child && (f == 2 || f == 4 || (c.Elder && ov % 3 == 0));
-                c.Shawl = !c.Child && (f == 1 || (c.Elder && ov % 2 == 0));
+                c.Shawl = !c.Child && (f == 1 || f == 3 || (c.Elder && ov % 2 == 0));
                 c.LongSleeves = !c.Child;
             }
             else
             {
                 int m = ov % 6;
-                c.Vest = !c.Child && (m == 1 || m == 4);
-                c.Mantle = c.Grown && (m == 2 || (c.Elder && ov % 4 == 1));
-                c.RopeBelt = m == 3 || m == 4 || c.Child;
-                c.LongSleeves = !c.Child && (Hash(c.Id, 14) % 2 == 0 || c.Elder);
-                c.Boots = !c.Child && Hash(c.Id, 15) % 3 != 0;
+                c.Vest = !c.Child && (m == 0 || m == 1 || m == 4);
+                c.Mantle = c.Grown && (m == 2 || m == 5 || (c.Elder && ov % 3 == 1));
+                c.RopeBelt = m == 3 || c.Child;
+                c.LongSleeves = !c.Child && (Hash(c.Id, 14) % 3 != 0 || c.Elder);
+                c.Boots = !c.Child;
             }
             c.Hat = c.Grown && !c.Scarf && outdoorWorker && Hash(c.Id, 16) % 2 == 0 && c.Hair_ != HairKind.Bun;
 
@@ -780,40 +782,41 @@ namespace VillageLife.Graphics
                 b.ResetTransform();
             }
 
-            // nose
+            // nose (clean, sculpted stylized bridge + soft rounded tip, no protruding side-balls)
             float eyeY = C.y - 0.006f * hs;
-            float ns = (c.Female ? 0.9f : 1.05f) * (0.9f + 0.25f * Hash01(c.Id, 31)) * hs * (c.Child ? 0.8f : 1f);
-            Vector3 n0 = FacePoint(c, 0f, eyeY - 0.004f * hs) + new Vector3(0f, 0f, -0.004f);
-            Vector3 n1 = FacePoint(c, 0f, eyeY - 0.036f * hs) + new Vector3(0f, 0f, 0.011f * ns);
-            b.Capsule(n0, n1, 0.0095f * ns, 0.012f * ns, 7, 2, skin);
-            b.Ellipsoid(FacePoint(c, 0f, eyeY - 0.044f * hs) + new Vector3(0f, 0f, 0.012f * ns), new Vector3(0.0145f, 0.012f, 0.012f) * ns, 5, 8, skin);
-            for (int s = -1; s <= 1; s += 2)
-                b.Ellipsoid(FacePoint(c, s * 0.0125f * hs, eyeY - 0.049f * hs) + new Vector3(0f, 0f, 0.003f * ns), new Vector3(0.0095f, 0.008f, 0.009f) * ns, 4, 6, skin);
+            float ns = (c.Female ? 0.86f : 0.96f) * (0.92f + 0.16f * Hash01(c.Id, 31)) * hs * (c.Child ? 0.78f : 1f);
+            Vector3 n0 = FacePoint(c, 0f, eyeY - 0.008f * hs) + new Vector3(0f, 0f, -0.005f);
+            Vector3 n1 = FacePoint(c, 0f, eyeY - 0.031f * hs) + new Vector3(0f, 0f, 0.0075f * ns);
+            b.Capsule(n0, n1, 0.0065f * ns, 0.0088f * ns, 8, 2, skin);
+            b.Ellipsoid(FacePoint(c, 0f, eyeY - 0.034f * hs) + new Vector3(0f, 0f, 0.0085f * ns), new Vector3(0.0102f, 0.0082f, 0.0088f) * ns, 6, 10, skin);
 
-            // cheeks (subtle blush patches aligned to the surface)
-            for (int s = -1; s <= 1; s += 2)
+            // cheeks (subtle flush only on women & children, sitting flat against the cheek)
+            if (c.Female || c.Child)
             {
-                Vector3 cp = FacePoint(c, s * 0.058f * hs, eyeY - 0.034f * hs);
-                Vector3 nrm = (cp - C).normalized;
-                b.SetTRS(cp - nrm * 0.0035f * hs, Quaternion.LookRotation(nrm, Vector3.up), Vector3.one);
-                b.Ellipsoid(Vector3.zero, new Vector3(0.021f, 0.013f, 0.0065f) * hs, 3, 7, blush);
-                b.ResetTransform();
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Vector3 cp = FacePoint(c, s * 0.056f * hs, eyeY - 0.033f * hs);
+                    Vector3 nrm = (cp - C).normalized;
+                    b.SetTRS(cp - nrm * 0.0044f * hs, Quaternion.LookRotation(nrm, Vector3.up), Vector3.one);
+                    b.Ellipsoid(Vector3.zero, new Vector3(0.017f, 0.010f, 0.0032f) * hs, 4, 10, blush);
+                    b.ResetTransform();
+                }
             }
 
-            // eyes: sclera, iris, pupil, catch-light
-            float er = (c.Child ? 0.0235f : 0.021f) * hs;
+            // eyes: smoother sclera, larger expressive iris, pupil, bright catch-light
+            float er = (c.Child ? 0.023f : 0.0205f) * hs;
             float ex = (c.Child ? 0.04f : 0.041f) * hs;
             Vector3 sp = FacePoint(c, ex, eyeY);
-            float ey = sp.y, ez = sp.z - er * 0.55f;
-            int white = b.Col(new Color(0.95f, 0.94f, 0.91f), EyeSmooth), iris = b.Col(c.Iris, EyeSmooth);
-            int pupil = b.Col(new Color(0.03f, 0.025f, 0.025f), 0.85f), glint = b.Col(Color.white, 0.9f, 0.35f);
+            float ey = sp.y, ez = sp.z - er * 0.62f;
+            int white = b.Col(new Color(0.96f, 0.95f, 0.93f), EyeSmooth), iris = b.Col(c.Iris, EyeSmooth);
+            int pupil = b.Col(new Color(0.03f, 0.025f, 0.025f), 0.90f), glint = b.Col(Color.white, 0.95f, 0.35f);
             for (int s = -1; s <= 1; s += 2)
             {
                 Vector3 ec = new Vector3(s * ex, ey, ez);
-                b.Ellipsoid(ec, new Vector3(er, er, er), 5, 9, white);
-                b.Ellipsoid(ec + new Vector3(0f, 0f, er * 0.9f), new Vector3(er * 0.56f, er * 0.6f, er * 0.22f), 3, 9, iris);
-                b.Ellipsoid(ec + new Vector3(0f, 0f, er * 0.99f), new Vector3(er * 0.27f, er * 0.29f, er * 0.16f), 2, 8, pupil);
-                b.Octa(ec + new Vector3(er * 0.22f, er * 0.3f, er * 1.12f), er * 0.11f, glint);
+                b.Ellipsoid(ec, new Vector3(er, er, er), 6, 12, white);
+                b.Ellipsoid(ec + new Vector3(0f, 0f, er * 0.90f), new Vector3(er * 0.60f, er * 0.63f, er * 0.20f), 4, 12, iris);
+                b.Ellipsoid(ec + new Vector3(0f, 0f, er * 0.99f), new Vector3(er * 0.28f, er * 0.30f, er * 0.14f), 3, 10, pupil);
+                b.Octa(ec + new Vector3(er * 0.22f, er * 0.28f, er * 1.11f), er * 0.12f, glint);
             }
 
             // eyebrows
@@ -851,25 +854,25 @@ namespace VillageLife.Graphics
             BuildHair(b, r, c);
             Put(r, b.BuildSmooth("Head", Weld, Crease), "HeadMesh", head);
 
-            // eyelids (one mesh, both lids pivot on the shared eye axis)
+            // eyelids (one mesh, both lids pivot on the shared eye axis — sleeker & higher so eyes look bright and alert)
             r.Eyelids = Node("Eyelids", head, new Vector3(0f, ey, ez));
             {
                 var lb = new MeshBuilder();
-                int lid = lb.Col(Color.Lerp(c.Skin, Color.black, 0.07f), SkinSmooth), lash = lb.Col(Color.Lerp(c.Brow, Color.black, 0.35f), 0.3f);
-                float lr = er * 1.2f, edge = Mathf.Cos(1.03f);
+                int lid = lb.Col(Color.Lerp(c.Skin, Color.black, 0.04f), SkinSmooth), lash = lb.Col(Color.Lerp(c.Brow, Color.black, 0.30f), 0.32f);
+                float lr = er * 1.11f, edge = Mathf.Cos(0.94f);
                 for (int s = -1; s <= 1; s += 2)
-                    lb.SphereSection(new Vector3(s * ex, 0f, 0f), new Vector3(lr, lr, lr), 4, 10, 0f, 1.2f, 0f, Mathf.PI * 2f, lid, null, d => d.y < edge ? lash : lid);
+                    lb.SphereSection(new Vector3(s * ex, 0f, 0f), new Vector3(lr, lr, lr), 5, 12, 0f, 1.06f, 0f, Mathf.PI * 2f, lid, null, d => d.y < edge ? lash : lid);
                 Put(r, lb.BuildSmooth("Eyelids", Weld, Crease), "EyelidsMesh", r.Eyelids, false);
             }
             r.Eyelids.localRotation = Quaternion.Euler(CharacterRig.LidOpen, 0f, 0f);
 
-            // mouth: three expressions swapped by the view; Y scale opens it
-            float my = C.y - 0.071f * hs;
-            r.Mouth = Node("Mouth", head, FacePoint(c, 0f, my) + new Vector3(0f, 0f, 0.0015f));
-            float mw = (c.Child ? 0.018f : c.Female ? 0.021f : 0.022f) * hs;
-            var frown = MouthMesh(c, mw, -0.0062f * hs);
-            var neutral = MouthMesh(c, mw, 0.0012f * hs);
-            var smile = MouthMesh(c, mw, 0.0075f * hs);
+            // mouth: clean, natural curved lips (no dark hole under the nose)
+            float my = C.y - 0.074f * hs;
+            r.Mouth = Node("Mouth", head, FacePoint(c, 0f, my) + new Vector3(0f, 0f, 0.0008f));
+            float mw = (c.Child ? 0.022f : c.Female ? 0.025f : 0.026f) * hs;
+            var frown = MouthMesh(c, mw, -0.0055f * hs);
+            var neutral = MouthMesh(c, mw, 0.0022f * hs);
+            var smile = MouthMesh(c, mw, 0.0078f * hs);
             r.OwnedMeshes.Add(frown.Mesh);
             r.OwnedMeshes.Add(smile.Mesh);
             r.MouthMeshes[0] = frown.Mesh;
@@ -883,13 +886,15 @@ namespace VillageLife.Graphics
         static AssetMesh MouthMesh(Ctx c, float w, float curve)
         {
             var b = new MeshBuilder();
-            int lip = b.Col(c.Lip, 0.45f), inner = b.Col(new Color(0.27f, 0.08f, 0.08f), 0.3f);
-            float h = (c.Female ? 0.0052f : 0.0045f) * c.HeadS, dz = 0.0055f * c.HeadS, wrap = 0.012f * c.HeadS;
-            b.Ellipsoid(Vector3.zero, Vector3.one, 4, 12, lip, d => new Vector3(d.x * w, d.y * h + curve * d.x * d.x, d.z * dz - wrap * d.x * d.x));
-            b.Ellipsoid(Vector3.zero, Vector3.one, 3, 10, inner, d =>
+            Color naturalLip = Color.Lerp(c.Skin, c.Lip, c.Female ? 0.78f : 0.45f);
+            int lip = b.Col(naturalLip, 0.38f);
+            int parting = b.Col(Color.Lerp(naturalLip, new Color(0.38f, 0.16f, 0.14f), 0.55f), 0.25f);
+            float h = (c.Female ? 0.0044f : 0.0034f) * c.HeadS, dz = 0.0036f * c.HeadS, wrap = 0.014f * c.HeadS;
+            b.Ellipsoid(Vector3.zero, Vector3.one, 4, 14, lip, d => new Vector3(d.x * w, d.y * h + curve * d.x * d.x, d.z * dz - wrap * d.x * d.x));
+            b.Ellipsoid(Vector3.zero, Vector3.one, 2, 12, parting, d =>
             {
-                float u = d.x * 0.86f;
-                return new Vector3(u * w, d.y * h * 0.4f + curve * u * u, d.z * dz * 1.08f - wrap * u * u + 0.0004f);
+                float u = d.x * 0.88f;
+                return new Vector3(u * w, d.y * h * 0.22f + curve * u * u, d.z * dz * 1.03f - wrap * u * u + 0.0002f);
             });
             return b.BuildSmooth("Mouth", Weld, Crease);
         }
@@ -917,7 +922,7 @@ namespace VillageLife.Graphics
                         }, 0.02f);
                         break;
                     case HairKind.Cropped:
-                        Shell(b, c, hair, -1, 1.05f, 9, 20, Hairline(0.92f, 1.42f, 1.95f, c.Female ? 0f : 0.22f), 0.015f);
+                        Shell(b, c, hair, -1, 1.032f, 9, 20, Hairline(0.92f, 1.42f, 1.95f, c.Female ? 0f : 0.22f), 0.012f);
                         break;
                     case HairKind.SidePart:
                     {
@@ -1499,11 +1504,11 @@ namespace VillageLife.Graphics
             r.Wrench46.SetActive(false);
             r.ModernTool46.SetActive(false);
 
-            // Stage 68 (report 230204): era night-lighting props in left hand (Torch -> Oil Lamp -> Electric Flashlight)
-            Vector3 gripL = new Vector3(0.004f, -0.065f, 0.01f) * hk;
-            r.NightTorch68 = TorchProp68().Spawn("NightTorch68", handL, gripL, Quaternion.Euler(22f, 0f, 0f), Vector3.one);
-            r.NightLamp68 = LampProp68().Spawn("NightLamp68", handL, gripL, Quaternion.identity, Vector3.one);
-            r.NightFlashlight68 = FlashlightProp68().Spawn("NightFlashlight68", handL, gripL, Quaternion.Euler(14f, 0f, 0f), Vector3.one);
+            // Stage 68 + 69: era night-lighting props in raised left hand (-90 deg X arm pose -> +90 deg X prop = upright/forward in world space!)
+            Vector3 gripL = new Vector3(0.0f, -0.055f, 0.015f) * hk;
+            r.NightTorch68 = TorchProp68().Spawn("NightTorch68", handL, gripL, Quaternion.Euler(80f, 0f, 0f), Vector3.one);
+            r.NightLamp68 = LampProp68().Spawn("NightLamp68", handL, gripL, Quaternion.Euler(90f, 0f, 0f), Vector3.one);
+            r.NightFlashlight68 = FlashlightProp68().Spawn("NightFlashlight68", handL, gripL, Quaternion.Euler(90f, 0f, 0f), Vector3.one);
             r.NightTorch68.SetActive(false);
             r.NightLamp68.SetActive(false);
             r.NightFlashlight68.SetActive(false);

@@ -37,6 +37,8 @@ namespace VillageLife.World
     public sealed partial class WildNature : MonoBehaviour
     {
         public static WildNature Instance { get; private set; }
+        /// <summary>Stage 71 (report 155148): when the planet is melted into lava &amp; ash, all wild vegetation vanishes.</summary>
+        public bool PlanetAsh71;
 
         const int N = 24;
         // Stage 31 (bug report «світ не деталізований, немає дерев», a screenshot from the region view, camera 433 units up):
@@ -53,9 +55,9 @@ namespace VillageLife.World
         // forests (about one tree in seven) is drawn out to the horizon from any height, so the whole planet looks grown.
         const float OrbitDist = 3200f, EvictDist = 3600f;
         const int BigCandidates = 105, SmallCandidates = 46, MaxCached = 4200;
-        const double GenBudgetMs = 2.5;
+        const double GenBudgetMs = 3.8; // Stage 74 (report 140858): smooth camera rotation with zero frame hitches!
 
-        sealed class Proto { public AssetMesh[] Parts; public bool Small, Tree, Foliage; }
+        sealed class Proto { public AssetMesh[] Parts; public bool Small, Tree, Foliage, Flower; }
         struct Inst { public int Proto; public Matrix4x4 M, MFar; public float Rank; }   // Stage 31: MFar = the enlarged far tree
         sealed class Cell { public Inst[] Items; public Bounds Bounds; public bool HasBounds, Dirty, Approx36; public int Band, LastSeen; }
         bool _approx36;
@@ -156,6 +158,12 @@ namespace VillageLife.World
             return _protos.Count - 1;
         }
 
+        int AddFlowerProto71(params AssetMesh[] parts)
+        {
+            _protos.Add(new Proto { Parts = parts, Small = true, Tree = false, Foliage = true, Flower = true });
+            return _protos.Count - 1;
+        }
+
         static AssetMesh Cluster(string name, int seed, Action<MeshBuilder, System.Random> add, int count)
         {
             var b = new MeshBuilder();
@@ -187,7 +195,7 @@ namespace VillageLife.World
             {
                 _grass[v] = AddProto(true, false, true, Cluster("WildGrass" + v, v, (b, r) => AssetLibrary.AddGrassTuft(b, r, false), 4));
                 _dryGrass[v] = AddProto(true, false, true, Cluster("WildDryGrass" + v, v, (b, r) => AssetLibrary.AddGrassTuft(b, r, true), 3));
-                _flower[v] = AddProto(true, false, true, Cluster("WildFlowers" + v, v, (b, r) => AssetLibrary.AddFlower(b, r), 3));
+                _flower[v] = AddFlowerProto71(Cluster("WildFlowers" + v, v, (b, r) => AssetLibrary.AddFlower(b, r), 3));
             }
             _pebbles[0] = AddProto(true, false, false, Cluster("WildPebbles", 0, (b, r) => AssetLibrary.AddPebbles(b, r, false), 2));
             _pebbles[1] = AddProto(true, false, false, Cluster("WildSandPebbles", 1, (b, r) => AssetLibrary.AddPebbles(b, r, true), 2));
@@ -212,7 +220,41 @@ namespace VillageLife.World
             _zones.Clear();
             if (_settlements == null) return;
             foreach (var s in _settlements.Settlements)
-                if (s != null) _zones.Add(new Zone { Dir = s.Center.normalized, Radius = s.Radius * 3f + 6f });   // WorldDecorator's area (erased ones keep their nature)
+            {
+                if (s == null) continue;
+                // Stage 69: Keep surrounding wild forest & plants intact when founding a settlement!
+                // Only clear the immediate campfire clearing (8.5u) and each actual building's footprint.
+                _zones.Add(new Zone { Dir = s.Center.normalized, Radius = 8.5f });
+                if (s.Buildings != null)
+                {
+                    for (int bi = 0; bi < s.Buildings.Count; bi++)
+                    {
+                        var b = s.Buildings[bi];
+                        if (b == null || b.Burned) continue;
+                        float r = VillageLife.Buildings.BuildingCatalog.Footprint(b.Type) + 1.6f;
+                        _zones.Add(new Zone { Dir = b.Position.normalized, Radius = r });
+                    }
+                }
+                // Stage 70 (report 121217): clear wild trees & plants inside cemeteries (main, extra & inherited)
+                if (s.HasCemetery)
+                {
+                    float cr = Mathf.Max(6.2f, s.CemeteryRadius) + 2.0f;
+                    _zones.Add(new Zone { Dir = s.Cemetery.normalized, Radius = cr });
+                }
+                if (s.MoreCemeteries != null)
+                {
+                    for (int ci = 0; ci < s.MoreCemeteries.Count; ci++)
+                        _zones.Add(new Zone { Dir = s.MoreCemeteries[ci].normalized, Radius = 8.2f });
+                }
+                if (s.InheritedYards != null)
+                {
+                    for (int ci = 0; ci < s.InheritedYards.Count; ci++)
+                    {
+                        var iy = s.InheritedYards[ci];
+                        if (iy != null) _zones.Add(new Zone { Dir = iy.Center.normalized, Radius = Mathf.Max(6.2f, iy.Radius) + 2.0f });
+                    }
+                }
+            }
         }
 
         bool Excluded(Vector3 d, float R)
@@ -269,6 +311,7 @@ namespace VillageLife.World
         int PickBig(TerrainSample s, Vector3 d, double roll, int v, PlanetData data)
         {
             float forest = Mathf.Clamp01((s.Moisture - 0.45f) / 0.2f);   // smooth edge between meadow and forest
+            if (s.Elevation < 0.45f || data.IsWaterRaw(d)) return -1;   // Stage 73 (report 222625): never spawn trees/rocks/bushes on shoreline water!
             switch (s.Biome)
             {
                 case Biome.Forest:
@@ -289,13 +332,13 @@ namespace VillageLife.World
                     return -1;
                 }
                 case Biome.Tundra:
-                    if (roll < 0.18) return _pineSnow[v];
+                    if (roll < 0.18) return _pine[v]; // Stage 73 (report 183011): green spruce in warm seasons, snowy ONLY in Winter!
                     return roll < 0.25 ? _rock[v] : -1;
                 case Biome.Mountain:
                 {
                     float e01 = s.Elevation / Mathf.Max(1f, data.Settings.LandHeight);
                     if (roll < 0.16) return _rock[v];
-                    return roll < 0.16 + 0.22 * Mathf.Clamp01(1.45f - e01 * 1.6f) ? _pineSnow[v] : -1;
+                    return roll < 0.16 + 0.22 * Mathf.Clamp01(1.45f - e01 * 1.6f) ? _pine[v] : -1;
                 }
                 case Biome.Snow: return roll < 0.04 ? _rock[v] : -1;
                 case Biome.Desert:
@@ -309,6 +352,7 @@ namespace VillageLife.World
         int PickSmall(TerrainSample s, double roll, int v)
         {
             int g = v % 3;
+            if (s.Elevation < 0.45f) return -1;   // Stage 73 (report 222625): never spawn grass/flowers on water!
             switch (s.Biome)
             {
                 case Biome.Forest:
@@ -370,7 +414,7 @@ namespace VillageLife.World
         {
             if (s == null) return;
             _knownRadius[s.Id] = s.Radius;
-            InvalidateAround(s.Center, s.Radius * 3f + 10f);
+            InvalidateAround(s.Center, 14f);
         }
 
         public void InvalidateAll()
@@ -420,9 +464,10 @@ namespace VillageLife.World
             foreach (var s in _settlements.Settlements)
             {
                 if (s == null) continue;
-                if (_knownRadius.TryGetValue(s.Id, out var r) && Mathf.Abs(r - s.Radius) < 1f) continue;
-                _knownRadius[s.Id] = s.Radius;
-                InvalidateAround(s.Center, s.Radius * 3f + 10f);
+                float sig = s.Radius + (s.Buildings != null ? s.Buildings.Count * 1000f : 0f);
+                if (_knownRadius.TryGetValue(s.Id, out var r) && Mathf.Abs(r - sig) < 0.5f) continue;
+                _knownRadius[s.Id] = sig;
+                InvalidateAround(s.Center, Mathf.Max(16f, s.Radius + 10f));
             }
         }
 
@@ -432,6 +477,7 @@ namespace VillageLife.World
         {
             using var perf = new VillageLife.Core.PerfScope(VillageLife.Core.PerfProbe.Nature);
             if (_planet == null || _planet.Data == null || _camera == null || _camera.Cam == null) return;
+            if (PlanetAsh71) { DrawnInstances = 0; TickForestFires71(); return; }
             _frame++;
             var cam = _camera.Cam;
             Vector3 camPos = cam.transform.position, c = _planet.Center;
@@ -465,21 +511,45 @@ namespace VillageLife.World
             }
             GenerateQueued();
             Draw();
+            TickForestFires71();
             if (_frame % 120 == 0) Evict(camPos);
         }
 
         void AddToBatches(Cell cell, int level, float dist = 0f)
         {
             var items = cell.Items;
+            var season = VillageLife.Core.GameRoot.Instance != null && VillageLife.Core.GameRoot.Instance.Clock != null
+                ? VillageLife.Core.GameRoot.Instance.Clock.State.Season
+                : VillageLife.Core.Season.Summer;
             for (int i = 0; i < items.Length; i++)
             {
-                var p = _protos[items[i].Proto];
+                int protoIdx = items[i].Proto;
+                // Stage 73 (report 183011): dynamically swap green spruce <-> snowy spruce based on Winter season!
+                if (season == VillageLife.Core.Season.Winter)
+                {
+                    for (int v = 0; v < 4; v++)
+                        if (protoIdx == _pine[v]) { protoIdx = _pineSnow[v]; break; }
+                }
+                else
+                {
+                    for (int v = 0; v < 4; v++)
+                        if (protoIdx == _pineSnow[v]) { protoIdx = _pine[v]; break; }
+                }
+                var p = _protos[protoIdx];
                 if (p.Small && level > 0) continue;
+                // Stage 71 (report 145839): flowers vanish in Winter and bloom more abundantly in Spring!
+                if (p.Flower)
+                {
+                    if (season == VillageLife.Core.Season.Winter) continue;
+                    if (season != VillageLife.Core.Season.Spring && items[i].Rank > 0.58f) continue;
+                }
                 bool shadows = level == 0 && !p.Small;
                 Matrix4x4 m = items[i].M;
+                if (p.Flower && season == VillageLife.Core.Season.Spring)
+                    m = m * Matrix4x4.Scale(Vector3.one * 1.32f);
                 for (int part = 0; part < p.Parts.Length; part++)
                 {
-                    long key = ((((long)items[i].Proto * 4 + part) * 8 + cell.Band) << 1) | (shadows ? 1L : 0L);
+                    long key = ((((long)protoIdx * 4 + part) * 8 + cell.Band) << 1) | (shadows ? 1L : 0L);
                     if (!_batches.TryGetValue(key, out var list)) { list = new List<Matrix4x4>(256); _batches[key] = list; }
                     list.Add(m);
                 }
@@ -491,7 +561,7 @@ namespace VillageLife.World
         {
             if (_queue.Count == 0) return;
             _queue.Sort((a, b) => a.Key.CompareTo(b.Key));
-            double budget = _queue.Count > 60 && Time.unscaledDeltaTime < 1f / 50f ? 5.0 : GenBudgetMs;
+            double budget = _queue.Count > 30 && Time.unscaledDeltaTime < 1f / 40f ? 14.0 : GenBudgetMs;
             _watch.Restart();
             for (int i = 0; i < _queue.Count; i++)
             {

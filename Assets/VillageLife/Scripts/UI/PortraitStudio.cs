@@ -195,6 +195,7 @@ namespace VillageLife.UI
             shot.Used = Time.unscaledTime;
 
             if (rig != null) rig.DestroyMeshes();
+            model.SetActive(false);
             Destroy(model);
         }
 

@@ -124,6 +124,48 @@ namespace VillageLife.Settlements
                 EnsureFuneralLists(s);
                 yards += MeteorWipeYards29(rt, dir, radius, out int lostGraves);
                 graves += lostGraves;
+                // Stage 71 (report 154804): vaporize ALL unburied corpses & skeletons inside the meteor blast radius!
+                if (s.Corpses != null)
+                {
+                    bool wipedCorpse = false;
+                    for (int ci = s.Corpses.Count - 1; ci >= 0; ci--)
+                    {
+                        var cr = s.Corpses[ci];
+                        if (cr == null || SphericalMath.ArcDistance(cr.Position, dir, rp) > radius + 2.5f) continue;
+                        s.Corpses.RemoveAt(ci);
+                        wipedCorpse = true;
+                    }
+                    if (wipedCorpse)
+                    {
+                        foreach (var cv in FindObjectsByType<VillageLife.Villagers.CorpseView>(FindObjectsSortMode.None))
+                            if (cv != null && cv.Record != null && SphericalMath.ArcDistance(cv.Record.Position, dir, rp) <= radius + 2.5f)
+                                Destroy(cv.gameObject);
+                    }
+                }
+                // Stage 71 (report 154937): destroy planted tree groves (Groves40) inside the meteor blast radius!
+                if (s.Groves40 != null)
+                {
+                    for (int gi = s.Groves40.Count - 1; gi >= 0; gi--)
+                    {
+                        var gr = s.Groves40[gi];
+                        if (gr == null || SphericalMath.ArcDistance(gr.Center, dir, rp) > radius + GroveRadius40) continue;
+                        s.Groves40.RemoveAt(gi);
+                        if (_roots.TryGetValue(s.Id, out var gRoot) && gRoot != null)
+                        {
+                            for (int chIdx = gRoot.transform.childCount - 1; chIdx >= 0; chIdx--)
+                            {
+                                var ch = gRoot.transform.GetChild(chIdx);
+                                if (ch != null && ch.name.Contains("Grove") && Vector3.Angle((ch.position - _planet.Center).normalized, gr.Center.normalized) * Mathf.Deg2Rad * rp <= GroveRadius40 + 4f)
+                                    Destroy(ch.gameObject);
+                            }
+                        }
+                        trees++;
+                    }
+                }
+                // Stage 71 (report 154937): rebuild/remove water stilt platforms & bridges after buildings are destroyed!
+                if (s.OnWater && SphericalMath.ArcDistance(s.Center, dir, rp) <= radius + WaterDeckRadius)
+                    s.OnWater = false;
+                BuildWalkways(s);
                 // Stage 54: destroy memorial statues inside the meteor blast radius too!
                 if (s.Statues != null)
                 {
@@ -168,6 +210,18 @@ namespace VillageLife.Settlements
                 }
                 // Stage 54: clean up any dead villager references so population count updates immediately (even while paused)
                 rt.Residents.RemoveAll(rv => rv == null || !rv.Alive);
+                // Stage 71 (reports 154727, 154856): if NO living people AND NO buildings remain (including abandoned settlements!), erase the settlement & its label completely!
+                if (rt.Population == 0 && s.Buildings.Count == 0 && !s.Erased)
+                {
+                    s.Erased = true;
+                    s.ExtinctReported = true;
+                    Walkways.RemoveOwner(s.Id);
+                    if (_roots.TryGetValue(s.Id, out var erRoot) && erRoot != null) { Destroy(erRoot); _roots.Remove(s.Id); }
+                    if (_deckViews.TryGetValue(s.Id, out var erDeck) && erDeck != null) { Destroy(erDeck); _deckViews.Remove(s.Id); }
+                    if (_plazaViews.TryGetValue(s.Id, out var erPlaza) && erPlaza != null) { Destroy(erPlaza); _plazaViews.Remove(s.Id); }
+                    if (_marketViews34.TryGetValue(s.Id, out var erMkt) && erMkt != null) { Destroy(erMkt); _marketViews34.Remove(s.Id); }
+                    Notifications.Post("Поселення «" + s.Name + "» повністю стерте з лиця землі!", dir);
+                }
                 _roadsDirty = true;
             }
 

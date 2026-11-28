@@ -760,5 +760,47 @@ namespace VillageLife.Audio
             FadeEdges(buf, rate, 0.18f, 0.18f);
             return ToClip("VL_CosmicAmbience54", buf, rate);
         }
+
+        /// <summary>Stage 74 (report 004651): Authentic firework shell explosion — deep punchy airburst boom + cascading high-frequency sparkle crackle!</summary>
+        public static AudioClip Firework(int seed)
+        {
+            const int rate = 22050;
+            int n = (int)(1.35f * rate);
+            var buf = new float[n];
+            var rng = new System.Random(seed);
+            float lp = 0f, lp2 = 0f;
+            float cLow = Coef(180f, rate), cMid = Coef(950f, rate);
+
+            // Pre-generate 22 crisp crackle pop times in the tail (0.18s..1.15s)
+            float[] pops = new float[22];
+            for (int k = 0; k < pops.Length; k++) pops[k] = Rand(rng, 0.14f, 1.15f);
+
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)rate;
+                float nz = Noise(rng);
+                lp += (nz - lp) * cLow;
+                lp2 += (nz - lp2) * cMid;
+
+                // 1. Punchy airburst thump (0..0.38s) with falling sub-bass pitch
+                float boomEnv = Mathf.Exp(-t * 9.5f) * Smooth01(t / 0.006f);
+                float thump = Mathf.Sin(TwoPi * (78f * Mathf.Exp(-t * 4.5f) + 28f) * t) * boomEnv * 1.15f;
+                float blast = (lp * 0.9f + lp2 * 0.55f) * Mathf.Exp(-t * 5.2f) * Smooth01(t / 0.008f);
+
+                // 2. Sparkling high-frequency sizzle & crackle pops
+                float sizzle = (nz - lp2) * 0.32f * Mathf.Exp(-Mathf.Max(0f, t - 0.08f) * 2.8f) * Smooth01(t / 0.06f);
+                float crackle = 0f;
+                for (int k = 0; k < pops.Length; k++)
+                {
+                    float dt = t - pops[k];
+                    if (dt > 0f && dt < 0.022f)
+                        crackle += nz * Mathf.Exp(-dt * 180f) * 0.65f;
+                }
+                buf[i] = thump + blast + sizzle + crackle;
+            }
+            Normalize(buf, 0.92f);
+            FadeEdges(buf, rate, 0.003f, 0.08f);
+            return ToClip("VL_Firework74", buf, rate);
+        }
     }
 }

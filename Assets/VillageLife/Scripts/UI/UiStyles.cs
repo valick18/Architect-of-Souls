@@ -10,6 +10,24 @@ namespace VillageLife.UI
         public static GUIStyle TopInfo, TopInfoSmall;   // Fix pack (UI): the info text of the top bar
         static readonly GUIContent _measureContent50 = new GUIContent();
         static Texture2D _white;
+        static Font _webFont70;
+        static bool _webFontTried70;
+
+        /// <summary>Stage 70: Loads Cyrillic-capable WebGLFont from Resources (if bundled) so WebGL renders Ukrainian &amp; English text cleanly.</summary>
+        public static Font WebFont
+        {
+            get
+            {
+                if (!_webFontTried70) { _webFontTried70 = true; _webFont70 = Resources.Load<Font>("WebGLFont"); }
+                return _webFont70;
+            }
+        }
+
+        public static void ApplyWebFontToSkin()
+        {
+            var f = WebFont;
+            if (f != null && GUI.skin != null && GUI.skin.font != f) GUI.skin.font = f;
+        }
 
         /// <summary>Stage 50: zero-allocation text measurement helper (avoids per-frame new GUIContent).</summary>
         public static Vector2 Measure(GUIStyle style, string text)
@@ -20,6 +38,7 @@ namespace VillageLife.UI
 
         public static void Ensure()
         {
+            ApplyWebFontToSkin();
             if (Panel != null && Panel.normal.background != null && TopInfo != null) return;
             Panel = new GUIStyle(GUI.skin.box) { padding = new RectOffset(12, 12, 10, 10), alignment = TextAnchor.UpperLeft };
             Panel.normal.background = MakeTex(new Color(0.08f, 0.10f, 0.13f, 0.97f));

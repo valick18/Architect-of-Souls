@@ -135,6 +135,7 @@ namespace VillageLife.CameraSystem
             float dt = Time.unscaledDeltaTime;
             HandleKeys(dt);
             HandleMouse();
+            HandleTouch70();
 
             if (_follow != null)
             {
@@ -186,6 +187,42 @@ namespace VillageLife.CameraSystem
                 RotateHeading(d.x * 0.25f);
                 _targetPitchOffset = Mathf.Clamp(_targetPitchOffset - d.y * 0.15f, -25f, 30f);
             }
+        }
+
+        bool _pinching70;
+        float _prevPinchDist70;
+        float _prevPinchAngle70;
+
+        /// <summary>Stage 70: Mobile browser 2-finger pinch-to-zoom &amp; 2-finger twist rotate.</summary>
+        void HandleTouch70()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var ts = UnityEngine.InputSystem.Touchscreen.current;
+            if (ts == null) { _pinching70 = false; return; }
+            Vector2 p0 = Vector2.zero, p1 = Vector2.zero;
+            int found = 0;
+            var list = ts.touches;
+            for (int i = 0; i < list.Count && found < 2; i++)
+            {
+                if (!list[i].press.isPressed) continue;
+                if (found == 0) p0 = list[i].position.ReadValue();
+                else p1 = list[i].position.ReadValue();
+                found++;
+            }
+            if (found < 2) { _pinching70 = false; return; }
+            float dist = Vector2.Distance(p0, p1);
+            float ang = Mathf.Atan2(p1.y - p0.y, p1.x - p0.x) * Mathf.Rad2Deg;
+            if (_pinching70 && dist > 12f && _prevPinchDist70 > 12f)
+            {
+                float ratio = _prevPinchDist70 / dist;
+                _targetAltitude = Mathf.Clamp(_targetAltitude * ratio, MinAltitude, MaxAltitude);
+                float dAng = Mathf.DeltaAngle(_prevPinchAngle70, ang);
+                if (Mathf.Abs(dAng) < 25f) RotateHeading(dAng * 0.85f);
+            }
+            _prevPinchDist70 = dist;
+            _prevPinchAngle70 = ang;
+            _pinching70 = true;
+#endif
         }
 
         void Apply()

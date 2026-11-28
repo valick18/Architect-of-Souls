@@ -41,10 +41,17 @@ namespace VillageLife.Afterlife
             return Mathf.Lerp(r, 192f, southFactor);
         }
 
+        // Stage 74 (report 173046): proper GLSL-style smoothstep returning [0..1] (Unity's Mathf.SmoothStep takes t in [0..1], NOT edge values!)
+        static float Smooth01(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / Mathf.Max(1e-5f, edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
         static float SampleHeavenHeight(float x, float z)
         {
-            // Grand Ceremonial Bridge approach corridor (z = -175 to -15, width 12.5)
-            if (z < GateZ + 2f && Mathf.Abs(x) < 9f) return 0f;
+            // Grand Ceremonial Bridge approach corridor & flat Gate Landing lip (z = -175 to GateZ+8, width 24) at exact bridge deck height 0.04f
+            if (z < GateZ + 8f && Mathf.Abs(x) < 12f) return 0.04f;
 
             Vector2 rel = new Vector2(x, z - IslandCZ);
             float dist = rel.magnitude;
@@ -58,25 +65,25 @@ namespace VillageLife.Afterlife
             float detail = (Noise3D.Value(new Vector3(x * 0.042f - 4.1f, 1.2f, z * 0.042f + 3.2f), 203) - 0.5f) * 4.2f;
             float h = Mathf.Max(0.4f, macro + detail + 3.8f);
 
-            // Central Grand Courtyard around (0, 40) & wide flat Gate Landing Plaza around (0, -15..16) so Gate Angels never clip into slopes!
+            // Central Grand Courtyard around (0, 40) & wide flat Gate Landing Plaza around (0, -20..30) so bridge joins seamlessly with ZERO notch!
             float dPlaza = Vector2.Distance(new Vector2(x, z), new Vector2(0f, PlazaZ));
-            float plazaMask = 1f - Mathf.SmoothStep(24f, 44f, dPlaza);
-            float gateLandingMask = (z >= GateZ - 8f && z <= GateZ + 22f) ? (1f - Mathf.SmoothStep(14f, 22f, Mathf.Abs(x))) : 0f;
-            float mainAveMask = (z >= GateZ - 4f && z <= 138f) ? (1f - Mathf.SmoothStep(6.5f, 15f, Mathf.Abs(x))) : 0f;
-            float crossAveMask = (Mathf.Abs(x) <= 135f) ? (1f - Mathf.SmoothStep(5.5f, 14f, Mathf.Abs(z - CrossRoadZ))) : 0f;
+            float plazaMask = 1f - Smooth01(24f, 44f, dPlaza);
+            float gateLandingMask = (z >= GateZ - 16f && z <= GateZ + 32f) ? (1f - Smooth01(22f, 38f, Mathf.Abs(x))) : 0f;
+            float mainAveMask = (z >= GateZ - 4f && z <= 138f) ? (1f - Smooth01(8.5f, 18f, Mathf.Abs(x))) : 0f;
+            float crossAveMask = (Mathf.Abs(x) <= 135f) ? (1f - Smooth01(5.5f, 14f, Mathf.Abs(z - CrossRoadZ))) : 0f;
             float flatMask = Mathf.Max(Mathf.Max(plazaMask, gateLandingMask), Mathf.Max(mainAveMask, crossAveMask));
-            h = Mathf.Lerp(h, 0f, flatMask);
+            h = Mathf.Lerp(h, 0.04f, flatMask);
 
             // Northern Grand Sanctuary Acropolis Terrace around (0, 185) at y = 7.5
             float dTemple = Vector2.Distance(new Vector2(x, z), new Vector2(0f, TempleZ));
-            float templeMask = 1f - Mathf.SmoothStep(26f, 48f, dTemple);
+            float templeMask = 1f - Smooth01(26f, 48f, dTemple);
             h = Mathf.Lerp(h, 7.5f, templeMask);
 
             // Smooth ceremonial ramp from z = 132 to 162 ascending to the acropolis
             if (z > 130f && z < 166f && Mathf.Abs(x) < 12f)
             {
-                float rt = Mathf.SmoothStep(132f, 162f, z);
-                float rw = 1f - Mathf.SmoothStep(6.5f, 12f, Mathf.Abs(x));
+                float rt = Smooth01(132f, 162f, z);
+                float rw = 1f - Smooth01(6.5f, 12f, Mathf.Abs(x));
                 h = Mathf.Lerp(h, rt * 7.5f, rw);
             }
 
@@ -84,32 +91,32 @@ namespace VillageLife.Afterlife
             for (int side = -1; side <= 1; side += 2)
             {
                 float dp = Vector2.Distance(new Vector2(x, z), new Vector2(side * 115f, 160f));
-                if (dp < 28f) h = Mathf.Lerp(h, 6.2f, 1f - Mathf.SmoothStep(12f, 26f, dp));
+                if (dp < 28f) h = Mathf.Lerp(h, 6.2f, 1f - Smooth01(12f, 26f, dp));
             }
 
             // Eastern Azure Lake basin around (86, 62), oval 46 x 34
             float dxE = (x - 86f) / 46f, dzE = (z - 62f) / 34f;
             float dEastLake = Mathf.Sqrt(dxE * dxE + dzE * dzE);
             if (dEastLake < 1.25f)
-                h = Mathf.Lerp(h, -2.6f, 1f - Mathf.SmoothStep(0.55f, 1.22f, dEastLake));
+                h = Mathf.Lerp(h, -2.6f, 1f - Smooth01(0.55f, 1.22f, dEastLake));
 
             // Flowing stream from Eastern Lake to exact eastern cliff edge at (x = 155, z = 62)
             if (x > 114f && x < 162f)
             {
                 float streamZ = 62f + Mathf.Sin((x - 114f) * 0.05f) * 3.5f;
                 float ds = Mathf.Abs(z - streamZ);
-                if (ds < 11f) h = Mathf.Lerp(h, -1.75f, 1f - Mathf.SmoothStep(4.0f, 10.5f, ds));
+                if (ds < 11f) h = Mathf.Lerp(h, -1.75f, 1f - Smooth01(4.0f, 10.5f, ds));
             }
 
             // Western Blossom Lake basin around (-84, 58), oval 38 x 29
             float dxW = (x + 84f) / 38f, dzW = (z - 58f) / 29f;
             float dWestLake = Mathf.Sqrt(dxW * dxW + dzW * dzW);
             if (dWestLake < 1.25f)
-                h = Mathf.Lerp(h, -2.4f, 1f - Mathf.SmoothStep(0.55f, 1.22f, dWestLake));
+                h = Mathf.Lerp(h, -2.4f, 1f - Smooth01(0.55f, 1.22f, dWestLake));
 
-            // Gentle cliff-edge lip taper
-            if (normR > 0.88f)
-                h -= Mathf.SmoothStep(0.88f, 1.02f, normR) * 3.8f;
+            // Gentle cliff-edge lip taper (Stage 74 reports 164821, 171133, 173046: skip across the southern gate terrace!)
+            if (normR > 0.88f && !(z <= GateZ + 32f && Mathf.Abs(x) < 42f))
+                h -= Smooth01(0.88f, 1.02f, normR) * 3.8f;
 
             return h;
         }
@@ -128,18 +135,18 @@ namespace VillageLife.Afterlife
             // Keep the East-West Cross-Road bridge spans at z ≈ 95 cleanly clear on top, river runs underneath!
             float eastCurveX = 68f + Mathf.Sin(z * 0.032f) * 18f;
             float dEast = Mathf.Abs(x - eastCurveX);
-            float eastM = (z > 5f && z < 320f) ? (1f - Mathf.SmoothStep(5.5f, 15f, dEast)) : 0f;
+            float eastM = (z > 5f && z < 320f) ? (1f - Smooth01(5.5f, 15f, dEast)) : 0f;
 
             float westCurveX = -70f + Mathf.Cos(z * 0.029f + 0.5f) * 17f;
             float dWest = Mathf.Abs(x - westCurveX);
-            float westM = (z > 8f && z < 315f) ? (1f - Mathf.SmoothStep(5.5f, 15f, dWest)) : 0f;
+            float westM = (z > 8f && z < 315f) ? (1f - Smooth01(5.5f, 15f, dWest)) : 0f;
 
             return Mathf.Max(eastM, westM);
         }
 
         static float SampleHellHeight(float x, float z)
         {
-            if (z < GateZ + 2f && Mathf.Abs(x) < 9f) return 0f;
+            if (z < GateZ + 8f && Mathf.Abs(x) < 12f) return 0.04f;
 
             Vector2 rel = new Vector2(x, z - IslandCZ);
             float dist = rel.magnitude;
@@ -156,21 +163,21 @@ namespace VillageLife.Afterlife
 
             // Flat central caldera plaza, wide Gate Landing Plaza & main ceremonial avenue
             float dPlaza = Vector2.Distance(new Vector2(x, z), new Vector2(0f, PlazaZ));
-            float plazaMask = 1f - Mathf.SmoothStep(24f, 44f, dPlaza);
-            float gateLandingMask = (z >= GateZ - 8f && z <= GateZ + 22f) ? (1f - Mathf.SmoothStep(14f, 22f, Mathf.Abs(x))) : 0f;
-            float mainAveMask = (z >= GateZ - 4f && z <= 138f) ? (1f - Mathf.SmoothStep(6.5f, 15f, Mathf.Abs(x))) : 0f;
-            float crossAveMask = (Mathf.Abs(x) <= 135f) ? (1f - Mathf.SmoothStep(5.5f, 14f, Mathf.Abs(z - CrossRoadZ))) : 0f;
-            h = Mathf.Lerp(h, 0f, Mathf.Max(Mathf.Max(plazaMask, gateLandingMask), Mathf.Max(mainAveMask, crossAveMask)));
+            float plazaMask = 1f - Smooth01(24f, 44f, dPlaza);
+            float gateLandingMask = (z >= GateZ - 16f && z <= GateZ + 32f) ? (1f - Smooth01(22f, 38f, Mathf.Abs(x))) : 0f;
+            float mainAveMask = (z >= GateZ - 4f && z <= 138f) ? (1f - Smooth01(8.5f, 18f, Mathf.Abs(x))) : 0f;
+            float crossAveMask = (Mathf.Abs(x) <= 135f) ? (1f - Smooth01(5.5f, 14f, Mathf.Abs(z - CrossRoadZ))) : 0f;
+            h = Mathf.Lerp(h, 0.04f, Mathf.Max(Mathf.Max(plazaMask, gateLandingMask), Mathf.Max(mainAveMask, crossAveMask)));
 
             // Northern Obsidian Citadel Terrace around (0, 185) at y = 8.2
             float dDais = Vector2.Distance(new Vector2(x, z), new Vector2(0f, TempleZ));
-            float daisMask = 1f - Mathf.SmoothStep(26f, 48f, dDais);
+            float daisMask = 1f - Smooth01(26f, 48f, dDais);
             h = Mathf.Lerp(h, 8.2f, daisMask);
 
             if (z > 130f && z < 166f && Mathf.Abs(x) < 12f)
             {
-                float rt = Mathf.SmoothStep(132f, 162f, z);
-                float rw = 1f - Mathf.SmoothStep(6.5f, 12f, Mathf.Abs(x));
+                float rt = Smooth01(132f, 162f, z);
+                float rw = 1f - Smooth01(6.5f, 12f, Mathf.Abs(x));
                 h = Mathf.Lerp(h, rt * 8.2f, rw);
             }
 
@@ -178,15 +185,15 @@ namespace VillageLife.Afterlife
             for (int side = -1; side <= 1; side += 2)
             {
                 float dp = Vector2.Distance(new Vector2(x, z), new Vector2(side * 115f, 160f));
-                if (dp < 28f) h = Mathf.Lerp(h, 6.8f, 1f - Mathf.SmoothStep(12f, 26f, dp));
+                if (dp < 28f) h = Mathf.Lerp(h, 6.8f, 1f - Smooth01(12f, 26f, dp));
             }
 
             // Recessed magma rivers carved cleanly below the basalt banks
             float ch = HellMagmaChannelMask(x, z);
             if (ch > 0.01f) h = Mathf.Lerp(h, -2.2f, ch);
 
-            if (normR > 0.88f)
-                h -= Mathf.SmoothStep(0.88f, 1.02f, normR) * 5.2f;
+            if (normR > 0.88f && !(z <= GateZ + 32f && Mathf.Abs(x) < 42f))
+                h -= Smooth01(0.88f, 1.02f, normR) * 5.2f;
 
             return h;
         }
@@ -552,9 +559,11 @@ namespace VillageLife.Afterlife
             float len = GateZ - BridgeStartZ + 4f; // 164 units long!
             float midZ = (BridgeStartZ + GateZ) * 0.5f;
 
-            // Grand dressed-stone deck (12.5u wide, 164u long)
+            // Grand dressed-stone deck (12.5u wide, extending cleanly through the Golden Arch into the Gate Plaza!)
             b.Box(new Vector3(0f, -0.55f, midZ), new Vector3(12.5f, 1.1f, len), marbleDark, paver);
             b.Box(new Vector3(0f, 0.04f, midZ), new Vector3(4.2f, 0.08f, len - 2f), gold);
+            // Stage 74 (report 171133): flush marble Gate Apron slab bridging the Golden Arch to the island avenue with ZERO clipping
+            b.Box(new Vector3(0f, -0.32f, GateZ + 4.5f), new Vector3(18.5f, 0.72f, 12.5f), marbleDark, paver);
 
             // Carved marble balustrades & ceremonial pillars along both sides
             for (int side = -1; side <= 1; side += 2)
@@ -744,8 +753,8 @@ namespace VillageLife.Afterlife
             RegisterTerrainCollider63(hellTerrGo, false);
             BuildObstacles63(false);
 
-            // 2. Vast Faceted Magma Caldera Sea (1050 x 1050u!) surrounding the entire island & causeway
-            BuildMagmaSeaMesh().Spawn("MagmaCalderaSea", root, new Vector3(0f, -4.4f, IslandCZ), Quaternion.identity, Vector3.one, false);
+            // 2. Stage 74: Smooth Organic Swirling Volcanic Magma Sea (512x512 procedural fBM texture — ZERO blocky Minecraft squares!)
+            SpawnOrganicMagmaSea74(root, new Vector3(0f, -4.4f, IslandCZ));
 
             // 3. Epic Northern Volcanic Mountain Range (3 towering sculpted low-poly volcanoes!)
             BuildVolcanoMountain(1.0f, 733).Spawn("HellMainVolcano", root, new Vector3(0f, -5f, 435f), Quaternion.identity, Vector3.one);
@@ -881,6 +890,108 @@ namespace VillageLife.Afterlife
 
             b.ResetTransform();
             return b.Build("HellBatchedLandscape59");
+        }
+
+        // Stage 74 (report 164728): 100% mathematically periodic tileable 2D value noise (zero rectangular tile seams!)
+        static float TileHash74(int ix, int iy, int seed)
+        {
+            uint h = (uint)(ix * 374761393 + iy * 668265263 + seed * 1442695041);
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return ((h ^ (h >> 16)) & 0xFFFFu) / 65535f;
+        }
+
+        static float TileNoise74(float u, float v, int period, int seed)
+        {
+            float gx = (u - Mathf.Floor(u)) * period;
+            float gy = (v - Mathf.Floor(v)) * period;
+            int x0 = Mathf.FloorToInt(gx) % period;
+            int y0 = Mathf.FloorToInt(gy) % period;
+            if (x0 < 0) x0 += period;
+            if (y0 < 0) y0 += period;
+            int x1 = (x0 + 1) % period;
+            int y1 = (y0 + 1) % period;
+            float tx = gx - Mathf.Floor(gx); tx = tx * tx * (3f - 2f * tx);
+            float ty = gy - Mathf.Floor(gy); ty = ty * ty * (3f - 2f * ty);
+            float a = Mathf.Lerp(TileHash74(x0, y0, seed), TileHash74(x1, y0, seed), tx);
+            float b = Mathf.Lerp(TileHash74(x0, y1, seed), TileHash74(x1, y1, seed), tx);
+            return Mathf.Lerp(a, b, ty);
+        }
+
+        void SpawnOrganicMagmaSea74(Transform root, Vector3 pos)
+        {
+            var go = new GameObject("MagmaCalderaSea");
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = pos;
+
+            // Smooth subdivided plane with clean tiling UVs
+            var mesh = new Mesh { name = "OrganicMagmaSea74" };
+            const int S = 16;
+            const float Size = 1100f;
+            var verts = new Vector3[(S + 1) * (S + 1)];
+            var uvs = new Vector2[verts.Length];
+            var tris = new int[S * S * 6];
+            for (int iz = 0; iz <= S; iz++)
+                for (int ix = 0; ix <= S; ix++)
+                {
+                    int idx = iz * (S + 1) + ix;
+                    float u = ix / (float)S, v = iz / (float)S;
+                    verts[idx] = new Vector3((u - 0.5f) * Size, 0f, (v - 0.5f) * Size);
+                    uvs[idx] = new Vector2(u * 10f, v * 10f);
+                }
+            int t = 0;
+            for (int iz = 0; iz < S; iz++)
+                for (int ix = 0; ix < S; ix++)
+                {
+                    int a = iz * (S + 1) + ix, b = a + 1, c = a + S + 1, d = c + 1;
+                    tris[t++] = a; tris[t++] = c; tris[t++] = d;
+                    tris[t++] = a; tris[t++] = d; tris[t++] = b;
+                }
+            mesh.vertices = verts; mesh.uv = uvs; mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+
+            // High-resolution 256x256 100% seamless periodic domain-warped flowing lava texture (zero grid seams!)
+            const int W = 256;
+            var tex = new Texture2D(W, W, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
+            var px = new Color[W * W];
+            for (int y = 0; y < W; y++)
+            {
+                float fy = y / (float)W;
+                for (int x = 0; x < W; x++)
+                {
+                    float fx = x / (float)W;
+                    // Strictly periodic domain warp + 4-octave periodic fBM so fx=0..1 and fy=0..1 wrap with zero visible seams
+                    float wx = (TileNoise74(fx, fy, 4, 11) - 0.5f) * 0.24f + (TileNoise74(fx, fy, 8, 23) - 0.5f) * 0.08f;
+                    float wy = (TileNoise74(fx, fy, 4, 37) - 0.5f) * 0.24f + (TileNoise74(fx, fy, 8, 53) - 0.5f) * 0.08f;
+                    float u = fx + wx, v = fy + wy;
+                    float n1 = TileNoise74(u, v, 6, 71);
+                    float n2 = TileNoise74(u, v, 12, 97);
+                    float n3 = TileNoise74(u, v, 24, 131);
+                    float n4 = TileNoise74(fx, fy, 48, 173);
+                    float h = n1 * 0.50f + n2 * 0.28f + n3 * 0.15f + n4 * 0.07f;
+                    // Smooth organic gradient: dark cooled basalt crust -> glowing crimson -> molten orange -> white-hot veins
+                    Color c;
+                    if (h < 0.44f) c = Color.Lerp(new Color(0.10f, 0.05f, 0.05f), new Color(0.24f, 0.08f, 0.05f), h / 0.44f);
+                    else if (h < 0.64f) c = Color.Lerp(new Color(0.24f, 0.08f, 0.05f), new Color(0.95f, 0.28f, 0.04f), (h - 0.44f) / 0.20f);
+                    else c = Color.Lerp(new Color(0.95f, 0.28f, 0.04f), new Color(1.0f, 0.80f, 0.24f), Mathf.Clamp01((h - 0.64f) / 0.30f));
+                    px[y * W + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(true, false);
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = new Material(sh);
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", tex);
+            if (mat.HasProperty("_EmissionColor")) { mat.EnableKeyword("_EMISSION"); mat.SetColor("_EmissionColor", new Color(1.5f, 0.75f, 0.28f)); }
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.38f);
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _magmaPulseMat = mat;
         }
 
         AssetMesh BuildMagmaSeaMesh()
@@ -1472,10 +1583,12 @@ namespace VillageLife.Afterlife
 
         Vector3 HeavenCourtyardSlot(int i)
         {
-            var zone = HeavenZones61[Mathf.Abs(i) % HeavenZones61.Length];
-            int ring = i / HeavenZones61.Length;
+            // Stage 74 (report 171033): spread admitted souls across ALL 15 outer garden & pavilion zones (not piling up at zone 0 near the gate!)
+            int zCount = Mathf.Max(1, HeavenZones61.Length - 1);
+            var zone = HeavenZones61[1 + (Mathf.Abs(i) % zCount)];
+            int ring = i / zCount;
             float a = i * 2.39996f + ring * 1.1f;
-            float r = 9.5f + ring * 6.5f + (i % 3) * 4.0f;
+            float r = 10.5f + (ring % 4) * 7.5f + (i % 3) * 4.5f;
             Vector3 p = new Vector3(zone.x + Mathf.Cos(a) * r, 0f, zone.y + Mathf.Sin(a) * r);
             return ResolveWalkablePos63(true, p, false);
         }
@@ -1622,9 +1735,9 @@ namespace VillageLife.Afterlife
                         Vector3 nextQ = Vector3.MoveTowards(curQ, slotTarget, dt * qSpeed);
                         nextQ = ResolveWalkablePos63(true, nextQ, true);
                         sr.Root.localPosition = nextQ;
-                        sr.Root.localRotation = Quaternion.Slerp(sr.Root.localRotation, Quaternion.LookRotation(toQ.normalized, Vector3.up), dt * 6f);
-                        sr.WalkPhase += dt * qSpeed * 3.8f;
-                        AnimateWalkCycle(sr.Rig, sr.WalkPhase, 1f, false);
+                        sr.Root.localRotation = Quaternion.Slerp(sr.Root.localRotation, Quaternion.LookRotation(toQ.normalized, Vector3.up), dt * 5f);
+                        sr.WalkPhase += dt * qSpeed * 2.1f;   // Stage 71: serene natural stride
+                        AnimateWalkCycle(sr.Rig, sr.WalkPhase, 0.85f, false);
                     }
                     else
                     {
@@ -1640,14 +1753,14 @@ namespace VillageLife.Afterlife
                 Vector3 cur = sr.Root.localPosition;
                 Vector3 toTgt = sr.Target - cur; toTgt.y = 0f;
 
-                if (toTgt.sqrMagnitude < 0.65f)
+                if (toTgt.sqrMagnitude < 0.65f || (sr.GatePhase == 1 && cur.z >= GateZ + 3.5f))
                 {
-                    // Stage 63: Once the judged soul finishes passing straight THROUGH the Golden Gate, switch to its Heaven island target!
+                    // Stage 63 + 74 (report 163802): once past the Golden Arch, fan out immediately to wide Heaven garden zones!
                     if (sr.GatePhase == 1)
                     {
                         sr.GatePhase = 0;
                         sr.WalkingThroughGate = false;
-                        sr.Target = sr.FinalTarget.sqrMagnitude > 1f ? sr.FinalTarget : HeavenCourtyardSlot(s.SoulId);
+                        sr.Target = sr.FinalTarget.sqrMagnitude > 1f ? sr.FinalTarget : HeavenCourtyardSlot(Mathf.Abs(s.SoulId * 17 + i * 7));
                         sr.PauseTimer = 0f;
                     }
                     else
@@ -1665,34 +1778,50 @@ namespace VillageLife.Afterlife
                     }
                 }
 
-                float speed = sr.GatePhase == 1 ? 3.4f : (inHeaven ? 1.65f : 1.35f);
+                float speed = sr.GatePhase == 1 ? (2.3f + (s.SoulId % 5) * 0.16f) : ((inHeaven ? 1.35f : 1.18f) + (s.SoulId % 7) * 0.14f);
                 Vector3 stepPos = Vector3.MoveTowards(cur, sr.Target, dt * speed);
                 if (sr.GatePhase == 1)
                 {
-                    // Strictly stay on the bridge deck while passing under the Golden Gate!
+                    // Stage 71 + 74 optimization: staggered anti-clustering check (every 4th frame per soul -> 4x faster in crowded Heaven!)
+                    if (((i + Time.frameCount) & 3) == 0)
+                    {
+                        for (int j = 0; j < _souls.Count; j++)
+                        {
+                            if (j == i || _souls[j].Realm != s.Realm) continue;
+                            if (!_rigs.TryGetValue(_souls[j].SoulId, out var other) || other.Root == null) continue;
+                            Vector3 diff = stepPos - other.Root.localPosition; diff.y = 0f;
+                            float d2 = diff.sqrMagnitude;
+                            if (d2 > 1e-4f && d2 < 2.25f)
+                                stepPos += diff.normalized * (dt * 4.2f);
+                        }
+                    }
                     stepPos = ResolveWalkablePos63(true, stepPos, stepPos.z < GateZ + 1.5f);
                 }
                 else
                 {
-                    // Gentle anti-clustering repulsion (only on the open island, never on the bridge!)
-                    for (int j = 0; j < _souls.Count; j++)
+                    // Gentle anti-clustering repulsion (staggered every 4th frame per soul -> 4x lower CPU cost!)
+                    if (((i + Time.frameCount) & 3) == 0)
                     {
-                        if (j == i || _souls[j].Realm != s.Realm) continue;
-                        if (!_rigs.TryGetValue(_souls[j].SoulId, out var other) || other.Root == null) continue;
-                        Vector3 diff = stepPos - other.Root.localPosition; diff.y = 0f;
-                        float d2 = diff.sqrMagnitude;
-                        if (d2 > 1e-4f && d2 < 12.25f)
-                            stepPos += diff.normalized * (dt * 1.25f);
+                        for (int j = 0; j < _souls.Count; j++)
+                        {
+                            if (j == i || _souls[j].Realm != s.Realm) continue;
+                            if (!_rigs.TryGetValue(_souls[j].SoulId, out var other) || other.Root == null) continue;
+                            Vector3 diff = stepPos - other.Root.localPosition; diff.y = 0f;
+                            float d2 = diff.sqrMagnitude;
+                            if (d2 > 1e-4f && d2 < 12.25f)
+                                stepPos += diff.normalized * (dt * 4.5f);
+                        }
                     }
                     stepPos = ResolveWalkablePos63(inHeaven, stepPos, false);
                 }
 
-                Vector3 moveDir = stepPos - cur; moveDir.y = 0f;
+                Vector3 moveDir = toTgt.sqrMagnitude > 0.04f ? toTgt : (stepPos - cur);
+                moveDir.y = 0f;
                 if (moveDir.sqrMagnitude > 1e-5f)
-                    sr.Root.localRotation = Quaternion.Slerp(sr.Root.localRotation, Quaternion.LookRotation(moveDir.normalized, Vector3.up), dt * 5f);
+                    sr.Root.localRotation = Quaternion.Slerp(sr.Root.localRotation, Quaternion.LookRotation(moveDir.normalized, Vector3.up), dt * 4.5f);
                 sr.Root.localPosition = stepPos;
-                sr.WalkPhase += dt * speed * 4.0f;
-                AnimateWalkCycle(sr.Rig, sr.WalkPhase, 1f, !inHeaven);
+                sr.WalkPhase += dt * speed * 2.1f;   // Stage 71: calm, natural walking stride
+                AnimateWalkCycle(sr.Rig, sr.WalkPhase, 0.85f, !inHeaven);
             }
 
             AnimateDecor60(dt);

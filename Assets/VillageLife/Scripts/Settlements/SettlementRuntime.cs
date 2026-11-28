@@ -288,12 +288,23 @@ namespace VillageLife.Settlements
         public Vector3 SleepSpot(VillagerData v)
         {
             var home = GetBuilding(v.HomeBuildingId);
-            if (home != null && home.Usable) return home.DoorPosition;
-            float a = v.CampSlot * 2.399963f;
-            float r = 3.6f + (v.CampSlot % 3) * 1.1f;
+            if (home != null && home.Usable)
+            {
+                // Stage 74 (report 141429): if a stilt house sits over water, sleep safely inside the house center so sleepers never float in mid-air over water!
+                if (_planet.IsWaterRaw(home.DoorPosition)) return home.Position;
+                return home.DoorPosition;
+            }
+            // Stage 74 (reports 011428, 141455): spread homeless sleepers across unique dry spots in wide rings so they NEVER pile on top of each other!
             SphericalMath.TangentBasis(Camp, out var t1, out var t2);
-            Vector3 d = SphericalMath.Rotate(Camp, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / _planet.Radius);
-            return _planet.IsWater(d) ? Camp : d;
+            int seedSlot = v.Id * 13 + v.CampSlot;
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                float a = (seedSlot + attempt * 5) * 2.399963f;
+                float r = 4.2f + ((seedSlot + attempt * 3) % 12) * 1.15f;
+                Vector3 d = SphericalMath.Rotate(Camp, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / _planet.Radius);
+                if (!_planet.IsWaterRaw(d)) return d;
+            }
+            return Camp;
         }
 
         // ---------- Fix pack 6B: water and school ----------

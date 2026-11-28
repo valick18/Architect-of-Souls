@@ -26,6 +26,8 @@ namespace VillageLife.Graphics
         Material _starMat;
         ParticleSystem _rain;
         Material _rainMat;
+        Material _snowMat;
+        Texture2D _snowTex;
         Volume _volume;
         ColorAdjustments _colorAdj;
         UniversalAdditionalCameraData _camData;
@@ -244,31 +246,111 @@ namespace VillageLife.Graphics
             _clouds.SetParent(_planet.transform, false);
             var rng = new System.Random(91);
             float baseR = _planet.Data.Radius;
-            // Stage 68 (report 230405): clouds fly well above skyscrapers & mountains while staying strictly inside the 1.105R atmosphere sphere
+            // Stage 73 (reports 183325, 183359): sleek layered atmospheric clouds + dark storm clouds raining across the entire planet!
+            var stormTop = MaterialFactory.GetLit(new Color(0.42f, 0.46f, 0.54f), 0.05f, 0f);
+            var stormMid = MaterialFactory.GetLit(new Color(0.30f, 0.34f, 0.42f), 0.05f, 0f);
+            var stormBot = MaterialFactory.GetLit(new Color(0.19f, 0.22f, 0.30f), 0.04f, 0f);
+            var cloudRainMat = MaterialFactory.NewGlow(new Color(0.68f, 0.78f, 0.96f, 0.32f), 0.8f, false, true);
+
             for (int i = 0; i < 88; i++)
             {
                 Vector3 d = SphericalMath.RandomDirection(rng);
                 if (Mathf.Abs(d.y) > 0.94f) continue;
-                var go = AssetLibrary.Cloud(rng.Next(AssetLibrary.Variants)).Spawn("Cloud", _clouds);
+                bool isStorm = (i % 5 == 0);
+                var go = AssetLibrary.Cloud(rng.Next(AssetLibrary.Variants)).Spawn(isStorm ? "StormCloud" : "Cloud", _clouds);
                 float surf = _planet.Data.SurfaceRadius(d);
                 float cloudR = Mathf.Min(baseR * 1.078f, Mathf.Max(baseR + 28f, surf + 22f) + (float)rng.NextDouble() * 7.5f);
                 go.transform.position = d * cloudR;
                 go.transform.rotation = Quaternion.FromToRotation(Vector3.up, d) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-                float sx = 1.05f + (float)rng.NextDouble() * 1.25f;
-                float sy = sx * (0.48f + (float)rng.NextDouble() * 0.22f);
-                float sz = sx * (0.82f + (float)rng.NextDouble() * 0.30f);
+                // Wider, flatter, more natural cumulus proportions (less stubby/blobby)
+                float sx = (isStorm ? 1.55f : 1.35f) + (float)rng.NextDouble() * 1.35f;
+                float sy = sx * (isStorm ? 0.38f : 0.30f + (float)rng.NextDouble() * 0.14f);
+                float sz = sx * (0.72f + (float)rng.NextDouble() * 0.28f);
                 go.transform.localScale = new Vector3(sx, sy, sz);
                 var mr = go.GetComponent<MeshRenderer>();
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
+                if (isStorm)
+                {
+                    var mats = mr.sharedMaterials;
+                    var darkMats = new Material[mats.Length];
+                    for (int mi = 0; mi < mats.Length; mi++)
+                        darkMats[mi] = mi == 0 ? stormTop : (mi == 1 ? stormMid : stormBot);
+                    mr.sharedMaterials = darkMats;
+                    // Attach visible downward rain shafts beneath each storm cloud across the planet!
+                    if (cloudRainMat != null)
+                    {
+                        var rainGo = new GameObject("CloudRain");
+                        rainGo.transform.SetParent(go.transform, false);
+                        rainGo.transform.localPosition = new Vector3(0f, -0.5f, 0f);
+                        rainGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f); // emit straight down (-Y)
+                        var ps = rainGo.AddComponent<ParticleSystem>();
+                        var pm = ps.main;
+                        pm.loop = true;
+                        // Stage 74 (report 141520): rain shafts fall all the way down from cloud altitude to the planet surface!
+                        pm.startLifetime = 2.65f;
+                        pm.startSpeed = 28f;
+                        pm.startSize = 0.14f;
+                        pm.startColor = new Color(0.68f, 0.78f, 0.98f, 0.36f);
+                        pm.maxParticles = 95;
+                        pm.simulationSpace = ParticleSystemSimulationSpace.Local;
+                        var pe = ps.emission;
+                        pe.rateOverTime = 45f;
+                        var psh = ps.shape;
+                        psh.shapeType = ParticleSystemShapeType.Box;
+                        psh.scale = new Vector3(4.2f, 2.8f, 0.4f);
+                        var pr = rainGo.GetComponent<ParticleSystemRenderer>();
+                        pr.sharedMaterial = cloudRainMat;
+                        pr.renderMode = ParticleSystemRenderMode.Stretch;
+                        pr.velocityScale = 0.08f;
+                        pr.lengthScale = 1.6f;
+                    }
+                }
                 _cloudRenderers.Add(mr);
             }
+        }
+
+        Texture2D BuildSnowflakeTex73()
+        {
+            const int S = 64;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float c = (S - 1) * 0.5f;
+            for (int y = 0; y < S; y++)
+            {
+                for (int x = 0; x < S; x++)
+                {
+                    float dx = (x - c) / c, dy = (y - c) / c;
+                    float r2 = dx * dx + dy * dy;
+                    float a = r2 >= 1f ? 0f : Mathf.Pow(1f - r2, 1.85f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            return tex;
         }
 
         void BuildRain()
         {
             _rainMat = MaterialFactory.NewGlow(new Color(0.7f, 0.8f, 1f, 0.35f), 1f, false, true);
             if (_rainMat == null) return;
+            // Stage 73 (report 183711): soft circular radial snowflake material so winter snow NEVER renders as ugly squares!
+            _snowTex = BuildSnowflakeTex73();
+            Shader snowSh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
+            if (snowSh != null)
+            {
+                _snowMat = new Material(snowSh);
+                if (_snowMat.HasProperty("_BaseMap")) _snowMat.SetTexture("_BaseMap", _snowTex);
+                if (_snowMat.HasProperty("_MainTex")) _snowMat.SetTexture("_MainTex", _snowTex);
+                if (_snowMat.HasProperty("_Surface")) _snowMat.SetFloat("_Surface", 1f); // Transparent
+                if (_snowMat.HasProperty("_Blend")) _snowMat.SetFloat("_Blend", 0f);     // Alpha
+                if (_snowMat.HasProperty("_SrcBlend")) _snowMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (_snowMat.HasProperty("_DstBlend")) _snowMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                if (_snowMat.HasProperty("_ZWrite")) _snowMat.SetFloat("_ZWrite", 0f);
+                _snowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                _snowMat.renderQueue = 3000;
+            }
             var go = new GameObject("Rain");
             go.transform.SetParent(transform, false);
             _rain = go.AddComponent<ParticleSystem>();
@@ -363,7 +445,7 @@ namespace VillageLife.Graphics
                 for (int i = 0; i < _cloudRenderers.Count; i++)
                 {
                     var mr = _cloudRenderers[i];
-                    bool near = (mr.transform.position - camPos).sqrMagnitude < 75f * 75f;
+                    bool near = (mr.transform.position - camPos).sqrMagnitude < 24f * 24f;
                     mr.enabled = !near;
                 }
             }
@@ -377,7 +459,46 @@ namespace VillageLife.Graphics
 
             if (_rain != null)
             {
-                bool raining = alt < _camera.RegionAltitude * 0.7f && _settlements.IsRainingNear(_camera.FocusDirection);
+                // Stage 72 + 73 (reports 170020, 173355, 173915, 174029):
+                // Acid precipitation: bright glowing toxic green (drifting radioactive snow in Winter, thick acid rain in warm seasons, visible from higher altitude).
+                // Normal precipitation: drifting white snowflakes in Winter, rain streaks in warm seasons.
+                bool acid = _settlements != null && _settlements.IsAcidRainNear71(_camera.FocusDirection);
+                float maxAlt = acid ? _camera.RegionAltitude * 2.4f : _camera.RegionAltitude * 1.65f;
+                bool raining = alt < maxAlt && (acid || _settlements.IsRainingNear(_camera.FocusDirection));
+                if (raining)
+                {
+                    bool winter = GameRoot.Instance != null && GameRoot.Instance.Clock != null && GameRoot.Instance.Clock.State.Season == Season.Winter;
+                    var rm = _rain.main;
+                    var pr = _rain.GetComponent<ParticleSystemRenderer>();
+                    if (winter)
+                    {
+                        rm.startLifetime = 6.0f;
+                        rm.startSpeed = acid ? 5.2f : 4.6f;
+                        rm.startSize = acid ? 0.36f : 0.28f;
+                        rm.startColor = acid ? new Color(0.24f, 1.0f, 0.16f, 0.94f) : new Color(0.97f, 0.99f, 1f, 0.92f);
+                        if (_snowMat != null)
+                        {
+                            Color sc = acid ? new Color(0.24f, 1.0f, 0.16f, 0.95f) : new Color(0.98f, 0.99f, 1f, 0.95f);
+                            if (_snowMat.HasProperty("_BaseColor")) _snowMat.SetColor("_BaseColor", sc);
+                            if (_snowMat.HasProperty("_Color")) _snowMat.SetColor("_Color", sc);
+                            if (pr != null) pr.sharedMaterial = _snowMat;
+                        }
+                        if (pr != null) pr.renderMode = ParticleSystemRenderMode.Billboard;
+                    }
+                    else
+                    {
+                        rm.startLifetime = 1.15f;
+                        rm.startSpeed = 32f;
+                        rm.startSize = acid ? 0.13f : 0.06f;
+                        rm.startColor = acid ? new Color(0.24f, 1.0f, 0.16f, 0.90f) : new Color(0.75f, 0.85f, 1f, 0.5f);
+                        if (_rainMat != null)
+                        {
+                            _rainMat.SetColor("_BaseColor", acid ? new Color(0.22f, 1.0f, 0.14f, 0.85f) : new Color(0.7f, 0.8f, 1f, 0.35f));
+                            if (pr != null) pr.sharedMaterial = _rainMat;
+                        }
+                        if (pr != null) pr.renderMode = ParticleSystemRenderMode.Stretch;
+                    }
+                }
                 Vector3 up = _camera.FocusDirection;
                 _rain.transform.position = _planet.ApproxSurfacePoint(up) + up * 30f + (camPos - _planet.ApproxSurfacePoint(up)) * 0.3f;
                 _rain.transform.rotation = Quaternion.FromToRotation(Vector3.forward, -up);

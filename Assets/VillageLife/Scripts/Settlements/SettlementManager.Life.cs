@@ -10,14 +10,14 @@ namespace VillageLife.Settlements
     /// <summary>Families and generations: courtship and marriage, conception, birth, ageing, old-age death, grief.</summary>
     public sealed partial class SettlementManager
     {
-        /// <summary>Affection at which a courting couple marries. Fix pack 5: 45 (was 55).</summary>
-        public const float MarriageRelationship = 45f;
-        /// <summary>Stage 68: higher birth rate when couples have housing &amp; food (was 0.05).</summary>
-        const float ConceptionPerHour = 0.085f;
-        /// <summary>Fix pack 5: a couple that lives together under its own roof conceives more often.</summary>
-        const float TogetherBonus = 1.4f;
-        /// <summary>Fix pack 5: share of SpeciesDefinition.BirthCooldownYears a mother rests after a birth (1.5 -&gt; 1.0 year).</summary>
-        const float BirthCooldownFactor = 2f / 3f;
+        /// <summary>Affection at which a courting couple marries. Stage 73 (report 171758): 34 so young adults pair up faster.</summary>
+        public const float MarriageRelationship = 34f;
+        /// <summary>Stage 73 (report 171758): lively natural population growth when couples have housing &amp; food.</summary>
+        const float ConceptionPerHour = 0.16f;
+        /// <summary>Couples living together under their own roof conceive more readily.</summary>
+        const float TogetherBonus = 1.65f;
+        /// <summary>Stage 73: shorter post-birth rest (~0.5 yr) so healthy families grow at a rewarding pace.</summary>
+        const float BirthCooldownFactor = 0.35f;
 
         void HourlyLife(SettlementRuntime rt)
         {
@@ -29,15 +29,48 @@ namespace VillageLife.Settlements
                 if (!v.Alive) continue;
                 var sp = SpeciesRegistry.Get(v.SpeciesId);
 
-                // Old age: rising hourly chance after elder age, certain shortly after the lifespan.
-                float lifespan = sp.LifespanYears + Technologies.TechTree.LifespanBonus(rt.Data);
-                if (v.AgeYears > sp.ElderAge)
+                // Stage 71 (report 134625) + Stage 74: natural generational mortality — smoking & alcohol shorten effective lifespan
+                float lifespan = sp.LifespanYears + Mathf.Min(8f, Technologies.TechTree.LifespanBonus(rt.Data));
+                float habitScale = Mathf.Max(0.4f, sp.LifespanYears / 70f);
+                float habitPenalty = 0f;
+                if (v.Smokes74) habitPenalty += 9f * habitScale;
+                if (v.Drinks74) habitPenalty += (Technologies.TechTree.Has(rt.Data, Technologies.TechId.Distillation) ? 10f : 6f) * habitScale;
+                lifespan = Mathf.Max(sp.AdultAge + 14f, lifespan - habitPenalty);
+                float elderStart = Mathf.Max(sp.AdultAge + 8f, sp.ElderAge - habitPenalty);
+                if (v.AgeYears > elderStart)
                 {
-                    float over = (v.AgeYears - sp.ElderAge) / Mathf.Max(1f, lifespan - sp.ElderAge);
-                    float perHour = 0.02f * over * over / Mathf.Max(0.1f, sp.GameDaysPerYear);
-                    if (v.AgeYears > lifespan + 12f || _rng.NextDouble() < perHour)
+                    float over = (v.AgeYears - elderStart) / Mathf.Max(1f, lifespan - elderStart);
+                    float perHour = 0.038f * over * over / Mathf.Max(0.25f, sp.GameDaysPerYear);
+                    if (v.AgeYears > lifespan + 6f || _rng.NextDouble() < perHour)
                     {
-                        _brain.Kill(v, rt, "старості");
+                        string cause = "старості";
+                        if (habitPenalty > 0f && v.AgeYears < sp.ElderAge)
+                            cause = (v.Smokes74 && v.Drinks74) ? "виснаження від куріння й алкоголю"
+                                  : v.Smokes74 ? "хвороби легень (куріння)"
+                                  : "хвороби від алкоголю";
+                        _brain.Kill(v, rt, cause);
+                        continue;
+                    }
+                }
+                // Untreated severe illness risk (hospitals & healers protect against this)
+                if (v.Sick && v.SickHours > 32f && v.Health < 45f && _rng.NextDouble() < 0.018)
+                {
+                    _brain.Kill(v, rt, "хвороби");
+                    continue;
+                }
+                // Stage 71 (report 150837): realistic natural adult/elder mortality (illness, winter pneumonia, work accidents) so large 100-300+ cities have organic death rates!
+                if (rt.Population >= 25 && v.AgeYears >= 18f)
+                {
+                    bool winter = _clock != null && (_clock.State.Season == Season.Winter || _clock.State.Season == Season.Autumn);
+                    double baseRisk = winter ? 0.00028 : 0.00014;
+                    if (v.AgeYears > 45f) baseRisk *= 1.8;
+                    if (rt.Population > 120) baseRisk *= 1.35;
+                    if (v.Smokes74) baseRisk *= 1.35;
+                    if (v.Drinks74) baseRisk *= 1.35;
+                    if (_rng.NextDouble() < baseRisk)
+                    {
+                        string cause = winter ? "запалення легень" : (v.AgeYears > 45f ? "серцевої недостатності" : "нещасного випадку");
+                        _brain.Kill(v, rt, cause);
                         continue;
                     }
                 }
@@ -106,7 +139,9 @@ namespace VillageLife.Settlements
         /// <summary>Chance per game hour; boost &gt; 1 from the god's blessing. Returns true if she conceived.</summary>
         bool TryConceive(SettlementRuntime rt, VillagerData wife, SpeciesDefinition sp, float boost)
         {
-            if (!CanBearChild(rt, wife, sp)) return false;   // Fix pack 6: the shared limits (also for the god's blessing of a single woman)
+            if (!CanBearChild(rt, wife, sp, boost >= 5f)) return false;   // Stage 73 (reports 174154, 174211): elders can only conceive via God's blessing!
+            // Stage 74 (report 165420): respect era-based settlement population cap (30 -> 60 -> 100 -> 200); excess people migrate to found new towns!
+            if (boost < 5f && rt.Population >= Technologies.TechTree.PopulationCap(rt.Data)) return false;
             var husband = rt.GetVillager(wife.SpouseId);
             if (husband == null || !husband.Alive || husband.AgeYears < sp.AdultAge || husband.IsCaptive) return false;
             float food = rt.Stock.Food / Mathf.Max(1, rt.Population);
@@ -114,11 +149,11 @@ namespace VillageLife.Settlements
             // as fed from food 20 (full at 60; was 25 / 75), x1.4 for a couple living together in its own home. The limits
             // stay: a full house, a nursing baby, the cooldown, the ages, the beds; in a famine (under 0.5 food per head in
             // the stores) the chance drops to 0.35 (was 0.7 for anything under 1.5)
-            float wellbeing = Mathf.Clamp01((wife.Need(NeedType.Food) - 20f) / 40f) * Mathf.Clamp01(wife.Health / 70f);
-            float housing = rt.Data.Beds > rt.Population || wife.HomeBuildingId >= 0 ? 1f : rt.Population < 4 ? 0.8f : 0.4f;
+            float wellbeing = Mathf.Clamp01((wife.Need(NeedType.Food) - 18f) / 36f) * Mathf.Clamp01(wife.Health / 65f);
+            float housing = rt.Data.Beds > rt.Population + 2 ? 1.25f : (rt.Data.Beds > rt.Population || wife.HomeBuildingId >= 0 ? 1.05f : rt.Population < 6 ? 0.85f : 0.45f);
             bool together = wife.HomeBuildingId >= 0 && husband.HomeBuildingId == wife.HomeBuildingId;
-            float stores = food > 1.5f ? 1.2f : food >= 0.5f ? 0.7f : 0.35f;
-            float chance = ConceptionPerHour * wellbeing * housing * stores * (together ? TogetherBonus : 1f) * boost / Mathf.Clamp(sp.GameDaysPerYear, 1f, 2.5f);
+            float stores = food > 1.5f ? 1.35f : food >= 0.5f ? 0.85f : 0.40f;
+            float chance = ConceptionPerHour * wellbeing * housing * stores * (together ? TogetherBonus : 1f) * boost / Mathf.Clamp(sp.GameDaysPerYear * 0.14f, 1f, 1.8f);
             if (_rng.NextDouble() >= chance && boost < 5f) return false;
             if (wellbeing <= 0f && boost < 5f) return false;
             wife.Pregnant = true;
@@ -152,17 +187,18 @@ namespace VillageLife.Settlements
             return null;
         }
 
-        /// <summary>Fix pack 6: the limits of every conception (moved out of TryConceive unchanged): an adult of fertile age,
-        /// not pregnant, rested after the last birth, not a prisoner, room in her home, no baby of hers still nursing.</summary>
-        bool CanBearChild(SettlementRuntime rt, VillagerData wife, SpeciesDefinition sp)
+        /// <summary>Stage 73 (reports 174154, 174211): elderly women cannot conceive naturally; ONLY God's fertility blessing (blessed=true) can bless them.</summary>
+        bool CanBearChild(SettlementRuntime rt, VillagerData wife, SpeciesDefinition sp, bool blessed = false)
         {
             if (wife.Pregnant || wife.BirthCooldownYears > 0f || wife.IsCaptive) return false;   // never a prisoner
-            if (wife.AgeYears < sp.AdultAge || wife.AgeYears > sp.FertileMaxAge) return false;
+            if (wife.AgeYears < sp.AdultAge) return false;
+            if (!blessed && (wife.AgeYears >= sp.ElderAge || wife.AgeYears > sp.FertileMaxAge)) return false;
+            if (blessed && wife.AgeYears > sp.ElderAge + 22f) return false;
             var wifeHome = rt.GetBuilding(wife.HomeBuildingId);
             // Stage 23 + 28 + 68 (report 225030): use actual building bed capacity (up to 37 in modern buildings), not hardcoded 5!
             int homeCap = wifeHome != null ? Mathf.Max(BuildingCatalog.HouseCapacity, wifeHome.Beds) : BuildingCatalog.HouseCapacity;
             if (wifeHome != null && wifeHome.Residents.Count >= homeCap && rt.Population >= SmallVillage28) return false;
-            foreach (var o in rt.Residents) if (o.Alive && IsParentOf(wife, o) && SpeciesRegistry.Get(o.SpeciesId).IsInfant(o.AgeYears)) return false;   // still nursing
+            foreach (var o in rt.Residents) if (o.Alive && IsParentOf(wife, o) && o.AgeYears < 0.75f) return false;   // newborn still nursing
             return true;
         }
 
@@ -172,7 +208,7 @@ namespace VillageLife.Settlements
         bool TryBlessedConception(SettlementRuntime rt, VillagerData woman, SpeciesDefinition sp)
         {
             if (woman == null || !woman.Alive || woman.Gender != Gender.Female || woman.IsMarried) return false;
-            if (!CanBearChild(rt, woman, sp)) return false;
+            if (!CanBearChild(rt, woman, sp, true)) return false;
             woman.Pregnant = true;
             woman.PregnancyYears = 0f;
             woman.PregnancyFatherId = -1;

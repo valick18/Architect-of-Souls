@@ -99,13 +99,20 @@ namespace VillageLife.Settlements
 
             if (_rng.NextDouble() > 0.4) return;
             int roll = _rng.Next(5);
-            if (roll == 0 && s.Dangers.Count > 0 && rt.Population > 0)
+            if (roll == 0 && rt.Population >= 4)
             {
-                if (_rng.NextDouble() > TechTree.DefenseFactor(s))
+                if (_rng.NextDouble() > TechTree.DefenseFactor(s) * 0.85f)
                 {
                     Notifications.Post("«" + s.Name + "»: вартові помітили вовків біля села й відігнали їх");
                     return;
                 }
+                // Stage 70: trigger a real visible wild wolf pack raid (even without a pre-existing danger den)
+                if (VillageLife.Animals.AnimalManager.Instance != null)
+                {
+                    VillageLife.Animals.AnimalManager.Instance.StartPackAttack(s, VillageLife.Animals.AnimalKind.Wolf, 0);
+                    return;
+                }
+                if (s.Dangers.Count == 0) return;
                 var victim = rt.Residents[_rng.Next(rt.Residents.Count)];
                 if (victim.AgeYears < 12f) return;
                 victim.Health = Mathf.Max(5f, victim.Health - 35f);
@@ -202,9 +209,125 @@ namespace VillageLife.Settlements
             var rt = RuntimeNear(dir, 120f, out message);
             if (rt == null) return false;
             rt.Data.FestivalMinutesLeft = 150f;
+            LaunchFestivalFireworks74(rt);
             message = "У «" + rt.Data.Name + "» почалося свято! Люди збираються біля вогнища.";
             FaithGained?.Invoke(5f);
             return true;
+        }
+
+        /// <summary>Stage 74 (report 002103): Launches real ascending skyrockets that explode into brilliant multi-color 3D fireworks high in the sky!</summary>
+        public void LaunchFestivalFireworks74(SettlementRuntime rt, bool godOrdered = true)
+        {
+            if (rt == null || _planet == null) return;
+            if (!godOrdered && !Technologies.TechTree.Has(rt.Data, Technologies.TechId.Fireworks) && !Technologies.TechTree.Has(rt.Data, Technologies.TechId.Gunpowder)) return;
+            Vector3 up = rt.Camp.normalized;
+            Vector3 center = _planet.ApproxSurfacePoint(rt.Camp);
+            if (_planet.TryGetGround(rt.Camp, out var gp, out _)) center = gp;
+            var go = new GameObject("FireworkShow74_" + rt.Data.Id);
+            go.AddComponent<FireworkShow74>().StartShow(center, up, godOrdered ? 12 : 7);
+        }
+
+        sealed class FireworkShow74 : MonoBehaviour
+        {
+            Vector3 _origin, _up, _t1, _t2;
+            int _remaining;
+            float _nextDelay;
+            readonly System.Collections.Generic.List<Rocket> _rockets = new System.Collections.Generic.List<Rocket>();
+            readonly System.Collections.Generic.List<Spark> _sparks = new System.Collections.Generic.List<Spark>();
+            static readonly Color[] Palette =
+            {
+                new Color(1.0f, 0.85f, 0.18f),
+                new Color(1.0f, 0.24f, 0.34f),
+                new Color(0.24f, 0.86f, 1.0f),
+                new Color(0.95f, 0.36f, 1.0f),
+                new Color(0.32f, 1.0f, 0.45f),
+                new Color(1.0f, 0.56f, 0.14f)
+            };
+
+            sealed class Rocket { public GameObject Go; public Vector3 Start, Peak; public float T, Dur; public Color Col; }
+            sealed class Spark { public GameObject Go; public Vector3 Vel; public float Age, Life; public float BaseScale; }
+
+            public void StartShow(Vector3 origin, Vector3 up, int count)
+            {
+                _origin = origin; _up = up.normalized;
+                SphericalMath.TangentBasis(_up, out _t1, out _t2);
+                _remaining = count;
+                _nextDelay = 0.05f;
+            }
+
+            void Update()
+            {
+                float dt = Time.deltaTime;
+                if (_remaining > 0)
+                {
+                    _nextDelay -= dt;
+                    if (_nextDelay <= 0f)
+                    {
+                        SpawnRocket();
+                        _remaining--;
+                        _nextDelay = UnityEngine.Random.Range(0.45f, 1.05f);
+                    }
+                }
+                for (int i = _rockets.Count - 1; i >= 0; i--)
+                {
+                    var r = _rockets[i];
+                    r.T += dt / r.Dur;
+                    if (r.Go != null) r.Go.transform.position = Vector3.Lerp(r.Start, r.Peak, 1f - Mathf.Pow(1f - Mathf.Clamp01(r.T), 2f));
+                    if (r.T >= 1f)
+                    {
+                        Explode(r.Peak, r.Col);
+                        if (r.Go != null) Destroy(r.Go);
+                        _rockets.RemoveAt(i);
+                    }
+                }
+                for (int i = _sparks.Count - 1; i >= 0; i--)
+                {
+                    var sp = _sparks[i];
+                    sp.Age += dt;
+                    if (sp.Age >= sp.Life || sp.Go == null)
+                    {
+                        if (sp.Go != null) Destroy(sp.Go);
+                        _sparks.RemoveAt(i);
+                        continue;
+                    }
+                    sp.Vel -= _up * (4.2f * dt);
+                    sp.Vel *= Mathf.Exp(-1.1f * dt);
+                    sp.Go.transform.position += sp.Vel * dt;
+                    float fade = 1f - sp.Age / sp.Life;
+                    sp.Go.transform.localScale = Vector3.one * (sp.BaseScale * Mathf.Max(0.05f, fade));
+                }
+                if (_remaining <= 0 && _rockets.Count == 0 && _sparks.Count == 0) Destroy(gameObject);
+            }
+
+            void SpawnRocket()
+            {
+                float ang = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                float rad = UnityEngine.Random.Range(1.5f, 7.5f);
+                Vector3 off = (_t1 * Mathf.Cos(ang) + _t2 * Mathf.Sin(ang)) * rad;
+                Vector3 start = _origin + off + _up * 1.2f;
+                Vector3 peak = start + _up * UnityEngine.Random.Range(11f, 19f) + (_t1 * UnityEngine.Random.Range(-2f, 2f) + _t2 * UnityEngine.Random.Range(-2f, 2f));
+                Color col = Palette[UnityEngine.Random.Range(0, Palette.Length)];
+                var mat = MaterialFactory.NewGlow(col, 3.5f, false, false, 0) ?? MaterialFactory.Get(col);
+                var go = PrimitiveFactory.Create("FwRocket", PrimitiveType.Sphere, transform, start, Vector3.one * 0.36f, mat);
+                _rockets.Add(new Rocket { Go = go, Start = start, Peak = peak, T = 0f, Dur = UnityEngine.Random.Range(0.75f, 1.15f), Col = col });
+            }
+
+            void Explode(Vector3 pos, Color col)
+            {
+                var mat = MaterialFactory.NewGlow(col, 4.2f, false, false, 0) ?? MaterialFactory.Get(col);
+                Color col2 = Palette[UnityEngine.Random.Range(0, Palette.Length)];
+                var mat2 = MaterialFactory.NewGlow(col2, 3.8f, false, false, 0) ?? MaterialFactory.Get(col2);
+                int count = 26;
+                for (int i = 0; i < count; i++)
+                {
+                    Vector3 dir = UnityEngine.Random.onUnitSphere;
+                    float spd = UnityEngine.Random.Range(4.8f, 9.8f);
+                    float sz = UnityEngine.Random.Range(0.24f, 0.44f);
+                    var go = PrimitiveFactory.Create("FwSpark", PrimitiveType.Sphere, transform, pos, Vector3.one * sz, (i % 3 == 0) ? mat2 : mat);
+                    _sparks.Add(new Spark { Go = go, Vel = dir * spd, Age = 0f, Life = UnityEngine.Random.Range(1.2f, 2.1f), BaseScale = sz });
+                }
+                VillageLife.Audio.AudioManager.PlayAt(VillageLife.Audio.AudioManager.Sfx.Firework, pos, 0.85f);
+            }
         }
 
         /// <summary>The god finds a partner for a single adult: the best liked possible partner in the village.</summary>
@@ -354,11 +477,11 @@ namespace VillageLife.Settlements
             else if (shrines == 0 && pop >= 6) type = BuildingType.Shrine;
             else if (smithies < 1 + pop / 40 && pop >= 8 && BuildingCatalog.Unlocked(BuildingType.Smithy, s)) type = BuildingType.Smithy;
             else if (taverns < 1 + pop / 35 && pop >= 10 && BuildingCatalog.Unlocked(BuildingType.Tavern, s)) type = BuildingType.Tavern;
-            else if (barns < Mathf.Min(4, 1 + TameAnimals(s.Id) / 12) && BuildingCatalog.Unlocked(BuildingType.Barn, s) && (TameAnimals(s.Id) >= 6 || pop >= 12))   // Stage 34
+            else if (barns < Mathf.Min(6, 1 + TameAnimals(s.Id) / 4) && BuildingCatalog.Unlocked(BuildingType.Barn, s) && (TameAnimals(s.Id) >= 3 || pop >= 10))   // Stage 73: 4 animals per barn
                 type = BuildingType.Barn;
-            else if (pens > 0 && pens < 4 && BuildingCatalog.Unlocked(BuildingType.Pen, s) &&
-                     (TameAnimals(s.Id) > pens * 10 || (VillageLife.Animals.AnimalManager.Instance != null && VillageLife.Animals.AnimalManager.Instance.TameKinds(s.Id) > pens)))
-                type = BuildingType.Pen;   // Stage 14: a pen for every kind of animal
+            else if (pens > 0 && pens < 6 && BuildingCatalog.Unlocked(BuildingType.Pen, s) &&
+                     (TameAnimals(s.Id) > pens * 4 || (VillageLife.Animals.AnimalManager.Instance != null && VillageLife.Animals.AnimalManager.Instance.TameKinds(s.Id) > pens)))
+                type = BuildingType.Pen;   // Stage 73: 4 animals per pen so villages build more enclosures
             if (!type.HasValue) type = PlanFoodBuilding(rt, pop);   // Stage 18: stores, mills, bakeries...
             if (!type.HasValue) return false;
             var spot = FindBuildingSpot(rt, type.Value);

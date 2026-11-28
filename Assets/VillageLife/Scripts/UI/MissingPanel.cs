@@ -115,7 +115,7 @@ namespace VillageLife.UI
             _searchField.style.fontSize = 14;
             _searchField.RegisterValueChangedCallback(e => { _search = e.newValue ?? ""; _shownKey = null; _dirty = true; });
             _searchRow.Add(_searchField);
-            var clear = UiToolkitRoot.Button("✕", null, () => { _searchField.value = ""; });
+            var clear = UiToolkitRoot.Button("×", null, () => { _searchField.value = ""; });
             clear.style.width = 28;
             _searchRow.Add(clear);
             _win.Add(_searchRow);

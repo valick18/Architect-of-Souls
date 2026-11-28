@@ -411,8 +411,9 @@ namespace VillageLife.Animals
                         h.Capsule(h2, h3, hr * 0.08f, hr * 0.025f, 5, 1, hHornTip);
                         break;
                     }
-                    case 2: // cow: graceful outward-forward-upward lyre horns with dark tips
+                    case 2: // Stage 73 (report 173025): only bulls (male) have horns; cows have no horns!
                     {
+                        if (!male) break;
                         Vector3 h0 = hc + new Vector3(s * hr * 0.58f, hr * 0.78f, 0f);
                         Vector3 h1 = h0 + new Vector3(s * hr * 0.62f, hr * 0.10f, hr * 0.12f);
                         Vector3 h2 = h1 + new Vector3(s * hr * 0.34f, hr * 0.42f, hr * 0.22f);

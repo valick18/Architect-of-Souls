@@ -8,7 +8,7 @@ namespace VillageLife.UI
 {
     /// <summary>
     /// Stage 61: Cohesive VillageLife Heaven &amp; Hell HUD.
-    /// - Every tab/panel on Heaven &amp; Hell is closable (✕ on Soul List, Soul Action Card, Detailed Soul Dossier Card,
+    /// - Every tab/panel on Heaven &amp; Hell is closable (× on Soul List, Soul Action Card, Detailed Soul Dossier Card,
     ///   and collapsible Top Bar!).
     /// - Painted face portraits (Icons.Portrait) beside every soul in the Soul List.
     /// - Full Detailed Soul Card («Картка душі») displaying biography, deeds, misdeeds, injuries, prosthetics,
@@ -25,7 +25,8 @@ namespace VillageLife.UI
         bool _cardDismissed;
         bool _dossierOpen;
         int _dossierSoulId = -1;
-        Rect _barRect, _panelRect, _topRect, _cardRect, _dossierRect;
+        Rect _barRect, _panelRect, _topRect, _cardRect, _dossierRect, _editorRect69, _confirmResetRect70, _topActionsRect70;
+        bool _confirmResetOpen70;
         Vector2 _scroll, _dossierScroll;
 
         public void Init(AfterlifeManager55 mgr)
@@ -42,6 +43,8 @@ namespace VillageLife.UI
             if (MainMenuPanel.IsBlocking || UniversePanel.Active) return false;
             if (_mgr != null && _mgr.ViewingRealm != 0)
                 return _topRect.Contains(p) || _cardRect.Contains(p) ||
+                       (_mgr.EditorOpen69 && (_editorRect69.Contains(p) || _topActionsRect70.Contains(p))) ||
+                       (_confirmResetOpen70 && _confirmResetRect70.Contains(p)) ||
                        (_listOpen && _panelRect.Contains(p)) ||
                        (_dossierOpen && _dossierRect.Contains(p));
             return _barRect.Contains(p);
@@ -49,7 +52,7 @@ namespace VillageLife.UI
 
         void OnGUI()
         {
-            if (_mgr == null || MainMenuPanel.IsBlocking || UniversePanel.Active) return;
+            if (_mgr == null || MainMenuPanel.IsBlocking || UniversePanel.Active || VillageLife.Rocketry.SpaceProgram74.IsViewingMoon) return;
             UiStyles.Ensure();
             UiScale.Apply();
             float vw = UiScale.VirtualWidth, vh = UiScale.VirtualHeight;
@@ -153,7 +156,7 @@ namespace VillageLife.UI
             if (_realmHudHidden)
             {
                 _topRect = new Rect(10f, 8f, 160f, 34f);
-                if (GUI.Button(_topRect, Loc.Tr("Показати панель ▾"), UiStyles.Button)) _realmHudHidden = false;
+                if (GUI.Button(_topRect, Loc.Tr("Показати панель v"), UiStyles.Button)) _realmHudHidden = false;
                 _cardRect = _panelRect = _dossierRect = Rect.zero;
                 return;
             }
@@ -190,7 +193,7 @@ namespace VillageLife.UI
                 _realmHudHidden = true;
 
             rx -= 182f;
-            if (GUI.Button(new Rect(rx, y, 176f, 32f), Loc.Tr(_listOpen ? "Список душ ▴" : "Список душ (" + (inHeaven ? h + q : d) + ") ▾"), _listOpen ? UiStyles.ButtonActive : UiStyles.Button))
+            if (GUI.Button(new Rect(rx, y, 176f, 32f), Loc.Tr(_listOpen ? "Список душ ^" : "Список душ (" + (inHeaven ? h + q : d) + ") v"), _listOpen ? UiStyles.ButtonActive : UiStyles.Button))
                 _listOpen = !_listOpen;
 
             rx -= 166f;
@@ -201,7 +204,102 @@ namespace VillageLife.UI
                 _mgr.SaveState();
             }
 
-            // Bottom-center Judgment / Selected Soul Card (closable with ✕ even for front-of-queue!)
+            rx -= 136f;
+            string editLbl = Loc.Tr(inHeaven ? "Редактор Раю" : "Редактор Пекла");
+            if (GUI.Button(new Rect(rx, y, 130f, 32f), editLbl, _mgr.EditorOpen69 ? UiStyles.ButtonActive : UiStyles.Button))
+            {
+                _mgr.EditorOpen69 = !_mgr.EditorOpen69;
+                if (!_mgr.EditorOpen69) _mgr.EditTool69 = -1;
+            }
+
+            // Stage 69 + 70: Heaven & Hell Interactive Builder & Terrain Sculpting Bar at bottom of screen
+            if (_mgr.EditorOpen69)
+            {
+                // Stage 70: Top-right quick actions while Editor is open: Clear Island (1-click) & Reset to Default (with warning!)
+                float topActY = 52f;
+                float btnResetW = 166f, btnClearW = 160f;
+                Rect rReset = new Rect(vw - 10f - btnResetW, topActY, btnResetW, 32f);
+                Rect rClear = new Rect(rReset.x - 8f - btnClearW, topActY, btnClearW, 32f);
+                _topActionsRect70 = new Rect(rClear.x, topActY, rReset.xMax - rClear.x, 32f);
+                if (IconButton(rClear, "cull", Loc.T("Очистити острів", "Clear Island"), UiStyles.Button))
+                    _mgr.ClearEntireIsland70(_mgr.ViewingRealm);
+                if (IconButton(rReset, "ed_reset", Loc.T("Скинути острів", "Reset Default"), UiStyles.Button))
+                    _confirmResetOpen70 = true;
+
+                // Confirmation dialog for Reset to Default
+                if (_confirmResetOpen70)
+                {
+                    float cw = 460f, ch = 154f;
+                    _confirmResetRect70 = new Rect((vw - cw) * 0.5f, (vh - ch) * 0.5f, cw, ch);
+                    GUI.Box(_confirmResetRect70, GUIContent.none, UiStyles.Panel);
+                    GUI.Label(new Rect(_confirmResetRect70.x + 16f, _confirmResetRect70.y + 12f, cw - 32f, 26f),
+                        Loc.T("Повернути острів до стандартного вигляду?", "Reset island to default?"), UiStyles.Header);
+                    GUI.Label(new Rect(_confirmResetRect70.x + 16f, _confirmResetRect70.y + 42f, cw - 32f, 52f),
+                        Loc.T("Увага! Усі зміни рельєфу, видалені об'єкти та ваші споруди на цьому острові буде втрачено.",
+                              "Warning! All terrain edits, deleted elements, and custom structures on this island will be lost."),
+                        UiStyles.Small);
+                    if (GUI.Button(new Rect(_confirmResetRect70.x + 16f, _confirmResetRect70.y + ch - 46f, 200f, 34f),
+                        Loc.T("Так, скинути", "Yes, Reset"), UiStyles.ButtonActive))
+                    {
+                        _confirmResetOpen70 = false;
+                        _mgr.ResetIslandToDefault70(_mgr.ViewingRealm);
+                    }
+                    if (GUI.Button(new Rect(_confirmResetRect70.x + cw - 216f, _confirmResetRect70.y + ch - 46f, 200f, 34f),
+                        Loc.T("Скасувати", "Cancel"), UiStyles.Button))
+                    {
+                        _confirmResetOpen70 = false;
+                    }
+                }
+                else _confirmResetRect70 = Rect.zero;
+
+                float ew = Mathf.Min(980f, vw - 24f);
+                float eh = 132f;
+                _editorRect69 = new Rect((vw - ew) * 0.5f, vh - eh - 22f, ew, eh);
+                GUI.Box(_editorRect69, GUIContent.none, UiStyles.Panel);
+                string[] names = inHeaven ? AfterlifeManager55.HeavenDecorNames69 : AfterlifeManager55.HellDecorNames69;
+                int baseKind = inHeaven ? 0 : 10;
+                GUI.Label(new Rect(_editorRect69.x + 12f, _editorRect69.y + 6f, ew - 24f, 22f),
+                    Loc.Tr("Редактор світу: оберіть об'єкт і клацніть ЛКМ на острові · R — поворот (" + Mathf.RoundToInt(_mgr.EditYaw69) + "°) · ПКМ — скасувати"),
+                    UiStyles.Small);
+                // Row 1: 6 structures/decor with dedicated icons
+                string[] decorIcons = inHeaven
+                    ? new[] { "ed_gazebo", "ed_arch", "ed_harp", "ed_flowerbed", "ed_edentree", "ed_lightpillar" }
+                    : new[] { "ed_magma", "ed_torment", "ed_altar", "ed_obelisk", "ed_brazier", "ed_bonearch" };
+                float bx = _editorRect69.x + 10f;
+                float by = _editorRect69.y + 32f;
+                float bw = (ew - 20f - 6f * (names.Length - 1)) / names.Length;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    int kind = baseKind + i;
+                    bool on = _mgr.EditTool69 == kind;
+                    if (IconButton(new Rect(bx, by, bw, 42f), decorIcons[i], Loc.Tr(names[i]), on ? UiStyles.ButtonActive : UiStyles.Button))
+                        _mgr.EditTool69 = on ? -1 : kind;
+                    bx += bw + 6f;
+                }
+                // Row 2: Terrain sculpting (Raise, Lower, Flatten) + Delete + Clear — all with dedicated icons
+                float by2 = by + 48f;
+                float bx2 = _editorRect69.x + 10f;
+                float tw = (ew - 20f - 6f * 4f) / 5f;
+                if (IconButton(new Rect(bx2, by2, tw, 40f), "raise", Loc.T("Підняти рельєф", "Raise Terrain"), _mgr.EditTool69 == -3 ? UiStyles.ButtonActive : UiStyles.Button))
+                    _mgr.EditTool69 = _mgr.EditTool69 == -3 ? -1 : -3;
+                bx2 += tw + 6f;
+                if (IconButton(new Rect(bx2, by2, tw, 40f), "lower", Loc.T("Опустити рельєф", "Lower Terrain"), _mgr.EditTool69 == -4 ? UiStyles.ButtonActive : UiStyles.Button))
+                    _mgr.EditTool69 = _mgr.EditTool69 == -4 ? -1 : -4;
+                bx2 += tw + 6f;
+                if (IconButton(new Rect(bx2, by2, tw, 40f), "flatten", Loc.T("Вирівняти рельєф", "Flatten Terrain"), _mgr.EditTool69 == -5 ? UiStyles.ButtonActive : UiStyles.Button))
+                    _mgr.EditTool69 = _mgr.EditTool69 == -5 ? -1 : -5;
+                bx2 += tw + 6f;
+                if (IconButton(new Rect(bx2, by2, tw, 40f), "close", Loc.Tr("Видалити"), _mgr.EditTool69 == -2 ? UiStyles.ButtonActive : UiStyles.Button))
+                    _mgr.EditTool69 = _mgr.EditTool69 == -2 ? -1 : -2;
+                bx2 += tw + 6f;
+                if (IconButton(new Rect(bx2, by2, tw, 40f), "cull", Loc.Tr("Очистити"), UiStyles.Button))
+                    _mgr.ClearRealmDecor69(_mgr.ViewingRealm);
+                _cardRect = Rect.zero;
+                return;
+            }
+            _editorRect69 = Rect.zero;
+
+            // Bottom-center Judgment / Selected Soul Card (closable with × even for front-of-queue!)
             var focusSoul = _mgr.SelectedSoul;
             if (focusSoul != null) _cardDismissed = false;
             else if (inHeaven && !_cardDismissed) focusSoul = _mgr.FrontOfQueue();
@@ -219,8 +317,8 @@ namespace VillageLife.UI
 
                 GUI.DrawTexture(new Rect(_cardRect.x + 12f, _cardRect.y + 14f, 68f, 68f), PortraitOf(focusSoul, true), ScaleMode.ScaleToFit, true);
 
-                // Explicit ✕ close button in top-right corner of the card!
-                if (GUI.Button(new Rect(_cardRect.xMax - 34f, _cardRect.y + 8f, 26f, 24f), "✕", UiStyles.Button))
+                // Explicit × close button in top-right corner of the card!
+                if (GUI.Button(new Rect(_cardRect.xMax - 34f, _cardRect.y + 8f, 26f, 24f), "×", UiStyles.Button))
                 {
                     _mgr.SelectedSoul = null;
                     _cardDismissed = true;
@@ -303,13 +401,13 @@ namespace VillageLife.UI
                             _mgr.UniteSoulWithEntity63(focusSoul);
                     }
                 }
-                string cardLbl = _dossierOpen ? Loc.Tr("Картка ▴") : (Loc.Tr("Картка") + (pastCount > 0 ? " (" + (pastCount + 1) + ")" : ""));
+                string cardLbl = _dossierOpen ? Loc.Tr("Картка ^") : (Loc.Tr("Картка") + (pastCount > 0 ? " (" + (pastCount + 1) + ")" : ""));
                 if (GUILayout.Button(cardLbl, _dossierOpen ? UiStyles.ButtonActive : UiStyles.Button, GUILayout.Width(104f), GUILayout.Height(30f)))
                     _dossierOpen = !_dossierOpen;
                 GUILayout.EndHorizontal();
                 GUILayout.EndArea();
 
-                // Detailed Soul Biography Dossier Window (left side, closable with ✕!)
+                // Detailed Soul Biography Dossier Window (left side, closable with ×!)
                 if (_dossierOpen) DrawSoulDossier(focusSoul, vh);
                 else _dossierRect = Rect.zero;
             }
@@ -325,7 +423,7 @@ namespace VillageLife.UI
             GUI.Label(new Rect(hintRect.x + 10f, hintRect.y + 2f, hintRect.width - 16f, 20f),
                 Loc.Tr("ЛКМ: обрати душу · WASD / Shift: рух по острову · ПКМ / Q,E: обертання · Колесо: масштаб · Esc: на Землю"), UiStyles.Small);
 
-            // Collapsible Sidebar Soul List with ✕ Close button, rich readable cards & Face Portraits beside every soul!
+            // Collapsible Sidebar Soul List with × Close button, rich readable cards & Face Portraits beside every soul!
             if (!_listOpen) { _panelRect = Rect.zero; return; }
             float pw = 408f, ph = Mathf.Min(vh - 190f, 590f);
             _panelRect = new Rect(vw - pw - 10f, 54f, pw, ph);
@@ -334,10 +432,10 @@ namespace VillageLife.UI
             GUI.Box(_panelRect, GUIContent.none, UiStyles.Panel);
             GUI.color = prevCol;
 
-            // Header row with ✕ close button
+            // Header row with × close button
             GUI.Label(new Rect(_panelRect.x + 12f, _panelRect.y + 10f, pw - 54f, 24f),
                 Loc.Tr(inHeaven ? "Душі у Раю (" + h + ")" : "Грішники у Пеклі (" + d + ")"), UiStyles.Header);
-            if (GUI.Button(new Rect(_panelRect.xMax - 34f, _panelRect.y + 8f, 26f, 24f), "✕", UiStyles.Button))
+            if (GUI.Button(new Rect(_panelRect.xMax - 34f, _panelRect.y + 8f, 26f, 24f), "×", UiStyles.Button))
             { _listOpen = false; return; }
 
             GUILayout.BeginArea(new Rect(_panelRect.x + 10f, _panelRect.y + 38f, pw - 20f, ph - 48f));
@@ -417,7 +515,7 @@ namespace VillageLife.UI
             GUI.Box(_dossierRect, GUIContent.none, UiStyles.Panel);
 
             GUI.Label(new Rect(_dossierRect.x + 12f, _dossierRect.y + 10f, dw - 54f, 24f), Loc.Tr("Картка душі"), UiStyles.Header);
-            if (GUI.Button(new Rect(_dossierRect.xMax - 34f, _dossierRect.y + 8f, 26f, 24f), "✕", UiStyles.Button))
+            if (GUI.Button(new Rect(_dossierRect.xMax - 34f, _dossierRect.y + 8f, 26f, 24f), "×", UiStyles.Button))
             { _dossierOpen = false; return; }
 
             GUI.DrawTexture(new Rect(_dossierRect.x + 12f, _dossierRect.y + 40f, 68f, 68f), PortraitOf(s, true), ScaleMode.ScaleToFit, true);

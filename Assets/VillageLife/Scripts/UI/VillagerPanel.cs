@@ -370,11 +370,11 @@ namespace VillageLife.UI
             _nameField = NameField(row, "Ім'я", 20);
             _familyField = NameField(row, "Прізвище", 24);
             _renameBtn = UiToolkitRoot.Button("Змінити", null, DoRename);
-            _renameBtn.style.width = 76;
+            _renameBtn.style.width = 74;
             _renameBtn.style.flexShrink = 0;
             _renameBtn.style.height = NameFieldHeight;
             _renameBtn.style.fontSize = 13;
-            _renameBtn.style.marginLeft = 4;
+            _renameBtn.style.marginLeft = 6;
             _renameBtn.style.marginRight = 0;
             row.Add(_renameBtn);
             parent.Add(row);
@@ -390,6 +390,8 @@ namespace VillageLife.UI
             col.style.flexGrow = 1;
             col.style.flexShrink = 1;
             col.style.flexBasis = 0;
+            col.style.minWidth = 0;
+            col.style.overflow = Overflow.Hidden;
             col.style.minWidth = 0;
             col.style.marginRight = 4;
             var cap = UiToolkitRoot.Label(caption, 11, SmallColor);

@@ -110,7 +110,8 @@ namespace VillageLife.Core
             // Stage 8: diplomacy, wars, council and society
             SettlementSystem.FaithSink = Powers.AddFaith;
             gameObject.AddComponent<DiplomacyPanel>().Init(SettlementSystem, Powers, CameraRig);
-            gameObject.AddComponent<MonarchyPanel>().Init(SettlementSystem, CameraRig, Clock);   // Stage 42: Monarchy & Kingdom panel (K)
+            gameObject.AddComponent<MonarchyPanel>().Init(SettlementSystem, CameraRig, Clock);
+            gameObject.AddComponent<VillageLife.Rocketry.SpaceProgram74>().Init(World, SettlementSystem, CameraRig, Clock);   // Stage 42: Monarchy & Kingdom panel (K)
             gameObject.AddComponent<PlateauPanel>();   // Stage 28: the window and the brush rings of «Розширити плато»
 
             // Stage 67: calm overview on new game startup (no abrupt jarring zoom-in)

@@ -115,6 +115,34 @@ public static class VillageLifeEditorTools
                   ", size=" + (s.totalSize / (1024 * 1024)) + " MB, output=" + s.outputPath);
     }
 
+    [MenuItem("Architect of Souls/2b. Build WebGL (itch.io)")]
+    public static void BuildWebGL()
+    {
+        Prepare();
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+        PlayerSettings.WebGL.decompressionFallback = true;
+        PlayerSettings.WebGL.dataCaching = true;
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+        PlayerSettings.WebGL.nameFilesAsHashes = true;
+        PlayerSettings.defaultWebScreenWidth = 1280;
+        PlayerSettings.defaultWebScreenHeight = 720;
+        PlayerSettings.runInBackground = true;
+
+        var options = new BuildPlayerOptions
+        {
+            scenes = new[] { ScenePath },
+            locationPathName = "Builds/WebGL",
+            target = BuildTarget.WebGL,
+            options = BuildOptions.None
+        };
+        BuildReport report = BuildPipeline.BuildPlayer(options);
+        var s = report.summary;
+        Debug.Log("[ArchitectOfSouls] WebGL Build " + s.result + ": errors=" + s.totalErrors + ", warnings=" + s.totalWarnings +
+                  ", size=" + (s.totalSize / (1024 * 1024)) + " MB, output=" + s.outputPath);
+        if (s.result != BuildResult.Succeeded)
+            throw new System.Exception("WebGL build failed: " + s.result + " (errors=" + s.totalErrors + ")");
+    }
+
     [MenuItem("Architect of Souls/3. Run Self-Checks")]
     public static void RunSelfChecks()
     {

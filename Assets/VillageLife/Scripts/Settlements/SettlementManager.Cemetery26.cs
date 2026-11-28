@@ -22,15 +22,15 @@ namespace VillageLife.Settlements
     /// </summary>
     public sealed partial class SettlementManager
     {
-        /// <summary>A body that waited this long (game minutes) is buried quietly when no funeral picked it up.</summary>
-        public const float QuietBurialMinutes = 2f * 24f * 60f;
-        /// <summary>With more bodies than people, the old ones (this many minutes) are buried quietly.</summary>
-        public const float BacklogBurialMinutes = 12f * 60f;
+        /// <summary>Stage 74 (report 165121): a body waiting 8 game hours without a funeral is buried quietly so corpses never pile up on the ground.</summary>
+        public const float QuietBurialMinutes = 8f * 60f;
+        /// <summary>With 4+ bodies waiting, older ones (3 game hours) are buried quietly.</summary>
+        public const float BacklogBurialMinutes = 3f * 60f;
 
         Transform _orphanYards;
 
-        /// <summary>Funerals the village holds at the same time: one, and one more per 15 people.</summary>
-        static int MaxFunerals26(int pop) => 1 + Mathf.Max(0, pop) / 15;
+        /// <summary>Funerals the village holds at the same time: at least 2, plus 1 per 8 people.</summary>
+        static int MaxFunerals26(int pop) => Mathf.Max(2, 1 + Mathf.Max(0, pop) / 8);
 
         // ---------------------------------------------------------------- yards
 
@@ -316,7 +316,7 @@ namespace VillageLife.Settlements
             return n;
         }
 
-        /// <summary>Hourly: old bodies nobody could take care of are buried quietly (never for ever on the ground).</summary>
+        /// <summary>Hourly: old bodies nobody could take care of are buried quietly (never left on the ground).</summary>
         void QuietBacklog26(SettlementRuntime rt, double now)
         {
             var s = rt.Data;
@@ -326,9 +326,11 @@ namespace VillageLife.Settlements
             {
                 if (i >= s.Corpses.Count) continue;
                 var c = s.Corpses[i];
-                if (c == null || c.CarrierId >= 0 || c.ByGod || !c.Found) continue;   // Stage 27: an unfound body decays
+                if (c == null || c.CarrierId >= 0 || c.ByGod) continue;
                 double waited = now - c.DiedAt;
-                bool backlog = s.Corpses.Count > Mathf.Max(1, pop) && waited > BacklogBurialMinutes;
+                // Stage 74 (report 165121): even unfound/distant corpses are cleared after 16h; local backlog clears after 3h (4+ bodies) or 8h normally!
+                if (!c.Found && waited < 16f * 60f) continue;
+                bool backlog = (s.Corpses.Count >= 4 || s.Corpses.Count > Mathf.Max(1, pop)) && waited > BacklogBurialMinutes;
                 if (waited < QuietBurialMinutes && !backlog) continue;
                 if (QuietBurial26(rt, c)) buried++;
             }

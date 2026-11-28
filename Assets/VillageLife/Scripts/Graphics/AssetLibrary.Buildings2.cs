@@ -184,7 +184,7 @@ namespace VillageLife.Graphics
             var b = new MeshBuilder { TwoSided = true };
             int post = b.Col(LogDark), rail = b.Col(Log), ground = b.Col(new Color(0.48f, 0.40f, 0.26f)), hay = b.Col(Hay), hayDark = b.Col(ThatchDark);
             int water = b.Col(new Color(0.28f, 0.52f, 0.80f), 0.9f), plank = b.Col(Plank);
-            const float r = 3.3f;
+            const float r = 4.8f; // Stage 73 (report 173025): spacious livestock pen (>2x area so animals fit cleanly inside)
             b.Cylinder(new Vector3(0f, -0.1f, 0f), r + 0.2f, r + 0.1f, 0.14f, 16, ground);
             const int n = 16;
             for (int i = 0; i < n; i++)

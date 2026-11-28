@@ -21,8 +21,8 @@ namespace VillageLife.Villagers
     public sealed partial class VillagerView : MonoBehaviour
     {
         public static Transform CameraTransform;
-        public const float HideDistance = 240f;
-        public const float AnimationDistance = 85f;
+        public const float HideDistance = 420f;
+        public const float AnimationDistance = 260f;
 
         public VillagerData Data { get; private set; }
         public Vector3 CarryWorldPosition;
@@ -223,7 +223,7 @@ namespace VillageLife.Villagers
             _cachedGroundDir68 = dir;
             _cachedGroundPos68 = p;
             _cachedGroundOffset68 = (p - _planet.Center).magnitude - (_planet.ApproxSurfacePoint(dir) - _planet.Center).magnitude;
-            _groundRayTimer68 = camDist < 75f ? 0.14f : 0.35f;
+            _groundRayTimer68 = 0.14f;
             _hasCachedGround68 = true;
             return p;
         }
@@ -385,7 +385,13 @@ namespace VillageLife.Villagers
                                     (_rig.Shield == null || !_rig.Shield.activeSelf) &&
                                     (_carryBasket == null || !_carryBasket.activeSelf) &&
                                     (_carryLogs == null || !_carryLogs.activeSelf);
-                    if (leftFree) want = NightLightTier68();
+                    if (leftFree)
+                    {
+                        int tier = NightLightTier68();
+                        // Stage 70: not everyone carries a flashlight/light in crowds (~33% for flashlights, ~50% for torches/lamps)
+                        if (tier == 3) want = (Data.Id % 3 == 0) ? 3 : 0;
+                        else if (tier > 0) want = (Data.Id % 2 == 0) ? tier : 0;
+                    }
                 }
             }
             if (want != _nightLightShown68)
@@ -394,6 +400,18 @@ namespace VillageLife.Villagers
                 if (_rig.NightTorch68 != null) _rig.NightTorch68.SetActive(want == 1);
                 if (_rig.NightLamp68 != null) _rig.NightLamp68.SetActive(want == 2);
                 if (_rig.NightFlashlight68 != null) _rig.NightFlashlight68.SetActive(want == 3);
+            }
+            // Stage 69: hold the left arm raised forward (-38 + -52 = -90 deg X) so torches stand upright,
+            // oil lanterns hang vertically by gravity, and flashlights point straight ahead!
+            if (want > 0 && visible)
+            {
+                float sway = Mathf.Sin(Time.time * 2.2f + Data.Id) * 2.5f;
+                var ua = _rig.Joints[CharacterRig.JUpperArmL];
+                var la = _rig.Joints[CharacterRig.JLowerArmL];
+                var ha = _rig.Joints[CharacterRig.JHandL];
+                if (ua != null) ua.localRotation = Quaternion.Euler(-38f + sway, 0f, -6f);
+                if (la != null) la.localRotation = Quaternion.Euler(-52f - sway * 0.6f, 0f, 0f);
+                if (ha != null) ha.localRotation = Quaternion.identity;
             }
             bool wantLight = want > 0 && visible && camDist < 42f;
             if (wantLight)
@@ -412,23 +430,23 @@ namespace VillageLife.Villagers
                 {
                     float flick = 0.88f + 0.16f * Mathf.Sin(Time.time * 13f + Data.Id * 1.7f) + 0.08f * Mathf.Sin(Time.time * 29f + Data.Id);
                     _nightLight68.color = new Color(1f, 0.58f, 0.22f);
-                    _nightLight68.range = 7.5f;
-                    _nightLight68.intensity = 2.4f * flick;
+                    _nightLight68.range = 5.5f;
+                    _nightLight68.intensity = 1.35f * flick;
                     _nightLight68.transform.localPosition = new Vector3(-0.28f, 1.35f, 0.45f);
                 }
                 else if (want == 2)
                 {
                     _nightLight68.color = new Color(1f, 0.80f, 0.42f);
-                    _nightLight68.range = 10.5f;
-                    _nightLight68.intensity = 3.0f;
+                    _nightLight68.range = 7.0f;
+                    _nightLight68.intensity = 1.65f;
                     _nightLight68.transform.localPosition = new Vector3(-0.28f, 1.15f, 0.55f);
                 }
                 else
                 {
                     _nightLight68.color = new Color(0.86f, 0.94f, 1f);
-                    _nightLight68.range = 14.0f;
-                    _nightLight68.intensity = 4.2f;
-                    _nightLight68.transform.localPosition = new Vector3(-0.18f, 1.18f, 1.45f);
+                    _nightLight68.range = 8.5f;
+                    _nightLight68.intensity = 1.85f;
+                    _nightLight68.transform.localPosition = new Vector3(-0.18f, 1.18f, 1.15f);
                 }
             }
             else if (_nightLight68 != null && _nightLight68.enabled)
@@ -1614,25 +1632,63 @@ namespace VillageLife.Villagers
                     Arm(a, 0, -30f, 12f, -40f, -6f);
                     break;
                 }
-                case ResourceType.Fish:   // Stage 41: dipping a fishing net OR casting a rod standing by the water
+                case ResourceType.Fish:   // Stage 41 + 71 (report 151028): full 4-phase rod casting & fish reeling animation + wading group net haul!
                 {
                     if (UsesFishingNet41())
                     {
-                        float dip = 0.5f + 0.5f * Mathf.Sin(t * 1.4f);
-                        float sweep = Mathf.Sin(t * 2.2f);
-                        for (int side = 0; side < 2; side++) LegFlat(a, side, side == 0 ? -12f : 6f, 8f, 14f + dip * 8f);
-                        Torso(a, 14f + dip * 14f, 6f + dip * 6f, 2f, 8f, sweep * 14f);
-                        Arm(a, 1, -55f - dip * 24f, 8f + sweep * 12f, -26f + dip * 14f, -10f + sweep * 16f, 10f);
-                        Arm(a, 0, -48f - dip * 18f, 4f, -38f + dip * 10f, -22f + sweep * 10f, 0f);
+                        // Wading net-haul cycle: stride knee-deep, sweep wide net through water, heave catch up!
+                        float cyc = (t * 0.32f) % 1f;
+                        float haul = cyc < 0.65f ? Mathf.Sin(cyc / 0.65f * Mathf.PI) : 0f;
+                        float lift = cyc >= 0.65f ? Mathf.Sin((cyc - 0.65f) / 0.35f * Mathf.PI) : 0f;
+                        float sweep = Mathf.Sin(t * 2.4f);
+                        for (int side = 0; side < 2; side++) LegFlat(a, side, side == 0 ? -16f : 12f, 10f, 18f + haul * 10f);
+                        Torso(a, 18f + haul * 16f - lift * 14f, 6f + haul * 8f, 2f, 8f, sweep * 16f);
+                        Arm(a, 1, -58f - haul * 28f - lift * 36f, 10f + sweep * 14f, -24f + haul * 14f - lift * 22f, -12f + sweep * 14f, 10f);
+                        Arm(a, 0, -52f - haul * 24f - lift * 32f, -6f, -34f + haul * 12f - lift * 18f, -20f + sweep * 12f, 0f);
+                        if (_carryFish != null && lift > 0.45f) _carryFish.SetActive(true);
                     }
                     else
                     {
-                        float bob = Mathf.Sin(t * 1.5f);
-                        float cast = Mathf.Max(0f, Mathf.Sin(t * 0.55f) - 0.85f) * 6.5f;
+                        // 4-phase rod fishing: 0..0.16 cast back & whip forward -> 0.16..0.64 wait -> 0.64..0.84 bite & tug -> 0.84..1.00 reel fish out!
+                        float cyc = (t * 0.22f) % 1f;
                         IdlePose(t, false);
-                        Arm(a, 1, -44f + bob * 4f - cast * 26f, 4f, -46f + cast * 16f, -12f, 6f);
-                        Arm(a, 0, -34f - cast * 10f, -6f, -60f, -30f, 0f);
-                        Torso(a, 4f + cast * 6f, 2f, 4f, 12f - cast * 4f);
+                        if (cyc < 0.08f) // wind up rod overhead
+                        {
+                            float k = cyc / 0.08f;
+                            Arm(a, 1, Mathf.Lerp(-44f, -132f, k), 8f, Mathf.Lerp(-46f, -18f, k), -10f, 8f);
+                            Arm(a, 0, Mathf.Lerp(-34f, -68f, k), -6f, -52f, -24f, 0f);
+                            Torso(a, -8f * k, -4f * k, 2f, 8f);
+                        }
+                        else if (cyc < 0.16f) // whip forward to cast line into water
+                        {
+                            float k = (cyc - 0.08f) / 0.08f;
+                            Arm(a, 1, Mathf.Lerp(-132f, -34f, k), 6f, Mathf.Lerp(-18f, -28f, k), -12f, 6f);
+                            Arm(a, 0, Mathf.Lerp(-68f, -32f, k), -6f, -56f, -26f, 0f);
+                            Torso(a, Mathf.Lerp(-8f, 12f, k), 4f * k, 4f, 12f);
+                        }
+                        else if (cyc < 0.64f) // steady waiting with subtle water bob
+                        {
+                            float bob = Mathf.Sin(t * 1.8f);
+                            Arm(a, 1, -44f + bob * 4f, 4f, -44f + bob * 3f, -12f, 6f);
+                            Arm(a, 0, -34f, -6f, -58f, -28f, 0f);
+                            Torso(a, 5f + bob * 1.5f, 2f, 3f, 10f);
+                        }
+                        else if (cyc < 0.84f) // bite! rhythmic tugging & leaning back
+                        {
+                            float tug = Mathf.Sin((cyc - 0.64f) * 40f);
+                            Arm(a, 1, -78f + tug * 22f, 8f, -36f + tug * 12f, -14f, 10f);
+                            Arm(a, 0, -56f + tug * 14f, -8f, -54f, -26f, 0f);
+                            Torso(a, -10f + tug * 5f, -4f, 2f, 6f);
+                        }
+                        else // landing the caught fish!
+                        {
+                            float k = (cyc - 0.84f) / 0.16f;
+                            float arch = Mathf.Sin(k * Mathf.PI);
+                            Arm(a, 1, -48f - arch * 58f, 10f, -40f - arch * 20f, -10f, 8f);
+                            Arm(a, 0, -40f - arch * 22f, -6f, -62f, -24f, 0f);
+                            Torso(a, -6f * arch, -2f * arch, 2f, 8f);
+                            if (_carryFish != null && arch > 0.35f) _carryFish.SetActive(true);
+                        }
                     }
                     break;
                 }

@@ -39,12 +39,10 @@ namespace VillageLife.Graphics
             b.Cylinder(new Vector3(0f, 1.45f, 0f), 2.5f, 2.3f, 0.25f, 12, roofDark, roofDark, 0.05f, rng);
             b.Cylinder(new Vector3(0f, 3.6f, 0f), 0.22f, 0.05f, 0.55f, 6, roofDark);
             b.Box(new Vector3(0f, 0.75f, 1.72f), new Vector3(0.75f, 1.3f, 0.12f), door);
-            // Stage 41: upgraded hut doorway lintel, threshold stone, and framed window
+            // Stage 41 + 73 (report 183150): primitive Lv1 hut has doorway lintel & threshold stone, NO glass windows!
             int trim = b.Col(LogDark);
             b.Box(new Vector3(0f, 0.12f, 1.88f), new Vector3(0.95f, 0.14f, 0.42f), stone);
             b.Box(new Vector3(0f, 1.44f, 1.78f), new Vector3(0.96f, 0.12f, 0.18f), trim);
-            b.Box(new Vector3(1.25f, 1.05f, 1.2f), new Vector3(0.35f, 0.3f, 0.1f), win);
-            b.Box(new Vector3(1.25f, 0.88f, 1.24f), new Vector3(0.42f, 0.06f, 0.14f), trim);
             b.Beam(new Vector3(-0.5f, 0.1f, 1.9f), new Vector3(-0.5f, 1.55f, 1.9f), 0.07f, 5, trim);
             b.Beam(new Vector3(0.5f, 0.1f, 1.9f), new Vector3(0.5f, 1.55f, 1.9f), 0.07f, 5, trim);
             b.Beam(new Vector3(-0.55f, 1.55f, 1.9f), new Vector3(0.55f, 1.55f, 1.9f), 0.075f, 5, trim);
@@ -164,7 +162,7 @@ namespace VillageLife.Graphics
             for (int i = 0; i < 4; i++)
             {
                 float a = i * Mathf.PI * 0.5f + 0.3f;
-                b.Beam(new Vector3(Mathf.Cos(a) * 0.6f, 0.05f, Mathf.Sin(a) * 0.6f), new Vector3(0f, 0.55f, 0f), 0.08f, 5, log);
+                b.Beam(new Vector3(Mathf.Cos(a) * 0.58f, 0.06f, Mathf.Sin(a) * 0.58f), new Vector3(-Mathf.Cos(a) * 0.14f, 0.24f, -Mathf.Sin(a) * 0.14f), 0.075f, 5, log);
             }
             for (int i = 0; i < 6; i++) b.Octa(new Vector3(Mathf.Cos(i) * 0.3f, 0.06f, Mathf.Sin(i * 1.3f) * 0.3f), 0.07f, ember);
             // log benches around the fire
@@ -256,6 +254,14 @@ namespace VillageLife.Graphics
 
         public static AssetMesh FishProp() => Cached("fish", () =>
         {
+            // Stage 74 (report 222743): sculpted sleek Blender 5.3 3D fish (silvery-blue back, belly, fins, eyes)!
+            var bl = BlenderModelLoader72.TryLoadAssetMesh(
+                "Models/Fish0",
+                VillageLife.Core.MaterialFactory.GetLit(new Color(0.24f, 0.52f, 0.76f), 0.65f, 0.25f),
+                VillageLife.Core.MaterialFactory.GetLit(new Color(0.84f, 0.89f, 0.94f), 0.72f, 0.30f),
+                VillageLife.Core.MaterialFactory.GetLit(new Color(0.36f, 0.60f, 0.78f), 0.45f, 0.10f),
+                VillageLife.Core.MaterialFactory.GetLit(new Color(0.04f, 0.04f, 0.05f), 0.88f, 0.05f));
+            if (bl != null) return bl;
             var b = new MeshBuilder { TwoSided = true };
             int silver = b.Col(new Color(0.70f, 0.76f, 0.82f), 0.7f), fin = b.Col(new Color(0.55f, 0.62f, 0.70f), 0.5f);
             b.Blob(new Vector3(0f, 0.1f, 0f), new Vector3(0.32f, 0.1f, 0.12f), 1, 0f, 1, silver);

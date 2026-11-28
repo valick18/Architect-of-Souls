@@ -65,14 +65,22 @@ namespace VillageLife.UI
             _win = new Rect((vw - w) * 0.5f, Mathf.Max(56f, (vh - h) * 0.5f), w, h);
 
             GUI.Box(_win, GUIContent.none, UiStyles.Panel);
-            GUI.Label(new Rect(_win.x + 16f, _win.y + 10f, w - 180f, 28f), Loc.Tr("Королівство і влада (K)"), UiStyles.Title);
-            if (DiplomacyPanel.Instance != null && GUI.Button(new Rect(_win.xMax - 160f, _win.y + 10f, 120f, 24f), Loc.Tr("Дипломатія (L)"), UiStyles.Button))
+            // Stage 73 (report 183503): sleek royal gold header bar & accent line
+            var prevBg = GUI.color;
+            GUI.color = new Color(0.16f, 0.19f, 0.26f, 0.96f);
+            GUI.DrawTexture(new Rect(_win.x + 2f, _win.y + 2f, w - 4f, 40f), Texture2D.whiteTexture);
+            GUI.color = new Color(0.88f, 0.68f, 0.24f, 0.85f);
+            GUI.DrawTexture(new Rect(_win.x + 2f, _win.y + 42f, w - 4f, 2f), Texture2D.whiteTexture);
+            GUI.color = prevBg;
+
+            GUI.Label(new Rect(_win.x + 18f, _win.y + 10f, w - 200f, 28f), Loc.Tr("Королівство і влада (K)"), UiStyles.Title);
+            if (DiplomacyPanel.Instance != null && GUI.Button(new Rect(_win.xMax - 172f, _win.y + 9f, 128f, 26f), Loc.Tr("Дипломатія (L)"), UiStyles.Button))
             {
                 Visible = false;
                 DiplomacyPanel.Instance.Toggle();
                 return;
             }
-            if (GUI.Button(new Rect(_win.xMax - 34f, _win.y + 10f, 24f, 24f), "✕", UiStyles.Button))
+            if (GUI.Button(new Rect(_win.xMax - 36f, _win.y + 9f, 26f, 26f), "×", UiStyles.Button))
             {
                 Visible = false;
                 return;
@@ -128,18 +136,25 @@ namespace VillageLife.UI
             if (ruler == null || !ruler.Alive) ruler = _settlements.GetVillager(current.LeaderId);
             int curDay = _clock != null ? _clock.State.Day : 1;
 
-            // Top card: portrait + core ruler & dynasty info
+            // Top card: framed royal ruler card with gold portrait border
+            GUILayout.BeginVertical(UiStyles.Panel);
+            GUILayout.Space(6f);
             GUILayout.BeginHorizontal();
-            // Portrait box (96x96)
-            Rect portRect = GUILayoutUtility.GetRect(96f, 96f, GUILayout.Width(96f), GUILayout.Height(96f));
-            GUI.Box(portRect, GUIContent.none, UiStyles.Panel);
+            GUILayout.Space(8f);
+            Rect portRect = GUILayoutUtility.GetRect(98f, 98f, GUILayout.Width(98f), GUILayout.Height(98f));
+            var pc = GUI.color;
+            GUI.color = new Color(0.86f, 0.66f, 0.24f, 0.90f);
+            GUI.DrawTexture(portRect, Texture2D.whiteTexture);
+            GUI.color = new Color(0.11f, 0.13f, 0.18f, 1f);
+            GUI.DrawTexture(new Rect(portRect.x + 2f, portRect.y + 2f, portRect.width - 4f, portRect.height - 4f), Texture2D.whiteTexture);
+            GUI.color = pc;
             Texture portrait = ruler != null ? PortraitStudio.Get(ruler) : null;
             if (portrait != null)
                 GUI.DrawTexture(new Rect(portRect.x + 3f, portRect.y + 3f, portRect.width - 6f, portRect.height - 6f), portrait, ScaleMode.ScaleToFit);
             else
-                GUI.Label(portRect, "👑", UiStyles.Title);
+                GUI.Label(portRect, "★", UiStyles.Title);
 
-            GUILayout.Space(12f);
+            GUILayout.Space(14f);
             GUILayout.BeginVertical();
             bool hasCastle = SettlementManager.HasUsableCastle42(current);
             bool isCrownedMonarchy = m.Government == (int)GovernmentType42.Monarchy && hasCastle;
@@ -149,11 +164,12 @@ namespace VillageLife.UI
             string title = ruler == null ? "Правитель"
                 : (m.Government == (int)GovernmentType42.Monarchy && !hasCastle
                     ? (ruler.Gender == Gender.Female ? "Вождиня" : "Вождь")
-                    : MonarchyNames42.RulerTitle(m.Government, ruler.Gender == Gender.Female));
+                    : MonarchyNames42.RulerTitle(m.Government, ruler.Gender == Gender.Female, Technologies.TechTree.Has(current, Technologies.TechId.Modernism)));
             GUILayout.BeginHorizontal();
             GUILayout.Label(Loc.Tr(title + ": " + (ruler != null ? ruler.FullName : "немає")), UiStyles.Header);
-            if (ruler != null && ruler.Alive && _camera != null && GUILayout.Button(Loc.Tr("Знайти"), UiStyles.Button, GUILayout.Width(76f), GUILayout.Height(22f)))
+            if (ruler != null && ruler.Alive && _camera != null && GUILayout.Button(Loc.Tr("Знайти"), UiStyles.Button, GUILayout.Width(80f), GUILayout.Height(24f)))
                 _camera.FocusOn(ruler.Position, _camera.SettlementAltitude * 0.65f);
+            GUILayout.Space(6f);
             GUILayout.EndHorizontal();
             GUILayout.Label(Loc.Tr("Устрій: " + govName + (isCrownedMonarchy ? "   ·   Династія: " + (string.IsNullOrEmpty(m.DynastyName) ? "—" : m.DynastyName) : "")), UiStyles.Small);
 
@@ -172,15 +188,21 @@ namespace VillageLife.UI
                             "   ·   Заслуги: " + m.Achievements + "/5" + (m.StatueErected ? " (статуя встановлена)" : "")), UiStyles.Small);
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
+            GUILayout.Space(6f);
+            GUILayout.EndVertical();
 
-            GUILayout.Space(10f);
+            GUILayout.Space(8f);
 
-            // Realm state progress bars
-            DrawMetricBar(Loc.Tr("Популярність"), m.Popularity, new Color(0.35f, 0.80f, 0.45f));
-            DrawMetricBar(Loc.Tr("Стабільність"), m.Stability, new Color(0.35f, 0.68f, 0.95f));
+            // Realm state progress bars inside a clean card
+            GUILayout.BeginVertical(UiStyles.Panel);
+            GUILayout.Space(6f);
+            DrawMetricBar(Loc.Tr("Популярність"), m.Popularity, new Color(0.32f, 0.82f, 0.46f));
+            DrawMetricBar(Loc.Tr("Стабільність"), m.Stability, new Color(0.32f, 0.68f, 0.96f));
             Color unrestCol = m.Unrest >= 70f ? new Color(0.92f, 0.22f, 0.20f) :
-                              m.Unrest >= 35f ? new Color(0.95f, 0.65f, 0.20f) : new Color(0.55f, 0.72f, 0.50f);
+                              m.Unrest >= 35f ? new Color(0.95f, 0.65f, 0.20f) : new Color(0.45f, 0.72f, 0.50f);
             DrawMetricBar(Loc.Tr("Невдоволення (" + MonarchyNames42.RevStage(m.RevStage) + ")"), m.Unrest, unrestCol);
+            GUILayout.Space(4f);
+            GUILayout.EndVertical();
 
             if (m.RevStage >= (int)RevolutionStage42.Uprising && m.RebelLeaderId >= 0)
             {
@@ -209,8 +231,8 @@ namespace VillageLife.UI
             if (ruler != null)
             {
                 var spouse = ruler.SpouseId >= 0 ? _settlements.GetVillager(ruler.SpouseId) : null;
-                string rootLine = "👑 " + ruler.FullName + " (" + Mathf.FloorToInt(ruler.AgeYears) + " р.)" +
-                                  (spouse != null && spouse.Alive ? "  ❤  " + spouse.FullName + " (" + Mathf.FloorToInt(spouse.AgeYears) + " р.)" : "");
+                string rootLine = "★ " + ruler.FullName + " (" + Mathf.FloorToInt(ruler.AgeYears) + " р.)" +
+                                  (spouse != null && spouse.Alive ? "  +  " + spouse.FullName + " (" + Mathf.FloorToInt(spouse.AgeYears) + " р.)" : "");
                 GUILayout.Label(Loc.Tr(rootLine), UiStyles.Small);
 
                 var kids = new List<VillagerData>();

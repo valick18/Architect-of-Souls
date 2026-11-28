@@ -187,7 +187,7 @@ namespace VillageLife.UI
             _win.style.height = MaxWindowHeight;
             _win.style.paddingLeft = Pad; _win.style.paddingRight = Pad;
             _win.style.paddingTop = 14; _win.style.paddingBottom = Pad;
-            var closeX = _win.Q<Button>();     // the header ✕ (keyboard submit must never press it)
+            var closeX = _win.Q<Button>();     // the header × (keyboard submit must never press it)
             if (closeX != null) closeX.focusable = false;
 
             // ---- Stage 68: Language / Мова ----

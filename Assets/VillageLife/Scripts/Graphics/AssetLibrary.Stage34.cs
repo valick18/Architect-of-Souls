@@ -59,6 +59,15 @@ namespace VillageLife.Graphics
         /// <summary>A cargo boat along +Z: planked hull, two thwarts with rowers, oars, sacks of goods.</summary>
         public static AssetMesh Boat34() => Cached("boat34", () =>
         {
+            // Stage 74 (reports 232437, 233156): sleek Blender 5.3 sailing ship with stern rudder & helm wheel (NO plastic cone rowers!)
+            var bl = BlenderModelLoader72.TryLoadAssetMesh(
+                "Models/ShipDetailed74",
+                VillageLife.Core.MaterialFactory.Get(Log),
+                VillageLife.Core.MaterialFactory.Get(LogDark),
+                VillageLife.Core.MaterialFactory.Get(Plank),
+                VillageLife.Core.MaterialFactory.Get(new Color(0.95f, 0.92f, 0.84f)),
+                VillageLife.Core.MaterialFactory.Get(new Color(0.82f, 0.22f, 0.18f)));
+            if (bl != null) return bl;
             var b = new MeshBuilder { TwoSided = true };
             int hull = b.Col(LogDark), rim = b.Col(Log), seat = b.Col(Plank), sack = b.Col(new Color(0.82f, 0.76f, 0.60f));
             int skin = b.Col(new Color(0.86f, 0.66f, 0.52f)), shirt = b.Col(new Color(0.50f, 0.35f, 0.60f)), shirt2 = b.Col(new Color(0.30f, 0.50f, 0.35f));

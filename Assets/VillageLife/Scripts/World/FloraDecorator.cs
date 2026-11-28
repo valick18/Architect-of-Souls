@@ -16,7 +16,7 @@ namespace VillageLife.World
             int f = node.Flora;
             if (FloraInfo.IsGarden(f)) return SpawnGardenTree(parent, planet, d, rng, node);
             int v = rng.Next(AssetLibrary.Variants);
-            bool tree = f == (int)FloraKind.WildApple;
+            bool tree = FloraInfo.IsWildFruitTree(f);
             var t = WorldDecorator.Anchor(parent, planet, d, rng, FloraInfo.Name(f), tree ? 0.85f : 0.8f, tree ? 1.2f : 1.15f, tree ? 0.4f : 0.6f, tree ? 0f : 0.4f);
             AssetLibrary.FloraPlantBase(f, v).Spawn("Plant", t);
             var harvest = AssetLibrary.FloraHarvest(f, v).Spawn("Harvest", t);

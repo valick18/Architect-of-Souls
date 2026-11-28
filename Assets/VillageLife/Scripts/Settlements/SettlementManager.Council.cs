@@ -350,12 +350,19 @@ namespace VillageLife.Settlements
                     continue;
                 }
 
-                // declaration of war
-                bool wantsWar = agg > 0.55f || grv > 60f || s.Policy == (int)CivPolicy.War;
-                if (!ally && !truce && rel < -60f && wantsWar && ratio > 1.2f && s.WarWeariness < 40f && _rng.NextDouble() < 0.25)
+                // declaration of war — Stage 74: overcrowded empires (100+ / 150+ pop) wage wars much more frequently to contest territory and curb overpopulation!
+                bool over100 = s.Population >= 100;
+                bool over150 = s.Population >= 150;
+                if (over100 && !ally && !truce) ChangeRelation(s, o, over150 ? -4.5f : -2.5f);
+                bool wantsWar = agg > 0.55f || grv > 60f || s.Policy == (int)CivPolicy.War || over100;
+                float relLimit = over150 ? 15f : over100 ? -15f : -60f;
+                float minRatio = over100 ? 0.85f : 1.2f;
+                float maxWeariness = over100 ? 75f : 40f;
+                double warChance = over150 ? 0.72 : over100 ? 0.52 : 0.25;
+                if (!ally && !truce && rel < relLimit && wantsWar && ratio > minRatio && s.WarWeariness < maxWeariness && _rng.NextDouble() < warChance)
                 {
                     float dist = SphericalMath.ArcDistance(s.Center, o.Center, _planet.Data.Radius);
-                    string cause = grv > 40f ? "помста за " + GrievanceReason(s, o.Id) : dist < 200f ? "суперечка за землі й угіддя" : "давня ворожнеча";
+                    string cause = over100 ? "боротьба за життєвий простір і ресурси" : (grv > 40f ? "помста за " + GrievanceReason(s, o.Id) : dist < 200f ? "суперечка за землі й угіддя" : "давня ворожнеча");
                     acted = DeclareWar(s, o, cause);
                     continue;
                 }

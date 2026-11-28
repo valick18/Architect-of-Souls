@@ -24,6 +24,7 @@ namespace VillageLife.Settlements
         public Stockpile Loot = new Stockpile();
         public bool LedByGod;
         public Color Banner = Color.white;
+        public GameObject ShipView71;   // Stage 71 (report 151640): warship transport when crossing seas!
         internal SettlementRuntime HomeRt, TargetRt;
         public string PhaseName => Phase == 0 ? "марш" : Phase == 1 ? "битва" : "повернення";
     }
@@ -64,6 +65,28 @@ namespace VillageLife.Settlements
 
         // ---------- launching ----------
 
+        /// <summary>Stage 71 (report 152214): checks whether villager v matches the settlement's conscription policy (0=M&amp;F, 1=Men, 2=Women, 3=All Teen+).</summary>
+        static bool MatchesConscription71(SettlementData s, VillagerData v)
+        {
+            if (v == null || !v.Alive || v.IsCaptive) return false;
+            var stage = SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears);
+            int pol = s != null ? s.ConscriptionPolicy71 : 0;
+            if (pol == 3) return stage >= LifeStage.Teen;
+            if (stage != LifeStage.Adult) return false;
+            if (pol == 1) return v.Gender == Gender.Male;
+            if (pol == 2) return v.Gender == Gender.Female;
+            return true;
+        }
+
+        int CountEligibleWarriors71(SettlementRuntime rt)
+        {
+            if (rt == null || rt.Data == null) return 0;
+            int n = 0;
+            foreach (var v in rt.Residents)
+                if (MatchesConscription71(rt.Data, v) && !v.Sick && v.Health >= 25f) n++;
+            return n;
+        }
+
         /// <summary>Sends a war party from att to def. Returns null when there are not enough fighters.</summary>
         public Warband LaunchWarband(SettlementRuntime att, SettlementRuntime def, bool ledByGod)
         {
@@ -74,9 +97,10 @@ namespace VillageLife.Settlements
             {
                 if (!v.Alive || v.IsCaptive) continue;
                 if (!IsChild(v)) adults++;
+                if (!MatchesConscription71(att.Data, v)) continue;
                 if (!MayFight(v, false, false, false) || v.Sick || v.Health < 50f || v.Possessed || v.Carried || v.Brawling || v.CampaignId != 0 || v.CaravanId30 != 0 || v.Traits == null) continue;   // Stage 30: not those away with a caravan
                 if (CarriesBaby(v)) continue;   // Stage 24: a mother with a baby stays at home
-                if (SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Elder) continue;
+                if (att.Data.ConscriptionPolicy71 != 3 && SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) == LifeStage.Elder) continue;
                 fighters.Add(v);
             }
             int want = Mathf.Clamp(Mathf.RoundToInt(fighters.Count * 0.5f), 2, MaxWarband);
@@ -163,10 +187,14 @@ namespace VillageLife.Settlements
                 if (DefendWarbandFromPredators68(wb, minutes, R)) continue;
 
                 bool hasCavalry67 = TechTree.Has(wb.HomeRt.Data, TechId.HorseRiding);
-                wb.Travelled += WarbandSpeed * (hasCavalry67 ? 1.38f : 1f) * minutes;
+                bool atSea71 = _planet.Data.IsWater(wb.Position);
+                float speedMult = atSea71 ? 1.65f : (hasCavalry67 ? 1.38f : 1f);
+                wb.Travelled += WarbandSpeed * speedMult * minutes;
                 float t = Mathf.Min(wb.Travelled, wb.Distance);
                 wb.Position = SphericalMath.MoveTowards(wb.Start, wb.End, t / R);
                 wb.Heading = SphericalMath.ProjectTangent(wb.End - wb.Position, wb.Position, wb.Heading);
+                // Stage 71 (report 151640): warbands crossing the sea sail aboard a real Warship instead of swimming!
+                UpdateWarbandShip71(wb, R);
                 PlaceInFormation(wb, R);
                 if (wb.Travelled < wb.Distance) continue;
                 if (wb.Phase == 0) BeginBattle(wb);
@@ -574,10 +602,32 @@ namespace VillageLife.Settlements
             if (home != null) _brain.StopCurrent(m, home);
         }
 
+        void UpdateWarbandShip71(Warband wb, float R)
+        {
+            if (wb == null || _planet == null) return;
+            bool onWater = _planet.Data.IsWater(wb.Position);
+            if (onWater)
+            {
+                if (wb.ShipView71 == null)
+                    wb.ShipView71 = BlenderModelLoader72.TrySpawn("Models/ShipDetailed74", "WarShip71_" + wb.Id, transform)
+                                    ?? AssetLibrary.Ship48().Spawn("WarShip71_" + wb.Id, transform);
+                Vector3 up = wb.Position.normalized;
+                Vector3 fwd = wb.Heading.sqrMagnitude > 1e-5f ? wb.Heading.normalized : SphericalMath.ProjectTangent(wb.End - up, up, Vector3.forward).normalized;
+                Vector3 pos = _planet.Center + up * (_planet.Data.SurfaceRadius(up) - 0.18f);
+                wb.ShipView71.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(fwd, up));
+            }
+            else if (wb.ShipView71 != null)
+            {
+                Destroy(wb.ShipView71);
+                wb.ShipView71 = null;
+            }
+        }
+
         void DisbandWarband(int index, string text)
         {
             var wb = _warbands[index];
             _warbands.RemoveAt(index);
+            if (wb.ShipView71 != null) { Destroy(wb.ShipView71); wb.ShipView71 = null; }
             ReleaseDefenders(wb);
             foreach (var m in wb.Members) ReleaseMember(m, GetRuntime(m.SettlementId));
             if (!string.IsNullOrEmpty(text)) Notifications.Post(text);

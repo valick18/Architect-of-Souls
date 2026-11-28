@@ -152,6 +152,7 @@ namespace VillageLife.UI
 
         void OnSessionChanged()
         {
+            if (MainMenuPanel.Instance != null && MainMenuPanel.Instance.IsOpen) MainMenuPanel.Instance.Close(false);
             if (_root != null && _root.Clock != null) _lastAutoSaveDay = _root.Clock.State.Day;
         }
 
@@ -362,7 +363,7 @@ namespace VillageLife.UI
             _win.style.flexShrink = 0;
             _win.style.paddingLeft = Pad; _win.style.paddingRight = Pad;
             _win.style.paddingTop = 14; _win.style.paddingBottom = Pad;
-            var closeX = _win.Q<Button>();     // the header ✕ (keyboard submit must never press it)
+            var closeX = _win.Q<Button>();     // the header × (keyboard submit must never press it)
             if (closeX != null) closeX.focusable = false;
 
             // Main row

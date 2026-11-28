@@ -22,16 +22,17 @@ namespace VillageLife.Graphics
             var b = new MeshBuilder { TwoSided = true };
             int soil = b.Col(Soil), dark = b.Col(SoilDark), fence = b.Col(LogDark), water = b.Col(Paddy, 0.85f), dike = b.Col(new Color(0.42f, 0.5f, 0.28f));
             const float half = 3.8f;
-            b.Box(new Vector3(0f, -0.2f, 0f), new Vector3(half * 2f, 0.6f, half * 2f), dark, paddy ? dike : soil);
+            // Stage 70: taller brown soil slab (+0.26f above ground) so distant/orbital views never clip green terrain through farms
+            b.Box(new Vector3(0f, -0.14f, 0f), new Vector3(half * 2f, 0.80f, half * 2f), dark, paddy ? dike : soil);
             if (paddy)
             {
                 for (int i = 0; i < 2; i++)
                     for (int k = 0; k < 2; k++)
-                        b.Box(new Vector3(-1.85f + i * 3.7f, 0.12f, -1.85f + k * 3.7f), new Vector3(3.3f, 0.04f, 3.3f), water);
+                        b.Box(new Vector3(-1.85f + i * 3.7f, 0.28f, -1.85f + k * 3.7f), new Vector3(3.3f, 0.04f, 3.3f), water);
             }
             else
                 for (int row = 0; row < 7; row++)
-                    b.Box(new Vector3(0f, 0.12f, -half + 0.6f + row * 1.08f), new Vector3(half * 2f - 0.6f, 0.12f, 0.45f), dark);
+                    b.Box(new Vector3(0f, 0.27f, -half + 0.6f + row * 1.08f), new Vector3(half * 2f - 0.6f, 0.12f, 0.45f), dark);
             for (int i = 0; i <= 8; i++)
             {
                 float t = -half + i * half * 0.25f;
@@ -66,14 +67,15 @@ namespace VillageLife.Graphics
                 case CropKind.Rice:
                 {
                     int ear = b.Col(crop == CropKind.Wheat ? new Color(0.95f, 0.8f, 0.35f) : new Color(0.86f, 0.82f, 0.5f));
-                    for (int i = 0; i < 5; i++)
+                    // Stage 74 (report 165138): lush dense 11-stalk tufts with fuller golden ears so fields look richly planted
+                    for (int i = 0; i < 11; i++)
                     {
-                        float a = i * 1.3f + variant, r = 0.06f + (float)rng.NextDouble() * 0.05f;
+                        float a = i * 0.58f + variant * 1.1f, r = 0.05f + (i % 3) * 0.09f + (float)rng.NextDouble() * 0.06f;
                         Vector3 p = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
-                        float h = (crop == CropKind.Rice ? 0.55f : 0.8f) * g * (0.85f + (float)rng.NextDouble() * 0.3f);
-                        Vector3 top = p + new Vector3(Mathf.Cos(a) * 0.04f * g, h, Mathf.Sin(a) * 0.04f * g);
-                        b.Beam(p, top, 0.012f, 3, i % 2 == 0 ? leaf : leafDark);
-                        if (stage >= 4) b.Cylinder(top - Vector3.up * 0.02f, 0.03f, 0.018f, crop == CropKind.Rice ? 0.12f : 0.16f, 4, ear);
+                        float h = (crop == CropKind.Rice ? 0.62f : 0.88f) * g * (0.85f + (float)rng.NextDouble() * 0.28f);
+                        Vector3 top = p + new Vector3(Mathf.Cos(a) * 0.06f * g, h, Mathf.Sin(a) * 0.06f * g);
+                        b.Beam(p, top, 0.018f, 3, i % 2 == 0 ? leaf : leafDark);
+                        if (stage >= 4) b.Cylinder(top - Vector3.up * 0.03f, 0.042f, 0.022f, crop == CropKind.Rice ? 0.15f : 0.20f, 4, ear);
                     }
                     break;
                 }
@@ -81,15 +83,15 @@ namespace VillageLife.Graphics
                 case CropKind.Beet:
                 {
                     int flower = b.Col(crop == CropKind.Potato ? new Color(0.92f, 0.88f, 0.98f) : new Color(0.6f, 0.15f, 0.25f));
-                    for (int i = 0; i < 6; i++)
+                    for (int i = 0; i < 9; i++)
                     {
-                        float a = i * Mathf.PI / 3f + variant;
-                        b.TriDouble(new Vector3(0f, 0.02f, 0f), new Vector3(Mathf.Cos(a) * 0.22f * g, 0.18f * g, Mathf.Sin(a) * 0.22f * g), new Vector3(Mathf.Cos(a + 0.4f) * 0.18f * g, 0.3f * g, Mathf.Sin(a + 0.4f) * 0.18f * g), i % 2 == 0 ? leaf : leafDark);
+                        float a = i * Mathf.PI * 2f / 9f + variant;
+                        b.TriDouble(new Vector3(0f, 0.02f, 0f), new Vector3(Mathf.Cos(a) * 0.30f * g, 0.20f * g, Mathf.Sin(a) * 0.30f * g), new Vector3(Mathf.Cos(a + 0.45f) * 0.24f * g, 0.34f * g, Mathf.Sin(a + 0.45f) * 0.24f * g), i % 2 == 0 ? leaf : leafDark);
                     }
                     if (stage >= 4)
                     {
-                        if (crop == CropKind.Potato) b.Ellipsoid(new Vector3(0f, 0.34f, 0f), new Vector3(0.05f, 0.04f, 0.05f), 3, 5, flower);
-                        else b.Ellipsoid(new Vector3(0f, 0.04f, 0f), new Vector3(0.09f, 0.07f, 0.09f), 3, 6, flower);
+                        if (crop == CropKind.Potato) b.Ellipsoid(new Vector3(0f, 0.38f, 0f), new Vector3(0.065f, 0.05f, 0.065f), 3, 5, flower);
+                        else b.Ellipsoid(new Vector3(0f, 0.05f, 0f), new Vector3(0.12f, 0.09f, 0.12f), 3, 6, flower);
                     }
                     break;
                 }
@@ -97,21 +99,21 @@ namespace VillageLife.Graphics
                 case CropKind.Onion:
                 {
                     int root = b.Col(crop == CropKind.Carrot ? new Color(0.98f, 0.5f, 0.12f) : new Color(0.9f, 0.82f, 0.6f));
-                    for (int i = 0; i < (crop == CropKind.Onion ? 3 : 7); i++)
+                    for (int i = 0; i < (crop == CropKind.Onion ? 6 : 10); i++)
                     {
-                        float a = i * 0.9f + variant;
-                        Vector3 top = new Vector3(Mathf.Cos(a) * 0.08f * g, (crop == CropKind.Onion ? 0.42f : 0.3f) * g, Mathf.Sin(a) * 0.08f * g);
-                        b.Beam(Vector3.zero, top, crop == CropKind.Onion ? 0.015f : 0.008f, 3, leaf);
+                        float a = i * 0.68f + variant;
+                        Vector3 top = new Vector3(Mathf.Cos(a) * 0.14f * g, (crop == CropKind.Onion ? 0.48f : 0.36f) * g, Mathf.Sin(a) * 0.14f * g);
+                        b.Beam(Vector3.zero, top, crop == CropKind.Onion ? 0.020f : 0.012f, 3, leaf);
                     }
-                    if (stage >= 4) b.Ellipsoid(new Vector3(0f, 0.03f, 0f), new Vector3(0.06f, 0.05f, 0.06f), 3, 6, root);
+                    if (stage >= 4) b.Ellipsoid(new Vector3(0f, 0.04f, 0f), new Vector3(0.08f, 0.065f, 0.08f), 3, 6, root);
                     break;
                 }
                 case CropKind.Cabbage:
                 {
                     int head = b.Col(new Color(0.62f, 0.8f, 0.45f)), outer = b.Col(new Color(0.42f, 0.66f, 0.38f));
-                    float s = 0.08f + 0.16f * g;
-                    b.Ellipsoid(new Vector3(0f, s * 0.6f, 0f), new Vector3(s * 1.3f, s * 0.5f, s * 1.3f), 3, 7, outer);
-                    if (stage >= 3) b.Ellipsoid(new Vector3(0f, s * 0.9f, 0f), new Vector3(s, s * 0.85f, s), 4, 8, head);
+                    float s = 0.10f + 0.21f * g;
+                    b.Ellipsoid(new Vector3(0f, s * 0.6f, 0f), new Vector3(s * 1.38f, s * 0.52f, s * 1.38f), 3, 7, outer);
+                    if (stage >= 3) b.Ellipsoid(new Vector3(0f, s * 0.9f, 0f), new Vector3(s * 1.05f, s * 0.88f, s * 1.05f), 4, 8, head);
                     break;
                 }
                 case CropKind.Grapes:   // Stage 21: a vine on a stake and a wire, bunches when it ripens
@@ -235,14 +237,21 @@ namespace VillageLife.Graphics
             int ham = b.Col(new Color(0.65f, 0.3f, 0.22f)), fish = b.Col(new Color(0.75f, 0.6f, 0.35f)), rack = b.Col(Log);
             SmallHouse(b, 2.6f, 2.4f, 1.9f, wall, beam, roof, roofDark);
             b.Box(new Vector3(0f, 3.1f, 0f), new Vector3(0.5f, 0.5f, 0.5f), beam);
-            b.Beam(new Vector3(-1.2f, 0f, 1.7f), new Vector3(-1.2f, 1.6f, 1.7f), 0.05f, 4, rack);
-            b.Beam(new Vector3(1.2f, 0f, 1.7f), new Vector3(1.2f, 1.6f, 1.7f), 0.05f, 4, rack);
-            b.Beam(new Vector3(-1.2f, 1.55f, 1.7f), new Vector3(1.2f, 1.55f, 1.7f), 0.04f, 4, rack);
-            for (int i = 0; i < 5; i++)
+            // Stage 73 (report 174244): proper framed wooden entrance door + stone doorstep on the front (+Z) wall
+            int doorWood = b.Col(Door), stepStone = b.Col(StoneDark), iron = b.Col(Iron, 0.5f);
+            b.Box(new Vector3(-0.48f, 0.08f, 1.32f), new Vector3(0.95f, 0.16f, 0.42f), stepStone);
+            b.Box(new Vector3(-0.48f, 0.80f, 1.22f), new Vector3(0.84f, 1.48f, 0.08f), beam);
+            b.Box(new Vector3(-0.48f, 0.78f, 1.25f), new Vector3(0.70f, 1.36f, 0.07f), doorWood);
+            b.Box(new Vector3(-0.22f, 0.78f, 1.30f), new Vector3(0.06f, 0.12f, 0.05f), iron);
+            // Drying rack neatly beside the door on the right front
+            b.Beam(new Vector3(0.28f, 0f, 1.65f), new Vector3(0.28f, 1.55f, 1.65f), 0.05f, 4, rack);
+            b.Beam(new Vector3(1.32f, 0f, 1.65f), new Vector3(1.32f, 1.55f, 1.65f), 0.05f, 4, rack);
+            b.Beam(new Vector3(0.28f, 1.50f, 1.65f), new Vector3(1.32f, 1.50f, 1.65f), 0.04f, 4, rack);
+            for (int i = 0; i < 4; i++)
             {
-                float x = -0.9f + i * 0.45f;
-                if (i % 2 == 0) b.Ellipsoid(new Vector3(x, 1.2f, 1.7f), new Vector3(0.14f, 0.24f, 0.12f), 3, 6, ham);
-                else b.Ellipsoid(new Vector3(x, 1.22f, 1.7f), new Vector3(0.06f, 0.24f, 0.03f), 3, 5, fish);
+                float x = 0.45f + i * 0.24f;
+                if (i % 2 == 0) b.Ellipsoid(new Vector3(x, 1.18f, 1.65f), new Vector3(0.11f, 0.22f, 0.10f), 3, 6, ham);
+                else b.Ellipsoid(new Vector3(x, 1.20f, 1.65f), new Vector3(0.05f, 0.22f, 0.03f), 3, 5, fish);
             }
             return b.Build("Smokehouse");
         });
@@ -354,6 +363,22 @@ namespace VillageLife.Graphics
             int wall = b.Col(Whitewash), beam = b.Col(LogDark), roof = b.Col(Thatch), roofDark = b.Col(ThatchDark), rack = b.Col(Plank);
             int apple = b.Col(new Color(0.85f, 0.3f, 0.2f)), pear = b.Col(new Color(0.85f, 0.78f, 0.3f)), jar = b.Col(new Color(0.55f, 0.15f, 0.25f), 0.6f), lid = b.Col(new Color(0.9f, 0.88f, 0.8f));
             SmallHouse(b, 3.6f, 2.8f, 2f, wall, beam, roof, roofDark);
+            // Stage 70: add a proper wooden entrance door & framed windows so Drying Pantry never looks like a blank box
+            int doorCol = b.Col(new Color(0.38f, 0.23f, 0.12f));
+            int winGlow = b.Col(new Color(0.95f, 0.80f, 0.42f), 0.1f, 0.9f);
+            // Wooden door with frame on the front-left & back
+            b.Box(new Vector3(-0.95f, 0.72f, 1.43f), new Vector3(0.76f, 1.42f, 0.08f), beam);
+            b.Box(new Vector3(-0.95f, 0.70f, 1.46f), new Vector3(0.62f, 1.32f, 0.05f), doorCol);
+            b.Box(new Vector3(0f, 0.72f, -1.43f), new Vector3(0.76f, 1.42f, 0.08f), beam);
+            b.Box(new Vector3(0f, 0.70f, -1.46f), new Vector3(0.62f, 1.32f, 0.05f), doorCol);
+            // Framed windows on both side walls and front
+            foreach (float sx in new[] { -1.83f, 1.83f })
+            {
+                b.Box(new Vector3(sx, 1.15f, 0f), new Vector3(0.08f, 0.62f, 0.68f), beam);
+                b.Box(new Vector3(sx + (sx > 0 ? 0.03f : -0.03f), 1.15f, 0f), new Vector3(0.04f, 0.48f, 0.54f), winGlow);
+            }
+            b.Box(new Vector3(0.95f, 1.42f, 1.43f), new Vector3(0.62f, 0.54f, 0.08f), beam);
+            b.Box(new Vector3(0.95f, 1.42f, 1.46f), new Vector3(0.48f, 0.42f, 0.05f), winGlow);
             for (int lvl = 0; lvl < 3; lvl++)
             {
                 b.Box(new Vector3(0.8f, 0.4f + lvl * 0.4f, 2.0f), new Vector3(2f, 0.04f, 0.7f), rack);

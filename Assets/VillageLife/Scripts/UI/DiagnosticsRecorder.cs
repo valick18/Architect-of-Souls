@@ -404,7 +404,9 @@ namespace VillageLife.UI
                 try { if (_logPath != null) File.Copy(_logPath, Path.Combine(folder, "session.log"), true); } catch (Exception) { }
                 int count = 0;
                 try { count = Directory.GetDirectories(Path.GetDirectoryName(folder) ?? folder, "report_*").Length; } catch (Exception) { }
-                Notifications.Post("Звіт про помилку збережено (" + count + " у папці): " + folder);
+                Notifications.Post(Loc.IsEn
+                    ? "Bug report saved (" + count + " in folder): " + folder
+                    : "Звіт про помилку збережено (" + count + " у папці): " + folder);
                 if (!_folderOpened40)   // Stage 40: the folder opens once per session, not after every report
                 {
                     _folderOpened40 = true;

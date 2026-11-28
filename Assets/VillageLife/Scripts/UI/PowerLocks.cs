@@ -78,6 +78,8 @@ namespace VillageLife.UI
                 case GodPower.BuildMaterialYard: return BuildingType.MaterialYard;
                 case GodPower.BuildShipyard: return BuildingType.Shipyard;
                 case GodPower.BuildGreenhouse: return BuildingType.Greenhouse;
+                case GodPower.BuildHospital: return BuildingType.Hospital;
+                case GodPower.BuildLibrary: return BuildingType.Library;
                 case GodPower.BuildCopperMine: return BuildingType.CopperMine;
                 case GodPower.BuildIronMine: return BuildingType.IronMine;
                 case GodPower.BuildGoldSilverMine: return BuildingType.GoldSilverMine;
@@ -142,7 +144,7 @@ namespace VillageLife.UI
                 case GodPower.Earthquake: return "earthquake";
                 case GodPower.SendWolves: return "wolves";
                 case GodPower.SendBear: return "bear";
-                case GodPower.Cull34: return "strike";
+                case GodPower.Cull34: return "cull";
                 case GodPower.Curse: return "curse";
                 case GodPower.Trial: return "trial";
                 case GodPower.BuildPen: return "pen";
@@ -155,7 +157,7 @@ namespace VillageLife.UI
                 case GodPower.BuildTavern: return "tavern";
                 case GodPower.BuildBarn: return "barn";
                 case GodPower.Flatten: return "flatten";
-                case GodPower.Plateau: return "flatten";   // Stage 28
+                case GodPower.Plateau: return "plateau";   // Stage 28 + 70: unique icon
                 case GodPower.BuildMill: return "windmill";
                 case GodPower.BuildBakery: return "bakery";
                 case GodPower.BuildDairy: return "dairy";
@@ -167,8 +169,8 @@ namespace VillageLife.UI
                 case GodPower.BuildWinery: return "winery";
                 case GodPower.BuildSchool: return "study";   // Fix pack 6B: the existing book icon
                 case GodPower.BuildGarden: return "garden";   // Stage 27
-                case GodPower.BuildCoop: return "barn";       // Stage 41
-                case GodPower.BuildCastle: return "tower";    // Stage 41
+                case GodPower.BuildCoop: return "coop";       // Stage 41 + 70: unique icon
+                case GodPower.BuildCastle: return "castle";   // Stage 41 + 70: unique icon
                 case GodPower.BuildClayPit: return "clay";
                 case GodPower.BuildBrickworks: return "brick";
                 case GodPower.BuildSandQuarry: return "sand";
@@ -182,12 +184,18 @@ namespace VillageLife.UI
                 case GodPower.BuildWoodYard: return "woodyard";
                 case GodPower.BuildMaterialYard: return "materials";
                 case GodPower.BuildShipyard: return "shipyard";
-                case GodPower.BuildGreenhouse: return "garden";
+                case GodPower.BuildGreenhouse: return "greenhouse";
                 case GodPower.Hurricane: return "hurricane";
                 case GodPower.BuildCopperMine: return "coppermine";
                 case GodPower.BuildIronMine: return "ironmine";
                 case GodPower.BuildGoldSilverMine: return "goldmine";
                 case GodPower.BuildMint: return "mint";
+                case GodPower.BuildHospital: return "hospital";
+                case GodPower.BuildLibrary: return "library";
+                case GodPower.ShrinkLand: return "lower";
+                case GodPower.ToxicAtmosphere: return "plague";
+                case GodPower.AcidRain: return "rain";
+                case GodPower.MeltPlanet: return "fire";
                 // Fix pack 6 (existing Icons.cs keys)
                 case GodPower.Matchmaker: return "matchmake";
                 case GodPower.BlessMarriage: return "reconcile";

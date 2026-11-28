@@ -83,7 +83,8 @@ namespace VillageLife.Core
         {
             public string Key;
             public string Val;
-            public bool WordBoundary;
+            public bool CheckLeft;
+            public bool CheckRight;
         }
 
         static Dictionary<string, string> _exact;
@@ -126,6 +127,8 @@ namespace VillageLife.Core
                 exact[uk] = en;
                 exactIC[uk] = en;
                 if (IsPureCyrillicWord(uk)) wordIC[uk] = en;
+                // Stage 69: Full sentences & phrases registered via A(...) MUST also match inside concatenated tooltips/notifications!
+                if (uk.Length >= 8) repl[uk] = en;
             }
 
             void R(string uk, string en)
@@ -156,8 +159,10 @@ namespace VillageLife.Core
             var list = new List<ReplEntry>(repl.Count);
             foreach (var kv in repl)
             {
-                bool wb = kv.Key.Length <= 5 && IsPureCyrillicWord(kv.Key);
-                list.Add(new ReplEntry { Key = kv.Key, Val = kv.Value, WordBoundary = wb });
+                string k = kv.Key;
+                bool cl = k.Length > 0 && IsCyrillic(k[0]);
+                bool cr = k.Length > 0 && IsCyrillic(k[k.Length - 1]);
+                list.Add(new ReplEntry { Key = k, Val = kv.Value, CheckLeft = cl, CheckRight = cr });
             }
             // Longest keys first so specific phrases always match before shorter substrings
             list.Sort((x, y) => y.Key.Length.CompareTo(x.Key.Length));
@@ -214,7 +219,7 @@ namespace VillageLife.Core
                 int idx = cur.IndexOf(p.Key, StringComparison.Ordinal);
                 if (idx < 0) continue;
 
-                if (!p.WordBoundary)
+                if (!p.CheckLeft && !p.CheckRight)
                 {
                     cur = cur.Replace(p.Key, p.Val);
                 }
@@ -226,8 +231,8 @@ namespace VillageLife.Core
                     {
                         int at = cur.IndexOf(p.Key, pos, StringComparison.Ordinal);
                         if (at < 0) break;
-                        bool leftOk = at == 0 || !IsCyrillic(cur[at - 1]);
-                        bool rightOk = (at + klen) >= cur.Length || !IsCyrillic(cur[at + klen]);
+                        bool leftOk = !p.CheckLeft || at == 0 || !IsCyrillic(cur[at - 1]);
+                        bool rightOk = !p.CheckRight || (at + klen) >= cur.Length || !IsCyrillic(cur[at + klen]);
                         if (leftOk && rightOk)
                         {
                             cur = cur.Substring(0, at) + p.Val + cur.Substring(at + klen);

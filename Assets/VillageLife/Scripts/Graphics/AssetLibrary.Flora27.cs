@@ -15,7 +15,9 @@ namespace VillageLife.Graphics
         static readonly Color BirchLeafA = new Color(0.55f, 0.75f, 0.3f), BirchLeafB = new Color(0.46f, 0.68f, 0.26f);
         static readonly Color OakLeafA = new Color(0.25f, 0.46f, 0.18f), OakLeafB = new Color(0.2f, 0.38f, 0.15f);
         static readonly Color WillowA = new Color(0.58f, 0.72f, 0.34f), WillowB = new Color(0.5f, 0.64f, 0.3f);
-        static readonly Color[] MapleA = { new Color(0.86f, 0.35f, 0.12f), new Color(0.92f, 0.62f, 0.15f), new Color(0.7f, 0.18f, 0.14f), new Color(0.4f, 0.6f, 0.22f) };
+        // Stage 74 (report 163545): harmonious maple autumn/crimson foliage pairs (never red+green checkerboard!)
+        static readonly Color[] MapleA = { new Color(0.86f, 0.34f, 0.12f), new Color(0.92f, 0.64f, 0.16f), new Color(0.76f, 0.18f, 0.14f), new Color(0.82f, 0.46f, 0.14f) };
+        static readonly Color[] MapleB = { new Color(0.72f, 0.24f, 0.10f), new Color(0.80f, 0.50f, 0.12f), new Color(0.60f, 0.13f, 0.11f), new Color(0.68f, 0.34f, 0.11f) };
         static readonly Color LindenA = new Color(0.4f, 0.62f, 0.25f), LindenB = new Color(0.34f, 0.55f, 0.22f);
         static readonly Color PalmLeaf = new Color(0.3f, 0.6f, 0.25f), PalmBark = new Color(0.55f, 0.42f, 0.28f);
 
@@ -163,10 +165,14 @@ namespace VillageLife.Graphics
                 }
                 case FloraKind.Maple:
                 {
-                    int a = b.Col(MapleA[v % MapleA.Length]), c = b.Col(MapleA[(v + 1) % MapleA.Length]);
-                    b.Blob(new Vector3(0f, h + 0.7f, 0f), new Vector3(1.8f, 1.4f, 1.8f), 1, 0.24f, 81 + v, a, c, 0.35f, -0.55f);
-                    b.Blob(new Vector3(1.0f, h + 0.2f, 0.3f), new Vector3(1.0f, 0.85f, 1.0f), 1, 0.2f, 87 + v, c, a, 0.3f, -0.5f);
-                    b.Blob(new Vector3(-0.9f, h + 0.3f, -0.4f), new Vector3(1.05f, 0.9f, 1.05f), 1, 0.2f, 93 + v, a, c, 0.3f, -0.5f);
+                    int idx = Mathf.Abs(v) % MapleA.Length;
+                    int a = b.Col(MapleA[idx]), c = b.Col(MapleB[idx]);
+                    // Rich multi-tiered organic maple crown (5 layered clusters, smooth autumn palette)
+                    b.Blob(new Vector3(0f, h + 0.85f, 0f), new Vector3(1.65f, 1.35f, 1.65f), 1, 0.22f, 81 + v, a, c, 0.38f, -0.52f);
+                    b.Blob(new Vector3(1.05f, h + 0.25f, 0.35f), new Vector3(1.12f, 0.92f, 1.08f), 1, 0.20f, 87 + v, c, a, 0.32f, -0.48f);
+                    b.Blob(new Vector3(-0.98f, h + 0.32f, -0.42f), new Vector3(1.15f, 0.95f, 1.12f), 1, 0.20f, 93 + v, a, c, 0.32f, -0.48f);
+                    b.Blob(new Vector3(-0.35f, h + 0.22f, 0.98f), new Vector3(1.02f, 0.85f, 1.02f), 1, 0.18f, 99 + v, c, a, 0.30f, -0.45f);
+                    b.Blob(new Vector3(0.28f, h + 1.55f, -0.22f), new Vector3(0.95f, 0.78f, 0.95f), 1, 0.18f, 105 + v, a, c, 0.28f, -0.42f);
                     break;
                 }
                 default:   // linden: a tall rounded crown
@@ -211,12 +217,30 @@ namespace VillageLife.Graphics
                     b.Blob(new Vector3(0.55f, 0.45f, 0.25f), new Vector3(0.5f, 0.5f, 0.5f), 1, 0.2f, 117 + v, leafB, leaf, 0.3f, -0.6f);
                     for (int i = 0; i < 4; i++) b.Beam(new Vector3(-0.2f + i * 0.13f, 0f, 0f), new Vector3(-0.3f + i * 0.2f, 0.8f, 0.05f), 0.04f, 4, b.Col(Bark));
                     break;
-                case FloraKind.WildApple:
+                case FloraKind.WildBanana:
                 {
-                    int bark = b.Col(Bark), a = b.Col(new Color(0.38f, 0.6f, 0.26f)), c = b.Col(new Color(0.32f, 0.52f, 0.22f));
-                    b.Cylinder(Vector3.zero, 0.18f, 0.12f, 1.5f, 6, bark, bark, 0.1f, rng);
-                    b.Beam(new Vector3(0f, 1.1f, 0f), new Vector3(0.6f, 1.6f, 0.1f), 0.06f, 4, bark);
-                    b.Blob(new Vector3(0f, 2.0f, 0f), new Vector3(1.2f, 0.9f, 1.2f), 1, 0.22f, 121 + v, a, c, 0.35f, -0.5f);
+                    int bark = b.Col(new Color(0.46f, 0.34f, 0.22f)), frond = b.Col(new Color(0.26f, 0.58f, 0.20f)), frondB = b.Col(new Color(0.32f, 0.64f, 0.24f));
+                    b.Cylinder(Vector3.zero, 0.16f, 0.11f, 2.35f, 7, bark, bark, 0.08f, rng);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * Mathf.PI / 3f + v * 0.4f;
+                        Vector3 tip = new Vector3(Mathf.Cos(a) * 1.45f, 2.15f, Mathf.Sin(a) * 1.45f);
+                        b.Beam(new Vector3(0f, 2.35f, 0f), tip, 0.14f, 4, (i & 1) == 0 ? frond : frondB);
+                    }
+                    break;
+                }
+                case FloraKind.WildApple:
+                case FloraKind.WildPear:
+                case FloraKind.WildCherry:
+                case FloraKind.WildSweetCherry:
+                case FloraKind.WildApricot:
+                case FloraKind.WildWalnut:
+                {
+                    int bark = b.Col(Bark), a = b.Col(new Color(0.36f, 0.59f, 0.25f)), c = b.Col(new Color(0.28f, 0.49f, 0.20f));
+                    float hT = flora == (int)FloraKind.WildWalnut ? 1.85f : 1.55f;
+                    b.Cylinder(Vector3.zero, 0.18f, 0.12f, hT, 6, bark, bark, 0.1f, rng);
+                    b.Beam(new Vector3(0f, hT * 0.72f, 0f), new Vector3(0.6f, hT + 0.1f, 0.1f), 0.06f, 4, bark);
+                    b.Blob(new Vector3(0f, hT + 0.55f, 0f), new Vector3(1.25f, 0.95f, 1.25f), 1, 0.22f, 121 + v + flora, a, c, 0.35f, -0.5f);
                     break;
                 }
                 case FloraKind.Herbs:
@@ -321,13 +345,35 @@ namespace VillageLife.Graphics
                     for (int i = 0; i < 6; i++) b.Octa(new Vector3(Mathf.Cos(i * 1.05f) * 0.25f, 0.34f, Mathf.Sin(i * 1.05f) * 0.25f), 0.045f, w);
                     break;
                 }
-                case FloraKind.WildApple:
+                case FloraKind.WildBanana:
                 {
-                    int red = b.Col(new Color(0.86f, 0.2f, 0.15f), 0.5f), yel = b.Col(new Color(0.85f, 0.78f, 0.25f), 0.5f);
+                    int ban = b.Col(new Color(0.96f, 0.84f, 0.16f), 0.45f);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * Mathf.PI / 3f;
+                        b.Ellipsoid(new Vector3(Mathf.Cos(a) * 0.36f, 2.02f, Mathf.Sin(a) * 0.36f), new Vector3(0.11f, 0.24f, 0.11f), 2, 6, ban);
+                    }
+                    break;
+                }
+                case FloraKind.WildApple:
+                case FloraKind.WildPear:
+                case FloraKind.WildCherry:
+                case FloraKind.WildSweetCherry:
+                case FloraKind.WildApricot:
+                case FloraKind.WildWalnut:
+                {
+                    Color c1 = flora == (int)FloraKind.WildPear ? new Color(0.76f, 0.82f, 0.22f)
+                             : flora == (int)FloraKind.WildCherry ? new Color(0.84f, 0.10f, 0.18f)
+                             : flora == (int)FloraKind.WildSweetCherry ? new Color(0.54f, 0.06f, 0.16f)
+                             : flora == (int)FloraKind.WildApricot ? new Color(0.98f, 0.62f, 0.16f)
+                             : flora == (int)FloraKind.WildWalnut ? new Color(0.52f, 0.34f, 0.18f)
+                             : new Color(0.86f, 0.20f, 0.15f);
+                    int fc1 = b.Col(c1, 0.5f), fc2 = b.Col(Color.Lerp(c1, new Color(0.95f, 0.86f, 0.30f), 0.35f), 0.5f);
+                    float cy = flora == (int)FloraKind.WildWalnut ? 2.4f : 2.1f;
                     for (int i = 0; i < 12; i++)
                     {
                         Vector3 d = Random3(rng);
-                        b.Ellipsoid(new Vector3(0f, 2.0f, 0f) + Vector3.Scale(d, new Vector3(1.22f, 0.9f, 1.22f)), Vector3.one * 0.09f, 2, 6, i % 3 == 0 ? yel : red);
+                        b.Ellipsoid(new Vector3(0f, cy, 0f) + Vector3.Scale(d, new Vector3(1.22f, 0.9f, 1.22f)), Vector3.one * 0.095f, 2, 6, i % 3 == 0 ? fc2 : fc1);
                     }
                     break;
                 }

@@ -37,7 +37,8 @@ namespace VillageLife.Graphics
             }
             b.Box(new Vector3(0f, 2.3f, hz - 0.05f), new Vector3(1.3f, 0.4f, 0.32f), logDark);   // lintel over the door
             b.Box(new Vector3(0.72f, 1.15f, hz + 0.38f), new Vector3(0.08f, 1.9f, 0.85f), door);   // the door stands open
-            foreach (float x in new[] { -1.5f, 1.5f }) b.Box(new Vector3(x, 1.4f, hz + 0.12f), new Vector3(0.6f, 0.5f, 0.1f), win);
+            // Stage 72 (report 170856): only left front window (-1.5f) so the right chalkboard (+1.55f) never overlaps a window!
+            b.Box(new Vector3(-1.5f, 1.4f, hz + 0.12f), new Vector3(0.6f, 0.5f, 0.1f), win);
             foreach (float x in new[] { -1f, 1f }) b.Box(new Vector3(x * (hx + 0.06f), 1.4f, 0f), new Vector3(0.1f, 0.55f, 0.9f), win);
             float ry = 2.55f, ridge = ry + 1.4f, over = hx + 0.35f, half = hz + 0.5f;
             Vector3 inside = new Vector3(0f, ry + 0.4f, 0f);

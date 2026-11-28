@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using VillageLife.Buildings;
 using VillageLife.CameraSystem;
 using VillageLife.Core;
@@ -12,7 +13,7 @@ namespace VillageLife.UI
 {
     /// <summary>Top bar (population, date, season, local time, weather, faith, speed, zoom levels), settlement list
     /// with the focused settlement's economy and priorities, on-planet markers, toasts, hover info, first-steps hint.</summary>
-    public sealed class HudPanel : MonoBehaviour, IUiPanel
+    public sealed partial class HudPanel : MonoBehaviour, IUiPanel
     {
         SimulationClock _clock;
         SettlementManager _settlements;
@@ -39,6 +40,7 @@ namespace VillageLife.UI
         public bool ContainsPointer(Vector2 p)
         {
             if (_top.Contains(p) || _list.Contains(p) || _speedStrip.Contains(p)) return true;
+            if (_tutorialOpen73 && _tutorialRect73.Contains(p)) return true;
             if (_windowsOpen && _windowsRect.Contains(p)) return true;
             for (int i = 0; i < _toastRects.Count; i++) if (_toastRects[i].Contains(p)) return true;
             for (int i = 0; i < _markerRects.Count; i++) if (_markerRects[i].Contains(p)) return true;
@@ -50,12 +52,14 @@ namespace VillageLife.UI
             UiPanels.Commit();   // Stage 12: windows closed / opened last frame
             float dt = Mathf.Max(Time.unscaledDeltaTime, 1e-4f);
             _fps = Mathf.Lerp(_fps, 1f / dt, 0.05f);
+            if (Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame) ToggleTutorial73();
         }
 
         void OnGUI()
         {
             if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
             if (VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife) return;   // Stage 56: full unobstructed 3D Heaven/Hell view
+            if (VillageLife.Rocketry.SpaceProgram74.IsViewingMoon) return;        // Stage 74: full unobstructed 3D Lunar Colony view
             if (_clock == null) return;
             UiStyles.Ensure();
             UiScale.Apply();
@@ -80,6 +84,7 @@ namespace VillageLife.UI
             if (!body) DrawFirstSteps(w, h);
             GUI.enabled = prevEnabled;
             DrawWindowsMenu();
+            DrawTutorialWindow73(w, h);
             if (!UiPanels.IsHidden("hints") && !body)   // Stage 16: place and size chosen in the settings
             {
                 var hr = HintSettings.Draw(
@@ -97,7 +102,7 @@ namespace VillageLife.UI
             var t = _clock.State;
             float local = SphericalMath.LocalSolarHour(t.HourOfDay, _camera.FocusDirection);
             int hh = (int)local, mm = (int)((local - hh) * 60f);
-            string weather = focus != null ? (focus.IsRaining ? Loc.Tr(" · Дощ") : Loc.Tr(" · Ясно")) : "";
+            string weather = focus != null ? (focus.IsRaining ? Loc.T(t.Season == Season.Winter ? " · Сніг" : " · Дощ", t.Season == Season.Winter ? " · Snow" : " · Rain") : Loc.Tr(" · Ясно")) : "";
             string people = Loc.Tr("Населення:") + " " + _settlements.TotalPopulation + "   " + Loc.Tr("Поселень:") + " " + _settlements.Settlements.Count;
             string when = Loc.Tr("День ") + t.Day + " · " + Loc.Tr("Рік ") + t.Year + " · " + Loc.Tr(SeasonNames[(int)t.Season]) + "   " + hh.ToString("00") + ":" + mm.ToString("00") + weather;
             if (GUI.Button(WindowsButtonRect31, Loc.Tr(_windowsOpen ? "Вікна ▴" : "Вікна ▾"), _windowsOpen ? UiStyles.ButtonActive : UiStyles.Button)) _windowsOpen = !_windowsOpen;
@@ -132,14 +137,32 @@ namespace VillageLife.UI
 
             float barW = compact ? 70f : 130f;
             x -= 14f + 42f + barW + 6f + faithValueW;
-            GUI.Label(new Rect(x, 11f, 42f, 24f), Loc.Tr("Віра"), UiStyles.Header);
+            GUI.Label(new Rect(x, 11f, 48f, 24f), Loc.T("Віра", "Faith"), UiStyles.Header);
             UiStyles.Bar(new Rect(x + 42f, 17f, barW, 12f), god.Faith / Mathf.Max(1f, god.MaxFaith), new Color(1f, 0.85f, 0.35f));
             GUI.Label(new Rect(x + 42f + barW + 6f, 11f, faithValueW, 24f), faithText, UiStyles.TopInfoSmall);
 
-            // Stage 49: unified Menu (F10) button (Settings is inside Menu, no separate Settings button on top bar)
-            float menuW = compact ? 80f : 118f;
-            x -= 14f + menuW;
+            // Stage 49: unified Menu (F10) button + Stage 73 (report 173442): Tutorial / Guide button (F1)
+            float menuW = compact ? 76f : 112f;
+            x -= 12f + menuW;
             if (GUI.Button(new Rect(x, 8f, menuW, 30f), Loc.Tr(compact ? "Меню" : "Меню (F10)"), UiStyles.Button) && SaveMenuPanel.Instance != null) SaveMenuPanel.Instance.Toggle();
+
+            float tutW = compact ? 82f : 108f;
+            x -= 6f + tutW;
+            if (GUI.Button(new Rect(x, 8f, tutW, 30f), Loc.T(compact ? "? Гід" : "? Навчання", compact ? "? Help" : "? Tutorial"), _tutorialOpen73 ? UiStyles.ButtonActive : UiStyles.Button))
+                ToggleTutorial73();
+
+            // Stage 74 (report 223323): Moon Colony switcher button (appears once Rocketry is unlocked or Lunar Colony exists!)
+            var sp74 = VillageLife.Rocketry.SpaceProgram74.Instance;
+            if (sp74 != null && sp74.HasAnySpaceportOrColony())
+            {
+                float moonW = compact ? 96f : 138f;
+                x -= 6f + moonW;
+                string moonLbl = sp74.ColonyFounded
+                    ? Loc.T("На Місяць (" + sp74.ColonistCount + ")", "Visit Moon (" + sp74.ColonistCount + ")")
+                    : Loc.T("Ракета " + Mathf.RoundToInt(sp74.LoadProgress01 * 100f) + "%", "Rocket " + Mathf.RoundToInt(sp74.LoadProgress01 * 100f) + "%");
+                if (GUI.Button(new Rect(x, 8f, moonW, 30f), moonLbl, (sp74.ColonyFounded || VillageLife.Rocketry.SpaceProgram74.IsViewingMoon) ? UiStyles.ButtonActive : UiStyles.Button))
+                    sp74.ToggleMoonView();
+            }
 
             DrawTopInfo(new Rect(InfoLeft, 0f, x - 10f - InfoLeft, 46f), people, when);
         }
@@ -148,12 +171,12 @@ namespace VillageLife.UI
         const float InfoLeft = 110f;
         const float SpeedGroupWidth = 56f + (SimulationTime.NormalSpeedCount - 1) * 40f + 62f;   // DrawSpeedControls: pause, 1x..8x, "»"
 
-        /// <summary>Fix pack (UI): width of the right-hand group of the top bar, from the menu button to the right edge.</summary>
+        /// <summary>Fix pack (UI): width of the right-hand group of the top bar, from the tutorial button to the right edge.</summary>
         static float RightGroupWidth(bool compact, float faithValueW)
         {
             float life = compact ? 112f : 160f, lv = compact ? 82f : 92f, bar = compact ? 70f : 130f;
-            float menu = compact ? 80f : 118f;
-            return 10f + life + 12f + SpeedGroupWidth + 12f + (3f * (lv + 2f) - 2f) + 14f + (42f + bar + 6f + faithValueW) + 14f + menu;
+            float menu = compact ? 76f : 112f, tut = compact ? 82f : 108f;
+            return 10f + life + 12f + SpeedGroupWidth + 12f + (3f * (lv + 2f) - 2f) + 14f + (42f + bar + 6f + faithValueW) + 12f + menu + 6f + tut;
         }
 
         /// <summary>Fix pack (UI): population, date, season, local time and weather: one line in the normal size, one line
@@ -234,7 +257,7 @@ namespace VillageLife.UI
             }
             float resHeight = _resExpanded49 ? (26f + resRows * 20f + 4f) : 26f;
             float prioHeight = _prioExpanded54 ? 148f : 26f;   // Stage 54: collapsible priorities height
-            float detail = focus != null ? (176f + resHeight + prioHeight) : 0f;
+            float detail = focus != null ? (220f + resHeight + prioHeight) : 0f;   // Stage 71: +44px for ConscriptionPolicy row
             _list = new Rect(10f, 56f, 300f, 44f + listBoxH + detail);
             GUI.Box(_list, GUIContent.none, UiStyles.Panel);
             GUI.Label(new Rect(22f, 62f, 115f, 24f), Loc.Tr("Поселення") + " (" + list.Count + ")", UiStyles.Header);
@@ -255,14 +278,9 @@ namespace VillageLife.UI
                     Rect sw = GUILayoutUtility.GetRect(8f, 26f, GUILayout.Width(8f), GUILayout.Height(26f));
                     UiStyles.Swatch(new Rect(sw.x, sw.y + 6f, 6f, 14f), s.Banner);
                     bool empty = s.Population == 0;
-                    if (GUILayout.Button(Loc.Tr(s.Name) + "  ·  " + (empty ? Loc.Tr(s.EraseQueued ? "метеорит!" : "покинуте") : s.Population + " " + Loc.Tr("мешк.")), s == focus ? UiStyles.ButtonActive : UiStyles.Button, GUILayout.Height(26f)))
+                    int sCap = Technologies.TechTree.PopulationCap(s);
+                    if (GUILayout.Button(Loc.Tr(s.Name) + "  ·  " + (empty ? Loc.Tr(s.EraseQueued ? "метеорит!" : "покинуте") : s.Population + "/" + sCap + " " + Loc.Tr("мешк.")), s == focus ? UiStyles.ButtonActive : UiStyles.Button, GUILayout.Height(26f)))
                         _camera.FocusOn(s.Center, _camera.SettlementAltitude);
-                    if (empty && !s.EraseQueued && GUILayout.Button("✕", UiStyles.Button, GUILayout.Width(26f), GUILayout.Height(26f)))
-                    {
-                        _camera.FocusOn(s.Center, _camera.RegionAltitude);
-                        _settlements.EraseSettlement(s, true, out string m);
-                        if (m != null) Notifications.Post(m, s.Center);
-                    }
                     GUILayout.EndHorizontal();
                 }
                 GUILayout.EndScrollView();
@@ -280,7 +298,7 @@ namespace VillageLife.UI
                 bool hasKing = mon43.Government == (int)GovernmentType42.Monarchy && SettlementManager.HasUsableCastle42(focus);
                 string rTitle = mon43.Government == (int)GovernmentType42.Monarchy && !hasKing
                     ? (ruler43.Gender == Villagers.Gender.Female ? "Вождиня" : "Вождь")
-                    : MonarchyNames42.RulerTitle(mon43.Government, ruler43.Gender == Villagers.Gender.Female);
+                    : MonarchyNames42.RulerTitle(mon43.Government, ruler43.Gender == Villagers.Gender.Female, Technologies.TechTree.Has(focus, Technologies.TechId.Modernism));
                 GUILayout.Label(Loc.Tr(rTitle + ": " + ruler43.FullName + " (" + MonarchyNames42.Style(mon43.RuleStyle) + ") · Невдов. " + Mathf.RoundToInt(mon43.Unrest) + "%"), UiStyles.Small);
             }
             var st = focus.Stock;
@@ -309,7 +327,8 @@ namespace VillageLife.UI
             }
             int building = 0, done = 0;
             foreach (var b in focus.Buildings) { if (b.UnderConstruction) building++; if (b.Usable) done++; }
-            GUILayout.Label(Loc.Tr("Ліжок: " + focus.Beds + "/" + focus.Population + "   Будівель: " + done + (building > 0 ? " (+" + building + " будується)" : "")), UiStyles.Small);
+            int fCap = Technologies.TechTree.PopulationCap(focus);
+            GUILayout.Label(Loc.Tr("Населення: " + focus.Population + "/" + fCap + "   Ліжок: " + focus.Beds + "   Будівель: " + done + (building > 0 ? " (+" + building + " будується)" : "")), UiStyles.Small);
             GUILayout.Label(Loc.Tr("Народилося: " + focus.Births + "   Сімей: " + focus.Marriages + "   Померло: " + focus.Deaths), UiStyles.Small);
             GUILayout.Space(4f);
             if (GUILayout.Button((_prioExpanded54 ? "▾ " : "▸ ") + Loc.Tr("Пріоритети роботи"), UiStyles.Button, GUILayout.Height(22f)))
@@ -322,6 +341,18 @@ namespace VillageLife.UI
                 focus.StonePriority51 = PriorityButton("Камінь", focus.StonePriority51);
                 focus.CraftPriority51 = PriorityButton("Ремесла", focus.CraftPriority51);
             }
+            // Stage 71 (report 152214): Conscription policy selector (who serves as warriors in this settlement)
+            GUILayout.Space(4f);
+            GUILayout.Label(Loc.Tr("Воїни поселення:"), UiStyles.Small);
+            GUILayout.BeginHorizontal();
+            string[] conLabels = { "Ч та Ж", "Чоловіки", "Жінки", "Усі" };
+            for (int ci = 0; ci < 4; ci++)
+            {
+                var conStyle = focus.ConscriptionPolicy71 == ci ? UiStyles.ButtonActive : UiStyles.Button;
+                if (GUILayout.Button(Loc.Tr(conLabels[ci]), conStyle, GUILayout.Height(20f)))
+                    focus.ConscriptionPolicy71 = ci;
+            }
+            GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
 
@@ -438,7 +469,7 @@ namespace VillageLife.UI
         //  - two short columns: «На екрані» (parts of the screen, with ☑ / ☐) and «Вікна» (with their key and ● when open);
         //  - the menu is drawn above every other IMGUI panel while it is open (GUI.depth);
         //  - a window opened from the menu closes the menu and comes to the front (UiToolkitRoot.RaiseNewlyShown31);
-        //  - Esc, ✕ or a click outside closes the menu; «Закрити всі вікна» closes every open window at once.
+        //  - Esc, × or a click outside closes the menu; «Закрити всі вікна» closes every open window at once.
         struct WinEntry31 { public string Label; public bool Open; public System.Action Toggle; }
         readonly List<WinEntry31> _winEntries31 = new List<WinEntry31>();
         static readonly Rect WindowsButtonRect31 = new Rect(10f, 8f, 92f, 30f);
@@ -486,7 +517,7 @@ namespace VillageLife.UI
             float x0 = _windowsRect.x + 12f, x1 = x0 + colW + gap, top = _windowsRect.y + 8f;
             GUI.Label(new Rect(x0, top, colW, 24f), Loc.Tr("На екрані"), UiStyles.Header);
             GUI.Label(new Rect(x1, top, colW - 30f, 24f), Loc.Tr("Вікна"), UiStyles.Header);
-            if (GUI.Button(new Rect(_windowsRect.xMax - 34f, top, 24f, 22f), "✕", UiStyles.Button)) { _windowsOpen = false; return; }
+            if (GUI.Button(new Rect(_windowsRect.xMax - 34f, top, 24f, 22f), "×", UiStyles.Button)) { _windowsOpen = false; return; }
             float y = top + 32f;
             foreach (var it in items)
             {
@@ -517,11 +548,11 @@ namespace VillageLife.UI
         {
             if (_settlements.TotalPopulation > 0 || _interaction.Mode == InteractionMode.CreateLife) return;
             if (PlayerPrefs.GetInt("VL_FirstStepsClosed30", 0) == 1) return;   // Stage 30: closed by the player
-            var r = new Rect(w * 0.5f - 330f, 70f, 660f, 92f);
+            var r = new Rect(w * 0.5f - 340f, 70f, 680f, 118f);
             GUI.Box(r, GUIContent.none, UiStyles.Panel);
-            if (GUI.Button(new Rect(r.xMax - 30f, r.y + 6f, 24f, 22f), "✕", UiStyles.Button)) { PlayerPrefs.SetInt("VL_FirstStepsClosed30", 1); PlayerPrefs.Save(); return; }
-            GUI.Label(new Rect(r.x + 16f, r.y + 10f, r.width - 56f, 26f), Loc.Tr("Ви — Творець цієї планети"), UiStyles.Title);
-            GUI.Label(new Rect(r.x + 16f, r.y + 40f, r.width - 32f, 50f),
+            if (GUI.Button(new Rect(r.xMax - 30f, r.y + 6f, 24f, 22f), "×", UiStyles.Button)) { PlayerPrefs.SetInt("VL_FirstStepsClosed30", 1); PlayerPrefs.Save(); return; }
+            GUI.Label(new Rect(r.x + 16f, r.y + 8f, r.width - 56f, 32f), Loc.Tr("Ви — Творець цієї планети"), UiStyles.Title);
+            GUI.Label(new Rect(r.x + 16f, r.y + 42f, r.width - 32f, 70f),
                 Loc.Tr("Оберіть «Чоловік» на панелі внизу й клацніть на зеленій землі біля води. Потім оберіть «Жінка» і клацніть поруч: вони стануть парою й почнуть власне життя."),
                 UiStyles.Small);
         }

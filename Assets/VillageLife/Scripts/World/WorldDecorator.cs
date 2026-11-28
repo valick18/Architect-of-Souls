@@ -28,7 +28,8 @@ namespace VillageLife.World
                 Vector3 d = SphericalMath.RandomNearby(center, area / data.Radius, rng);
                 float dist = SphericalMath.ArcDistance(d, center, data.Radius);
                 var s = data.Sample(d);
-                if (s.IsWater) continue;
+                // Stage 74 (reports 142330, 142346): strictly keep trees, bushes & berries out of water and shallow shoreline!
+                if (s.IsWater || data.IsWaterRaw(d) || data.ElevationAt(d) < 0.28f) continue;
                 bool clearing = dist < 24f; // keep the village ring free for huts
                 double roll = rng.NextDouble();
                 switch (s.Biome)
@@ -77,7 +78,8 @@ namespace VillageLife.World
             {
                 Vector3 d = SphericalMath.RandomNearby(center, area * 0.85f / data.Radius, rng);
                 var s = data.Sample(d);
-                if (s.IsWater) continue;
+                // Stage 74 (reports 142330, 142346): strictly keep trees, bushes & berries out of water and shallow shoreline!
+                if (s.IsWater || data.IsWaterRaw(d) || data.ElevationAt(d) < 0.28f) continue;
                 double roll = rng.NextDouble();
                 if (s.Biome == Biome.Snow) continue;
                 int v0 = scenery.VertexCount;
@@ -319,25 +321,27 @@ namespace VillageLife.World
                 Vector3 w = SphericalMath.ProjectTangent(toWater, up, toWater);
                 t.rotation = Quaternion.LookRotation(Vector3.Cross(w, up), up);   // +X points strictly out into water
             }
-            // Stage 67: place each fish strictly in verified open water (WaterDepth > 0.25) so fish NEVER swim onto shore!
-            var school = new GameObject[5];
+            // Stage 67 + 73 + 74 (reports 183254, 222743, 222755, 231738): place each fish strictly in deep open water & pass only non-null fish so ResourceNodeView never flickers!
+            var schoolList = new System.Collections.Generic.List<GameObject>(5);
             for (int fi = 0; fi < 5; fi++)
             {
-                Vector3 localCenter = new Vector3(3.2f + fi * 0.85f, -0.22f, (fi - 2) * 0.55f);
-                // Probe outward along +X if needed until strictly inside deep water
-                for (int probe = 0; probe < 8; probe++)
+                Vector3 localCenter = new Vector3(5.8f + fi * 1.05f, -0.22f, (fi - 2) * 0.65f);
+                bool foundDeep = false;
+                for (int probe = 0; probe < 14; probe++)
                 {
                     Vector3 wp = t.TransformPoint(localCenter);
                     Vector3 wdir = planet.DirectionOf(wp);
-                    if (planet.Data.IsWaterRaw(wdir) && planet.Data.WaterDepth(wdir) > 0.28f) break;
-                    localCenter.x += 1.0f;
-                    localCenter.z *= 0.7f;
+                    if (planet.Data.IsWaterRaw(wdir) && planet.Data.WaterDepth(wdir) > 1.35f) { foundDeep = true; break; }
+                    localCenter.x += 1.3f;
+                    localCenter.z *= 0.65f;
                 }
-                var fish = AssetLibrary.FishProp().Spawn("Fish" + fi, t, localCenter, Quaternion.identity, Vector3.one * (0.92f + (fi % 3) * 0.14f));
-                fish.AddComponent<SwimmingFish49>().Init(planet, localCenter, 1.1f + fi * 0.32f, 0.72f + (fi % 3) * 0.20f, fi * 1.45f);
-                school[fi] = fish;
+                if (!foundDeep) continue;
+                var fish = AssetLibrary.FishProp().Spawn("Fish" + fi, t, localCenter, Quaternion.identity, Vector3.one * (0.95f + (fi % 3) * 0.16f));
+                fish.AddComponent<SwimmingFish49>().Init(planet, localCenter, 1.15f + fi * 0.22f, 0.58f + (fi % 3) * 0.16f, fi * 1.45f);
+                schoolList.Add(fish);
             }
-            t.gameObject.AddComponent<ResourceNodeView>().Bind(node, school, null, 1.4f, 0.4f);
+            if (schoolList.Count > 0)
+                t.gameObject.AddComponent<ResourceNodeView>().Bind(node, schoolList.ToArray(), null, 1.4f, 0.4f);
         }
 
         public static GameObject CreateDen(Transform parent, Planet planet, Vector3 dir, System.Random rng)
@@ -388,43 +392,39 @@ namespace VillageLife.World
 
         void Update()
         {
-            // Stage 52 + 67: organic figure-8 swim path validated against PlanetData water depth every frame
+            // Stage 74 (report 231738): silky-smooth continuous circular swim strictly within verified deep water (zero snapping/blinking!)
             float a = Time.time * _speed + _phase;
-            float x = _center.x + Mathf.Cos(a) * _radius;
-            float z = _center.z + Mathf.Sin(a * 0.7f) * _radius * 1.15f + Mathf.Sin(a * 1.4f) * (_radius * 0.32f);
-            float y = _center.y + Mathf.Sin(a * 2.1f) * 0.03f;
+            float r = Mathf.Min(_radius, 1.05f);
+            float x = _center.x + Mathf.Cos(a) * r;
+            float z = _center.z + Mathf.Sin(a) * r * 0.85f;
+            float y = _center.y + Mathf.Sin(a * 2.0f) * 0.025f;
             Vector3 desired = new Vector3(x, y, z);
 
             if (_planet != null && transform.parent != null)
             {
                 Vector3 wp = transform.parent.TransformPoint(desired);
                 Vector3 dir = _planet.DirectionOf(wp);
-                if (!_planet.Data.IsWaterRaw(dir) || _planet.Data.WaterDepth(dir) < 0.22f)
+                if (_planet.Data.IsWaterRaw(dir) && _planet.Data.WaterDepth(dir) > 0.85f)
                 {
-                    // Pull strictly back toward verified deep water center
-                    desired = Vector3.Lerp(desired, _safeLocal, 0.85f);
-                    Vector3 wp2 = transform.parent.TransformPoint(desired);
-                    Vector3 dir2 = _planet.DirectionOf(wp2);
-                    if (!_planet.Data.IsWaterRaw(dir2) || _planet.Data.WaterDepth(dir2) < 0.18f)
-                        desired = _safeLocal;
+                    float waterR = _planet.Data.Radius + _planet.Data.WaterLevelAt(dir) - 0.20f;
+                    desired = transform.parent.InverseTransformPoint(_planet.Center + dir * waterR);
+                    _safeLocal = desired;
                 }
                 else
                 {
-                    _safeLocal = Vector3.Lerp(_safeLocal, desired, 0.05f);
-                    // Keep fish just beneath the actual water surface height
-                    float waterR = _planet.Data.Radius + _planet.Data.WaterLevelAt(dir) - 0.18f;
-                    Vector3 exactWorld = _planet.Center + dir * waterR;
-                    desired = transform.parent.InverseTransformPoint(exactWorld);
+                    // Gently shrink orbit radius instead of teleporting/snapping!
+                    _radius = Mathf.Max(0.28f, _radius * 0.85f);
+                    desired = _safeLocal;
                 }
             }
 
             Vector3 prev = transform.localPosition;
-            transform.localPosition = _hasSafe ? Vector3.Lerp(prev, desired, Mathf.Clamp01(Time.deltaTime * 8f)) : desired;
+            transform.localPosition = _hasSafe ? Vector3.Lerp(prev, desired, Mathf.Clamp01(Time.deltaTime * 5f)) : desired;
             Vector3 vel = transform.localPosition - prev;
             vel.y = 0f;
             if (vel.sqrMagnitude > 1e-7f)
                 transform.localRotation = Quaternion.Slerp(transform.localRotation,
-                    Quaternion.LookRotation(vel.normalized, Vector3.up) * Quaternion.Euler(0f, -90f, 0f),
+                    Quaternion.LookRotation(vel.normalized, Vector3.up) * Quaternion.Euler(0f, 90f, 0f),
                     Mathf.Clamp01(Time.deltaTime * 10f));
         }
     }

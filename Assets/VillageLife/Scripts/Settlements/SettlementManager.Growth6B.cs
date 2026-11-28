@@ -136,25 +136,46 @@ namespace VillageLife.Settlements
             return n;
         }
 
-        /// <summary>A school from 4 children and teens on, one more per 8 (Stage 31; was 16).</summary>
-        const int SchoolPupils31 = 8;
-
+        /// <summary>Stage 70: max 2 schools per settlement; existing schools upgrade (Lv1 → Lv2 Academy → Lv3 University) instead of spamming 10 schools!</summary>
         bool SchoolWanted(SettlementRuntime rt, int schools)
         {
-            // Stage 31 (bug report «при збільшенні поселення і кількості дітей потрібно строїти більше шкіл»): one school
-            // per 16 children was far too few (a 45-person village with 15 children had one crowded school); now one more
-            // school for every 8 children and teens.
             int kids = SchoolAgeChildren6B(rt);
-            return kids >= 4 && schools < 1 + kids / SchoolPupils31;
+            if (kids < 4) return false;
+            var s = rt.Data;
+            int totalCap = 0;
+            BuildingData upgradeable = null;
+            foreach (var b in s.Buildings)
+            {
+                if (b == null || b.Type != BuildingType.School || b.Burned) continue;
+                int cap = b.Level >= 3 ? 45 : b.Level == 2 ? 24 : 12;
+                totalCap += cap;
+                if (b.Usable && b.Level < 3 && upgradeable == null)
+                {
+                    bool canUp = (b.Level == 1 && (kids > 10 || TechTree.Has(s, TechId.Mathematics))) ||
+                                 (b.Level == 2 && (kids > 22 || TechTree.Has(s, TechId.Philosophy)));
+                    if (canUp && s.Stock.Wood >= 14f) upgradeable = b;
+                }
+            }
+            if (upgradeable != null && kids > totalCap - 2)
+            {
+                s.Stock.Wood = Mathf.Max(0f, s.Stock.Wood - 12f);
+                upgradeable.Level++;
+                string title = upgradeable.Level >= 3 ? "Університет" : "Академія";
+                Notifications.Post("«" + s.Name + "»: школу покращено до рівня " + upgradeable.Level + " («" + title + "»)", upgradeable.Position);
+                return false;
+            }
+            // Hard cap: at most 2 schools per settlement (2nd only when population >= 60 and kids exceed capacity)
+            return schools == 0 || (schools < 2 && rt.Population >= 60 && kids > totalCap);
         }
 
         // ---------- growth ----------
 
-        /// <summary>Stage 43: compact territory radius proportional to actual settlement size (small villages no longer claim huge circles).</summary>
+        /// <summary>Stage 43 + 71: territory radius scales smoothly with population up to 115u so large island/peninsula cities keep expanding along the coast.</summary>
         void GrowTerritory6B(SettlementRuntime rt)
         {
             int pop = rt.Population;
-            float want = Mathf.Clamp(16f + pop * 0.55f, 16f, 68f);
+            bool needSpace = pop > rt.Data.Beds;
+            float want = Mathf.Clamp(16f + pop * 0.65f + (needSpace ? 10f : 0f), 16f, 115f);
             float R = _planet.Data.Radius;
             foreach (var o in _settlements)
             {
@@ -162,18 +183,18 @@ namespace VillageLife.Settlements
                 float d = SphericalMath.ArcDistance(rt.Data.Center, o.Center, R);
                 want = Mathf.Min(want, Mathf.Max(16f, d * 0.48f));
             }
-            if (rt.Data.Radius < want) rt.Data.Radius = Mathf.Min(want, rt.Data.Radius + 0.5f);
+            float step = needSpace ? 1.2f : 0.5f;
+            if (rt.Data.Radius < want) rt.Data.Radius = Mathf.Min(want, rt.Data.Radius + step);
             else if (rt.Data.Radius > want + 4f) rt.Data.Radius = Mathf.Max(want, rt.Data.Radius - 0.5f);
         }
 
         /// <summary>Rings of FindBuildingSpot (9 + 4.5 per ring): 5 (27 units) for a small village, out to the territory
-        /// radius x1.1 once it has 12 people or 12 buildings. Stage 26: no limit of 11 rings (54 units) any more: a village of
-        /// 200-300 people builds out to its widened borders (up to 34 rings, about 160 units).</summary>
+        /// radius x1.15 once it has 12 people or 12 buildings (up to 44 rings).</summary>
         int BuildRings6B(SettlementRuntime rt)
         {
             if (rt.Population < 12 && rt.Data.Buildings.Count < 12) return 5;
-            float reach = Mathf.Max(27f, rt.Data.Radius * 1.1f);
-            return Mathf.Clamp(1 + Mathf.FloorToInt((reach - 9f) / 4.5f), 5, 34);
+            float reach = Mathf.Max(27f, rt.Data.Radius * 1.15f);
+            return Mathf.Clamp(1 + Mathf.FloorToInt((reach - 9f) / 4.5f), 5, 44);
         }
 
         /// <summary>True when the point lies on the side of another village (nearer to its fire than ours + 12 units).</summary>

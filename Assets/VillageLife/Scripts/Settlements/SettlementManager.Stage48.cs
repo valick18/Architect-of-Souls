@@ -30,12 +30,26 @@ namespace VillageLife.Settlements
             public int OriginSettlementId;
             public string OriginName;
             public Vector3 Position;
+            public Vector3 HomeHarbor;
             public Vector3 TargetShore;
+            public Vector3 SmoothFwd;
+            public int SteerSign;
+            public float SteerHold;
             public string SpeciesId;
             public GameObject View;
+            public GameObject ColonistsHolder;
+            public bool Returning;
             public float SailHours;
         }
         readonly List<SailingShip48> _ships48 = new List<SailingShip48>();
+
+        /// <summary>True while this settlement's sailing ship is currently out at sea (hides moored ship at the dock).</summary>
+        public bool HasShipAtSea74(int settlementId)
+        {
+            for (int i = 0; i < _ships48.Count; i++)
+                if (_ships48[i] != null && _ships48[i].OriginSettlementId == settlementId) return true;
+            return false;
+        }
 
         void HourlyStage48(SettlementRuntime rt)
         {
@@ -67,59 +81,117 @@ namespace VillageLife.Settlements
             }
         }
 
-        /// <summary>Called from SettlementManager.Update to smoothly sail active ships across oceans.</summary>
+        /// <summary>Called from SettlementManager.Update to smoothly sail active ships across oceans (round-trip).</summary>
         void TickShips48(float dt)
         {
             if (_ships48.Count == 0 || _planet == null) return;
+            float effSpeed = _clock != null ? _clock.EffectiveSpeed : 1f;
+            if (effSpeed <= 0.001f || dt <= 1e-6f) return;   // Stage 71: respect pause cleanly
             float R = _planet.Data.Radius;
-            float speed = 5.5f * (_clock != null ? Mathf.Max(0.5f, _clock.EffectiveSpeed) : 1f);
+            float stepDist = 5.5f * Mathf.Min(effSpeed, 24f) * Mathf.Min(dt, 0.05f);
             for (int i = _ships48.Count - 1; i >= 0; i--)
             {
                 var sh = _ships48[i];
                 float dist = SphericalMath.ArcDistance(sh.Position, sh.TargetShore, R);
-                if (dist <= 2.5f || sh.SailHours > 240f)
+                if (dist <= 2.8f || sh.SailHours > 240f)
                 {
-                    if (sh.View != null) Destroy(sh.View);
-                    _ships48.RemoveAt(i);
-                    // Found a brand new overseas coastal colony!
-                    if (!_planet.Data.IsWater(sh.TargetShore) && NearestSettlement(sh.TargetShore, 36f) == null)
+                    if (!sh.Returning)
                     {
-                        var sp = SpeciesRegistry.Get(sh.SpeciesId);
-                        var founderM = CreateHuman(sh.TargetShore, Gender.Male, sp, out _);
-                        var founderF = CreateHuman(SphericalMath.Rotate(sh.TargetShore, Vector3.up, 1.5f / R), Gender.Female, sp, out _);
-                        if (founderM != null)
+                        // Outbound leg complete: disembark colonists and found overseas colony!
+                        if (!_planet.Data.IsWater(sh.TargetShore) && NearestSettlement(sh.TargetShore, 36f) == null)
                         {
-                            var ns = GetSettlement(founderM.SettlementId);
-                            if (ns != null)
+                            var sp = SpeciesRegistry.Get(sh.SpeciesId);
+                            var founderM = CreateHuman(sh.TargetShore, Gender.Male, sp, out _);
+                            var founderF = CreateHuman(SphericalMath.Rotate(sh.TargetShore, Vector3.up, 1.5f / R), Gender.Female, sp, out _);
+                            if (founderM != null)
                             {
-                                ns.Stock.Wood += 24f;
-                                ns.Stock.Berries += 35f;
-                                Notifications.Post("Корабель із «" + sh.OriginName + "» досяг нових берегів і заснував заморське поселення «" + ns.Name + "»!", sh.TargetShore);
+                                var ns = GetSettlement(founderM.SettlementId);
+                                if (ns != null)
+                                {
+                                    ns.Stock.Wood += 24f;
+                                    ns.Stock.Berries += 35f;
+                                    Notifications.Post("Корабель із «" + sh.OriginName + "» досяг нових берегів і заснував заморське поселення «" + ns.Name + "»!", sh.TargetShore);
+                                }
                             }
                         }
+                        // Stage 71: colonists stepped ashore — turn the ship around cleanly and sail BACK to home harbor!
+                        if (sh.ColonistsHolder != null) sh.ColonistsHolder.SetActive(false);
+                        if (sh.HomeHarbor.sqrMagnitude > 0.5f && SphericalMath.ArcDistance(sh.Position, sh.HomeHarbor, R) > 4f)
+                        {
+                            sh.Returning = true;
+                            sh.TargetShore = sh.HomeHarbor;
+                            sh.SailHours = 0f;
+                            sh.SteerSign = 0;
+                            sh.SteerHold = 0f;
+                            Vector3 waterBack = ShoreUtil.SnapToShore(_planet.Data, sh.Position, 12f, -3.5f);
+                            if (_planet.Data.IsWater(waterBack)) sh.Position = waterBack.normalized;
+                            sh.SmoothFwd = SphericalMath.ProjectTangent(sh.TargetShore - sh.Position, sh.Position, Vector3.forward).normalized;
+                            continue;
+                        }
                     }
+                    else
+                    {
+                        Notifications.Post("Корабель повернувся до порту «" + sh.OriginName + "» після морського плавання.", sh.HomeHarbor);
+                    }
+
+                    if (sh.View != null) Destroy(sh.View);
+                    _ships48.RemoveAt(i);
                     continue;
                 }
-                Vector3 next = SphericalMath.MoveTowards(sh.Position, sh.TargetShore, Mathf.Min(dist, speed * dt) / R);
-                // Stage 52: ships NEVER sail across dry land — steer tangentially around any headland/cape!
-                if (dist > 4.5f && !_planet.Data.IsWater(next))
+
+                // Stage 71 (report 143612): stable tangent heading — never jitters from tiny Vector3 diffs or flips left/right!
+                Vector3 up = sh.Position.normalized;
+                Vector3 toTarget = SphericalMath.ProjectTangent(sh.TargetShore - up, up, Vector3.forward);
+                if (toTarget.sqrMagnitude < 1e-8f) { sh.SailHours = 999f; continue; }
+                Vector3 moveDir = toTarget.normalized;
+                float move = Mathf.Min(dist, stepDist);
+                Vector3 lookAhead = SphericalMath.Rotate(up, moveDir, Mathf.Min(dist, Mathf.Max(move, 2.5f)) / R);
+
+                if (dist > 4.5f && !_planet.Data.IsWater(lookAhead))
                 {
-                    Vector3 toT = SphericalMath.ProjectTangent(sh.TargetShore - sh.Position, sh.Position, Vector3.forward).normalized;
-                    Vector3 left = Quaternion.AngleAxis(65f, sh.Position) * toT;
-                    Vector3 right = Quaternion.AngleAxis(-65f, sh.Position) * toT;
-                    Vector3 altL = SphericalMath.Rotate(sh.Position, left, Mathf.Min(dist, speed * dt) / R);
-                    Vector3 altR = SphericalMath.Rotate(sh.Position, right, Mathf.Min(dist, speed * dt) / R);
-                    if (_planet.Data.IsWater(altL)) next = altL;
-                    else if (_planet.Data.IsWater(altR)) next = altR;
-                    else { sh.SailHours = 999f; continue; } // landlocked: cleanly complete voyage
+                    // Commit to one steering side (left or right) for 1.2s so the ship glides smoothly around headlands
+                    if (sh.SteerSign == 0 || sh.SteerHold <= 0f)
+                    {
+                        Vector3 leftDir = Quaternion.AngleAxis(60f, up) * moveDir;
+                        Vector3 rightDir = Quaternion.AngleAxis(-60f, up) * moveDir;
+                        bool okL = _planet.Data.IsWater(SphericalMath.Rotate(up, leftDir, 3.0f / R));
+                        bool okR = _planet.Data.IsWater(SphericalMath.Rotate(up, rightDir, 3.0f / R));
+                        if (okL && !okR) sh.SteerSign = 1;
+                        else if (okR && !okL) sh.SteerSign = -1;
+                        else if (okL && okR) sh.SteerSign = sh.SteerSign != 0 ? sh.SteerSign : 1;
+                        else { sh.SailHours = 999f; continue; }
+                        sh.SteerHold = 1.2f;
+                    }
+                    moveDir = (Quaternion.AngleAxis(60f * sh.SteerSign, up) * moveDir).normalized;
                 }
-                Vector3 fwd = SphericalMath.ProjectTangent(next - sh.Position, next, Vector3.forward);
+                else if (sh.SteerHold > 0f)
+                {
+                    sh.SteerHold -= dt;
+                    if (sh.SteerHold <= 0f) sh.SteerSign = 0;
+                }
+
+                Vector3 next = SphericalMath.Rotate(up, moveDir, move / R).normalized;
                 sh.Position = next;
-                sh.SailHours += dt * 0.5f;
+                sh.SailHours += dt * 0.5f * Mathf.Min(effSpeed, 8f);
+
+                // Smoothly rotate bow (+Z) into the direction of travel so the ship NEVER sails backward or jitters
+                Vector3 desiredFwd = SphericalMath.ProjectTangent(moveDir, next, Vector3.forward).normalized;
+                if (sh.SmoothFwd.sqrMagnitude < 1e-5f) sh.SmoothFwd = desiredFwd;
+                else
+                {
+                    Vector3 curTan = SphericalMath.ProjectTangent(sh.SmoothFwd, next, desiredFwd).normalized;
+                    sh.SmoothFwd = Vector3.Slerp(curTan, desiredFwd, Mathf.Clamp01(dt * 4.5f)).normalized;
+                }
+
                 if (sh.View != null)
                 {
-                    Vector3 pos = _planet.Center + next * (_planet.Data.SurfaceRadius(next) + 0.12f);
-                    sh.View.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(fwd.sqrMagnitude > 1e-5f ? fwd.normalized : Vector3.forward, next));
+                    float bob = Mathf.Sin(Time.time * 2.0f + sh.OriginSettlementId) * 0.05f;
+                    float roll = Mathf.Sin(Time.time * 1.4f + sh.OriginSettlementId * 1.7f) * 2.8f;
+                    float pitch = Mathf.Cos(Time.time * 1.7f + sh.OriginSettlementId) * 1.8f;
+                    // Stage 71 (report 150756): sit genuinely IN the water at the hull's waterline, never floating above the surface!
+                    Vector3 pos = _planet.Center + next * (_planet.Data.SurfaceRadius(next) - 0.18f + bob);
+                    Quaternion baseRot = Quaternion.LookRotation(sh.SmoothFwd, next);
+                    sh.View.transform.SetPositionAndRotation(pos, baseRot * Quaternion.Euler(pitch, 0f, roll));
                 }
             }
         }
@@ -137,42 +209,118 @@ namespace VillageLife.Settlements
             // Already has a ship at sea from this settlement?
             for (int i = 0; i < _ships48.Count; i++) if (_ships48[i].OriginSettlementId == s.Id) return;
 
-            // Stage 52: find a distant uninhabited dry shore reachable via an OPEN-WATER route (no sailing over continents!)
-            Vector3 launch = ShoreUtil.SnapToShore(_planet.Data, shipyard.Position, 12f, -2.0f);
-            if (!_planet.Data.IsWater(launch)) return;
-            Vector3 target = Vector3.zero;
-            for (int tries = 0; tries < 40; tries++)
+            // Stage 69: robustly find harbor water near the Shipyard (up to 28 units in 8 directions)
+            Vector3 launch = ShoreUtil.SnapToShore(_planet.Data, shipyard.Position, 20f, -2.5f);
+            if (!_planet.Data.IsWater(launch))
             {
-                Vector3 cand = Random.onUnitSphere;
-                if (_planet.Data.IsWater(cand)) continue;
-                if (SphericalMath.ArcDistance(s.Center, cand, _planet.Data.Radius) < 65f) continue;
-                if (NearestSettlement(cand, 42f) != null) continue;
-                Vector3 shore = ShoreUtil.SnapToShore(_planet.Data, cand, 16f, 1.0f);
-                if (_planet.Data.IsWater(shore)) continue;
-                // Verify all 16 intermediate sea waypoints are open water
-                bool seaClear = true;
-                for (int w = 1; w <= 15; w++)
+                float R = _planet.Data.Radius;
+                Vector3 up = shipyard.Position.normalized;
+                Vector3 t1 = SphericalMath.ProjectTangent(Vector3.right, up, Vector3.forward).normalized;
+                Vector3 t2 = Vector3.Cross(up, t1).normalized;
+                for (float d = 4f; d <= 28f && !_planet.Data.IsWater(launch); d += 4f)
                 {
-                    Vector3 mid = Vector3.Slerp(launch, shore, w / 16f).normalized;
-                    if (!_planet.Data.IsWater(mid)) { seaClear = false; break; }
+                    for (int a = 0; a < 8; a++)
+                    {
+                        float ang = a * Mathf.PI * 0.25f;
+                        Vector3 p = SphericalMath.Rotate(up, t1 * Mathf.Cos(ang) + t2 * Mathf.Sin(ang), d / R);
+                        if (_planet.Data.IsWater(p)) { launch = p; break; }
+                    }
                 }
-                if (seaClear) { target = shore; break; }
+            }
+            if (!_planet.Data.IsWater(launch)) return;
+
+            // Stage 69: cast 16 radial ocean rays outward from launch to reliably discover reachable uninhabited shores!
+            Vector3 target = Vector3.zero;
+            {
+                float R = _planet.Data.Radius;
+                Vector3 lUp = launch.normalized;
+                Vector3 lt1 = SphericalMath.ProjectTangent(Vector3.right, lUp, Vector3.forward).normalized;
+                Vector3 lt2 = Vector3.Cross(lUp, lt1).normalized;
+                int startRay = Random.Range(0, 16);
+                for (int ri = 0; ri < 16 && target.sqrMagnitude < 0.5f; ri++)
+                {
+                    float ang = ((startRay + ri) % 16) * (Mathf.PI * 2f / 16f);
+                    Vector3 dir = lt1 * Mathf.Cos(ang) + lt2 * Mathf.Sin(ang);
+                    // Step across open water from 10u up to 220u until hitting dry uninhabited land >= 45u from origin
+                    for (float dist = 10f; dist <= 220f; dist += 6f)
+                    {
+                        Vector3 p = SphericalMath.Rotate(lUp, dir, dist / R);
+                        if (_planet.Data.IsWater(p)) continue;
+                        if (dist >= 45f && NearestSettlement(p, 38f) == null)
+                        {
+                            target = p;
+                        }
+                        break; // hit land along this ray
+                    }
+                }
             }
             if (target.sqrMagnitude < 0.5f) return;
 
             s.Stock.Wood = Mathf.Max(0f, s.Stock.Wood - 12f);
-            var go = AssetLibrary.Ship48().Spawn("Ship48_" + s.Name, transform);
+            // Stage 74 (reports 141701, 141720): use upgraded ShipDetailed74 (no flat coin wheel or sticking-out pole!)
+            var go = BlenderModelLoader72.TrySpawn("Models/ShipDetailed74", "Ship48_" + s.Name, transform)
+                     ?? AssetLibrary.Ship48().Spawn("Ship48_" + s.Name, transform);
+            var colonistsHolder = SpawnShipCrew69(go.transform, rt);
             var ship = new SailingShip48
             {
                 OriginSettlementId = s.Id,
                 OriginName = s.Name,
                 Position = launch.normalized,
+                HomeHarbor = launch.normalized,
                 TargetShore = target.normalized,
                 SpeciesId = rt.Residents.Count > 0 ? rt.Residents[0].SpeciesId : null,
-                View = go
+                View = go,
+                ColonistsHolder = colonistsHolder,
+                Returning = false
             };
             _ships48.Add(ship);
-            Notifications.Post("«" + s.Name + "»: з верфі зійшов вітрильник на пошуки нових земель!", shipyard.Position);
+            Notifications.Post("«" + s.Name + "»: з верфі зійшов вітрильник із колоністами на пошуки нових земель!", shipyard.Position);
+        }
+
+        /// <summary>Stage 71: places real CharacterBuilder villagers (helmsman + 2 colonists) standing on the ship deck.</summary>
+        static GameObject SpawnShipCrew69(Transform shipRoot, SettlementRuntime rt)
+        {
+            if (shipRoot == null) return null;
+            var colonistsGo = new GameObject("ShipColonists");
+            colonistsGo.transform.SetParent(shipRoot, false);
+
+            // Pick real adult residents from the origin settlement so the ship crew matches the settlement's race, clothes & faces!
+            VillagerData captain = null, colA = null, colB = null;
+            if (rt != null && rt.Residents != null)
+            {
+                for (int i = 0; i < rt.Residents.Count; i++)
+                {
+                    var v = rt.Residents[i];
+                    if (v == null || !v.Alive || v.AgeYears < 16f) continue;
+                    if (captain == null) captain = v;
+                    else if (colA == null && v.Gender == Gender.Male) colA = v;
+                    else if (colB == null && v.Gender == Gender.Female) colB = v;
+                    if (captain != null && colA != null && colB != null) break;
+                }
+                if (colA == null) colA = captain;
+                if (colB == null) colB = captain;
+            }
+
+            // 1. Helmsman / Captain at the quarterdeck steering wheel (stays aboard for the return voyage!)
+            SpawnDeckPerson71(shipRoot, captain, "ShipCaptain", new Vector3(0f, 1.25f, -1.22f), 0f);
+            // 2. Two colonists on the open deck (Stage 74 report 164944: positioned cleanly clear of both masts and sails!)
+            SpawnDeckPerson71(colonistsGo.transform, colA, "ShipColonistA", new Vector3(-0.58f, 0.78f, 1.05f), 14f);
+            SpawnDeckPerson71(colonistsGo.transform, colB, "ShipColonistB", new Vector3(0.58f, 0.78f, -0.45f), -16f);
+
+            return colonistsGo;
+        }
+
+        static void SpawnDeckPerson71(Transform parent, VillagerData v, string name, Vector3 localPos, float yaw)
+        {
+            if (parent == null || v == null) return;
+            var holder = new GameObject(name);
+            holder.transform.SetParent(parent, false);
+            holder.transform.localPosition = localPos;
+            holder.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            holder.transform.localScale = Vector3.one * 0.72f;
+            var sp = SpeciesRegistry.Get(v.SpeciesId);
+            try { CharacterBuilder.Build(holder.transform, v, sp.StageOf(v.AgeYears), sp); }
+            catch { }
         }
 
         void AutoPlanStorageAndShipyard48(SettlementRuntime rt)
@@ -220,14 +368,26 @@ namespace VillageLife.Settlements
                 var spot = FindBuildingSpot(rt, BuildingType.MaterialYard);
                 if (spot.HasValue) { PlaceBuilding(rt, BuildingType.MaterialYard, spot.Value, false); return; }
             }
-            // 4. Coastal Shipyard once Shipbuilding is researched (Stage 51: lower threshold so coastal towns build ships readily)
+            // 4. Coastal Shipyard once Shipbuilding is researched (Stage 51 + 69 + 74 report 141749: keep Shipyard & moored ship clear of houses!)
             if (!hasShipyard && rt.Population >= 10 && s.Stock.Wood >= 18f && TechTree.Has(s, TechId.Shipbuilding))
             {
-                var shore = SiteSurvey.FindShorePoints(_planet.Data, s.Center, Mathf.Max(35f, s.Radius * 2.4f), 10);
-                if (shore.Count > 0)
+                var shore = SiteSurvey.FindShorePoints(_planet.Data, s.Center, Mathf.Max(55f, s.Radius * 3.0f), 20);
+                Vector3 bestShore = default;
+                float R = _planet.Data.Radius;
+                for (int si = 0; si < shore.Count; si++)
                 {
-                    PlaceBuilding(rt, BuildingType.Shipyard, shore[0], false);
-                    Notifications.Post("«" + s.Name + "»: на березі закладено Верф для будівництва кораблів!", shore[0]);
+                    bool clear = true;
+                    for (int bi = 0; bi < s.Buildings.Count; bi++)
+                    {
+                        var bb = s.Buildings[bi];
+                        if (bb != null && SphericalMath.ArcDistance(shore[si], bb.Position, R) < 9.5f) { clear = false; break; }
+                    }
+                    if (clear) { bestShore = shore[si]; break; }
+                }
+                if (bestShore.sqrMagnitude > 0.5f)
+                {
+                    PlaceBuilding(rt, BuildingType.Shipyard, bestShore, false);
+                    Notifications.Post("«" + s.Name + "»: на березі закладено Верф для будівництва кораблів!", bestShore);
                 }
             }
         }
@@ -463,34 +623,14 @@ namespace VillageLife.Settlements
                 float touch = Mathf.Max(22f, rt.Radius + otherRt.Radius + 8f);
                 if (dist > touch) continue;
 
-                // Merge smaller settlement into larger settlement
+                // Stage 70: use the canonical full merge so the old settlement is cleanly removed (never left as a 0-pop abandoned ghost)
                 var bigRt = rt.Population >= otherRt.Population ? rt : otherRt;
                 var smallRt = bigRt == rt ? otherRt : rt;
                 var big = bigRt.Data;
                 var small = smallRt.Data;
-                foreach (var v in new List<VillagerData>(smallRt.Residents))
-                {
-                    v.SettlementId = big.Id;
-                    smallRt.Residents.Remove(v);
-                    bigRt.Residents.Add(v);
-                }
-                foreach (var bld in small.Buildings)
-                {
-                    if (bld == null) continue;
-                    bld.SettlementId = big.Id;
-                    big.Buildings.Add(bld);
-                }
-                small.Buildings.Clear();
-                big.Stock.Berries += small.Stock.Berries;
-                big.Stock.Wood += small.Stock.Wood;
-                big.Stock.Stone += small.Stock.Stone;
-                big.Stock.Brick += small.Stock.Brick;
-                big.Stock.Glass += small.Stock.Glass;
-                big.Stock.Steel += small.Stock.Steel;
-                big.Stock.Concrete += small.Stock.Concrete;
-                big.Stock.Money += small.Stock.Money;
-                small.Erased = true;
-                Notifications.Post("Поселення «" + small.Name + "» та «" + big.Name + "» об'єдналися в єдине місто «" + big.Name + "»!", big.Center);
+                string smallName = small.Name;
+                MergeSettlements6B(big, small, false);
+                Notifications.Post("Поселення «" + smallName + "» та «" + big.Name + "» об'єдналися в єдине місто «" + big.Name + "»!", big.Center);
                 return;
             }
         }
@@ -515,13 +655,14 @@ namespace VillageLife.Settlements
             st.Money += gdpPerHour;
         }
 
-        /// <summary>Stage 48: removes wild trees/bushes and ground pebbles/tufts overlapping a newly placed building footprint.</summary>
+        /// <summary>Stage 48 + 73: removes wild trees/bushes (both resource nodes AND WildNature forest trees) and ground pebbles overlapping a building or pasture pen.</summary>
         void ClearTreesNearBuilding48(SettlementRuntime rt, Vector3 pos, float footprint)
         {
             if (rt == null || _planet == null || _planet.Data == null) return;
             float R = _planet.Data.Radius;
-            float clearR = footprint + 2.2f;
+            float clearR = footprint + 2.4f;
             GroundDetails.HideAround(pos, clearR + 1.5f, R);
+            if (WildNature.Instance != null) WildNature.Instance.AddClearing(pos, clearR + 1.2f);
             if (rt.Nodes == null) return;
             for (int i = rt.Nodes.Count - 1; i >= 0; i--)
             {
@@ -536,12 +677,26 @@ namespace VillageLife.Settlements
             }
         }
 
-        /// <summary>Stage 48 + 49: clears stray pebbles/grass on outskirts and removes boulders blocking the cemetery entrance.</summary>
+        /// <summary>Stage 48 + 49 + 73: clears stray pebbles/grass on outskirts, removes boulders blocking the cemetery entrance, and ensures animal pens/pastures stay clear of trees.</summary>
         void TidyOutskirts48(SettlementRuntime rt)
         {
             if (rt == null || rt.Data == null || _planet == null || _planet.Data == null) return;
             var s = rt.Data;
             float R = _planet.Data.Radius;
+            // Stage 73 (report 171741): ensure all animal pens / pastures / farms / barns have zero trees inside them (including loaded saves!)
+            if (s.Buildings != null)
+            {
+                for (int bi = 0; bi < s.Buildings.Count; bi++)
+                {
+                    var b = s.Buildings[bi];
+                    if (b == null || b.Burned) continue;
+                    if (b.Type == BuildingType.Pen || b.Type == BuildingType.Barn || b.Type == BuildingType.Farm || b.Type == BuildingType.Coop || b.Type == BuildingType.Apiary)
+                    {
+                        float penR = b.Type == BuildingType.Pen ? 6.2f : BuildingCatalog.Footprint(b.Type) + 1.5f;
+                        ClearTreesNearBuilding48(rt, b.Position, penR);
+                    }
+                }
+            }
             // Stage 49: remove any Stone boulder overlapping the cemetery perimeter or gate
             if (s.HasCemetery && rt.Nodes != null)
             {

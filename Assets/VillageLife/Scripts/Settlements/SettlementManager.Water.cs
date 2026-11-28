@@ -17,7 +17,7 @@ namespace VillageLife.Settlements
         public const float MaxStiltDepth = 7f, WaterDeckRadius = 8f, MaxShoreDistance = 45f;
         readonly Dictionary<int, GameObject> _deckViews = new Dictionary<int, GameObject>();
 
-        float DeckHeight(Vector3 dir) => Mathf.Max(0f, _planet.Data.WaterLevelAt(dir)) + 0.6f;
+        float DeckHeight(Vector3 dir) => Mathf.Max(0f, _planet.Data.WaterLevelAt(dir)) + 0.34f;
 
         /// <summary>Nearest dry ground (ignoring decks) within maxDistance.</summary>
         bool NearestRawLand(Vector3 from, float maxDistance, out Vector3 land)
@@ -71,52 +71,116 @@ namespace VillageLife.Settlements
             return false;
         }
 
+        /// <summary>Stage 71 (report 143720): only lightweight residential/harbor timber buildings may stand on water stilts — never mines, quarries, wells, castles, or factories!</summary>
         public static bool AllowedOnWater(BuildingType t) =>
-            t != BuildingType.Farm && t != BuildingType.Pen && t != BuildingType.Well && t != BuildingType.Windmill &&
-            t != BuildingType.Apiary && t != BuildingType.Barn && t != BuildingType.Garden;   // Stage 27: gardens grow on land
+            t == BuildingType.Hut || t == BuildingType.Storehouse || t == BuildingType.Tavern ||
+            t == BuildingType.Workshop || t == BuildingType.Shipyard;
 
-        /// <summary>Re-registers the decks and piers of a settlement and rebuilds their models.</summary>
+        /// <summary>Re-registers the decks and piers of a settlement and rebuilds their models (also supports coastal stilt buildings on shallow water).</summary>
         void BuildWalkways(SettlementData s)
         {
             Walkways.RemoveOwner(s.Id);
             if (_deckViews.TryGetValue(s.Id, out var old) && old != null) Destroy(old);
             _deckViews.Remove(s.Id);
-            if (!s.OnWater) return;
             var pd = _planet.Data;
             float R = pd.Radius;
-            float h = DeckHeight(s.Center);
-            Walkways.AddDeck(s.Id, s.Center, WaterDeckRadius, h);
-            // Stage 40 (report «люди застряють біля країв і не виходять на берег»): the pier went to the NEAREST dry point,
-            // often a speck of land in the lake; the people walked to its end and found no way on. The pier now goes to
-            // the nearest point of real land (a stretch of ground round it), and an old save is mended the same way.
-            if ((s.WaterShore.sqrMagnitude < 0.5f || !Mainland40(s.WaterShore)) && NearestMainland40(s.Center, MaxShoreDistance + 30f, out var main40)) s.WaterShore = main40;
-            if (s.WaterShore.sqrMagnitude < 0.5f && NearestRawLand(s.Center, MaxShoreDistance + 10f, out var shore)) s.WaterShore = shore;
-            Vector3 pierStart = Vector3.zero, pierEnd = Vector3.zero;
-            if (s.WaterShore.sqrMagnitude > 0.5f)
-            {
-                pierStart = SphericalMath.MoveTowards(s.Center, s.WaterShore, (WaterDeckRadius - 1f) / R);
-                pierEnd = SphericalMath.MoveTowards(s.WaterShore, s.Center, -2.5f / R);   // a little onto the land
-                Walkways.AddPier(s.Id, pierStart, pierEnd, 1.1f, h);
-            }
+
+            // Stage 71: even land settlements can expand onto shallow coastal water on wooden stilts!
             var homes = new List<BuildingData>();
             foreach (var b in s.Buildings)
+                if (b != null && pd.IsWaterRaw(b.Position)) homes.Add(b);
+
+            if (!s.OnWater && homes.Count == 0) return;
+
+            float h = DeckHeight(s.Center);
+            Vector3 pierStart = Vector3.zero, pierEnd = Vector3.zero;
+            if (s.OnWater)
             {
-                if (b == null || !pd.IsWaterRaw(b.Position)) continue;
-                float foot = BuildingCatalog.Footprint(b.Type);
-                Walkways.AddDeck(s.Id, b.Position, foot + 1.3f, h);
-                Walkways.AddPier(s.Id, b.Position, s.Center, 1f, h);   // a footbridge to the square
-                homes.Add(b);
+                Walkways.AddDeck(s.Id, s.Center, WaterDeckRadius, h);
+                if ((s.WaterShore.sqrMagnitude < 0.5f || !Mainland40(s.WaterShore)) && NearestMainland40(s.Center, MaxShoreDistance + 30f, out var main40)) s.WaterShore = main40;
+                if (s.WaterShore.sqrMagnitude < 0.5f && NearestRawLand(s.Center, MaxShoreDistance + 10f, out var shore)) s.WaterShore = shore;
+                if (s.WaterShore.sqrMagnitude > 0.5f)
+                {
+                    pierStart = SphericalMath.MoveTowards(s.Center, s.WaterShore, (WaterDeckRadius - 1f) / R);
+                    pierEnd = SphericalMath.MoveTowards(s.WaterShore, s.Center, -2.5f / R);   // a little onto the land
+                    Walkways.AddPier(s.Id, pierStart, pierEnd, 1.1f, h);
+                }
             }
+
+            var coastalAnchors = new List<Vector3>(homes.Count);
+            var connected = new List<Vector3>();
+            if (s.OnWater) connected.Add(s.Center);
+
+            // Stage 71 (reports 145433, 150153): connect coastal stilt houses via clean house-to-house bridges or shore (shortest span, no messy crossings!)
+            for (int i = 0; i < homes.Count; i++)
+            {
+                var b = homes[i];
+                float foot = BuildingCatalog.Footprint(b.Type);
+                float bh = s.OnWater ? h : DeckHeight(b.Position);
+                Walkways.AddDeck(s.Id, b.Position, foot + 1.55f, bh);
+
+                Vector3 bestAnchor = s.Center;
+                float bestDist = SphericalMath.ArcDistance(b.Position, s.Center, R);
+                if (!s.OnWater)
+                {
+                    // Stage 73 (reports 222016, 222603): walk directly from the stilt house TOWARDS the village center to find the true dry shore!
+                    bool foundShore = false;
+                    float totalToVillage = Mathf.Min(36f, bestDist);
+                    for (float step = 2.0f; step <= totalToVillage; step += 1.0f)
+                    {
+                        Vector3 d = SphericalMath.MoveTowards(b.Position, s.Center, step / R);
+                        if (!pd.IsWaterRaw(d) && pd.ElevationAt(d) > 0.12f)
+                        {
+                            // Anchor 1.8 units onto dry land towards the village so the plank ramp lands solidly on shore
+                            bestAnchor = SphericalMath.MoveTowards(d, s.Center, Mathf.Min(1.8f, Mathf.Max(0f, totalToVillage - step)) / R);
+                            bestDist = step + 1.8f;
+                            foundShore = true;
+                            break;
+                        }
+                    }
+                    if (!foundShore && NearestRawLand(b.Position, 24f, out var shorePt))
+                    {
+                        bestAnchor = SphericalMath.MoveTowards(shorePt, s.Center, 1.5f / R);
+                        bestDist = SphericalMath.ArcDistance(b.Position, bestAnchor, R);
+                    }
+                }
+                // Check if another already-connected stilt deck is closer than the shore (bridge house-to-house!)
+                for (int j = 0; j < connected.Count; j++)
+                {
+                    float dj = SphericalMath.ArcDistance(b.Position, connected[j], R);
+                    if (dj < bestDist * 0.92f && dj <= 24f)
+                    {
+                        bestDist = dj;
+                        bestAnchor = connected[j];
+                    }
+                }
+                coastalAnchors.Add(bestAnchor);
+                connected.Add(b.Position);
+                Walkways.AddPier(s.Id, b.Position, bestAnchor, 1.45f, bh);
+            }
+
             if (!_roots.TryGetValue(s.Id, out var root) || root == null) return;
             var go = new GameObject("Decks");
             go.transform.SetParent(root.transform, false);
             _deckViews[s.Id] = go;
-            var plank = MaterialFactory.Get(new Color(0.55f, 0.40f, 0.26f));
-            var post = MaterialFactory.Get(new Color(0.36f, 0.26f, 0.17f));
-            DeckModel(go.transform, s.Center, WaterDeckRadius, h, plank, post);
-            foreach (var b in homes) DeckModel(go.transform, b.Position, BuildingCatalog.Footprint(b.Type) + 1.3f, h, plank, post);
-            if (pierEnd.sqrMagnitude > 0.5f) PierModel(go.transform, pierStart, pierEnd, 2.2f, h, plank, post);
-            foreach (var b in homes) PierModel(go.transform, b.Position, s.Center, 2f, h, plank, post);
+            var plank = MaterialFactory.Get(new Color(0.62f, 0.45f, 0.27f));
+            var post = MaterialFactory.Get(new Color(0.36f, 0.24f, 0.14f));
+            if (s.OnWater)
+            {
+                DeckModel(go.transform, s.Center, WaterDeckRadius, h, plank, post);
+                if (pierEnd.sqrMagnitude > 0.5f) PierModel(go.transform, pierStart, pierEnd, 2.3f, h, plank, post);
+            }
+            for (int i = 0; i < homes.Count; i++)
+            {
+                var b = homes[i];
+                float bh = s.OnWater ? h : DeckHeight(b.Position);
+                float deckR = BuildingCatalog.Footprint(b.Type) + 1.45f;
+                DeckModel(go.transform, b.Position, deckR, bh, plank, post);
+                // Stage 74 (report 003603): skip short wooden bridge when the stilt deck already touches dry shore!
+                float pierDist = SphericalMath.ArcDistance(b.Position, coastalAnchors[i], R);
+                if (s.OnWater || pierDist > deckR + 2.4f)
+                    PierModel(go.transform, b.Position, coastalAnchors[i], 2.2f, bh, plank, post);
+            }
         }
 
         void DeckModel(Transform parent, Vector3 center, float radius, float h, Material plank, Material post)
@@ -125,8 +189,11 @@ namespace VillageLife.Settlements
             float R = pd.Radius;
             Vector3 up = center.normalized;
             SphericalMath.TangentBasis(up, out var t1, out var t2);
-            var deck = PrimitiveFactory.Create("Deck", PrimitiveType.Cylinder, parent, Vector3.zero, new Vector3(radius * 2f, 0.07f, radius * 2f), plank);
-            deck.transform.SetPositionAndRotation(_planet.Center + up * (R + h - 0.07f), Quaternion.LookRotation(t1, up));
+            var deck = PrimitiveFactory.Create("Deck", PrimitiveType.Cylinder, parent, Vector3.zero, new Vector3(radius * 2f, 0.06f, radius * 2f), plank);
+            deck.transform.SetPositionAndRotation(_planet.Center + up * (R + h - 0.06f), Quaternion.LookRotation(t1, up));
+            // Outer dark wooden rim ring for crisp board silhouette
+            var rim = PrimitiveFactory.Create("DeckRim", PrimitiveType.Cylinder, parent, Vector3.zero, new Vector3(radius * 2.04f, 0.045f, radius * 2.04f), post);
+            rim.transform.SetPositionAndRotation(_planet.Center + up * (R + h - 0.09f), Quaternion.LookRotation(t1, up));
             int n = Mathf.Clamp(Mathf.RoundToInt(radius * 1.2f), 6, 14);
             for (int i = 0; i <= n; i++)
             {
@@ -141,8 +208,42 @@ namespace VillageLife.Settlements
             float R = pd.Radius;
             float len = SphericalMath.ArcDistance(a, b, R);
             if (len < 1f) return;
-            // Stage 47: build pier in short segments and skip segments over elevated dry land so piers never slice through houses or hillsides
-            int segs = Mathf.Max(1, Mathf.CeilToInt(len / 2.2f));
+            // Stage 71 + 73 + 74 (reports 231903, 001811, 001937): smooth continuous wooden plank ramp that tilts flush along the shore slope!
+            var plankAlt = MaterialFactory.Get(new Color(0.50f, 0.35f, 0.21f));
+            float endH = pd.IsWaterRaw(b.normalized) ? h : pd.ElevationAt(b.normalized) + 0.04f;
+            int plankCount = Mathf.Clamp(Mathf.CeilToInt(len / 0.38f), 5, 80);
+            float SampleDeckH(float tt)
+            {
+                tt = Mathf.Clamp01(tt);
+                Vector3 dd = Vector3.Slerp(a.normalized, b.normalized, tt).normalized;
+                float gH = pd.IsWaterRaw(dd) ? h : pd.ElevationAt(dd);
+                // Stage 74 (report 011517): one continuous smooth ramp from stilt deck height h to shore endH (zero abrupt step/break!)
+                float rH = Mathf.Lerp(h, endH, tt);
+                return pd.IsWaterRaw(dd) ? Mathf.Max(h, rH) : Mathf.Max(rH, gH + 0.04f);
+            }
+            for (int i = 0; i < plankCount; i++)
+            {
+                float t0 = (float)i / plankCount;
+                float t = (i + 0.5f) / plankCount;
+                float t1 = (float)(i + 1) / plankCount;
+                Vector3 d0 = Vector3.Slerp(a.normalized, b.normalized, t0).normalized;
+                Vector3 d = Vector3.Slerp(a.normalized, b.normalized, t).normalized;
+                Vector3 d1 = Vector3.Slerp(a.normalized, b.normalized, t1).normalized;
+                float y0 = SampleDeckH(t0), y = SampleDeckH(t), y1 = SampleDeckH(t1);
+                Vector3 p0 = _planet.Center + d0 * (R + y0);
+                Vector3 p1 = _planet.Center + d1 * (R + y1);
+                Vector3 slopeFwd = p1 - p0;
+                if (slopeFwd.sqrMagnitude < 1e-6f) continue;
+                Vector3 upN = d;
+                if (!pd.IsWaterRaw(d) && _planet.TryGetGround(d, out _, out var gn)) upN = Vector3.Slerp(d, gn, 0.55f).normalized;
+                Quaternion rot = Quaternion.LookRotation(slopeFwd.normalized, upN);
+                float segL = Mathf.Clamp(slopeFwd.magnitude + 0.06f, 0.38f, 0.65f);
+                var slat = PrimitiveFactory.Create("PierPlank", PrimitiveType.Cube, parent, Vector3.zero,
+                    new Vector3(width, 0.12f, segL), (i & 1) == 0 ? plank : plankAlt);
+                slat.transform.SetPositionAndRotation(_planet.Center + d * (R + y - 0.04f), rot);
+            }
+            // Side stringer rails along both edges of the plank bridge
+            int segs = Mathf.Max(1, Mathf.CeilToInt(len / 2.4f));
             for (int i = 0; i < segs; i++)
             {
                 Vector3 da = Vector3.Slerp(a.normalized, b.normalized, i / (float)segs).normalized;
@@ -150,18 +251,26 @@ namespace VillageLife.Settlements
                 Vector3 mid = (da + db).normalized;
                 if (!pd.IsWaterRaw(da) && !pd.IsWaterRaw(db) && !pd.IsWaterRaw(mid)) continue;
                 float segLen = SphericalMath.ArcDistance(da, db, R);
-                Vector3 pa = _planet.Center + da * (R + h - 0.06f), pb = _planet.Center + db * (R + h - 0.06f);
-                var board = PrimitiveFactory.Create("Pier", PrimitiveType.Cube, parent, Vector3.zero, new Vector3(width, 0.12f, segLen + 0.08f), plank);
-                board.transform.SetPositionAndRotation((pa + pb) * 0.5f, Quaternion.LookRotation(SphericalMath.ProjectTangent(pb - pa, mid, Vector3.forward), mid));
+                Vector3 fwd = SphericalMath.ProjectTangent(db - da, mid, Vector3.forward);
+                if (fwd.sqrMagnitude < 1e-6f) continue;
+                Vector3 side = Vector3.Cross(mid, fwd.normalized).normalized;
+                Quaternion rot = Quaternion.LookRotation(fwd.normalized, mid);
+                for (int sgn = -1; sgn <= 1; sgn += 2)
+                {
+                    Vector3 railD = SphericalMath.Rotate(mid, side * sgn, width * 0.46f / R);
+                    var rail = PrimitiveFactory.Create("PierRail", PrimitiveType.Cube, parent, Vector3.zero,
+                        new Vector3(0.14f, 0.12f, segLen + 0.06f), post);
+                    rail.transform.SetPositionAndRotation(_planet.Center + railD * (R + h - 0.02f), rot);
+                }
             }
-            int steps = Mathf.Max(1, Mathf.FloorToInt(len / 2.5f));
+            int steps = Mathf.Max(1, Mathf.FloorToInt(len / 2.6f));
             for (int i = 0; i <= steps; i++)
             {
                 Vector3 d = Vector3.Slerp(a.normalized, b.normalized, i / (float)steps).normalized;
                 if (!pd.IsWaterRaw(d)) continue;
                 Vector3 side = Vector3.Cross(d, SphericalMath.ProjectTangent(b - a, d, Vector3.forward)).normalized;
-                Stilt(parent, SphericalMath.Rotate(d, side, width * 0.45f / R), h, post);
-                Stilt(parent, SphericalMath.Rotate(d, -side, width * 0.45f / R), h, post);
+                Stilt(parent, SphericalMath.Rotate(d, side, width * 0.44f / R), h, post);
+                Stilt(parent, SphericalMath.Rotate(d, -side, width * 0.44f / R), h, post);
             }
         }
 

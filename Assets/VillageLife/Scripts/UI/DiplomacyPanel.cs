@@ -450,23 +450,7 @@ namespace VillageLife.UI
                 };
                 _dirty = true;
             }, 26f));
-            // the hearth of the village: the god can clear it or bring it back
-            var hearthRow = LabeledRow(c, "Вогнище:");
-            bool cleared = s.HearthState == SettlementManager.HearthCleared;
-            hearthRow.Add(Btn(cleared ? "Повернути вогнище" : "Прибрати вогнище", null, () =>
-            {
-                _pending = () =>
-                {
-                    _settlements.GodToggleHearth(s, out string hm);
-                    if (!string.IsNullOrEmpty(hm)) Notifications.Post(hm);
-                };
-                _dirty = true;
-            }, 26f));
-            var hearthState = UiToolkitRoot.Label("зараз: " + SettlementManager.HearthStateName(s.HearthState), 13, UiToolkitRoot.TextDim);
-            hearthState.style.flexGrow = 1;     // Fix pack (UI): was a fixed 420 px that ran out of the window with the long button
-            hearthState.style.flexShrink = 1;
-            hearthState.style.marginLeft = 8;
-            hearthRow.Add(hearthState);
+            // Stage 73 (report 183537): Remove Campfire button removed — campfire transitions automatically as the settlement develops.
             // a new leader: the three most respected grown-ups
             var cands = new List<VillagerData>();
             foreach (var v in rt.Residents)

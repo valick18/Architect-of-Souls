@@ -241,7 +241,30 @@ namespace VillageLife.Core
         public static bool TypingText => KeyboardCaptured;
 
 #if ENABLE_INPUT_SYSTEM
-        public static Vector2 PointerPosition => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        /// <summary>Stage 70: count of active touch fingers for mobile browsers (itch.io mobile).</summary>
+        public static int ActiveTouchCount
+        {
+            get
+            {
+                var ts = Touchscreen.current;
+                if (ts == null) return 0;
+                int c = 0;
+                var list = ts.touches;
+                for (int i = 0; i < list.Count; i++) if (list[i].press.isPressed) c++;
+                return c;
+            }
+        }
+
+        public static Vector2 PointerPosition
+        {
+            get
+            {
+                var ts = Touchscreen.current;
+                if (ts != null && (ts.primaryTouch.press.isPressed || ts.primaryTouch.press.wasReleasedThisFrame || ts.primaryTouch.press.wasPressedThisFrame))
+                    return ts.primaryTouch.position.ReadValue();
+                return Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+            }
+        }
         public static float Scroll
         {
             get
@@ -251,9 +274,33 @@ namespace VillageLife.Core
                 return Mathf.Abs(y) > 10f ? y / 120f : y;
             }
         }
-        public static bool LeftPressed => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
-        public static bool LeftReleased => Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame;
-        public static bool LeftHeld => Mouse.current != null && Mouse.current.leftButton.isPressed;
+        public static bool LeftPressed
+        {
+            get
+            {
+                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) return true;
+                var ts = Touchscreen.current;
+                return ts != null && ActiveTouchCount <= 1 && ts.primaryTouch.press.wasPressedThisFrame;
+            }
+        }
+        public static bool LeftReleased
+        {
+            get
+            {
+                if (Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame) return true;
+                var ts = Touchscreen.current;
+                return ts != null && ActiveTouchCount == 0 && ts.primaryTouch.press.wasReleasedThisFrame;
+            }
+        }
+        public static bool LeftHeld
+        {
+            get
+            {
+                if (Mouse.current != null && Mouse.current.leftButton.isPressed) return true;
+                var ts = Touchscreen.current;
+                return ts != null && ActiveTouchCount == 1 && ts.primaryTouch.press.isPressed;
+            }
+        }
         public static bool RightPressed => Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
         public static bool MiddleHeld => Mouse.current != null && Mouse.current.middleButton.isPressed;
 

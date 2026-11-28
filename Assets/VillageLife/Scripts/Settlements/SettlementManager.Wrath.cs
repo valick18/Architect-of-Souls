@@ -769,6 +769,31 @@ namespace VillageLife.Settlements
                     }
                 }
 
+                // Stage 71 (reports 154359, 161124): tornado uproots ALL wild trees inside its radius AND visually lifts/swirls them in the funnel!
+                if (WildNature.Instance != null && !_planet.Data.IsWater(_dir))
+                {
+                    WildNature.Instance.AddClearing(_dir, rad * 0.90f);
+                    SphericalMath.TangentBasis(_dir, out var wt1, out var wt2);
+                    int spawnWild = Mathf.Min(3, 22 - _airTrees.Count);
+                    for (int wt = 0; wt < spawnWild; wt++)
+                    {
+                        float wa = Random.Range(0f, Mathf.PI * 2f);
+                        float wd = Random.Range(2f, rad * 0.78f);
+                        Vector3 treeDir = SphericalMath.Rotate(_dir, wt1 * Mathf.Cos(wa) + wt2 * Mathf.Sin(wa), wd / R);
+                        if (_planet.Data.IsWater(treeDir)) continue;
+                        var go = FlyingTreeMesh68().Spawn("FlungWildTree71", null);
+                        _airTrees.Add(new AirborneTree68
+                        {
+                            Tf = go.transform,
+                            StartDir = treeDir,
+                            LandDir = PickFlingLandingDir68(treeDir, 10f, 20f),
+                            Duration = Random.Range(1.2f, 1.9f),
+                            Angle0 = Random.Range(0f, Mathf.PI * 2f),
+                            MaxHeight = Random.Range(5.0f, 9.5f)
+                        });
+                    }
+                }
+
                 // 2. Trees (ResourceType.Wood nodes) in the hurricane's path: uproot, swirl in the funnel, and fling!
                 if (rt != null)
                 {

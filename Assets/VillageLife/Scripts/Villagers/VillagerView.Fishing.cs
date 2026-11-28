@@ -37,6 +37,12 @@ namespace VillageLife.Villagers
         void AimFishingLine(CharacterRig r)
         {
             var line = r.RodLine;
+            // Stage 72 (report 165349): hide stretched fishing line during high-speed fast-forward!
+            if (_clock != null && _clock.EffectiveSpeed > 8f)
+            {
+                line.localScale = Vector3.zero;
+                return;
+            }
             Vector3 dir = Data.Position.normalized;
             RefreshWater(dir);
             Vector3 tip = line.position;
@@ -47,10 +53,10 @@ namespace VillageLife.Villagers
                 target = tip - transform.up * 1.2f + transform.forward * 0.4f;   // no water near: the line just hangs
             Vector3 d = target - tip;
             float len = d.magnitude;
-            if (len < 0.05f) return;
+            if (len < 0.05f || len > 5.5f) { line.localScale = Vector3.zero; return; }
             line.rotation = Quaternion.FromToRotation(Vector3.down, d / len);
             float parentScale = line.parent != null ? Mathf.Max(0.01f, line.parent.lossyScale.y) : 1f;
-            line.localScale = new Vector3(1f, Mathf.Clamp(len / (1.85f * parentScale), 0.2f, 6f), 1f);
+            line.localScale = new Vector3(1f, Mathf.Clamp(len / (1.85f * parentScale), 0.2f, 4.5f), 1f);
         }
     }
 }

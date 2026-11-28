@@ -346,9 +346,7 @@ namespace VillageLife.Villagers
             // the bench of the cemetery are gone; they stood in the fence or over the graves. Wild trees and saplings are
             // kept off the whole cemetery as well (SettlementManager.Stage27 / WildNature).
             Place(AssetLibrary.MemorialCross(), new Vector3(0f, 0f, -(r - 1.2f)), 0f);
-            var lamp = AssetLibrary.CemeteryLantern();
-            Place(lamp, new Vector3(-2.1f, 0f, r - 0.6f), 0f);
-            Place(lamp, new Vector3(2.1f, 0f, r - 0.6f), 0f);
+            // Stage 72 (report 165802): cemetery lanterns removed per player feedback
             _graves = new GameObject("Graves").transform;
             _graves.SetParent(transform, false);
             var col = gameObject.AddComponent<SphereCollider>();   // Stage 16: click to see who lies here
@@ -382,7 +380,8 @@ namespace VillageLife.Villagers
                 _planet.TryGetGround(_planet.DirectionOf(wp), out var gp, out _);
                 dy = Mathf.Min(dy, transform.InverseTransformPoint(gp).y);
             }
-            m.Spawn(m.Mesh != null ? m.Mesh.name : "Prop", transform, new Vector3(local.x, dy, local.z), Quaternion.Euler(0f, yaw, 0f), Vector3.one);
+            // Stage 72 (reports 165739, 165802): embed -0.14u into sloped ground so cemetery fences & gates NEVER float!
+            m.Spawn(m.Mesh != null ? m.Mesh.name : "Prop", transform, new Vector3(local.x, dy - 0.14f, local.z), Quaternion.Euler(0f, yaw, 0f), Vector3.one);
         }
 
         void Place(AssetMesh m, Vector3 local, float yaw)
@@ -390,7 +389,8 @@ namespace VillageLife.Villagers
             Vector3 wp = transform.TransformPoint(local);
             _planet.TryGetGround(_planet.DirectionOf(wp), out var gp, out _);
             float dy = transform.InverseTransformPoint(gp).y;
-            m.Spawn(m.Mesh != null ? m.Mesh.name : "Prop", transform, new Vector3(local.x, dy, local.z), Quaternion.Euler(0f, yaw, 0f), Vector3.one);
+            // Stage 72 (reports 165739, 165802): embed -0.14u into sloped ground so cemetery fences & gates NEVER float!
+            m.Spawn(m.Mesh != null ? m.Mesh.name : "Prop", transform, new Vector3(local.x, dy - 0.14f, local.z), Quaternion.Euler(0f, yaw, 0f), Vector3.one);
         }
 
         // ---------------------------------------------------------------- Stage 26: the grave slots

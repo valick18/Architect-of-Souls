@@ -119,8 +119,11 @@ namespace VillageLife.Settlements
             }
         }
 
-        public static string RulerTitle(int gov, bool female)
+        public static string RulerTitle(int gov, bool female, bool modern = false)
         {
+            // Stage 74 (report 141151): in Modernism era, Kings/Queens transition into Presidents governing from Parliament!
+            if (modern && (gov == (int)GovernmentType42.Monarchy || gov == (int)GovernmentType42.Republic))
+                return female ? "Президентка" : "Президент";
             switch ((GovernmentType42)gov)
             {
                 case GovernmentType42.Monarchy: return female ? "Королева" : "Король";

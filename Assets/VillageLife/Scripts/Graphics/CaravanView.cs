@@ -19,7 +19,7 @@ namespace VillageLife.Graphics
         Planet _planet;
         SimulationClock _clock;
         Transform _model, _front, _rear, _draftHorse67;
-        GameObject _cart34, _boat34;   // Stage 34: the cart, and the boat for the water
+        GameObject _cart34, _boat34, _banner74;   // Stage 34 + 74: cart, boat, and cart banner (hidden when cart is hidden!)
         readonly System.Collections.Generic.List<GameObject> _baskets34 = new System.Collections.Generic.List<GameObject>();
         int _mode34 = -1;
         float _walkPhase;
@@ -47,7 +47,7 @@ namespace VillageLife.Graphics
                 for (int li = 0; li < parts.LegPivots.Length; li++)
                     ((li >= 2 && parts.BackLeg != null) ? parts.BackLeg : parts.Leg).Spawn("Leg" + li, hRoot, parts.LegPivots[li], Quaternion.identity, Vector3.one);
                 _draftHorse67 = hRoot;
-                _front = Person30(0, new Vector3(0f, 0.56f, 0.58f)); // seated driver holding reins atop the wagon!
+                _front = Person30(0, new Vector3(0f, 0.90f, 1.82f)); // Stage 70 + 74: seated rider cleanly on horseback
             }
             else
             {
@@ -57,9 +57,11 @@ namespace VillageLife.Graphics
             _rear = Person30(1, new Vector3(0.75f, 0f, -0.9f));
             if (_front == null) _front = PorterMesh().Spawn("Porter", _model, new Vector3(0f, 0f, 1.55f), Quaternion.identity, Vector3.one).transform;   // data from before Stage 30
             if (_rear == null) { _rear = new GameObject("NoSecondPorter").transform; _rear.SetParent(_model, false); }
-            PrimitiveFactory.Create("Banner", PrimitiveType.Cube, _model, new Vector3(0f, 1.95f, -0.86f),
+            _banner74 = PrimitiveFactory.Create("Banner", PrimitiveType.Cube, _model, new Vector3(0f, 1.95f, -0.86f),
                                     new Vector3(0.03f, 0.3f, 0.44f), MaterialFactory.Get(data.Banner));
             _boat34 = AssetLibrary.Boat34().Spawn("Boat", transform);   // Stage 34
+            PrimitiveFactory.Create("BoatBanner74", PrimitiveType.Cube, _boat34.transform, new Vector3(0f, 1.45f, -0.85f),
+                                    new Vector3(0.03f, 0.28f, 0.42f), MaterialFactory.Get(data.Banner));
             _boat34.SetActive(false);
             foreach (var porter in new[] { _front, _rear })
                 if (porter != null)
@@ -77,7 +79,10 @@ namespace VillageLife.Graphics
             if (_model != null) _model.gameObject.SetActive(mode != 1);
             if (_boat34 != null) _boat34.SetActive(mode == 1);
             if (_cart34 != null) _cart34.SetActive(mode == 0);
+            if (_banner74 != null) _banner74.SetActive(mode == 0);
             if (_draftHorse67 != null) _draftHorse67.gameObject.SetActive(mode == 0);
+            if (_front != null && _data != null && _data.HorseDrawn67)
+                _front.localPosition = mode == 0 ? new Vector3(0f, 0.90f, 1.82f) : new Vector3(0f, 0f, 0.85f);
             foreach (var bk in _baskets34) if (bk != null) bk.SetActive(mode == 2);
             foreach (var cg in _cargo) if (cg != null) cg.SetActive(mode == 0);
         }
@@ -126,10 +131,11 @@ namespace VillageLife.Graphics
                 _shownCargo = n;
                 for (int i = 0; i < _cargo.Count; i++) if (_cargo[i] != null) _cargo[i].SetActive(i < n);
             }
-            if (_data.LoadMinutes > 0f && _front != null)   // the porters bend to lift the goods
+            bool paused = _clock != null && (_clock.State.IsPaused || _clock.EffectiveSpeed <= 0.001f);
+            if (!paused && _data.LoadMinutes > 0f && _front != null)   // the porters bend to lift the goods
             {
                 float bend = Mathf.Max(0f, Mathf.Sin(Time.time * 3f)) * 28f;
-                _front.localRotation = Quaternion.Euler(bend, 0f, 0f);
+                if (!_data.HorseDrawn67 || _mode34 != 0) _front.localRotation = Quaternion.Euler(bend, 0f, 0f);
                 _rear.localRotation = Quaternion.Euler(bend, 0f, 0f);
             }
         }
@@ -142,20 +148,22 @@ namespace VillageLife.Graphics
             _planet.TryGetGround(dir, out var ground, out _);
             var pd34 = _planet.Data;
             bool water34 = pd34.IsWater(dir);
-            if (water34) ground = _planet.Center + dir * (pd34.Radius + Mathf.Max(0f, pd34.WaterLevelAt(dir)));   // Stage 34: afloat
+            if (water34) ground = _planet.Center + dir * (pd34.Radius + Mathf.Max(0f, pd34.WaterLevelAt(dir)) + 0.14f);   // Stage 34 + 74: visibly afloat on water
             int mode34 = water34 ? 1 : _data.ByBoat34 ? 2 : 0;
             if (mode34 != _mode34) { _mode34 = mode34; ApplyMode34(mode34); }
             Vector3 forward = SphericalMath.ProjectTangent((_data.Heading33.sqrMagnitude > 0.5f ? _data.Heading33 : _data.End) - dir, dir, transform.forward);
             var rot = Quaternion.LookRotation(forward, dir);
+            bool paused = _clock != null && (_clock.State.IsPaused || _clock.EffectiveSpeed <= 0.001f);
             if (snap) transform.SetPositionAndRotation(ground, rot);
-            else transform.SetPositionAndRotation(ground, Quaternion.Slerp(transform.rotation, rot, Mathf.Clamp01(Time.deltaTime * 6f)));
+            else if (!paused) transform.SetPositionAndRotation(ground, Quaternion.Slerp(transform.rotation, rot, Mathf.Clamp01(Time.deltaTime * 6f)));
 
-            bool moving = (_data.Position - _data.PreviousPosition).sqrMagnitude > 1e-12f;
+            bool moving = !paused && (_data.Position - _data.PreviousPosition).sqrMagnitude > 1e-12f;
             if (moving) _walkPhase += Time.deltaTime * 7f;
             float bob = moving ? Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.04f : 0f;
             _model.localPosition = new Vector3(0f, bob, 0f);
             float sway = moving ? Mathf.Sin(_walkPhase) * 4f : 0f;
-            _front.localRotation = Quaternion.Euler(0f, 0f, sway);
+            if (_data.HorseDrawn67 && _mode34 == 0) _front.localRotation = Quaternion.Euler(0f, 0f, sway * 0.35f);
+            else _front.localRotation = Quaternion.Euler(0f, 0f, sway);
             _rear.localRotation = Quaternion.Euler(0f, 0f, -sway);
             if (_draftHorse67 != null)
                 _draftHorse67.localPosition = new Vector3(0f, moving ? Mathf.Abs(Mathf.Sin(_walkPhase * 1.25f)) * 0.08f : 0f, 1.85f);
@@ -203,6 +211,17 @@ namespace VillageLife.Graphics
                 var rig = _rigs30[r];
                 var rest = _rest30[r];
                 if (rig == null) continue;
+                // Stage 74 (report 171328): caravan horse rider SITS astride the saddle (never walks on horseback!)
+                if (_data != null && _data.HorseDrawn67 && r == 0 && _mode34 == 0)
+                {
+                    if (rig.Joints[CharacterRig.JUpperLegL] != null) rig.Joints[CharacterRig.JUpperLegL].localRotation = rest[0] * Quaternion.Euler(-66f, 0f, -24f);
+                    if (rig.Joints[CharacterRig.JUpperLegR] != null) rig.Joints[CharacterRig.JUpperLegR].localRotation = rest[1] * Quaternion.Euler(-66f, 0f, 24f);
+                    if (rig.Joints[CharacterRig.JUpperArmL] != null) rig.Joints[CharacterRig.JUpperArmL].localRotation = rest[2] * Quaternion.Euler(-44f, 0f, 8f);
+                    if (rig.Joints[CharacterRig.JUpperArmR] != null) rig.Joints[CharacterRig.JUpperArmR].localRotation = rest[3] * Quaternion.Euler(-44f, 0f, -8f);
+                    if (rig.Joints[CharacterRig.JLowerLegL] != null) rig.Joints[CharacterRig.JLowerLegL].localRotation = rest[4] * Quaternion.Euler(62f, 0f, 0f);
+                    if (rig.Joints[CharacterRig.JLowerLegR] != null) rig.Joints[CharacterRig.JLowerLegR].localRotation = rest[5] * Quaternion.Euler(62f, 0f, 0f);
+                    continue;
+                }
                 float ph = r == 0 ? s : -s;
                 for (int j = 0; j < Swing30.Length; j++)
                 {

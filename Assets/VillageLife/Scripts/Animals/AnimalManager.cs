@@ -840,14 +840,41 @@ namespace VillageLife.Animals
             area.Pen = rt.Camp;
             area.HasPen = false;
             area.Pens.Clear();
+            area.Barns.Clear();
             area.Coops.Clear();
             foreach (var b in rt.Data.Buildings)
             {
                 if (b == null || !b.Usable || b.Burned) continue;
-                if (b.Type == BuildingType.Pen || b.Type == BuildingType.Barn) { if (!area.HasPen) area.Pen = b.Position; area.HasPen = true; area.Pens.Add(b.Position); }
+                if (b.Type == BuildingType.Pen) { if (!area.HasPen) area.Pen = b.Position; area.HasPen = true; area.Pens.Add(b.Position); }
+                else if (b.Type == BuildingType.Barn) { area.Barns.Add(b.Position); }
                 else if (b.Type == BuildingType.Coop) area.Coops.Add(b.Position);
             }
             AssignPens(area);   // Stage 14
+            // Stage 70: Ensure every finished Chicken Coop actually has chickens (even in cool biomes where wild chickens don't spawn)
+            if (area.Coops.Count > 0)
+            {
+                int birds = 0;
+                foreach (var a in area.Animals)
+                    if (a != null && a.Alive && a.Tame && a.OwnerSettlementId == area.SettlementId && AnimalInfo.Get(a.Kind).Bird) birds++;
+                int wantBirds = Mathf.Min(12, area.Coops.Count * 3);
+                if (birds < wantBirds)
+                {
+                    int add = wantBirds - birds;
+                    for (int i = 0; i < add; i++)
+                    {
+                        Vector3 coopPos = area.Coops[(birds + i) % area.Coops.Count];
+                        Vector3 sp = RandomLand(coopPos, 0.5f, 1.6f);
+                        var bird = Create(AnimalKind.Chicken, sp, area.SettlementId, 0);
+                        if (bird != null)
+                        {
+                            bird.Tame = true;
+                            bird.OwnerSettlementId = area.SettlementId;
+                            bird.Male = (birds + i) % 3 == 0;
+                            bird.Home = coopPos;
+                        }
+                    }
+                }
+            }
             area.HasPasture = rt.Data.HasPasture;   // Stage 12
             area.Pasture = rt.Data.Pasture;
             area.PastureRadius = SettlementManager.PastureRadiusOf(rt.Data);
@@ -877,7 +904,7 @@ namespace VillageLife.Animals
                 list.Sort((x, y) => x.Id.CompareTo(y.Id));
                 for (int j = 0; j < list.Count; j++)
                 {
-                    int slot = ki + K * (j / 10);
+                    int slot = ki + K * (j / 6); // Stage 73 (report 175507): max 6 animals per pen
                     area.PenOf[list[j].Id] = slot < pens ? slot : ki % pens;
                 }
             }
@@ -948,13 +975,14 @@ namespace VillageLife.Animals
         readonly Dictionary<int, double> _driveNotice30 = new Dictionary<int, double>();
         readonly Dictionary<int, double> _lastCull30 = new Dictionary<int, double>();
 
-        /// <summary>Stage 30: how many animals the pens and the pasture of the village hold.</summary>
+        /// <summary>Stage 73 (reports 175236, 175507): strict max 6 animals per pen + 6 per barn (scaled to population so herds stay compact and realistic).</summary>
         static int HerdCapacity30(AnimalArea area)
         {
-            var s = area.Runtime.Data;
-            int cap = s.HasPasture ? SettlementManager.PastureCapacity(s) : 0;
-            if (area.HasPen) cap = Mathf.Max(cap, area.Pens.Count * 6);
-            return cap > 0 ? cap : 6;
+            var rt = area.Runtime;
+            int pop = rt != null ? Mathf.Max(2, rt.Population) : 6;
+            int cap = area.Pens.Count * 6 + area.Barns.Count * 6;
+            if (cap <= 0) cap = 6;
+            return Mathf.Min(cap, Mathf.Max(6, pop * 2));
         }
 
         /// <summary>
@@ -985,10 +1013,11 @@ namespace VillageLife.Animals
                 return;
             }
             if (!daily) return;
-            int surplus = herd.Count - (HerdCapacity30(area) + 2);
+            int surplus = herd.Count - HerdCapacity30(area);
             if (surplus <= 0) return;
+            int batchMax = surplus > 20 ? Mathf.Min(surplus, 60) : Mathf.Min(surplus, 12);
             var sale = new List<AnimalData>();
-            for (int i = 0; i < surplus && i < 6; i++)
+            for (int i = 0; i < batchMax; i++)
             {
                 var a = PickForCull30(herd, true);
                 if (a == null) break;
@@ -999,9 +1028,9 @@ namespace VillageLife.Animals
             int sold = _settlements.SellLivestock30(rt, sale);
             int killed = 0;
             float total = 0f;
-            for (int i = sold; i < sale.Count && killed < 3; i++) { total += Slaughter30(sale[i], rt); killed++; }
+            for (int i = sold; i < sale.Count; i++) { total += Slaughter30(sale[i], rt); killed++; }
             if (killed > 0)
-                Notifications.Post("«" + rt.Data.Name + "»: у загонах затісно, продати немає кому — забили на м'ясо " + killed + " гол. (+" + total.ToString("0") + " м'яса)", rt.Camp);
+                Notifications.Post("«" + rt.Data.Name + "»: у загонах затісно — забили на м'ясо " + killed + " гол. (+" + total.ToString("0") + " м'яса)", rt.Camp);
         }
 
         /// <summary>Stage 30: the animal to sell or slaughter: an extra male first, then the oldest, then one that gives no produce.
@@ -1022,11 +1051,11 @@ namespace VillageLife.Animals
             return best;
         }
 
-        /// <summary>Stage 30: slaughter: the meat goes straight to the stock (no carcass is left); returns the meat.</summary>
+        /// <summary>Stage 30 + 73 (report 175507): slaughter yields 2.5x more meat per animal so smaller herds feed the village well.</summary>
         public float Slaughter30(AnimalData a, SettlementRuntime rt)
         {
             if (a == null || !a.Alive || rt == null) return 0f;
-            float meat = Mathf.Max(2f, a.Info.Meat);
+            float meat = Mathf.Max(6f, a.Info.Meat * 2.5f);
             rt.Stock.Meat += meat;
             AnimalBrain.Die(a, Now, "забій");
             a.DiedAt = Now - CarcassMinutes - 1.0;   // removed at the next cleanup

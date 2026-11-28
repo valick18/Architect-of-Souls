@@ -78,13 +78,11 @@ namespace VillageLife.Settlements
             var s = rt.Data;
             int pop = rt.Population;
             int maxLv = BuildingCatalog.MaxLevel(BuildingType.Hut, s);
-            if (pop >= 20)
-            {
-                for (int lv = maxLv; lv >= 4; lv--)
-                    if (TryConsumeEraMaterials46(s, lv)) return lv;
-            }
-            if (Technologies.TechTree.Has(s, Technologies.TechId.Masonry) && pop >= 10 && s.Stock.Stone >= 10f) { s.Stock.Stone -= 10f; return 3; }
-            if (Technologies.TechTree.Has(s, Technologies.TechId.Construction) && pop >= 6) return 2;
+            // Stage 74 (report 232848): whenever tech & materials allow, build directly at the highest unlocked house tier (no needless Lv1->Lv2->Lv3 rebuilds!)
+            for (int lv = maxLv; lv >= 4; lv--)
+                if (TryConsumeEraMaterials46(s, lv)) return lv;
+            if (Technologies.TechTree.Has(s, Technologies.TechId.Masonry) && s.Stock.Stone >= 8f) { s.Stock.Stone -= 8f; return 3; }
+            if (Technologies.TechTree.Has(s, Technologies.TechId.Construction)) return 2;
             return 1;
         }
 
@@ -118,9 +116,8 @@ namespace VillageLife.Settlements
             var data = _planet.Data;
             float foot = BuildingCatalog.Footprint(type);
             SphericalMath.TangentBasis(rt.Camp, out var t1, out var t2);
-            // Fix pack 6B: always 5 rings (9..27 units) before, so a grown village found no spot at all and stopped building
-            // houses; the inner rings are still tried first, the outer ones (to 54 units) once the village has grown
             int rings = BuildRings6B(rt);
+            // Pass 1: prefer dry land (or water-village stilts if rt.Data.OnWater)
             for (int ring = 0; ring < rings; ring++)
             {
                 float dist = 9f + ring * 4.5f;
@@ -130,19 +127,39 @@ namespace VillageLife.Settlements
                 {
                     float a = offset + k * Mathf.PI * 2f / tries;
                     Vector3 d = SphericalMath.Rotate(rt.Camp, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), dist / data.Radius);
-                    if (ring >= 5 && NeighbourSide6B(rt, d)) continue;   // Fix pack 6B: never towards another village
-                    if (IsGoodSpot(rt, d, foot, type)) return d;
+                    if (ring >= 5 && NeighbourSide6B(rt, d)) continue;
+                    if (IsGoodSpot(rt, d, foot, type, false)) return d;
+                }
+            }
+            // Pass 2 (Stage 71): when an island/peninsula runs low on dry land, allow coastal stilt houses on shallow water near shore (capped to 18 rings for speed)
+            if (!rt.Data.OnWater && AllowedOnWater(type))
+            {
+                int waterRings = Mathf.Min(rings, 18);
+                for (int ring = 0; ring < waterRings; ring++)
+                {
+                    float dist = 9f + ring * 4.5f;
+                    int tries = 10 + ring * 3;
+                    float offset = (float)_rng.NextDouble() * Mathf.PI * 2f;
+                    for (int k = 0; k < tries; k++)
+                    {
+                        float a = offset + k * Mathf.PI * 2f / tries;
+                        Vector3 d = SphericalMath.Rotate(rt.Camp, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), dist / data.Radius);
+                        if (ring >= 5 && NeighbourSide6B(rt, d)) continue;
+                        if (IsGoodSpot(rt, d, foot, type, true)) return d;
+                    }
                 }
             }
             return null;
         }
 
-        bool IsGoodSpot(SettlementRuntime rt, Vector3 d, float foot, BuildingType type = BuildingType.Hut)
+        bool IsGoodSpot(SettlementRuntime rt, Vector3 d, float foot, BuildingType type = BuildingType.Hut, bool allowCoastalStilts = false)
         {
             var data = _planet.Data;
             if (rt.DangerAt(d) > 0f) return false;
-            // Stage 24: a village on the water also builds on stilts in the shallows
-            bool stilts = rt.Data.OnWater && data.IsWaterRaw(d) && AllowedOnWater(type) && data.WaterDepth(d) <= MaxStiltDepth;
+            // Stage 24 + 71: water villages OR crowded coastal towns may build on wooden stilts in shallow water near shore
+            bool stilts = data.IsWaterRaw(d) && AllowedOnWater(type) &&
+                          ((rt.Data.OnWater && data.WaterDepth(d) <= MaxStiltDepth) ||
+                           (allowCoastalStilts && data.WaterDepth(d) <= 4.8f && NearestRawLand(d, 14f, out _)));
             if (data.IsWater(d) && !stilts) return false;
             float e0 = data.ElevationAt(d);
             SphericalMath.TangentBasis(d, out var t1, out var t2);
@@ -158,8 +175,10 @@ namespace VillageLife.Settlements
             if (GroveBlocks40(rt, d, foot)) return false;    // Stage 40: groves stay free
             // Stage 40 (report «деякі ярмарки залазять у інші конструкції»): nothing is built over the market rows
             if (rt.Data.Market34.sqrMagnitude > 0.5f && SphericalMath.ArcDistance(d, rt.Data.Market34, data.Radius) < foot + 6.5f) return false;
+            // Stage 71 (reports 144009, 150153): generous spacing for water stilt buildings so decks never overlap or clump!
+            float bGap = stilts ? 7.5f : 2.0f;
             foreach (var b in rt.Data.Buildings)
-                if (SphericalMath.ArcDistance(d, b.Position, data.Radius) < foot + BuildingCatalog.Footprint(b.Type) + 2f) return false;
+                if (SphericalMath.ArcDistance(d, b.Position, data.Radius) < foot + BuildingCatalog.Footprint(b.Type) + bGap) return false;
             foreach (var n in rt.Nodes)
             {
                 if (n.Type == ResourceType.Wood || n.Type == ResourceType.Berries) continue;   // Stage 24: trees and bushes are cleared by the builders
@@ -181,11 +200,136 @@ namespace VillageLife.Settlements
             return true;
         }
 
+        // Stage 71 (report 143907): autonomous construction sites are staked out by a real villager walking to the spot!
+        sealed class PendingSite71
+        {
+            public int SettlementId;
+            public BuildingType Type;
+            public Vector3 Position;
+            public int OwnerFamilyId;
+            public int SurveyorId;
+            public double ExpiresAt;
+        }
+        readonly List<PendingSite71> _pendingSites71 = new List<PendingSite71>();
+        float _pendingSiteTimer71;
+
+        bool TryQueueSiteByVillager71(SettlementRuntime rt, BuildingType type, Vector3 dir, int ownerFamilyId, int preferredVillagerId)
+        {
+            if (rt == null || _planet == null || _clock == null) return false;
+            dir.Normalize();
+            float R = _planet.Data.Radius;
+            float foot = BuildingCatalog.Footprint(type);
+            int countForSettlement = 0;
+            for (int i = 0; i < _pendingSites71.Count; i++)
+            {
+                var p = _pendingSites71[i];
+                if (p.SettlementId != rt.Data.Id) continue;
+                countForSettlement++;
+                if (ownerFamilyId >= 0 && p.OwnerFamilyId == ownerFamilyId) return true;
+                if (SphericalMath.ArcDistance(p.Position, dir, R) < foot + BuildingCatalog.Footprint(p.Type) + 2.5f) return true;
+            }
+            if (countForSettlement >= 3) return false;
+
+            // Pick preferred villager (e.g. family head) or nearest available adult resident to walk & stake the site
+            VillagerData surveyor = preferredVillagerId >= 0 ? rt.GetVillager(preferredVillagerId) : null;
+            if (surveyor != null && (!surveyor.Alive || surveyor.Sick || surveyor.Possessed || surveyor.Carried || surveyor.CampaignId != 0))
+                surveyor = null;
+            if (surveyor == null)
+            {
+                float bestDist = float.MaxValue;
+                for (int i = 0; i < rt.Residents.Count; i++)
+                {
+                    var v = rt.Residents[i];
+                    if (v == null || !v.Alive || v.Sick || v.Possessed || v.Carried || v.CampaignId != 0 || v.IsCaptive) continue;
+                    if (SpeciesRegistry.Get(v.SpeciesId).StageOf(v.AgeYears) < LifeStage.Adult) continue;
+                    if (IsRoyalFamily42(v, rt.Data)) continue;
+                    if (v.Action == ActionType.Sleep || v.Action == ActionType.Eat || v.Action == ActionType.Drink || v.Action == ActionType.Flee) continue;
+                    float d = SphericalMath.ArcDistance(v.Position, dir, R);
+                    if (v.Profession == Jobs.Profession.Builder) d *= 0.55f;
+                    if (d < bestDist) { bestDist = d; surveyor = v; }
+                }
+            }
+            if (surveyor == null) return false;
+
+            // For coastal stilt sites, send the surveyor to the nearest shore edge; for land sites, directly to the spot
+            Vector3 walkTarget = dir;
+            if (_planet.Data.IsWaterRaw(dir) && NearestRawLand(dir, 16f, out var shorePt))
+                walkTarget = shorePt;
+            _brain.OrderMove(surveyor, rt, walkTarget);
+
+            _pendingSites71.Add(new PendingSite71
+            {
+                SettlementId = rt.Data.Id,
+                Type = type,
+                Position = dir,
+                OwnerFamilyId = ownerFamilyId,
+                SurveyorId = surveyor.Id,
+                ExpiresAt = _clock.State.TotalMinutes + 200.0
+            });
+            return true;
+        }
+
+        void TickPendingSites71()
+        {
+            if (_pendingSites71.Count == 0 || _planet == null || _clock == null) return;
+            _pendingSiteTimer71 += Time.deltaTime;
+            if (_pendingSiteTimer71 < 0.25f) return;
+            _pendingSiteTimer71 = 0f;
+            float R = _planet.Data.Radius;
+            double now = _clock.State.TotalMinutes;
+            for (int i = _pendingSites71.Count - 1; i >= 0; i--)
+            {
+                var ps = _pendingSites71[i];
+                var rt = GetRuntime(ps.SettlementId);
+                if (rt == null || rt.Data.Erased || now > ps.ExpiresAt)
+                {
+                    _pendingSites71.RemoveAt(i);
+                    continue;
+                }
+                var v = rt.GetVillager(ps.SurveyorId);
+                if (v == null || !v.Alive || v.Possessed || v.Carried)
+                {
+                    _pendingSites71.RemoveAt(i);
+                    continue;
+                }
+                float arriveDist = _planet.Data.IsWaterRaw(ps.Position) ? 14f : 5.2f;
+                if (SphericalMath.ArcDistance(v.Position, ps.Position, R) <= arriveDist)
+                {
+                    _pendingSites71.RemoveAt(i);
+                    float foot = BuildingCatalog.Footprint(ps.Type);
+                    bool coastalStilts = _planet.Data.IsWaterRaw(ps.Position);
+                    if (IsGoodSpot(rt, ps.Position, foot, ps.Type, coastalStilts))
+                    {
+                        var b = PlaceBuildingImmediate71(rt, ps.Type, ps.Position, false);
+                        if (b != null && ps.OwnerFamilyId >= 0) b.OwnerFamilyId = ps.OwnerFamilyId;
+                        var view = GetView(v.Id);
+                        if (view != null)
+                            UI.FloatingText.Spawn(view.transform.position + view.transform.up * 2f, view.transform.up,
+                                "Розмічено: " + b.Name, new Color(0.95f, 0.85f, 0.45f), 13, 0f, 1.4f);
+                    }
+                }
+            }
+        }
+
         public BuildingData PlaceBuilding(SettlementRuntime rt, BuildingType type, Vector3 dir, bool byGod)
+        {
+            // Stage 71 (report 143907): autonomous sites in visible settlements are staked out by a villager walking there!
+            if (!byGod && rt != null && rt.Data != null && rt.Data.Detail == SimulationDetail.Full && _clock != null && rt.Population > 0)
+            {
+                if (TryQueueSiteByVillager71(rt, type, dir, -1, -1))
+                    return null;
+            }
+            return PlaceBuildingImmediate71(rt, type, dir, byGod);
+        }
+
+        BuildingData PlaceBuildingImmediate71(SettlementRuntime rt, BuildingType type, Vector3 dir, bool byGod)
         {
             dir.Normalize();
             float foot = BuildingCatalog.Footprint(type);
             ClearTreesNearBuilding48(rt, dir, foot);   // Stage 48: trees never clip into houses
+            Vector3 doorTarget = rt.Camp;
+            if (!rt.Data.OnWater && _planet.Data.IsWaterRaw(dir) && NearestRawLand(dir, 18f, out var shoreTarget))
+                doorTarget = shoreTarget;   // Stage 71 (report 144048): coastal stilt building doors face the shore bridge!
             var b = new BuildingData
             {
                 Id = _nextBuildingId++,
@@ -196,15 +340,15 @@ namespace VillageLife.Settlements
                 Position = dir,
                 OrderedByGod = byGod,
                 CostFactor = Technologies.TechTree.BuildCostFactor(rt.Data),
-                DoorPosition = SphericalMath.MoveTowards(dir, rt.Camp, (foot + 0.9f) / _planet.Data.Radius)
+                DoorPosition = SphericalMath.MoveTowards(dir, doorTarget, (foot + 0.9f) / _planet.Data.Radius)
             };
             if (type == BuildingType.Hut) b.TargetLevel = HomeLevel30(rt);   // Stage 30: no hut first and a rebuild later
             rt.AddBuilding(b);
-            if (rt.Data.OnWater && _planet.Data.IsWaterRaw(dir)) BuildWalkways(rt.Data);   // Stage 24: its deck first, then the house on it
+            if (_planet.Data.IsWaterRaw(dir)) BuildWalkways(rt.Data);   // Stage 24 + 71: deck & footbridge first, then the stilt house on it
             var go = new GameObject("Building_" + b.Id);
             go.transform.SetParent(RootOf30(rt.Data.Id), false);   // Stage 30: never throws
             var view = go.AddComponent<BuildingView>();
-            view.Init(b, _planet, rt.Camp);
+            view.Init(b, _planet, doorTarget);
             _buildingViews[b.Id] = view;
             Notifications.Post("«" + rt.Data.Name + "»: " + (byGod ? "за божою волею " : "") + "закладено будівництво: " + b.Name +
                                " (потрібно " + b.WoodRequired.ToString("0") + " деревини)");

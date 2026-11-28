@@ -74,7 +74,7 @@ namespace VillageLife.UI
             _latestInfo = info != null ? info.Summary : null;
         }
 
-        void Close(bool resume)
+        public void Close(bool resume)
         {
             if (!_open) return;
             _open = false;
@@ -113,7 +113,7 @@ namespace VillageLife.UI
                     }
                     break;
                 case Op.Saves:
-                    Close(false);
+                    // Stage 70 (report 115912): keep Main Menu backdrop open while choosing a save — do NOT jump into the game until a save is actually loaded!
                     if (SaveMenuPanel.Instance != null) SaveMenuPanel.Instance.OpenLoadTab(true);
                     break;
                 case Op.Settings:
@@ -172,6 +172,7 @@ namespace VillageLife.UI
 
         void EnsureStyles()
         {
+            UiStyles.ApplyWebFontToSkin();
             if (_title != null && _gradient != null) return;
             _white = Tex(Color.white);
             _gradient = Horizontal(new Color(0.02f, 0.04f, 0.10f, 0.90f), new Color(0.02f, 0.04f, 0.10f, 0.0f), 128);
@@ -206,6 +207,7 @@ namespace VillageLife.UI
         {
             if (!_open) return;
             if (SettingsPanel.Instance != null && SettingsPanel.Instance.Visible) return;   // the settings window takes the screen
+            if (SaveMenuPanel.Instance != null && SaveMenuPanel.Instance.IsOpen) return;     // Stage 70: Load Saves dialog takes the screen over the menu backdrop
             GUI.depth = -120;
             EnsureStyles();
             UiScale.Apply();
@@ -241,6 +243,50 @@ namespace VillageLife.UI
             if (MenuButton68(new Rect(x, y, bw, bh), "menu_settings", Loc.Tr("Налаштування"), _button)) _pending = Op.Settings;
             y += bh + gap;
             if (MenuButton68(new Rect(x, y, bw, bh), "menu_quit", Loc.Tr("Вийти"), _button)) _pending = Op.Quit;
+
+            // Stage 70 + 74: Sleek styled Early-Access & Anonymous Analytics card matching Main Menu palette
+            float noteY = y + bh + 18f;
+            float noteW = Mathf.Min(680f, vw - x - 40f);
+            float noteH = 148f;
+            if (noteY + noteH > vh - 14f) noteY = vh - noteH - 14f;
+            Color bgOld = GUI.color;
+            // Card backdrop + subtle border + gold left accent
+            GUI.color = new Color(0.05f, 0.08f, 0.16f, 0.86f * fade);
+            GUI.DrawTexture(new Rect(x, noteY, noteW, noteH), _white);
+            GUI.color = new Color(0.32f, 0.45f, 0.68f, 0.38f * fade);
+            GUI.DrawTexture(new Rect(x, noteY, noteW, 1f), _white);
+            GUI.DrawTexture(new Rect(x, noteY + noteH - 1f, noteW, 1f), _white);
+            GUI.DrawTexture(new Rect(x + noteW - 1f, noteY, 1f, noteH), _white);
+            GUI.color = new Color(0.95f, 0.80f, 0.42f, 0.92f * fade);
+            GUI.DrawTexture(new Rect(x, noteY, 4f, noteH), _white);
+            // Subtle inner horizontal divider
+            GUI.color = new Color(0.45f, 0.58f, 0.82f, 0.22f * fade);
+            GUI.DrawTexture(new Rect(x + 16f, noteY + 56f, noteW - 32f, 1f), _white);
+            GUI.color = bgOld;
+
+            string devNote = Loc.IsEn
+                ? "This game is in active development. Leave a review on itch.io — thank you for playing!"
+                : "Гра знаходиться в активній розробці. Підтримайте автора — напишіть відгук на itch.io. Дякую за гру!";
+            GUI.Label(new Rect(x + 16f, noteY + 10f, noteW - 32f, 40f), devNote, _small);
+
+            string anaText = Loc.IsEn
+                ? "Anonymous Analytics: the game collects anonymous data to improve your gameplay experience."
+                : "Анонімна аналітика: гра збирає анонімні дані для покращення ігрового досвіду.";
+            GUI.Label(new Rect(x + 16f, noteY + 72f, noteW - 216f, 56f), anaText, _small);
+
+            bool anaOn = GameplayAnalytics74.Enabled;
+            var pillStyle = new GUIStyle(anaOn ? _buttonMain : _button)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.MiddleCenter,
+                padding = new RectOffset(8, 8, 2, 2)
+            };
+            string pillLbl = anaOn
+                ? Loc.T("● Аналітика: Увімк.", "● Analytics: On")
+                : Loc.T("○ Аналітика: Вимк.", "○ Analytics: Off");
+            if (GUI.Button(new Rect(x + noteW - 188f, noteY + 84f, 172f, 36f), pillLbl, pillStyle))
+                GameplayAnalytics74.Enabled = !anaOn;
+
             GUI.color = old;
         }
     }

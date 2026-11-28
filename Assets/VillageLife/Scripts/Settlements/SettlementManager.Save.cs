@@ -322,12 +322,15 @@ namespace VillageLife.Settlements
             {
                 case ResourceType.Wood:
                 {
+                    // Stage 74 (report 145904): never restore legacy trees sitting in water!
+                    if (_planet.Data.IsWaterRaw(n.Position) || _planet.Data.ElevationAt(n.Position) < 0.18f) return;
                     var biome = _planet.Data.Sample(n.Position).Biome;
                     if (biome == Biome.Desert || biome == Biome.Beach || biome == Biome.Seabed) biome = Biome.Grassland;
                     WorldDecorator.SpawnTree(nature, _planet, n.Position, rng, n, biome);
                     break;
                 }
                 case ResourceType.Berries:
+                    if (_planet.Data.IsWaterRaw(n.Position) || _planet.Data.ElevationAt(n.Position) < 0.18f) return;
                     WorldDecorator.SpawnBerryBush(nature, _planet, n.Position, rng, n);
                     break;
                 case ResourceType.Stone:   // Stage 14

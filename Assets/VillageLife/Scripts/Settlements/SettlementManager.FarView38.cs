@@ -122,10 +122,9 @@ namespace VillageLife.Settlements
                     if (!a.gameObject.activeSelf) { ok = false; break; }
                     if (a.TryGetComponent<VillagerView>(out _) || a.TryGetComponent<CorpseView>(out _) ||
                         a.TryGetComponent<VillageLife.Animals.AnimalView>(out _) ||
-                        a.TryGetComponent<VillageLife.Graphics.FieldView>(out _) ||
                         a.TryGetComponent<VillageLife.Graphics.StoreGoodsView>(out _) ||
                         a.TryGetComponent<VillageLife.Buildings.WoodYardFill51>(out _) ||
-                        a.TryGetComponent<VillageLife.Buildings.StockpileView>(out _)) { ok = false; break; }   // people & tiny interior/crop props excluded from far view
+                        a.TryGetComponent<VillageLife.Buildings.StockpileView>(out _)) { ok = false; break; }   // Stage 70: keep FieldView visible in far view too!
                     if (nature != null && a == nature) underNature = true;
                     // the highest ancestor standing at the object itself is its base (containers sit at the planet centre)
                     if (a != nature && (a.position - centre).sqrMagnitude < 14f * 14f) unit = a;

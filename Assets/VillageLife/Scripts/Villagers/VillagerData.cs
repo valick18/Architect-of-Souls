@@ -213,6 +213,11 @@ namespace VillageLife.Villagers
         public List<InjuryRecord61> Injuries61 = new List<InjuryRecord61>();
         public List<ProstheticRecord61> Prosthetics61 = new List<ProstheticRecord61>();
 
+        // Stage 74 (report 004544): Rare villager habits (smoking tobacco/cigarettes & drinking alcohol) + Heresies / False-God Cults (1=Dark Idol, 2=Fire Serpent, 3=Satanism/Abyss)
+        public bool Smokes74, Drinks74;
+        public float HabitRisk74;
+        public int Heresy74;
+
         public string FullName => FirstName + " " + FamilyName;
         public float Need(NeedType n) => Needs[(int)n];
         public void SetNeed(NeedType n, float value) => Needs[(int)n] = Mathf.Clamp(value, 0f, 100f);

@@ -306,23 +306,40 @@ namespace VillageLife.Settlements
                 return;
             }
             if (!_marketViews34.TryGetValue(s.Id, out var view) || view == null) SpawnMarket34(rt);
-            int budget = Mathf.Max(1, rt.Population / 6);
+            int budget = Mathf.Max(2, rt.Population / 5);
             for (int i = 0; i < s.MarketStalls34; i++)
             {
                 if (!StallTaken34(s.Id, i))
                 {
                     var v = FreeHand34(rt, s.Market34, -1);
-                    if (v == null) return;
-                    // Stage 44: merchant stands cleanly right behind the counter (-0.75f), facing shoppers (+2f)
-                    var spot = StallPoint34(rt, i, -0.75f, 0f);
-                    _jobs34.Add(new Job34 { Kind = 2, VillagerId = v.Id, SettlementId = s.Id, Stall = i, A = spot, Look = StallPoint34(rt, i, 2.2f, 0f), Started = now, LastOrder = now });
-                    _brain.OrderMove(v, rt, spot);
+                    // Stage 71 (report 150901): if no strictly idle villager, pick any awake adult not on urgent need so stalls ALWAYS have vendors behind them!
+                    if (v == null)
+                    {
+                        for (int r = 0; r < rt.Residents.Count; r++)
+                        {
+                            var cand = rt.Residents[r];
+                            if (cand == null || !cand.Alive || cand.Sick || cand.Possessed || cand.Carried || cand.CampaignId != 0 || cand.IsCaptive) continue;
+                            if (SpeciesRegistry.Get(cand.SpeciesId).StageOf(cand.AgeYears) < LifeStage.Adult) continue;
+                            if (cand.Action == ActionType.Sleep || cand.Action == ActionType.Eat || cand.Action == ActionType.Drink || cand.Action == ActionType.Flee) continue;
+                            if (VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(cand)) continue;
+                            if (HasJob34(cand.Id)) continue;
+                            v = cand;
+                            break;
+                        }
+                    }
+                    if (v != null)
+                    {
+                        // Merchant stands cleanly right behind the counter (-0.75f), facing shoppers (+2.2f)
+                        var spot = StallPoint34(rt, i, -0.75f, 0f);
+                        _jobs34.Add(new Job34 { Kind = 2, VillagerId = v.Id, SettlementId = s.Id, Stall = i, A = spot, Look = StallPoint34(rt, i, 2.2f, 0f), Started = now, LastOrder = now });
+                        _brain.OrderMove(v, rt, spot);
+                    }
                 }
                 else
                 {
                     var seller = SellerAt34(s.Id, i);
                     if (seller != null && seller.Alive && !VillageLife.Villagers.AI.VillagerBrain.HasUrgentNeed(seller))
-                        HoldVillager(seller, 55f, StallPoint34(rt, i, 2.2f, 0f));
+                        HoldVillager(seller, 95f, StallPoint34(rt, i, 2.2f, 0f));
                 }
                 int buyers = _rng.NextDouble() < 0.5 ? 2 : 1;
                 for (int k = 0; k < buyers && budget > 0; k++)
@@ -461,17 +478,37 @@ namespace VillageLife.Settlements
         void TickBarn34(SettlementRuntime rt, BuildingData b, ref int workers)
         {
             if (rt.IsNightAt(b.Position)) { ReleaseWorker(b); return; }
-            if (!TendBuilding(rt, b, Gesture.Pet, ref workers)) return;
-            b.CropDays += 1f;   // tended hours (barns have no crop)
-            if (b.CropDays < 16f) return;
-            b.CropDays = 0f;
             var am = VillageLife.Animals.AnimalManager.Instance;
             if (am == null) return;
-            int barns = 0;
-            foreach (var o in rt.Data.Buildings) if (o != null && o.Type == BuildingType.Barn && o.Usable) barns++;
-            if (am.TameCount(rt.Data.Id) >= barns * 10 + 4) return;
-            var kinds = new[] { VillageLife.Animals.AnimalKind.Cow, VillageLife.Animals.AnimalKind.Sheep, VillageLife.Animals.AnimalKind.Goat, VillageLife.Animals.AnimalKind.Chicken };
+            // Stage 73 (reports 175236, 175507): strict max 6 animals per Barn & per Pen; slow breeding; never infinite-spawn!
+            int barns = 0, pens = 0;
+            foreach (var o in rt.Data.Buildings)
+            {
+                if (o == null || !o.Usable || o.Burned) continue;
+                if (o.Type == BuildingType.Barn) barns++;
+                else if (o.Type == BuildingType.Pen) pens++;
+            }
+            int maxHerd = Mathf.Max(6, (barns + pens) * 6);
+            int totalTame = am.TameCount(rt.Data.Id);
+            // Starter pair ONLY when the village has fewer than 2 tame animals total
+            if (totalTame < 2)
+            {
+                var kinds0 = new[] { VillageLife.Animals.AnimalKind.Cow, VillageLife.Animals.AnimalKind.Sheep, VillageLife.Animals.AnimalKind.Goat };
+                var k0 = kinds0[Mathf.Abs(b.Id + totalTame) % kinds0.Length];
+                am.SpawnAnimals(DoorOf(b, rt), k0, 1, true, rt.Data.Id);
+            }
+            if (!TendBuilding(rt, b, Gesture.Pet, ref workers)) return;
+            b.CropDays += 1f;   // tended hours (barns have no crop)
+            if (b.CropDays < 36f) return;   // Stage 73: 3x slower breeding so herds never explode
+            b.CropDays = 0f;
+            if (am.TameCount(rt.Data.Id) >= maxHerd) return;
+            var kinds = new[] { VillageLife.Animals.AnimalKind.Cow, VillageLife.Animals.AnimalKind.Sheep, VillageLife.Animals.AnimalKind.Goat };
             var kind = kinds[Mathf.Abs(b.Id + _clock.State.Day) % kinds.Length];
+            // Also enforce max 6 of each species per Barn
+            int kindCount = 0;
+            foreach (var a in am.Animals)
+                if (a != null && a.Alive && a.Tame && a.OwnerSettlementId == rt.Data.Id && a.Kind == kind) kindCount++;
+            if (kindCount >= Mathf.Max(6, barns * 6)) return;
             if (am.SpawnAnimals(DoorOf(b, rt), kind, 1, true, rt.Data.Id) > 0)
                 Notifications.Post("«" + rt.Data.Name + "»: у хліві підросло " + Young34(kind) + ", худоби більшає", b.Position);
         }

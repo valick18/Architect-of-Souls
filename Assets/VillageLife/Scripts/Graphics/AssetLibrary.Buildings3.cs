@@ -156,6 +156,80 @@ namespace VillageLife.Graphics
             return b.Build("Smithy");
         });
 
+        /// <summary>Stage 73 (report 175819): Primitive / early-era Tavern (Шинкарня) for undeveloped villages:
+        /// rustic single-storey timber &amp; wattle drinking hall with thick golden thatch roof, wooden porch awning,
+        /// outdoor drinking table &amp; benches, ale barrels, warm window, and hanging wooden mug sign.</summary>
+        public static AssetMesh TavernPrimitive73() => Cached("tavern_prim73", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int log = b.Col(Log), logDark = b.Col(LogDark), plank = b.Col(Plank), clay = b.Col(new Color(0.76f, 0.67f, 0.54f));
+            int thatch = b.Col(new Color(0.74f, 0.60f, 0.30f)), thatchDark = b.Col(new Color(0.58f, 0.45f, 0.22f));
+            int stone = b.Col(StoneDark), door = b.Col(Door), win = b.Col(WindowGlow, 0.2f, 1.4f);
+            int barrel = b.Col(new Color(0.48f, 0.32f, 0.17f)), hoop = b.Col(Iron, 0.4f), mug = b.Col(new Color(0.92f, 0.78f, 0.32f));
+
+            // Packed-earth & timber deck base (reaches forward under the porch & outdoor table)
+            b.Box(new Vector3(0f, -0.05f, 0.45f), new Vector3(5.6f, 0.46f, 5.2f), stone, plank);
+
+            // Single-storey rustic wattle-and-log hall
+            const float hx = 2.25f, hz = 1.65f, wallH = 2.15f;
+            b.Box(new Vector3(0f, 0.18f + wallH * 0.5f, -0.25f), new Vector3(hx * 2f, wallH, hz * 2f), clay, logDark);
+            // Corner log posts & horizontal wall beams
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                    b.Beam(new Vector3(sx * hx, 0.15f, -0.25f + sz * hz), new Vector3(sx * hx, 0.25f + wallH, -0.25f + sz * hz), 0.14f, 6, logDark);
+            for (int i = 0; i < 3; i++)
+            {
+                float y = 0.38f + i * 0.85f;
+                b.Beam(new Vector3(-hx, y, -0.25f + hz), new Vector3(hx, y, -0.25f + hz), 0.09f, 5, log);
+            }
+
+            // Thick rustic sloped thatch gable roof extending forward into a porch canopy
+            Vector3 inside = new Vector3(0f, 2.2f, -0.25f);
+            float eaveY = 0.18f + wallH - 0.05f, ridgeY = eaveY + 1.55f;
+            b.Quad(new Vector3(-hx - 0.55f, eaveY, -0.25f - hz - 0.45f), new Vector3(hx + 0.55f, eaveY, -0.25f - hz - 0.45f),
+                   new Vector3(hx + 0.55f, ridgeY, -0.25f), new Vector3(-hx - 0.55f, ridgeY, -0.25f), thatch, inside);
+            b.Quad(new Vector3(-hx - 0.55f, eaveY - 0.18f, -0.25f + hz + 1.25f), new Vector3(hx + 0.55f, eaveY - 0.18f, -0.25f + hz + 1.25f),
+                   new Vector3(hx + 0.55f, ridgeY, -0.25f), new Vector3(-hx - 0.55f, ridgeY, -0.25f), thatchDark, inside);
+            b.Tri(new Vector3(-hx, eaveY, -0.25f - hz), new Vector3(-hx, eaveY, -0.25f + hz), new Vector3(-hx, ridgeY - 0.05f, -0.25f), logDark, inside);
+            b.Tri(new Vector3(hx, eaveY, -0.25f - hz), new Vector3(hx, eaveY, -0.25f + hz), new Vector3(hx, ridgeY - 0.05f, -0.25f), logDark, inside);
+            b.Beam(new Vector3(-hx - 0.6f, ridgeY + 0.04f, -0.25f), new Vector3(hx + 0.6f, ridgeY + 0.04f, -0.25f), 0.11f, 6, logDark);
+
+            // Rustic porch support posts
+            foreach (float px in new[] { -2.1f, -0.75f, 0.75f, 2.1f })
+                b.Beam(new Vector3(px, 0.15f, 2.50f), new Vector3(px, eaveY - 0.12f, 2.50f), 0.09f, 5, logDark);
+
+            // Stage 73 (report 222427): Grounded stone hearth chimney resting solidly on the base deck (y=0.12 to y=3.82, never floats during construction!)
+            b.Box(new Vector3(1.45f, 1.97f, -1.25f), new Vector3(0.56f, 3.70f, 0.56f), stone);
+            b.Box(new Vector3(1.45f, 3.84f, -1.25f), new Vector3(0.66f, 0.10f, 0.66f), logDark);
+
+            // Doorway + warm lit windows + hanging mug sign
+            b.Box(new Vector3(0f, 0.96f, 1.44f), new Vector3(0.98f, 1.56f, 0.12f), door);
+            foreach (float wx in new[] { -1.35f, 1.35f })
+            {
+                b.Box(new Vector3(wx, 1.32f, 1.43f), new Vector3(0.68f, 0.62f, 0.10f), logDark);
+                b.Box(new Vector3(wx, 1.32f, 1.46f), new Vector3(0.54f, 0.48f, 0.08f), win);
+            }
+            // Hanging wooden tavern sign with mug emblem
+            b.Beam(new Vector3(0.75f, 1.95f, 2.50f), new Vector3(0.75f, 1.95f, 2.95f), 0.045f, 4, logDark);
+            b.Box(new Vector3(0.75f, 1.68f, 2.86f), new Vector3(0.46f, 0.36f, 0.06f), plank);
+            b.Cylinder(new Vector3(0.75f, 1.60f, 2.90f), 0.08f, 0.08f, 0.18f, 6, mug);
+
+            // Outdoor wooden drinking table + 2 benches on the front porch deck
+            b.Box(new Vector3(-1.25f, 0.72f, 2.10f), new Vector3(1.15f, 0.08f, 0.62f), plank);
+            b.Box(new Vector3(-1.25f, 0.44f, 2.10f), new Vector3(0.14f, 0.50f, 0.46f), logDark);
+            b.Box(new Vector3(-1.25f, 0.46f, 1.62f), new Vector3(1.05f, 0.07f, 0.22f), plank);
+            b.Box(new Vector3(-1.25f, 0.46f, 2.58f), new Vector3(1.05f, 0.07f, 0.22f), plank);
+
+            // Pair of wooden ale barrels on the right porch
+            foreach (float bx in new[] { 1.35f, 1.85f })
+            {
+                b.Cylinder(new Vector3(bx, 0.18f, 2.02f), 0.22f, 0.20f, 0.62f, 8, barrel);
+                b.Cylinder(new Vector3(bx, 0.34f, 2.02f), 0.23f, 0.23f, 0.04f, 8, hoop);
+                b.Cylinder(new Vector3(bx, 0.64f, 2.02f), 0.22f, 0.22f, 0.04f, 8, hoop);
+            }
+            return b.Build("TavernPrimitive73");
+        });
+
         /// <summary>Two-storey log tavern: wide door, lit windows, a hanging sign with a mug, lanterns, a table, benches, barrels.</summary>
         /// <summary>Stage 32 (report «корчма виглядає дивно: певні елементи літають в повітрі, а вхід вище в повітрі»): the
         /// table, the benches and the barrels stood outside the stone base, on the bare ground beside it, so on any slope

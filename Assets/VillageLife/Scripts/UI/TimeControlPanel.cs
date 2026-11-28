@@ -18,7 +18,7 @@ namespace VillageLife.UI
     public sealed class TimeControlPanel : MonoBehaviour, IUiPanel
     {
         const float WindowWidth = 440f;
-        const float WindowHeight = 520f;
+        const float WindowHeight = 590f;
         const float Pad = 16f;
         const float Inner = WindowWidth - Pad * 2f;
         const float RightColumn = 390f;   // VillagerPanel / BuildingPanel occupy w-380 .. w-10 from y = 56
@@ -43,6 +43,10 @@ namespace VillageLife.UI
         VisualElement _win, _skipBox, _idleBox, _barFill, _check;
         Label _status, _skipLine, _idleLine, _hint, _stopLabel;
         Button[] _speedButtons;
+        TextField _customAmount69;
+        Button _customUnitBtn69;
+        int _customUnit69 = 3; // 0 = hours, 1 = days, 2 = seasons, 3 = years
+        static readonly string[] UnitNames69 = { "годин", "днів", "сезонів", "років" };
         bool _shown;
         float _shownLeft = float.NaN, _barShown = -1f, _hintNext;
         int _speedShown = int.MinValue, _stopShown = -1, _skipShown = -1;
@@ -231,6 +235,34 @@ namespace VillageLife.UI
             r4.Add(Preset("+1 рік (" + SimulationTime.DaysPerYear + " д.)", (float)SimulationTime.DaysPerYear * day, Inner, 0f));
             _win.Add(r4);
 
+            // ---- Stage 69: custom time skip (user-specified amount + unit + "Перемотати" button) ----
+            _win.Add(Section("Свій проміжок часу"));
+            var rCustom = Line(32f, 10f);
+            _customAmount69 = new TextField { value = "5" };
+            _customAmount69.style.width = 64f;
+            _customAmount69.style.height = 30f;
+            _customAmount69.style.marginRight = 4f;
+            _customAmount69.style.flexShrink = 0f;
+            _customAmount69.style.fontSize = 14;
+            TextInputFocus.StyleField31(_customAmount69, 30f, 14);
+            rCustom.Add(_customAmount69);
+
+            _customUnitBtn69 = Btn(UnitNames69[_customUnit69], 92f, 30f, 0f, () =>
+            {
+                _customUnit69 = (_customUnit69 + 1) % UnitNames69.Length;
+                if (_customUnitBtn69 != null) _customUnitBtn69.text = Loc.Tr(UnitNames69[_customUnit69]);
+            });
+            rCustom.Add(_customUnitBtn69);
+
+            var goCustom = Btn("Перемотати", 100f, 30f, 4f, StartCustomSkip69);
+            goCustom.style.width = StyleKeyword.Auto;
+            goCustom.style.flexGrow = 1f;
+            goCustom.style.flexShrink = 1f;
+            goCustom.style.marginRight = 0f;
+            UiToolkitRoot.SetOn(goCustom, true);
+            rCustom.Add(goCustom);
+            _win.Add(rCustom);
+
             // ---- stop on important events (a check box) ----
             _win.Add(StopToggle());
             var note = MakeLabel("народження, смерть, відкриття, нова технологія чи поселення", 13, SmallColor, false, Inner - 20f, 0f);
@@ -416,6 +448,24 @@ namespace VillageLife.UI
             if (_clock == null) return;
             _lastResult = null;
             SkipWarningPanel.RequestSkip(_clock, minutes < 0f ? MinutesUntilMorning() : minutes);   // Stage 27: warn if all may die
+        }
+
+        void StartCustomSkip69()
+        {
+            if (_clock == null || _customAmount69 == null) return;
+            string raw = (_customAmount69.value ?? "").Trim().Replace(',', '.');
+            if (!float.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float amount) || amount <= 0f)
+            {
+                Notifications.Post("Введіть додатне число для перемотки часу (наприклад, 5)");
+                return;
+            }
+            amount = Mathf.Clamp(amount, 0.1f, 500f);
+            float dayMin = SimulationTime.MinutesPerDay;
+            float unitMin = _customUnit69 == 0 ? 60f
+                          : _customUnit69 == 1 ? dayMin
+                          : _customUnit69 == 2 ? SimulationTime.DaysPerSeason * dayMin
+                          : SimulationTime.DaysPerYear * dayMin;
+            PresetClicked(amount * unitMin);
         }
 
         // ---------------------------------------------------------------- element helpers

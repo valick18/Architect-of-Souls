@@ -141,7 +141,7 @@ namespace VillageLife.Settlements
                     if (rt.NearestNode(d, 2.8f) != null || SphericalMath.ArcDistance(d, rt.Camp, _planet.Data.Radius) < 8f) continue;
                     bool blocked = false;
                     foreach (var b in rt.Data.Buildings) if (SphericalMath.ArcDistance(d, b.Position, _planet.Data.Radius) < 5f) blocked = true;
-                    if (blocked || IsBuiltUp(rt, d)) continue;
+                    if (blocked || IsBuiltUp(rt, d) || StatueBlocks27(rt, d, 3.8f)) continue;
                 }
                 var biome = s.Biome == Biome.Desert || s.Biome == Biome.Beach ? Biome.Grassland : s.Biome;
                 ResourceNode node = rt != null ? CreateNode(rt, ResourceType.Wood, d, 26f, 1.4f) : null;

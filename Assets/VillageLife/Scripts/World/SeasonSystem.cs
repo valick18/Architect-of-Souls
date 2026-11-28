@@ -95,8 +95,9 @@ namespace VillageLife.World
             int cur = Mathf.FloorToInt(x) % 4;
             float frac = x - Mathf.Floor(x);
             int next = (cur + 1) % 4;
-            // Stay 100% in the current season for the first 75% of the season, then smoothly transition over the last 25%
-            float blend = frac > 0.75f ? Mathf.SmoothStep(0f, 1f, (frac - 0.75f) / 0.25f) : 0f;
+            // Stay 100% in the current season for the first 75% of the season, then smoothly transition over the last 25%.
+            // Stage 74 (report 180120): NEVER blend Autumn into Winter snow while the season is still Autumn!
+            float blend = (cur != 2 && frac > 0.75f) ? Mathf.SmoothStep(0f, 1f, (frac - 0.75f) / 0.25f) : 0f;
             Set(cur, 1f - blend, ref spring, ref summer, ref autumn, ref winter);
             Set(next, blend, ref spring, ref summer, ref autumn, ref winter);
         }
@@ -291,9 +292,35 @@ namespace VillageLife.World
             var em = _snow.emission;
             em.rateOverTime = 0f;
             var pr = go.GetComponent<ParticleSystemRenderer>();
-            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            // Stage 73 (report 222326): soft circular snowflake texture + transparent blend so ambient winter snow NEVER renders as squares!
+            var tex = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float c = 31.5f;
+            for (int ty = 0; ty < 64; ty++)
+                for (int tx = 0; tx < 64; tx++)
+                {
+                    float dx = (tx - c) / c, dy = (ty - c) / c;
+                    float r2 = dx * dx + dy * dy;
+                    float a = r2 >= 1f ? 0f : Mathf.Pow(1f - r2, 1.85f);
+                    tex.SetPixel(tx, ty, new Color(1f, 1f, 1f, a));
+                }
+            tex.Apply();
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
             Material m = shader != null ? new Material(shader) : MaterialFactory.GetLit(Color.white, 0f, 1.2f);
-            if (shader != null && m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (shader != null)
+            {
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.98f, 0.99f, 1f, 0.92f));
+                if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+                if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+                if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.renderQueue = 3000;
+            }
             pr.sharedMaterial = m;
             pr.renderMode = ParticleSystemRenderMode.Billboard;
             _snow.Play();

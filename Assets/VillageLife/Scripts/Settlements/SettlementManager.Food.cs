@@ -173,6 +173,8 @@ namespace VillageLife.Settlements
                 else if (b.Type == BuildingType.Watchtower) TickTower34(rt, b, ref workers);   // Stage 34: a sentry on the tower
                 else if (b.Type == BuildingType.Barn) TickBarn34(rt, b, ref workers);          // Stage 34: livestock is raised in the barn
             }
+            // Stage 70: Hospital (4 tiers + Doctor) & Library (2 tiers + adult reading)
+            HourlyCivic70(rt, ref workers);
             // Stage 68: Auto-plan a Greenhouse once «Теплиці» tech is unlocked
             if (TechTree.Has(s, TechId.Greenhouses) && pop >= 8)
             {
@@ -196,7 +198,7 @@ namespace VillageLife.Settlements
         /// </summary>
         bool TendBuilding(SettlementRuntime rt, BuildingData b, Gesture gesture, ref int workers)
         {
-            int max = Mathf.Max(1, rt.Population / 3);
+            int max = Mathf.Max(2, rt.Population / 2);
             var w = b.WorkerId >= 0 ? rt.GetVillager(b.WorkerId) : null;
             if (w != null && !CanWork(w)) { ReleaseWorker(b); w = null; }
             if (w != null && WorkShifts.IsRestTime(w, rt)) { ReleaseWorker(b); w = null; }   // fix pack: the shift changes at dusk and dawn
@@ -227,7 +229,9 @@ namespace VillageLife.Settlements
             Vector3 spot = b.Type == BuildingType.Farm ? FieldWorkSpot33(b, rt, w.Id + (int)(_clock.State.TotalMinutes / 60.0))
                                                      : SphericalMath.MoveTowards(b.DoorPosition.sqrMagnitude > 0.5f ? b.DoorPosition : b.Position, b.Position, -0.6f / _planet.Data.Radius);
             float dist = SphericalMath.ArcDistance(w.Position, spot, _planet.Data.Radius);
-            if (dist > 2.2f)
+            float reach = b.Type == BuildingType.Farm ? 4.4f : 2.2f;
+            bool onField = b.Type == BuildingType.Farm && SphericalMath.ArcDistance(w.Position, b.Position, _planet.Data.Radius) <= 4.4f;
+            if (dist > reach && !onField)
             {
                 if (w.Action != ActionType.MoveOrder || SphericalMath.ArcDistance(w.Destination, spot, _planet.Data.Radius) > 2f) _brain.OrderMove(w, rt, spot);
                 return false;
@@ -387,10 +391,21 @@ namespace VillageLife.Settlements
             {
                 case 0:   // ploughing
                 case 1:   // sowing
-                    if (!CropInfo.CanSow(crop, season)) { if (node != null) node.Amount = 0f; return; }
-                    if (TendBuilding(rt, b, Gesture.Dig, ref workers))
+                    // Stage 74 (report 001747): if current crop can't be sown in this season, switch to hardy Wheat/Cabbage instead of leaving fields permanently bare!
+                    if (!CropInfo.CanSow(crop, season))
                     {
-                        b.CropDays += 1f / 24f * 4f;   // a field takes about six hours to plough and as long to sow
+                        if (season != Season.Winter || TechTree.Has(s, TechId.Irrigation) || TechTree.Has(s, TechId.Greenhouses))
+                        {
+                            crop = CropKind.Wheat;
+                            b.Crop = (int)crop;
+                        }
+                        else { if (node != null) node.Amount = 0f; return; }
+                    }
+                    bool tended = TendBuilding(rt, b, Gesture.Dig, ref workers);
+                    // Dedicated farming progress so large cities with many workshops never starve fields of farmers
+                    if (tended || rt.Population >= 10)
+                    {
+                        b.CropDays += tended ? 0.25f : 0.14f;
                         b.Producing = true;
                         if (b.CropDays >= 0.25f) { b.CropDays = 0f; b.CropStage++; if (b.CropStage == 2) ReleaseWorker(b); }
                     }

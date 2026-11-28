@@ -49,7 +49,11 @@ namespace VillageLife.God
         // Stage 68 (appended): Winter Greenhouse building & Hurricane wrath disaster
         BuildGreenhouse, Hurricane,
         // Stage 69 (appended): metal mines & coin mint
-        BuildCopperMine, BuildIronMine, BuildGoldSilverMine, BuildMint
+        BuildCopperMine, BuildIronMine, BuildGoldSilverMine, BuildMint,
+        // Stage 70 (appended): Hospital (4 tiers + Doctor) & Library (2 tiers)
+        BuildHospital, BuildLibrary,
+        // Stage 71 (appended): Shrink Land (cut islands), Toxic Atmosphere, Acid Rain & Melt Planet
+        ShrinkLand, ToxicAtmosphere, AcidRain, MeltPlanet
     }
 
     /// <summary>Powers aimed at one selected villager (villager panel).</summary>
@@ -79,7 +83,9 @@ namespace VillageLife.God
             GodPower.BuildClayPit, GodPower.BuildBrickworks, GodPower.BuildSandQuarry, GodPower.BuildGlassworks, GodPower.BuildSteelMill, GodPower.BuildConcretePlant,   // Stage 46
             GodPower.BrickGift, GodPower.GlassGift, GodPower.SteelGift, GodPower.ConcreteGift, GodPower.BuildWoodYard, GodPower.BuildMaterialYard, GodPower.BuildShipyard,   // Stage 48
             GodPower.BuildGreenhouse, GodPower.Hurricane,   // Stage 68
-            GodPower.BuildCopperMine, GodPower.BuildIronMine, GodPower.BuildGoldSilverMine   // Stage 69
+            GodPower.BuildCopperMine, GodPower.BuildIronMine, GodPower.BuildGoldSilverMine,   // Stage 69
+            GodPower.BuildHospital, GodPower.BuildLibrary,   // Stage 70
+            GodPower.ShrinkLand, GodPower.ToxicAtmosphere, GodPower.AcidRain   // Stage 71 (MeltPlanet hidden for now)
         };
 
         /// <summary>Stage 67: 6 clean tabs («Будівництво» + «Господарство» merged into one tab; «Чоловік» + «Жінка» merged into one button with gender picker).</summary>
@@ -89,34 +95,34 @@ namespace VillageLife.God
         {
             // Stage 67: unified CreateMan button opens gender sub-bar (Чоловік / Жінка)
             new[] { GodPower.CreateMan, GodPower.Fertility, GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Grow, GodPower.Heal, GodPower.Festival, GodPower.Resurrect },
-            new[] { GodPower.Gift30, GodPower.Harvest, GodPower.Rain, GodPower.Inspire, GodPower.Enlighten },   // Stage 30: dynamic era gifts
+            new[] { GodPower.Gift30, GodPower.Harvest, GodPower.Rain, GodPower.Forest, GodPower.Inspire, GodPower.Enlighten },   // Stage 30 + 70: Plant Grove moved to Aid tab
             // Stage 67: merged «Будівництво» + «Господарство» in one clean tab
             new[]
             {
                 GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildWoodYard, GodPower.BuildMaterialYard, GodPower.BuildFarm, GodPower.BuildWell,
-                GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Forest, GodPower.Demolish,
+                GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Demolish,
                 GodPower.BuildMill, GodPower.BuildWatermill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildPantry,
                 GodPower.BuildApiary, GodPower.BuildWinery, GodPower.BuildGarden, GodPower.BuildGreenhouse
             },
             new[]
             {
-                GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.Plateau, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor,
+                GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.Plateau, GodPower.ShrinkLand, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor,
                 GodPower.Warm, GodPower.Cool, GodPower.Fertile
             },
             new[]
             {
-                // Stage 48 + 68: ONE unified Lightning button + Hurricane wrath disaster!
-                GodPower.Lightning, GodPower.MeteorStrike, GodPower.Hurricane, GodPower.Fire, GodPower.Plague, GodPower.Drought,
+                // Stage 48 + 68 + 71: Lightning, Meteor, Hurricane, Fire, Acid Rain, Toxic Atmosphere, Plague...
+                GodPower.Lightning, GodPower.MeteorStrike, GodPower.Hurricane, GodPower.Fire, GodPower.AcidRain, GodPower.ToxicAtmosphere, GodPower.Plague, GodPower.Drought,
                 GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Cull34, GodPower.Curse, GodPower.Trial
             },
-            // Stage 13 + 41 + 46 + 48 + 69: village buildings, metal mines, industrial material plants & shipyard
-            new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.BuildCoop, GodPower.BuildSchool, GodPower.BuildCastle, GodPower.BuildShipyard,
+            // Stage 13 + 41 + 46 + 48 + 69 + 70: village buildings, civic buildings, metal mines, industrial plants & shipyard
+            new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.BuildCoop, GodPower.BuildSchool, GodPower.BuildHospital, GodPower.BuildLibrary, GodPower.BuildCastle, GodPower.BuildShipyard,
                     GodPower.BuildCopperMine, GodPower.BuildIronMine, GodPower.BuildGoldSilverMine,
                     GodPower.BuildClayPit, GodPower.BuildBrickworks, GodPower.BuildSandQuarry, GodPower.BuildGlassworks, GodPower.BuildSteelMill, GodPower.BuildConcretePlant }
         };
 
         /// <summary>Powers of the "Гнів" tab: they harm people and give fear faith (harm x 0.5).</summary>
-        public static bool IsWrath(GodPower p) => (p >= GodPower.StrikePerson && p <= GodPower.Curse) || p == GodPower.Hurricane;
+        public static bool IsWrath(GodPower p) => (p >= GodPower.StrikePerson && p <= GodPower.Curse) || p == GodPower.Hurricane || p == GodPower.ToxicAtmosphere || p == GodPower.AcidRain || p == GodPower.MeltPlanet;
 
         /// <summary>Index into Tabs of the tab holding the power, or -1.</summary>
         public static int TabOf(GodPower p)
@@ -248,11 +254,21 @@ namespace VillageLife.God
                 case GodPower.BuildMaterialYard: return "Склад матеріалів";
                 case GodPower.BuildShipyard: return "Верф";
                 case GodPower.BuildGreenhouse: return "Теплиця";
+                case GodPower.BuildHospital: return "Лікарня";
+                case GodPower.BuildLibrary: return "Бібліотека";
                 case GodPower.Hurricane: return "Ураган";
                 case GodPower.BuildCopperMine: return "Мідна шахта";
                 case GodPower.BuildIronMine: return "Залізна шахта";
                 case GodPower.BuildGoldSilverMine: return "Золото-срібна шахта";
                 case GodPower.BuildMint: return "Монетний двір";
+                case GodPower.ShrinkLand: return "Зменшити суходіл";
+                case GodPower.ToxicAtmosphere:
+                    return GameRoot.Instance != null && GameRoot.Instance.SettlementSystem != null && GameRoot.Instance.SettlementSystem.IsToxicAtmosphereActive71
+                        ? "Очистити атмосферу" : "Отруйна атмосфера";
+                case GodPower.AcidRain: return "Кислотний дощ";
+                case GodPower.MeltPlanet:
+                    return GameRoot.Instance != null && GameRoot.Instance.SettlementSystem != null && GameRoot.Instance.SettlementSystem.IsPlanetMelted71
+                        ? "Відновити планету" : "Розплавити планету";
                 default: return "";
             }
         }
@@ -321,10 +337,16 @@ namespace VillageLife.God
                 case GodPower.BuildMaterialYard: return "Склад матеріалів: візуальний майданчик для зберігання глини, цегли, піску, скла, сталі та бетону.";
                 case GodPower.BuildShipyard: return "Верф: будується на березі моря для спорудження кораблів і заморської колонізації.";
                 case GodPower.BuildGreenhouse: return "Теплиця: скляна оранжерея, де люди вирощують свіжі овочі та їжу цілий рік, навіть узимку (потрібна технологія «Теплиці»).";
+                case GodPower.BuildHospital: return "Лікарня (4 рівні розвитку): тут працює Лікар, а хворі мешканці приходять лікуватись і одужують у 3–6 разів швидше (потрібна технологія «Цілительство»).";
+                case GodPower.BuildLibrary: return "Бібліотека (2 рівні — класична й сучасна): дорослі мешканці читають книги, прокачують свої навички й прискорюють науку (потрібні «Писемність» і «Математика» або «Філософія»).";
                 case GodPower.Hurricane: return "Ураган: руйнівний смерч проноситься землею, пошкоджує будинки в зоні свого шляху (їх доводиться наново добудовувати), закручує у вихорі та відкидає людей, тварин і дерева; від падіння з висоти люди отримують травми, а іноді гинуть.";
                 case GodPower.BuildCopperMine: return "Мідна шахта: шахтарі видобувають мідну руду для будівництва й ремесел (потрібен «Видобуток міді»).";
                 case GodPower.BuildIronMine: return "Залізна шахта: шахтарі видобувають залізну руду для кузні, цвяхів і сталеварні (потрібен «Видобуток заліза»).";
                 case GodPower.BuildGoldSilverMine: return "Золото-срібна шахта: видобуток золота та срібла для торгівлі й багатства поселення (потрібен «Видобуток золота і срібла»).";
+                case GodPower.ShrinkLand: return "Опускає обрану ділянку суші під воду, дозволяючи відрізати частину землі або поселення від сусідів.";
+                case GodPower.ToxicAtmosphere: return "Робить атмосферу планети зеленою та непридатною для дихання — люди задихаються (повторне натискання очищує повітря).";
+                case GodPower.AcidRain: return "Зелена токсична злива над поселенням — ті, хто встигне сховатися в будинках, виживуть, а хто лишиться надворі — захворіють і загинуть.";
+                case GodPower.MeltPlanet: return "Розплавити планету (тільки для бога): перетворює океани на розплавлену лаву, а всю планету — на вулканічний попіл (повторне натискання охолоджує й відновлює планету).";
                 case GodPower.Plateau: return "Розширити плато: натисніть на рівну землю (площу села, верхівку пагорба) і ведіть затиснутою ЛКМ — земля під пензлем стає рівною на тій самій висоті з пологим схилом по краях. Так верхівка пагорба перетворюється на велике плато. Радіус, ширину схилу й висоту задає віконце інструмента. Під будинками земля не зрушить. ≈1–4 віри за мазок.";   // Stage 28
                 case GodPower.Flatten: return "Вирівняти землю в колі до середньої висоти: рівне місце для будинків і полів. На мілині виросте рівний суходіл.";
                 case GodPower.Warm: return "Зробити клімат великої округи теплішим: сніги тануть, тундра стає рівниною.";
@@ -410,6 +432,8 @@ namespace VillageLife.God
                 case GodPower.BuildIronMine:
                 case GodPower.BuildGoldSilverMine:
                 case GodPower.BuildMint:
+                case GodPower.BuildHospital:
+                case GodPower.BuildLibrary:
                 case GodPower.BuildWell: return 5f;
                 case GodPower.BuildCastle: return 25f;   // Stage 41
                 case GodPower.River: return 40f;
@@ -432,6 +456,10 @@ namespace VillageLife.God
                 case GodPower.Drought: return 25f;
                 case GodPower.Earthquake: return 35f;
                 case GodPower.Hurricane: return 32f;
+                case GodPower.ShrinkLand: return 10f;
+                case GodPower.ToxicAtmosphere: return 45f;
+                case GodPower.AcidRain: return 28f;
+                case GodPower.MeltPlanet: return 60f;
                 case GodPower.SendWolves: return 25f;
                 case GodPower.SendBear: return 20f;
                 case GodPower.Cull34: return 18f;
@@ -474,6 +502,9 @@ namespace VillageLife.God
                 case GodPower.StrikePerson: return 3f;
                 case GodPower.Earthquake: return 30f;
                 case GodPower.Hurricane: return 24f;
+                case GodPower.ShrinkLand: return 11f;
+                case GodPower.AcidRain: return 24f;
+                case GodPower.ToxicAtmosphere: return 36f;
                 default: return 0f;
             }
         }
@@ -682,6 +713,7 @@ namespace VillageLife.God
         public bool Apply(GodPower p, Vector3 dir, SpeciesDefinition species, out string message)
         {
             bool done = ApplyPower(p, dir, species, out message);
+            if (done) { AnalyticsTracker71.RecordPower(p); GameplayAnalytics74.TrackPower(p.ToString()); }
             PowerApplied?.Invoke(p, dir.normalized, done);
             return done;
         }
@@ -773,7 +805,10 @@ namespace VillageLife.God
                 case GodPower.BuildIronMine:
                 case GodPower.BuildGoldSilverMine:
                 case GodPower.BuildMint:
-                    var bt = p == GodPower.BuildGreenhouse ? BuildingType.Greenhouse :
+                case GodPower.BuildHospital:
+                case GodPower.BuildLibrary:
+                    var bt = p == GodPower.BuildHospital ? BuildingType.Hospital : p == GodPower.BuildLibrary ? BuildingType.Library :
+                             p == GodPower.BuildGreenhouse ? BuildingType.Greenhouse :
                              p == GodPower.BuildCopperMine ? BuildingType.CopperMine : p == GodPower.BuildIronMine ? BuildingType.IronMine :
                              p == GodPower.BuildGoldSilverMine ? BuildingType.GoldSilverMine : p == GodPower.BuildMint ? BuildingType.Mint :
                              p == GodPower.BuildWoodYard ? BuildingType.WoodYard : p == GodPower.BuildMaterialYard ? BuildingType.MaterialYard :
@@ -804,6 +839,7 @@ namespace VillageLife.God
                     ok = ReshapePlanet(p, dir, out message);
                     break;
                 case GodPower.Plateau: return PlateauClick(dir, out message);   // Stage 28: charges every imprint itself
+                case GodPower.ShrinkLand: ok = _settlements.WrathShrinkLand71(dir, out message); break;   // Stage 71: cut land into water!
                 case GodPower.River: ok = CarveRiver(dir, out message); break;   // Stage 21
                 case GodPower.Meteor:   // Stage 19: no crater: everything it falls on is gone
                 {
@@ -1081,7 +1117,13 @@ namespace VillageLife.God
         {
             message = null;
             var b = _settlements.BuildingNear(dir);
-            if (b == null) { _demolishArmedId = -1; message = "Клацніть по будівлі або будові, яку треба знести"; return false; }
+            if (b == null)
+            {
+                _demolishArmedId = -1;
+                if (_settlements.GodRemoveTreeNear70(dir, out message)) return true;
+                message = "Клацніть по будівлі, будові або дереву, яке треба прибрати";
+                return false;
+            }
             if (_demolishArmedId != b.Id || Time.unscaledTime - _demolishArmedAt > DemolishConfirmSeconds)
             {
                 _demolishArmedId = b.Id;
@@ -1154,7 +1196,19 @@ namespace VillageLife.God
                     message = "З неба падає вогняний метеорит!";
                     break;
                 }
-                case GodPower.Fire: ok = _settlements.WrathFire(dir, out message, out harm); break;
+                case GodPower.Fire:
+                    ok = _settlements.WrathFire(dir, out message, out harm);
+                    // Stage 71 (report 145807): God can also ignite wild forest fires anywhere on dry land!
+                    if (!ok && WildNature.Instance != null && WildNature.Instance.IgniteForest71(dir, 11f, false, null))
+                    {
+                        ok = true;
+                        harm = 12f;
+                        message = "Бог підпалив ліс — спалахнула лісова пожежа!";
+                    }
+                    break;
+                case GodPower.ToxicAtmosphere: ok = _settlements.WrathToxicAtmosphere71(out message, out harm); break;
+                case GodPower.AcidRain: ok = _settlements.WrathAcidRain71(dir, out message, out harm); break;
+                case GodPower.MeltPlanet: ok = _settlements.WrathMeltPlanet71(out message, out harm); break;
                 case GodPower.Plague: ok = _settlements.WrathPlague(dir, out message, out harm); break;
                 case GodPower.Drought: ok = _settlements.WrathDrought(dir, out message, out harm); break;
                 case GodPower.Earthquake: ok = _settlements.WrathEarthquake(dir, out message, out harm); break;

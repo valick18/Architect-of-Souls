@@ -396,22 +396,114 @@ namespace VillageLife.Graphics
         public static AssetMesh Ship48()
         {
             if (_ship48 != null && _ship48.Mesh != null) return _ship48;
+            // Stage 74 (report 233156): detailed Blender 5.3 Caravel with proper stern rudder, helm wheel, mast & billowing sail!
+            var bl = BlenderModelLoader72.TryLoadAssetMesh(
+                "Models/ShipDetailed74",
+                VillageLife.Core.MaterialFactory.Get(new Color(0.46f, 0.30f, 0.17f)),
+                VillageLife.Core.MaterialFactory.Get(new Color(0.30f, 0.19f, 0.11f)),
+                VillageLife.Core.MaterialFactory.Get(new Color(0.62f, 0.45f, 0.26f)),
+                VillageLife.Core.MaterialFactory.Get(new Color(0.95f, 0.92f, 0.84f)),
+                VillageLife.Core.MaterialFactory.Get(new Color(0.82f, 0.22f, 0.18f)));
+            if (bl != null) { _ship48 = bl; return _ship48; }
             var b = new MeshBuilder { TwoSided = true };
-            int hull = b.Col(new Color(0.48f, 0.30f, 0.15f));
-            int deck = b.Col(new Color(0.68f, 0.50f, 0.30f));
-            int mast = b.Col(new Color(0.36f, 0.23f, 0.12f));
-            int sail = b.Col(new Color(0.96f, 0.94f, 0.88f));
-            int flag = b.Col(new Color(0.84f, 0.18f, 0.16f));
+            int hull = b.Col(new Color(0.44f, 0.25f, 0.13f));
+            int hullMid = b.Col(new Color(0.54f, 0.33f, 0.17f));
+            int hullDark = b.Col(new Color(0.26f, 0.15f, 0.08f));
+            int trimGold = b.Col(new Color(0.84f, 0.66f, 0.24f), 0.50f);
+            int deck = b.Col(new Color(0.70f, 0.52f, 0.32f));
+            int mast = b.Col(new Color(0.32f, 0.20f, 0.10f));
+            int rope = b.Col(new Color(0.68f, 0.58f, 0.40f));
+            int sail = b.Col(new Color(0.97f, 0.94f, 0.86f));
+            int sailStripe = b.Col(new Color(0.76f, 0.18f, 0.16f));
+            int flag = b.Col(new Color(0.86f, 0.18f, 0.16f));
+            int iron = b.Col(new Color(0.24f, 0.26f, 0.30f), 0.55f);
+            int lantern = b.Col(new Color(1.0f, 0.82f, 0.38f), 0.2f, 2.0f);
+            int crate = b.Col(new Color(0.58f, 0.40f, 0.22f));
+            int foam = b.Col(new Color(0.86f, 0.93f, 0.98f), 0.15f, 0.25f);
 
-            // Caravel wooden hull + stern cabin + bowsprit
-            b.Box(new Vector3(0f, 0.42f, 0f), new Vector3(1.35f, 0.72f, 3.25f), hull, deck);
-            b.Box(new Vector3(0f, 0.92f, -1.05f), new Vector3(1.22f, 0.58f, 0.95f), hull, deck);
-            b.Beam(new Vector3(0f, 0.72f, 1.55f), new Vector3(0f, 1.15f, 2.55f), 0.06f, 5, mast);
-            // Tall main mast + billowing square sail + fluttering pennant
-            b.Beam(new Vector3(0f, 0.72f, 0.15f), new Vector3(0f, 3.65f, 0.15f), 0.08f, 6, mast);
-            b.Beam(new Vector3(-1.15f, 2.85f, 0.24f), new Vector3(1.15f, 2.85f, 0.24f), 0.05f, 5, mast);
-            b.Box(new Vector3(0f, 2.05f, 0.32f), new Vector3(2.15f, 1.55f, 0.08f), sail);
-            b.Box(new Vector3(0.38f, 3.52f, 0.15f), new Vector3(0.75f, 0.26f, 0.04f), flag);
+            // 1. Deep submerged keel & gracefully tapered wooden hull (extends below y=0 so it sits IN the water, never floating!)
+            b.Box(new Vector3(0f, -0.08f, 0.05f), new Vector3(1.18f, 0.56f, 3.35f), hullDark);
+            b.Box(new Vector3(0f, 0.48f, -0.05f), new Vector3(1.88f, 0.62f, 2.75f), hull, deck);
+            // Smooth multi-step tapered bow/prow
+            b.Box(new Vector3(0f, 0.50f, 1.56f), new Vector3(1.36f, 0.62f, 0.84f), hullMid, deck);
+            b.Box(new Vector3(0f, 0.54f, 2.16f), new Vector3(0.82f, 0.62f, 0.58f), hull, deck);
+            b.Box(new Vector3(0f, 0.58f, 2.58f), new Vector3(0.36f, 0.56f, 0.36f), hullDark, trimGold);
+            // Subtle waterline wake foam ribbons flanking the bow & stern
+            b.Box(new Vector3(-0.98f, 0.12f, -0.45f), new Vector3(0.14f, 0.04f, 3.10f), foam);
+            b.Box(new Vector3(0.98f, 0.12f, -0.45f), new Vector3(0.14f, 0.04f, 3.10f), foam);
+            b.Box(new Vector3(0f, 0.12f, -2.35f), new Vector3(1.15f, 0.04f, 0.85f), foam);
+            // Decorative gold wales & oak rubbing strakes along hull sides
+            for (int side = -1; side <= 1; side += 2)
+            {
+                b.Box(new Vector3(side * 0.96f, 0.58f, -0.05f), new Vector3(0.07f, 0.10f, 2.78f), trimGold);
+                b.Box(new Vector3(side * 0.95f, 0.36f, -0.05f), new Vector3(0.06f, 0.09f, 2.74f), hullDark);
+            }
+
+            // 2. Raised quarterdeck (stern castle) & forecastle with glowing cabin windows & gilded stern lantern
+            b.Box(new Vector3(0f, 0.98f, -1.25f), new Vector3(1.70f, 0.58f, 1.24f), hullMid, deck);
+            b.Box(new Vector3(0f, 1.02f, -1.90f), new Vector3(1.26f, 0.34f, 0.09f), trimGold);
+            for (int wx = -1; wx <= 1; wx++)
+                b.Box(new Vector3(wx * 0.38f, 1.00f, -1.93f), new Vector3(0.24f, 0.24f, 0.06f), lantern);
+            // Stern lantern post
+            b.Beam(new Vector3(0f, 1.28f, -1.86f), new Vector3(0f, 1.82f, -1.98f), 0.035f, 4, iron);
+            b.Box(new Vector3(0f, 1.86f, -2.00f), new Vector3(0.18f, 0.22f, 0.18f), lantern);
+            // Stern rudder blade
+            b.Box(new Vector3(0f, 0.32f, -2.02f), new Vector3(0.12f, 0.86f, 0.42f), hullDark);
+            // Forecastle deck & bow rail
+            b.Box(new Vector3(0f, 0.92f, 1.66f), new Vector3(1.22f, 0.28f, 0.78f), hullDark, deck);
+
+            // 3. Gunwale bulwarks & wooden deck railings along both sides
+            for (int side = -1; side <= 1; side += 2)
+            {
+                b.Box(new Vector3(side * 0.88f, 0.88f, -0.02f), new Vector3(0.11f, 0.24f, 2.68f), hullDark);
+                b.Box(new Vector3(side * 0.82f, 1.36f, -1.25f), new Vector3(0.09f, 0.20f, 1.20f), hullDark);
+                for (float rz = -0.55f; rz <= 1.25f; rz += 0.60f)
+                    b.Beam(new Vector3(side * 0.88f, 0.76f, rz), new Vector3(side * 0.88f, 1.10f, rz), 0.035f, 4, mast);
+                b.Beam(new Vector3(side * 0.88f, 1.10f, -0.62f), new Vector3(side * 0.88f, 1.10f, 1.32f), 0.045f, 4, trimGold);
+            }
+            // Captain's steering wheel / helm pedestal on quarterdeck
+            b.Box(new Vector3(0f, 1.42f, -0.92f), new Vector3(0.20f, 0.36f, 0.20f), mast);
+            b.SetTRS(new Vector3(0f, 1.58f, -0.80f), Quaternion.Euler(90f, 0f, 0f), Vector3.one);
+            b.Cylinder(Vector3.zero, 0.26f, 0.26f, 0.06f, 8, trimGold);
+            b.ResetTransform();
+
+            // 4. Cargo crates & oak barrels lashed on main deck
+            b.Box(new Vector3(-0.48f, 0.94f, -0.35f), new Vector3(0.38f, 0.34f, 0.38f), crate);
+            b.Cylinder(new Vector3(0.50f, 0.78f, -0.32f), 0.16f, 0.17f, 0.36f, 8, hullDark);
+            b.Cylinder(new Vector3(0.50f, 0.78f, 0.88f), 0.15f, 0.16f, 0.34f, 8, hull);
+
+            // 5. Angled bowsprit + triangular jib sail + anchor
+            b.Beam(new Vector3(0f, 0.96f, 1.92f), new Vector3(0f, 1.70f, 3.45f), 0.07f, 6, mast);
+            Vector3 jibInside = new Vector3(0f, 1.8f, 2.0f);
+            b.Tri(new Vector3(0f, 1.66f, 3.35f), new Vector3(0f, 1.16f, 1.58f), new Vector3(0f, 3.05f, 1.40f), sail, jibInside);
+            b.Beam(new Vector3(0.68f, 0.88f, 1.65f), new Vector3(0.68f, 0.42f, 1.65f), 0.035f, 4, iron);
+            b.Box(new Vector3(0.68f, 0.46f, 1.65f), new Vector3(0.06f, 0.08f, 0.28f), iron);
+
+            // 6. Main mast (center) with crow's nest, two yardarms, billowing curved main sail & crimson stripe
+            b.Beam(new Vector3(0f, 0.76f, 0.10f), new Vector3(0f, 4.55f, 0.10f), 0.10f, 8, mast);
+            b.Cylinder(new Vector3(0f, 3.52f, 0.10f), 0.25f, 0.32f, 0.30f, 8, hullDark, mast);
+            b.Beam(new Vector3(-1.48f, 3.22f, 0.22f), new Vector3(1.48f, 3.22f, 0.22f), 0.06f, 6, mast);
+            b.Beam(new Vector3(-1.06f, 4.08f, 0.20f), new Vector3(1.06f, 4.08f, 0.20f), 0.048f, 6, mast);
+            b.Box(new Vector3(0f, 2.86f, 0.36f), new Vector3(2.65f, 0.64f, 0.07f), sail);
+            b.Box(new Vector3(0f, 2.26f, 0.52f), new Vector3(2.72f, 0.64f, 0.07f), sailStripe);
+            b.Box(new Vector3(0f, 1.68f, 0.36f), new Vector3(2.55f, 0.60f, 0.07f), sail);
+            b.Box(new Vector3(0f, 3.66f, 0.34f), new Vector3(1.88f, 0.70f, 0.06f), sail);
+            b.Box(new Vector3(0.48f, 4.42f, 0.10f), new Vector3(0.92f, 0.26f, 0.04f), flag);
+
+            // 7. Foremast with smaller square sail
+            b.Beam(new Vector3(0f, 0.96f, 1.40f), new Vector3(0f, 3.42f, 1.40f), 0.075f, 6, mast);
+            b.Beam(new Vector3(-0.96f, 2.80f, 1.50f), new Vector3(0.96f, 2.80f, 1.50f), 0.048f, 5, mast);
+            b.Box(new Vector3(0f, 2.18f, 1.64f), new Vector3(1.74f, 1.15f, 0.06f), sail);
+
+            // 8. Standing rigging ropes (shrouds & stays)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                b.Beam(new Vector3(side * 0.86f, 1.04f, -0.05f), new Vector3(side * 0.12f, 3.52f, 0.10f), 0.022f, 4, rope);
+                b.Beam(new Vector3(side * 0.82f, 1.04f, 0.28f), new Vector3(side * 0.12f, 3.52f, 0.10f), 0.022f, 4, rope);
+                b.Beam(new Vector3(side * 0.62f, 1.06f, 1.38f), new Vector3(side * 0.08f, 2.90f, 1.40f), 0.020f, 4, rope);
+            }
+            b.Beam(new Vector3(0f, 4.22f, 0.10f), new Vector3(0f, 3.20f, 1.40f), 0.022f, 4, rope);
+            b.Beam(new Vector3(0f, 3.52f, 0.10f), new Vector3(0f, 1.34f, -1.68f), 0.022f, 4, rope);
 
             _ship48 = b.Build("Ship48");
             return _ship48;
@@ -439,22 +531,61 @@ namespace VillageLife.Graphics
 
             if (lv == 2)
             {
-                // Level 2: Stone & Brick Guild Workshop (Кам'яна майстерня)
-                b.Box(new Vector3(0f, -0.10f, 0f), new Vector3(4.8f, 0.50f, 4.0f), stoneDark, stone);
+                // Stage 73 (report 174329): Level 2 Stone Guild Workshop (Кам'яна майстерня) — fully stone-clad with dressed ashlar blocks, stone quoins, stone plinth & stone chimney!
+                int stoneLight = b.Col(new Color(0.73f, 0.70f, 0.65f));
+                b.Box(new Vector3(0f, -0.10f, 0f), new Vector3(4.9f, 0.55f, 4.1f), stoneDark, stone);
                 b.Box(new Vector3(0f, 1.35f, 0f), new Vector3(4.3f, 2.4f, 3.4f), stone, stoneDark);
-                // Brick corner quoins + terracotta gable roof + stone chimney
+                // Dressed cut-stone corner quoins (alternating wide/narrow ashlar courses)
                 for (int sx = -1; sx <= 1; sx += 2)
                     for (int sz = -1; sz <= 1; sz += 2)
-                        b.Box(new Vector3(sx * 2.12f, 1.35f, sz * 1.68f), new Vector3(0.26f, 2.42f, 0.26f), brick);
+                        for (int r = 0; r < 6; r++)
+                        {
+                            float qy = 0.36f + r * 0.40f;
+                            bool wide = (r & 1) == 0;
+                            b.Box(new Vector3(sx * 2.13f, qy, sz * 1.68f),
+                                new Vector3(wide ? 0.38f : 0.26f, 0.34f, wide ? 0.26f : 0.38f),
+                                wide ? stoneDark : stoneLight);
+                        }
+                // Horizontal relief ashlar stone courses around all 4 walls
+                for (int r = 0; r < 5; r++)
+                {
+                    float by = 0.42f + r * 0.46f;
+                    int cCol = (r & 1) == 0 ? stoneLight : stoneDark;
+                    for (int k = -2; k <= 2; k++)
+                    {
+                        float ox = k * 0.78f + ((r & 1) == 0 ? 0.16f : -0.16f);
+                        if (Mathf.Abs(ox) > 1.75f) continue;
+                        b.Box(new Vector3(ox, by, -1.72f), new Vector3(0.64f, 0.34f, 0.08f), cCol);
+                        if (by > 1.9f || Mathf.Abs(ox) > 0.72f)
+                            b.Box(new Vector3(ox, by, 1.72f), new Vector3(0.64f, 0.34f, 0.08f), cCol);
+                    }
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        float oz = k * 0.92f + ((r & 1) == 0 ? 0.14f : -0.14f);
+                        b.Box(new Vector3(-2.17f, by, oz), new Vector3(0.08f, 0.34f, 0.74f), cCol);
+                        b.Box(new Vector3(2.17f, by, oz), new Vector3(0.08f, 0.34f, 0.74f), cCol);
+                    }
+                }
+                // Stone cornice band under eaves
+                b.Box(new Vector3(0f, 2.52f, 0f), new Vector3(4.52f, 0.14f, 3.62f), stoneDark);
                 Vector3 inside = new Vector3(0f, 2.8f, 0f);
-                b.Quad(new Vector3(-2.45f, 2.55f, -1.95f), new Vector3(2.45f, 2.55f, -1.95f), new Vector3(2.45f, 3.85f, 0f), new Vector3(-2.45f, 3.85f, 0f), roofTile, inside);
-                b.Quad(new Vector3(-2.45f, 2.55f, 1.95f), new Vector3(2.45f, 2.55f, 1.95f), new Vector3(2.45f, 3.85f, 0f), new Vector3(-2.45f, 3.85f, 0f), brickDark, inside);
+                b.Quad(new Vector3(-2.48f, 2.55f, -1.96f), new Vector3(2.48f, 2.55f, -1.96f), new Vector3(2.48f, 3.85f, 0f), new Vector3(-2.48f, 3.85f, 0f), roofTile, inside);
+                b.Quad(new Vector3(-2.48f, 2.55f, 1.96f), new Vector3(2.48f, 2.55f, 1.96f), new Vector3(2.48f, 3.85f, 0f), new Vector3(-2.48f, 3.85f, 0f), brickDark, inside);
                 b.Tri(new Vector3(-2.15f, 2.55f, -1.70f), new Vector3(-2.15f, 2.55f, 1.70f), new Vector3(-2.15f, 3.80f, 0f), stone, inside);
                 b.Tri(new Vector3(2.15f, 2.55f, -1.70f), new Vector3(2.15f, 2.55f, 1.70f), new Vector3(2.15f, 3.80f, 0f), stone, inside);
-                b.Box(new Vector3(1.35f, 3.45f, -0.75f), new Vector3(0.58f, 2.10f, 0.58f), brick, brickDark);
-                b.Box(new Vector3(0f, 0.95f, 1.74f), new Vector3(1.05f, 1.55f, 0.12f), door);
+                // Cut-stone chimney with stone cap
+                b.Box(new Vector3(1.35f, 3.45f, -0.75f), new Vector3(0.62f, 2.10f, 0.62f), stoneDark, stone);
+                b.Box(new Vector3(1.35f, 4.54f, -0.75f), new Vector3(0.76f, 0.14f, 0.76f), stoneLight);
+                // Stone-framed doorway + doorstep + stone-framed windows
+                b.Box(new Vector3(0f, 0.10f, 1.92f), new Vector3(1.42f, 0.20f, 0.44f), stoneDark);
+                b.Box(new Vector3(0f, 1.02f, 1.73f), new Vector3(1.24f, 1.72f, 0.14f), stoneDark);
+                b.Box(new Vector3(0f, 0.96f, 1.77f), new Vector3(1.02f, 1.54f, 0.10f), door);
                 for (int sx = -1; sx <= 1; sx += 2)
-                    b.Box(new Vector3(sx * 1.25f, 1.45f, 1.74f), new Vector3(0.68f, 0.72f, 0.10f), glow);
+                {
+                    b.Box(new Vector3(sx * 1.28f, 1.45f, 1.73f), new Vector3(0.84f, 0.86f, 0.12f), stoneDark);
+                    b.Box(new Vector3(sx * 1.28f, 1.45f, 1.77f), new Vector3(0.66f, 0.68f, 0.08f), glow);
+                    b.Box(new Vector3(sx * 1.28f, 1.02f, 1.80f), new Vector3(0.92f, 0.10f, 0.16f), stoneLight);
+                }
             }
             else if (lv == 3)
             {
@@ -477,18 +608,13 @@ namespace VillageLife.Graphics
                     b.Box(new Vector3(x, 1.82f, -1.88f), new Vector3(0.22f, 3.15f, 0.14f), brickDark);
                 }
 
-                // Authentic sloped sawtooth industrial factory roof with bright angled skylight bays
-                Vector3 inside = new Vector3(-0.20f, 3.20f, -0.05f);
-                for (int bay = -1; bay <= 1; bay++)
-                {
-                    float x0 = -0.20f + bay * 1.46f - 0.72f;
-                    float x1 = x0 + 1.44f;
-                    float xPeak = x0 + 1.16f;
-                    b.Quad(new Vector3(x0, 3.48f, -1.86f), new Vector3(x0, 3.48f, 1.76f), new Vector3(xPeak, 4.46f, 1.76f), new Vector3(xPeak, 4.46f, -1.86f), slate, inside);
-                    b.Quad(new Vector3(xPeak, 4.46f, -1.86f), new Vector3(xPeak, 4.46f, 1.76f), new Vector3(x1, 3.48f, 1.76f), new Vector3(x1, 3.48f, -1.86f), glass, inside);
-                    b.Tri(new Vector3(x0, 3.48f, 1.76f), new Vector3(x1, 3.48f, 1.76f), new Vector3(xPeak, 4.46f, 1.76f), brickDark, inside);
-                    b.Tri(new Vector3(x0, 3.48f, -1.86f), new Vector3(x1, 3.48f, -1.86f), new Vector3(xPeak, 4.46f, -1.86f), brickDark, inside);
-                }
+                // Stage 71 (report 145909): classic Victorian dark-slate industrial pitched roof with raised clerestory monitor (no weird bright blue spikes!)
+                AddGableRoof(b, 4.85f, 3.95f, 3.46f, 4.68f, slate, iron, brickDark, -0.20f, -0.05f);
+                // Raised central ventilation clerestory with warm factory skylight strip
+                b.Box(new Vector3(-0.20f, 4.72f, -0.05f), new Vector3(3.15f, 0.52f, 1.05f), brickDark);
+                b.Box(new Vector3(-0.20f, 4.74f, 0.50f), new Vector3(2.85f, 0.26f, 0.06f), glow);
+                b.Box(new Vector3(-0.20f, 4.74f, -0.60f), new Vector3(2.85f, 0.26f, 0.06f), glow);
+                AddGableRoof(b, 3.45f, 1.35f, 4.98f, 5.42f, slate, iron, brickDark, -0.20f, -0.05f);
 
                 // Tall octagonal banded brick smokestack chimney with iron reinforcement rings & flared crown
                 b.Box(new Vector3(-1.92f, 1.95f, -1.30f), new Vector3(0.95f, 3.55f, 0.95f), brickDark, stone);
@@ -497,25 +623,13 @@ namespace VillageLife.Graphics
                     b.Cylinder(new Vector3(-1.92f, 4.45f + r * 1.15f, -1.30f), 0.41f - r * 0.05f, 0.41f - r * 0.05f, 0.11f, 8, iron);
                 b.Cylinder(new Vector3(-1.92f, 7.68f, -1.30f), 0.34f, 0.36f, 0.24f, 8, soot);
 
-                // GIANT exterior mechanical gear / flywheel & brass cogwheel assembly on the right wall!
-                Vector3 wheelC = new Vector3(2.26f, 1.65f, -0.05f);
-                b.SetTRS(wheelC, Quaternion.Euler(0f, 0f, 90f), Vector3.one);
-                b.Cylinder(new Vector3(0f, -0.14f, 0f), 1.05f, 1.05f, 0.18f, 12, iron, brass);
-                b.Cylinder(new Vector3(0f, -0.22f, 0f), 0.32f, 0.32f, 0.34f, 8, brass);
+                // Neat brick-and-iron steam boiler annex & brass flywheel shaft on the right wall (clean architectural silhouette!)
+                b.Box(new Vector3(2.35f, 1.05f, -0.35f), new Vector3(0.85f, 1.65f, 1.95f), brickDark, slate);
+                b.SetTRS(new Vector3(2.38f, 1.48f, -0.35f), Quaternion.Euler(90f, 0f, 0f), Vector3.one);
+                b.Cylinder(new Vector3(0f, -0.78f, 0f), 0.34f, 0.34f, 1.56f, 10, iron, brass);
                 b.ResetTransform();
-                for (int t = 0; t < 10; t++)
-                {
-                    float a = t * Mathf.PI * 2f / 10f;
-                    Vector3 rim = wheelC + new Vector3(0.02f, Mathf.Sin(a) * 1.14f, Mathf.Cos(a) * 1.14f);
-                    b.Box(rim, new Vector3(0.22f, 0.16f, 0.16f), brass);
-                    b.Beam(wheelC, rim, 0.055f, 4, iron);
-                }
-                // Secondary smaller meshing brass cogwheel above & forward
-                Vector3 cog2 = new Vector3(2.28f, 2.65f, 0.92f);
-                b.SetTRS(cog2, Quaternion.Euler(0f, 0f, 90f), Vector3.one);
-                b.Cylinder(new Vector3(0f, -0.10f, 0f), 0.48f, 0.48f, 0.14f, 10, brass, iron);
-                b.ResetTransform();
-                b.Beam(new Vector3(2.02f, 1.65f, -0.05f), new Vector3(2.42f, 1.65f, -0.05f), 0.10f, 6, steel);
+                b.Beam(new Vector3(2.42f, 1.80f, -0.85f), new Vector3(2.42f, 3.35f, -0.85f), 0.09f, 6, iron);
+                b.Beam(new Vector3(2.42f, 1.80f, 0.15f), new Vector3(2.42f, 2.85f, 0.15f), 0.07f, 6, brass);
 
                 // Iron arched factory doors + timber loading canopy + jib hoist + cargo crates on front
                 b.Box(new Vector3(-0.20f, 1.24f, 1.80f), new Vector3(1.52f, 2.08f, 0.16f), iron);
@@ -699,6 +813,288 @@ namespace VillageLife.Graphics
 
             _mint69 = b.Build("Mint69");
             return _mint69;
+        }
+
+        static AssetMesh _schoolLv2_70, _schoolLv3_70;
+
+        /// <summary>Stage 70: Upgraded School visuals — Lv2 Stone Academy with clock tower; Lv3 Grand University with marble colonnade & golden dome.</summary>
+        public static AssetMesh SchoolLevel70(int level)
+        {
+            if (level >= 3)
+            {
+                if (_schoolLv3_70 != null && _schoolLv3_70.Mesh != null) return _schoolLv3_70;
+                var b = new MeshBuilder { TwoSided = true };
+                int plinth = b.Col(new Color(0.56f, 0.55f, 0.53f));
+                int marble = b.Col(new Color(0.92f, 0.90f, 0.85f));
+                int trim = b.Col(new Color(0.76f, 0.72f, 0.65f));
+                int roof = b.Col(new Color(0.22f, 0.36f, 0.52f));
+                int gold = b.Col(new Color(0.94f, 0.78f, 0.24f), 0.78f);
+                int win = b.Col(new Color(0.95f, 0.85f, 0.50f), 0.2f, 1.1f);
+                int door = b.Col(new Color(0.34f, 0.20f, 0.12f));
+
+                b.Box(new Vector3(0f, -0.06f, 0f), new Vector3(5.6f, 0.50f, 4.4f), plinth);
+                b.Box(new Vector3(0f, 1.55f, -0.15f), new Vector3(5.0f, 2.75f, 3.4f), marble);
+                b.Box(new Vector3(0f, 2.98f, -0.15f), new Vector3(5.3f, 0.22f, 3.7f), trim);
+                b.Box(new Vector3(0f, 3.38f, -0.15f), new Vector3(4.6f, 0.58f, 3.0f), roof);
+                // Classical 4-column portico
+                for (int c = 0; c < 4; c++)
+                    b.Cylinder(new Vector3(-1.35f + c * 0.90f, 0.18f, 1.85f), 0.14f, 0.12f, 2.72f, 8, marble);
+                b.Box(new Vector3(0f, 2.95f, 1.82f), new Vector3(3.4f, 0.26f, 0.65f), trim);
+                // Central grand observatory / university golden dome
+                b.Cylinder(new Vector3(0f, 3.65f, -0.15f), 1.05f, 1.02f, 0.85f, 12, marble);
+                b.Ellipsoid(new Vector3(0f, 4.48f, -0.15f), new Vector3(1.06f, 0.82f, 1.06f), 5, 12, gold);
+                b.Cylinder(new Vector3(0f, 5.25f, -0.15f), 0.08f, 0.02f, 0.65f, 6, gold);
+                // Door & 2 rows of tall arched windows
+                b.Box(new Vector3(0f, 0.95f, 1.58f), new Vector3(0.95f, 1.55f, 0.08f), door);
+                foreach (float wx in new[] { -1.85f, -0.95f, 0.95f, 1.85f })
+                {
+                    b.Box(new Vector3(wx, 1.10f, 1.58f), new Vector3(0.45f, 0.72f, 0.06f), win);
+                    b.Box(new Vector3(wx, 2.25f, 1.58f), new Vector3(0.45f, 0.72f, 0.06f), win);
+                }
+                _schoolLv3_70 = b.Build("SchoolUniversity70");
+                return _schoolLv3_70;
+            }
+            if (_schoolLv2_70 != null && _schoolLv2_70.Mesh != null) return _schoolLv2_70;
+            {
+                var b = new MeshBuilder { TwoSided = true };
+                int plinth = b.Col(new Color(0.52f, 0.50f, 0.48f));
+                int brick = b.Col(new Color(0.76f, 0.42f, 0.30f));
+                int trim = b.Col(new Color(0.88f, 0.84f, 0.76f));
+                int roof = b.Col(new Color(0.30f, 0.34f, 0.42f));
+                int clock = b.Col(new Color(0.96f, 0.94f, 0.86f), 0.1f, 0.6f);
+                int win = b.Col(new Color(0.96f, 0.84f, 0.46f), 0.1f, 0.9f);
+                int door = b.Col(new Color(0.36f, 0.22f, 0.12f));
+
+                b.Box(new Vector3(0f, -0.06f, 0f), new Vector3(5.2f, 0.48f, 4.0f), plinth);
+                b.Box(new Vector3(0f, 1.42f, 0f), new Vector3(4.6f, 2.50f, 3.2f), brick);
+                AddGableRoof(b, 4.9f, 3.5f, 2.66f, 3.65f, roof, trim, brick);
+                // Central stone clock tower
+                b.Box(new Vector3(0f, 3.65f, 0.35f), new Vector3(1.15f, 1.75f, 1.15f), trim);
+                b.Cylinder(new Vector3(0f, 4.52f, 0.35f), 0.75f, 0.04f, 0.95f, 4, roof);
+                b.Cylinder(new Vector3(0f, 3.92f, 0.94f), 0.28f, 0.28f, 0.05f, 10, clock);
+                // Front door & tall academy windows
+                b.Box(new Vector3(0f, 0.90f, 1.63f), new Vector3(0.85f, 1.45f, 0.08f), door);
+                foreach (float wx in new[] { -1.55f, -0.82f, 0.82f, 1.55f })
+                {
+                    b.Box(new Vector3(wx, 1.05f, 1.63f), new Vector3(0.42f, 0.64f, 0.06f), win);
+                    b.Box(new Vector3(wx, 2.02f, 1.63f), new Vector3(0.42f, 0.60f, 0.06f), win);
+                }
+                _schoolLv2_70 = b.Build("SchoolAcademy70");
+                return _schoolLv2_70;
+            }
+        }
+
+        static AssetMesh[] _hospital70 = new AssetMesh[4];
+        static AssetMesh[] _library70 = new AssetMesh[2];
+
+        /// <summary>Stage 70: Redesigned Hospital with 4 authentic era tiers (Lv1 rustic timber Healer's Hut → Lv2 medieval Infirmary → Lv3 classical City Hospital → Lv4 Modern Medical Center).</summary>
+        public static AssetMesh HospitalLevel70(int level)
+        {
+            int idx = Mathf.Clamp(level - 1, 0, 3);
+            if (_hospital70[idx] != null && _hospital70[idx].Mesh != null) return _hospital70[idx];
+            var b = new MeshBuilder { TwoSided = true };
+            int plinth = b.Col(new Color(0.48f, 0.46f, 0.42f));
+            int white = b.Col(new Color(0.93f, 0.91f, 0.87f));
+            int cream = b.Col(new Color(0.88f, 0.82f, 0.72f));
+            int red = b.Col(new Color(0.80f, 0.16f, 0.14f), 0.12f, 0.35f);
+            int glass = b.Col(new Color(0.42f, 0.68f, 0.82f), 0.72f);
+            int winWarm = b.Col(new Color(0.96f, 0.82f, 0.44f), 0.1f, 0.85f);
+            int door = b.Col(new Color(0.32f, 0.20f, 0.11f));
+            int timber = b.Col(new Color(0.46f, 0.30f, 0.16f));
+            int timberDark = b.Col(new Color(0.30f, 0.19f, 0.10f));
+            int thatch = b.Col(new Color(0.68f, 0.56f, 0.30f));
+            int roofTile = b.Col(new Color(0.64f, 0.26f, 0.18f));
+            int slate = b.Col(new Color(0.28f, 0.32f, 0.38f));
+            int stone = b.Col(new Color(0.58f, 0.56f, 0.52f));
+            int herb = b.Col(new Color(0.28f, 0.56f, 0.24f));
+
+            void Cross(Vector3 c, float s)
+            {
+                b.Box(c, new Vector3(s * 0.30f, s, 0.08f), red);
+                b.Box(c, new Vector3(s, s * 0.30f, 0.08f), red);
+            }
+
+            if (idx == 0) // Lv1: Cozy Rustic Healer's Hut (timber log base, wattle-daub walls, thatched roof, chimney, porch & herbs)
+            {
+                b.Box(new Vector3(0f, -0.06f, 0f), new Vector3(4.5f, 0.42f, 3.8f), plinth);
+                // Timber lower wall + warm cream plaster upper wall
+                b.Box(new Vector3(0f, 0.62f, 0f), new Vector3(3.85f, 0.92f, 3.05f), timber);
+                b.Box(new Vector3(0f, 1.52f, 0f), new Vector3(3.75f, 0.96f, 2.95f), cream);
+                // Corner timber posts
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sz = -1; sz <= 1; sz += 2)
+                        b.Box(new Vector3(sx * 1.88f, 1.12f, sz * 1.48f), new Vector3(0.22f, 2.02f, 0.22f), timberDark);
+                // Warm thatched gable roof with overhanging eaves + stone chimney
+                AddGableRoof(b, 4.35f, 3.55f, 1.98f, 3.15f, thatch, timberDark, cream);
+                b.Box(new Vector3(1.15f, 2.65f, -0.65f), new Vector3(0.52f, 1.45f, 0.52f), stone);
+                // Covered wooden entry porch + oak door + hanging wooden sign with crimson cross
+                b.Box(new Vector3(0f, 0.78f, 1.52f), new Vector3(0.84f, 1.32f, 0.10f), timberDark);
+                b.Box(new Vector3(0f, 0.76f, 1.55f), new Vector3(0.68f, 1.22f, 0.06f), door);
+                b.Box(new Vector3(0f, 1.66f, 1.82f), new Vector3(1.45f, 0.12f, 0.68f), thatch);
+                b.Beam(new Vector3(-0.62f, 0.15f, 2.05f), new Vector3(-0.62f, 1.62f, 2.05f), 0.06f, 5, timberDark);
+                b.Beam(new Vector3(0.62f, 0.15f, 2.05f), new Vector3(0.62f, 1.62f, 2.05f), 0.06f, 5, timberDark);
+                b.Box(new Vector3(0f, 1.92f, 1.72f), new Vector3(0.62f, 0.54f, 0.08f), timber);
+                Cross(new Vector3(0f, 1.92f, 1.77f), 0.36f);
+                // Cozy warm glowing framed windows with wooden mullions + herb planters under sills
+                foreach (float wx in new[] { -1.20f, 1.20f })
+                {
+                    b.Box(new Vector3(wx, 1.32f, 1.52f), new Vector3(0.62f, 0.58f, 0.08f), timberDark);
+                    b.Box(new Vector3(wx, 1.32f, 1.55f), new Vector3(0.48f, 0.44f, 0.05f), winWarm);
+                    b.Box(new Vector3(wx, 1.32f, 1.57f), new Vector3(0.48f, 0.05f, 0.04f), timberDark);
+                    b.Box(new Vector3(wx, 1.32f, 1.57f), new Vector3(0.05f, 0.44f, 0.04f), timberDark);
+                    b.Box(new Vector3(wx, 0.94f, 1.62f), new Vector3(0.56f, 0.16f, 0.22f), timber);
+                    b.Ellipsoid(new Vector3(wx, 1.06f, 1.62f), new Vector3(0.24f, 0.10f, 0.10f), 2, 6, herb);
+                }
+            }
+            else if (idx == 1) // Lv2: Medieval Half-Timbered Infirmary (stone base, plaster & oak framing, red tile roof)
+            {
+                b.Box(new Vector3(0f, -0.06f, 0f), new Vector3(5.0f, 0.46f, 4.0f), plinth);
+                b.Box(new Vector3(0f, 0.68f, 0f), new Vector3(4.55f, 1.05f, 3.35f), stone);
+                b.Box(new Vector3(0f, 1.82f, 0f), new Vector3(4.45f, 1.32f, 3.25f), cream);
+                // Half-timbered vertical & horizontal oak beams
+                for (int fx = -2; fx <= 2; fx++)
+                    b.Box(new Vector3(fx * 1.08f, 1.82f, 1.64f), new Vector3(0.14f, 1.34f, 0.08f), timberDark);
+                b.Box(new Vector3(0f, 1.22f, 1.64f), new Vector3(4.52f, 0.14f, 0.08f), timberDark);
+                AddGableRoof(b, 4.85f, 3.65f, 2.48f, 3.60f, roofTile, timberDark, cream);
+                b.Box(new Vector3(-1.35f, 3.15f, -0.60f), new Vector3(0.55f, 1.40f, 0.55f), stone);
+                b.Box(new Vector3(0f, 0.82f, 1.68f), new Vector3(0.92f, 1.42f, 0.10f), timberDark);
+                b.Box(new Vector3(0f, 0.80f, 1.71f), new Vector3(0.76f, 1.30f, 0.06f), door);
+                b.Box(new Vector3(0f, 2.86f, 1.74f), new Vector3(0.74f, 0.66f, 0.08f), white);
+                Cross(new Vector3(0f, 2.86f, 1.79f), 0.48f);
+                foreach (float wx in new[] { -1.55f, 1.55f })
+                {
+                    b.Box(new Vector3(wx, 1.82f, 1.65f), new Vector3(0.68f, 0.68f, 0.08f), timberDark);
+                    b.Box(new Vector3(wx, 1.82f, 1.68f), new Vector3(0.54f, 0.54f, 0.05f), winWarm);
+                }
+            }
+            else if (idx == 2) // Lv3: Classical City Hospital (2-story warm brick & limestone with column portico & mansard roof)
+            {
+                int brick = b.Col(new Color(0.74f, 0.38f, 0.28f));
+                b.Box(new Vector3(0f, -0.06f, 0f), new Vector3(5.6f, 0.50f, 4.4f), plinth);
+                b.Box(new Vector3(0f, 2.00f, -0.1f), new Vector3(5.1f, 3.70f, 3.5f), brick);
+                b.Box(new Vector3(0f, 3.92f, -0.1f), new Vector3(5.35f, 0.22f, 3.75f), white);
+                b.Box(new Vector3(0f, 4.35f, -0.1f), new Vector3(4.65f, 0.68f, 3.10f), slate);
+                // Classical limestone entry portico with 2 columns & crimson cross crest
+                for (int c = -1; c <= 1; c += 2)
+                    b.Cylinder(new Vector3(c * 0.88f, 0.18f, 1.98f), 0.14f, 0.12f, 2.05f, 8, white);
+                b.Box(new Vector3(0f, 2.28f, 1.92f), new Vector3(2.25f, 0.24f, 0.68f), white);
+                b.Box(new Vector3(0f, 3.20f, 1.72f), new Vector3(0.95f, 0.85f, 0.10f), white);
+                Cross(new Vector3(0f, 3.20f, 1.78f), 0.62f);
+                b.Box(new Vector3(0f, 0.90f, 1.68f), new Vector3(0.98f, 1.52f, 0.08f), door);
+                foreach (float wx in new[] { -1.80f, -1.05f, 1.05f, 1.80f })
+                {
+                    b.Box(new Vector3(wx, 1.15f, 1.68f), new Vector3(0.48f, 0.68f, 0.06f), winWarm);
+                    b.Box(new Vector3(wx, 2.85f, 1.68f), new Vector3(0.48f, 0.68f, 0.06f), winWarm);
+                }
+            }
+            else // Lv4: Modern Medical Center (sleek 4-story glass & architectural limestone center with helipad & crimson cross)
+            {
+                int yellow = b.Col(new Color(0.96f, 0.82f, 0.22f));
+                b.Box(new Vector3(0f, -0.06f, 0f), new Vector3(6.0f, 0.52f, 4.8f), plinth);
+                b.Box(new Vector3(0f, 3.05f, -0.1f), new Vector3(5.4f, 5.8f, 3.8f), white);
+                b.Box(new Vector3(0f, 6.02f, -0.1f), new Vector3(5.6f, 0.22f, 4.0f), slate);
+                b.Cylinder(new Vector3(0f, 6.14f, -0.1f), 1.35f, 1.35f, 0.08f, 16, slate);
+                b.Box(new Vector3(-0.35f, 6.20f, -0.1f), new Vector3(0.14f, 0.04f, 0.95f), yellow);
+                b.Box(new Vector3(0.35f, 6.20f, -0.1f), new Vector3(0.14f, 0.04f, 0.95f), yellow);
+                b.Box(new Vector3(0f, 6.20f, -0.1f), new Vector3(0.75f, 0.04f, 0.14f), yellow);
+                for (int fl = 0; fl < 3; fl++)
+                    b.Box(new Vector3(0f, 1.65f + fl * 1.45f, 1.83f), new Vector3(4.6f, 0.68f, 0.06f), glass);
+                Cross(new Vector3(0f, 5.15f, 1.88f), 0.88f);
+                b.Box(new Vector3(0f, 0.72f, 1.85f), new Vector3(1.6f, 1.25f, 0.10f), glass);
+            }
+            _hospital70[idx] = b.Build("Hospital70_Lv" + (idx + 1));
+            return _hospital70[idx];
+        }
+
+        /// <summary>Stage 70 + 71 (report 145613): Grand Architectural Library with 2 tiers (Lv1 Classical Columned Library with Dome → Lv2 Modern Glass-and-Timber Public Library).</summary>
+        public static AssetMesh LibraryLevel70(int level)
+        {
+            int idx = level >= 2 ? 1 : 0;
+            if (_library70[idx] != null && _library70[idx].Mesh != null) return _library70[idx];
+            var b = new MeshBuilder { TwoSided = true };
+            int plinth = b.Col(new Color(0.56f, 0.54f, 0.50f));
+            int door = b.Col(new Color(0.32f, 0.18f, 0.10f));
+            int gold = b.Col(new Color(0.92f, 0.74f, 0.24f), 0.65f);
+            int wood = b.Col(new Color(0.46f, 0.30f, 0.16f));
+
+            if (idx == 0) // Lv1: Grand Classical Library (limestone portico, 4 fluted columns, triangular pediment, slate roof & central copper dome cupola)
+            {
+                int cream = b.Col(new Color(0.88f, 0.83f, 0.74f));
+                int stoneTrim = b.Col(new Color(0.72f, 0.68f, 0.60f));
+                int roof = b.Col(new Color(0.24f, 0.38f, 0.42f));
+                int domeCopper = b.Col(new Color(0.28f, 0.54f, 0.48f), 0.35f);
+                int win = b.Col(new Color(1.0f, 0.84f, 0.46f), 0.15f, 1.35f);
+
+                // Stepped marble foundation & grand entry stairs
+                b.Box(new Vector3(0f, -0.06f, 0f), new Vector3(5.6f, 0.44f, 4.4f), plinth, stoneTrim);
+                b.Box(new Vector3(0f, 0.18f, 2.02f), new Vector3(2.8f, 0.18f, 0.52f), stoneTrim);
+                b.Box(new Vector3(0f, 0.32f, 1.82f), new Vector3(2.4f, 0.14f, 0.34f), cream);
+
+                // Main limestone archive hall with corner pilasters & upper cornice
+                b.Box(new Vector3(0f, 1.56f, -0.15f), new Vector3(4.9f, 2.68f, 3.3f), cream);
+                b.Box(new Vector3(0f, 2.94f, -0.15f), new Vector3(5.2f, 0.22f, 3.6f), stoneTrim);
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sz = -1; sz <= 1; sz += 2)
+                        b.Box(new Vector3(sx * 2.42f, 1.56f, -0.15f + sz * 1.62f), new Vector3(0.26f, 2.72f, 0.26f), stoneTrim);
+
+                // Pitched copper-slate roof + octagonal central cupola dome with golden spire!
+                AddGableRoof(b, 5.35f, 3.75f, 3.04f, 4.18f, roof, stoneTrim, cream, 0f, -0.15f);
+                b.Cylinder(new Vector3(0f, 3.95f, -0.15f), 0.78f, 0.76f, 0.65f, 8, cream);
+                b.Cylinder(new Vector3(0f, 4.58f, -0.15f), 0.84f, 0.20f, 0.68f, 8, domeCopper);
+                b.Cylinder(new Vector3(0f, 5.24f, -0.15f), 0.08f, 0.02f, 0.42f, 6, gold);
+
+                // Classical front portico with 4 columns & triangular pediment
+                float[] colX = { -1.25f, -0.45f, 0.45f, 1.25f };
+                foreach (float cx in colX)
+                {
+                    b.Box(new Vector3(cx, 0.36f, 1.86f), new Vector3(0.28f, 0.14f, 0.28f), stoneTrim);
+                    b.Cylinder(new Vector3(cx, 0.42f, 1.86f), 0.11f, 0.10f, 2.38f, 8, cream);
+                    b.Box(new Vector3(cx, 2.82f, 1.86f), new Vector3(0.28f, 0.12f, 0.28f), stoneTrim);
+                }
+                b.Box(new Vector3(0f, 2.94f, 1.86f), new Vector3(3.1f, 0.22f, 0.45f), stoneTrim);
+                Vector3 pedIn = new Vector3(0f, 3.05f, 1.55f);
+                b.Tri(new Vector3(-1.60f, 3.05f, 2.08f), new Vector3(1.60f, 3.05f, 2.08f), new Vector3(0f, 3.82f, 2.08f), cream, pedIn);
+                b.Quad(new Vector3(-1.68f, 3.05f, 2.12f), new Vector3(0f, 3.88f, 2.12f), new Vector3(0f, 3.88f, 1.45f), new Vector3(-1.68f, 3.05f, 1.45f), roof, pedIn);
+                b.Quad(new Vector3(1.68f, 3.05f, 2.12f), new Vector3(0f, 3.88f, 2.12f), new Vector3(0f, 3.88f, 1.45f), new Vector3(1.68f, 3.05f, 1.45f), roof, pedIn);
+                // Golden open-book crest centered in the pediment
+                b.Box(new Vector3(-0.18f, 3.34f, 2.12f), new Vector3(0.28f, 0.22f, 0.06f), gold);
+                b.Box(new Vector3(0.18f, 3.34f, 2.12f), new Vector3(0.28f, 0.22f, 0.06f), gold);
+
+                // Recessed oak double doors & tall warm-lit mullioned library windows on front & sides
+                b.Box(new Vector3(0f, 1.15f, 1.52f), new Vector3(1.06f, 1.72f, 0.10f), wood);
+                b.Box(new Vector3(0f, 1.12f, 1.56f), new Vector3(0.86f, 1.54f, 0.06f), door);
+                foreach (float wx in new[] { -1.85f, 1.85f })
+                {
+                    b.Box(new Vector3(wx, 1.55f, 1.52f), new Vector3(0.70f, 1.38f, 0.08f), stoneTrim);
+                    b.Box(new Vector3(wx, 1.55f, 1.56f), new Vector3(0.52f, 1.18f, 0.05f), win);
+                    b.Box(new Vector3(wx, 1.55f, 1.59f), new Vector3(0.54f, 0.05f, 0.04f), wood);
+                    b.Box(new Vector3(wx, 1.55f, 1.59f), new Vector3(0.05f, 1.20f, 0.04f), wood);
+                }
+                for (int side = -1; side <= 1; side += 2)
+                    for (int wz = -1; wz <= 1; wz += 2)
+                    {
+                        b.Box(new Vector3(side * 2.48f, 1.55f, -0.15f + wz * 0.78f), new Vector3(0.08f, 1.26f, 0.62f), stoneTrim);
+                        b.Box(new Vector3(side * 2.51f, 1.55f, -0.15f + wz * 0.78f), new Vector3(0.05f, 1.08f, 0.46f), win);
+                    }
+            }
+            else // Lv2: Modern Public Library (warm limestone, timber louvers, panoramic glowing glass atrium & rooftop skylight)
+            {
+                int cream = b.Col(new Color(0.92f, 0.89f, 0.84f));
+                int slate = b.Col(new Color(0.24f, 0.28f, 0.34f));
+                int glass = b.Col(new Color(0.58f, 0.84f, 0.96f), 0.80f, 0.45f);
+                int warmGlow = b.Col(new Color(1.0f, 0.88f, 0.56f), 0.15f, 1.2f);
+                b.Box(new Vector3(0f, -0.06f, 0f), new Vector3(6.0f, 0.46f, 4.6f), plinth, cream);
+                b.Box(new Vector3(0f, 1.92f, -0.12f), new Vector3(5.4f, 3.55f, 3.6f), cream);
+                b.Box(new Vector3(0f, 3.78f, -0.02f), new Vector3(5.9f, 0.26f, 4.2f), slate);
+                b.Box(new Vector3(0f, 1.95f, 1.70f), new Vector3(4.5f, 2.75f, 0.08f), glass);
+                b.Box(new Vector3(0f, 1.80f, 1.62f), new Vector3(4.1f, 2.35f, 0.05f), warmGlow);
+                for (int m = -2; m <= 2; m++)
+                    b.Box(new Vector3(m * 0.95f, 1.95f, 1.76f), new Vector3(0.10f, 2.82f, 0.14f), wood);
+                b.Box(new Vector3(0f, 4.16f, -0.10f), new Vector3(3.4f, 0.58f, 2.1f), glass);
+                b.Box(new Vector3(0f, 3.78f, 2.08f), new Vector3(1.2f, 0.24f, 0.10f), gold);
+            }
+            _library70[idx] = b.Build("Library70_Lv" + (idx + 1));
+            return _library70[idx];
         }
     }
 }

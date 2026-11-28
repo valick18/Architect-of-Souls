@@ -21,7 +21,7 @@ namespace VillageLife.Settlements
     /// </summary>
     public sealed partial class SettlementManager : MonoBehaviour
     {
-        public const float FullDetailDistance = 340f;
+        public const float FullDetailDistance = 950f;   // Stage 70 (report 122304): keep buildings & fields crisply visible from region and planet altitudes
 
         public event Action<SettlementData> SettlementFounded;
         public event Action<VillagerData> VillagerRemoved;
@@ -482,11 +482,17 @@ namespace VillageLife.Settlements
 
         void DailyWeather(SettlementRuntime rt, Season season)
         {
-            double chance = season == Season.Autumn ? 0.45 : season == Season.Spring ? 0.35 : season == Season.Summer ? 0.2 : 0.1;
+            double chance = season == Season.Autumn ? 0.45 : season == Season.Spring ? 0.35 : season == Season.Summer ? 0.2 : 0.28;
             if (rt.Data.RainMinutesLeft <= 0f && _rng.NextDouble() < chance)
             {
                 rt.Data.RainMinutesLeft = 90f + (float)_rng.NextDouble() * 240f;
-                if (rt.Population > 0) Notifications.Post("«" + rt.Data.Name + "»: почався дощ. Ягоди ростуть швидше, роботи на вулиці повільніші.");
+                if (rt.Population > 0)
+                {
+                    if (season == Season.Winter)
+                        Notifications.Post("«" + rt.Data.Name + "»: пішов сніг. Тварини ховаються у хлівах, люди гріються біля вогнища.");
+                    else
+                        Notifications.Post("«" + rt.Data.Name + "»: почався дощ. Ягоди ростуть швидше, роботи на вулиці повільніші.");
+                }
             }
         }
 
@@ -542,6 +548,8 @@ namespace VillageLife.Settlements
             using (new PerfScope(PerfProbe.Terrain)) ProcessTerrainChanges29();   // Stage 29 (Stage 30: profiled)
             ProcessDeferredRoads();
             TickShips48(Time.deltaTime);
+            TickPendingSites71();
+            TickDisasters71();
             if (_camera == null) return;
             Vector3 camPos = _camera.transform.position;
             for (int i = 0; i < _settlements.Count; i++)

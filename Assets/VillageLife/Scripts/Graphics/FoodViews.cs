@@ -17,12 +17,20 @@ namespace VillageLife.Graphics
     public sealed class FieldView : MonoBehaviour
     {
         BuildingData _b;
-        int _crop = -99, _stage = -1, _shown = -1;
+        int _crop = -99, _stage = -1, _shownTier = -1;
         float _timer;
-        readonly List<GameObject> _plants = new List<GameObject>();
-        Transform _root;
+        GameObject _batchedGo;
+        Mesh _batchedMesh;
 
         public void Init(BuildingData b) { _b = b; }
+
+        void OnDestroy() { ClearBatch(); }
+
+        void ClearBatch()
+        {
+            if (_batchedGo != null) { Destroy(_batchedGo); _batchedGo = null; }
+            if (_batchedMesh != null) { Destroy(_batchedMesh); _batchedMesh = null; }
+        }
 
         void Update()
         {
@@ -30,52 +38,94 @@ namespace VillageLife.Graphics
             if (_timer > 0f || _b == null) return;
             _timer = 0.6f;
             int crop = _b.Crop, stage = _b.CropStage;
-            if (crop != _crop || stage != _stage) Rebuild(crop, stage);
-            // harvested part disappears (the node empties while people carry the crop away)
+            int tier = 4;
             if (stage == 5 && crop != (int)CropKind.Flowers)
             {
                 var rt = GameRoot.Instance != null && GameRoot.Instance.SettlementSystem != null ? GameRoot.Instance.SettlementSystem.GetRuntime(_b.SettlementId) : null;
                 var n = rt != null ? rt.GetNode(_b.NodeId) : null;
                 float k = n != null && n.MaxAmount > 0f ? Mathf.Clamp01(n.Amount / n.MaxAmount) : 1f;
-                int show = Mathf.CeilToInt(_plants.Count * k);
-                if (show != _shown)
-                {
-                    _shown = show;
-                    for (int i = 0; i < _plants.Count; i++) if (_plants[i] != null) _plants[i].SetActive(i < show);
-                }
+                tier = Mathf.Clamp(Mathf.CeilToInt(k * 4f), 0, 4);
             }
+            if (crop != _crop || stage != _stage || tier != _shownTier) Rebuild(crop, stage, tier);
         }
 
-        void Rebuild(int crop, int stage)
+        void Rebuild(int crop, int stage, int tier)
         {
-            _crop = crop; _stage = stage; _shown = -1;
-            if (_root != null) Destroy(_root.gameObject);
-            _plants.Clear();
-            _root = new GameObject("Crops").transform;
-            _root.SetParent(transform, false);
-            if (crop < 0 || stage == 0) return;
+            _crop = crop; _stage = stage; _shownTier = tier;
+            ClearBatch();
+            if (crop < 0 || stage == 0 || tier <= 0) return;
             var kind = (CropKind)Mathf.Clamp(crop, 0, CropInfo.Count - 1);
+
+            // Stage 74 optimization: combine all 49-56 plants of the field into ONE single batched Mesh (1 GameObject instead of 56!)
+            var matMap = new Dictionary<Material, List<CombineInstance>>();
+            var matOrder = new List<Material>();
+            void AddPart(AssetMesh am, Vector3 pos, Quaternion rot, Vector3 scale)
+            {
+                if (am == null || am.Mesh == null || am.Materials == null) return;
+                var mtx = Matrix4x4.TRS(pos, rot, scale);
+                int subCount = Mathf.Min(am.Mesh.subMeshCount, am.Materials.Length);
+                for (int si = 0; si < subCount; si++)
+                {
+                    var mat = am.Materials[si];
+                    if (mat == null) continue;
+                    if (!matMap.TryGetValue(mat, out var list))
+                    {
+                        list = new List<CombineInstance>(32);
+                        matMap[mat] = list;
+                        matOrder.Add(mat);
+                    }
+                    list.Add(new CombineInstance { mesh = am.Mesh, subMeshIndex = si, transform = mtx });
+                }
+            }
+
             if (stage >= 6)
             {
-                // stubble: short dry stalks
                 var stub = CropPlantOrNull(CropKind.Wheat, 2, 0);
                 for (int i = 0; i < 16 && stub != null; i++)
-                    _plants.Add(stub.Spawn("Stubble", _root, Pos(i, 16), Quaternion.Euler(0f, i * 37f, 0f), new Vector3(1.15f, 0.35f, 1.15f), false));
-                return;
+                    AddPart(stub, Pos(i, 16), Quaternion.Euler(0f, i * 37f, 0f), new Vector3(1.15f, 0.35f, 1.15f));
             }
-            int s = Mathf.Clamp(stage, 1, 5);
-            // Stage 68: optimized row density with 1.15x plant fullness cuts per-farm GameObject count by 60% while keeping lush fields!
-            int rows = 4, perRow = kind == CropKind.Cabbage ? 6 : kind == CropKind.Wheat || kind == CropKind.Rice || kind == CropKind.Flowers ? 8 : 7;
-            for (int r = 0; r < rows; r++)
-                for (int i = 0; i < perRow; i++)
-                {
-                    var mesh = CropPlantOrNull(kind, s, (r + i) % 3);
-                    if (mesh == null) continue;
-                    float x = -3.1f + i * (6.2f / (perRow - 1));
-                    float z = -2.9f + r * (5.8f / (rows - 1));
-                    float y = kind == CropKind.Rice ? 0.14f : 0.16f;
-                    _plants.Add(mesh.Spawn("Plant", _root, new Vector3(x + Mathf.Sin(i * 7.1f + r) * 0.08f, y, z), Quaternion.Euler(0f, (i * 53 + r * 17) % 360, 0f), Vector3.one * (1.06f + ((i + r) % 4) * 0.06f), false));
-                }
+            else
+            {
+                int s = Mathf.Clamp(stage, 1, 5);
+                int rows = 7, perRow = kind == CropKind.Cabbage ? 6 : kind == CropKind.Wheat || kind == CropKind.Rice || kind == CropKind.Flowers ? 8 : 7;
+                int total = rows * perRow;
+                int limit = Mathf.CeilToInt(total * (tier / 4f));
+                int count = 0;
+                for (int r = 0; r < rows && count < limit; r++)
+                    for (int i = 0; i < perRow && count < limit; i++, count++)
+                    {
+                        var mesh = CropPlantOrNull(kind, s, (r + i) % 3);
+                        if (mesh == null) continue;
+                        float x = -3.22f + i * (6.44f / (perRow - 1));
+                        float z = -3.18f + r * (6.36f / (rows - 1));
+                        float y = kind == CropKind.Rice ? 0.26f : 0.22f;
+                        float sc = (kind == CropKind.Rice ? 1.52f : 1.18f) + ((i + r) % 4) * 0.06f;
+                        AddPart(mesh, new Vector3(x + Mathf.Sin(i * 7.1f + r) * 0.09f, y, z + Mathf.Cos(r * 5.3f + i) * 0.06f),
+                            Quaternion.Euler(0f, (i * 53 + r * 17) % 360, 0f), Vector3.one * sc);
+                    }
+            }
+
+            if (matOrder.Count == 0) return;
+            var subMeshes = new List<CombineInstance>(matOrder.Count);
+            var tempMeshes = new List<Mesh>(matOrder.Count);
+            for (int mi = 0; mi < matOrder.Count; mi++)
+            {
+                var sub = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                sub.CombineMeshes(matMap[matOrder[mi]].ToArray(), true, true);
+                tempMeshes.Add(sub);
+                subMeshes.Add(new CombineInstance { mesh = sub, subMeshIndex = 0, transform = Matrix4x4.identity });
+            }
+            _batchedMesh = new Mesh { name = "BatchedField74", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            _batchedMesh.CombineMeshes(subMeshes.ToArray(), false, false);
+            _batchedMesh.RecalculateBounds();
+            for (int mi = 0; mi < tempMeshes.Count; mi++) Destroy(tempMeshes[mi]);
+
+            _batchedGo = new GameObject("CropsBatched");
+            _batchedGo.transform.SetParent(transform, false);
+            _batchedGo.AddComponent<MeshFilter>().sharedMesh = _batchedMesh;
+            var mr = _batchedGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterials = matOrder.ToArray();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         static AssetMesh CropPlantOrNull(CropKind c, int stage, int v)

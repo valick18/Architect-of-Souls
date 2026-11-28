@@ -47,8 +47,10 @@ namespace VillageLife.Settlements
 
         void TryMigrate(SettlementRuntime rt)
         {
-            // Stage 65: Less frequent voluntary migration, never draining tiny villages (< 7 people), with per-villager 12-day cooldown!
-            if (rt.Population < 7 || _rng.NextDouble() > 0.14) return;
+            int myCap = Technologies.TechTree.PopulationCap(rt.Data);
+            bool overCap = rt.Population > myCap;
+            // Stage 65 + 74: when over era population cap, bypass random gate so excess families promptly relocate to other towns!
+            if (rt.Population < 12 || (!overCap && _rng.NextDouble() > 0.12)) return;
             int today = _clock != null ? _clock.State.Day : 0;
             float R = _planet.Data.Radius;
             VillagerData who = null;
@@ -56,7 +58,7 @@ namespace VillageLife.Settlements
             float bestScore = 0f;
             string why = null;
             float food = rt.Stock.Food / Mathf.Max(1, rt.Population);
-            bool overcrowded = rt.Population > rt.Data.Beds + 2;
+            bool overcrowded = rt.Population > rt.Data.Beds + 2 || rt.Population >= myCap - 2;
             foreach (var v in rt.Residents)
             {
                 if (!v.Alive || HeadOf(rt, v) != v || v.Possessed || v.Carried || v.CampaignId != 0 || v.Undertaker || v.Verdict != 0 || rt.Data.LeaderId == v.Id) continue;
@@ -69,6 +71,8 @@ namespace VillageLife.Settlements
                 foreach (var o in _runtimes)
                 {
                     if (o == rt || o.Population == 0 || o.Data.Erased) continue;
+                    // Stage 74 (report 165420): don't migrate into a town that is already at its era population cap!
+                    if (o.Population >= Technologies.TechTree.PopulationCap(o.Data)) continue;
                     float d = SphericalMath.ArcDistance(o.Camp, rt.Camp, R);
                     if (d > MigrationReach || AtWarWithId(rt.Data, o.Data.Id) || AtWarWithId(o.Data, rt.Data.Id)) continue;
                     int kin = KinIn(v, spouse, o);
@@ -88,7 +92,7 @@ namespace VillageLife.Settlements
                     why = colony && kin == 0 ? "допомогти молодому селу" : kin > 0 ? "до рідних" : free > 0 ? "там є вільна хата" : ofood > food + 1.5f ? "там ситніше" : homeless ? "тут немає де жити" : "там живуть щасливіше";
                 }
             }
-            if (who == null || best == null || _rng.NextDouble() > 0.35) return;
+            if (who == null || best == null || (!overCap && _rng.NextDouble() > 0.35)) return;
             var family = HouseholdOf(rt, who);
             foreach (var m in family)
             {

@@ -97,7 +97,7 @@ namespace VillageLife.Settlements
         public const float TechShareChance = 0.3f;
         public const int MigrationIntervalDays = 3;
         /// <summary>Stage 30: from this size a village may send young people to found a new one.</summary>
-        public const int ColonyPopulation30 = 24;   // bug report: 36 was reached only on day 87
+        public const int ColonyPopulation30 = 14;   // Stage 73 (report 174403): let settlements colonize the planet once they reach 14+ people!
         public const float MigrationMinDistance = 80f;
         public const float MigrationMaxDistance = 160f;
 
@@ -714,26 +714,56 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             int pop = rt.Population;
-            // Stage 26: no size limit: a village is never split because it is big (was: more than 60 people). A group leaves
-            // only when the village is badly overcrowded AND there is no room left to build a home inside its borders.
             if (pop < 6) return;
-            if (day - s.LastMigrationDay < MigrationIntervalDays) return;
-            s.LastMigrationDay = day; // also when nobody leaves: try again in 3 days
-            // Stage 30: new villages. A group used to leave only when the village was overcrowded (people > beds + 6) AND no
-            // hut could be built anywhere inside it, which practically never happens: a village of 159 never founded one.
-            // Now a grown village sends young people out to found a new one now and then (the chance grows with its size,
-            // from 36 people, more when food per head is short); the overcrowded case always does, as before.
-            bool crowded = pop > s.Beds + 6 && !FindBuildingSpot(rt, BuildingType.Hut).HasValue;
+            // Stage 74 (report 165420): when a settlement reaches its era population cap (30/60/100/200), young pioneers promptly migrate to found new cities!
+            int eraCap = TechTree.PopulationCap(s);
+            bool atEraCap = pop >= eraCap - 2;
+            int minInterval = atEraCap ? 1 : MigrationIntervalDays;
+            if (day - s.LastMigrationDay < minInterval) return;
+            s.LastMigrationDay = day;
+            bool crowded = atEraCap || (pop > s.Beds + 6 && !FindBuildingSpot(rt, BuildingType.Hut).HasValue);
             if (!crowded)
             {
-                if (pop < ColonyPopulation30 || day - s.FoundedDay < 10) return;
-                float chance = Mathf.Clamp((pop - ColonyPopulation30 + 8) / 110f, 0.08f, 0.45f) + (rt.Stock.Food / pop < 2f ? 0.15f : 0f);
+                if (pop < ColonyPopulation30 || day - s.FoundedDay < 8) return;
+                float emptyPlanetBonus = _runtimes.Count < 4 ? 0.28f : 0f;
+                float chance = Mathf.Clamp((pop - ColonyPopulation30 + 8) / 80f, 0.14f, 0.55f) + emptyPlanetBonus + (rt.Stock.Food / pop < 2f ? 0.15f : 0f);
                 if (_rng.NextDouble() > chance) return;
             }
             var sp = SpeciesRegistry.Get(s.SpeciesId);
             _migrants.Clear();
             if (!PickMigrants(rt, sp, _migrants)) { _migrants.Clear(); return; }
-            if (!FindMigrationSite(s, sp, out Vector3 site)) { _migrants.Clear(); return; }
+            if (!FindMigrationSite(s, sp, out Vector3 site))
+            {
+                // Stage 74: if no free land for a new colony, relocate excess people to the least-populated friendly settlement that still has cap room!
+                if (atEraCap)
+                {
+                    SettlementRuntime destRt = null;
+                    int bestRoom = 0;
+                    for (int ri = 0; ri < _runtimes.Count; ri++)
+                    {
+                        var o = _runtimes[ri];
+                        if (o == null || o == rt || o.Population == 0 || o.Data.Erased) continue;
+                        if (AtWarWithId(s, o.Data.Id) || AtWarWithId(o.Data, s.Id)) continue;
+                        int room = TechTree.PopulationCap(o.Data) - o.Population;
+                        if (room >= 2 && room > bestRoom) { bestRoom = room; destRt = o; }
+                    }
+                    if (destRt != null)
+                    {
+                        int moved = 0;
+                        int maxMove = Mathf.Min(_migrants.Count, bestRoom);
+                        for (int i = 0; i < maxMove; i++)
+                        {
+                            MoveVillagerTo(_migrants[i], rt, destRt);
+                            moved++;
+                        }
+                        AssignHomes(destRt);
+                        if (moved > 0)
+                            Notifications.Post("«" + s.Name + "»: через перенаселення " + moved + " переселенців переїхали до «" + destRt.Data.Name + "»!", destRt.Camp);
+                    }
+                }
+                _migrants.Clear();
+                return;
+            }
 
             var colony = CreateSettlement(site, null, sp);
             var ns = colony.Data;
@@ -804,12 +834,17 @@ namespace VillageLife.Settlements
                 }
             }
             if (man != null) { result.Add(man); result.Add(woman); }
-            // 3) single young adults join (or form the whole group when there is no couple)
+            // 3) single adults join (or form the whole group when there is no couple — Stage 74: allow any healthy adult when overcrowded!)
+            int eraCap = TechTree.PopulationCap(rt.Data);
+            bool overCap = rt.Population >= eraCap - 2;
+            if (overCap) target = Mathf.Clamp(Mathf.Max(target, rt.Population - eraCap + 4), 4, 10);
             int offset = residents.Count > 0 ? _rng.Next(residents.Count) : 0;
             for (int i = 0; i < residents.Count && result.Count < target; i++)
             {
                 var v = residents[(i + offset) % residents.Count];
-                if (result.Contains(v) || v.IsMarried || !IsYoungAdult(v, sp) || HasYoungChildren(v, rt, sp)) continue;
+                if (result.Contains(v) || !v.Alive || v.IsCaptive || v.Carried || v.Possessed || v.CampaignId != 0 || v.Undertaker || rt.Data.LeaderId == v.Id) continue;
+                if (!overCap && (v.IsMarried || !IsYoungAdult(v, sp) || HasYoungChildren(v, rt, sp))) continue;
+                if (overCap && (v.AgeYears < sp.AdultAge || HasYoungChildren(v, rt, sp))) continue;
                 result.Add(v);
             }
             if (result.Count < 2) return false;
@@ -818,8 +853,7 @@ namespace VillageLife.Settlements
         }
 
         /// <summary>
-        /// Good land 80-160 units away. CanFoundAt's spacing (6 settlement radii) would forbid any spot that close
-        /// to the mother village, so migration uses a relaxed spacing of max(80, 3 radii) from every settlement.
+        /// Good land 80-160 units away, with global planet fallback so island cities can always found new colonies!
         /// </summary>
         bool FindMigrationSite(SettlementData from, SpeciesDefinition sp, out Vector3 site)
         {
@@ -839,7 +873,26 @@ namespace VillageLife.Settlements
                 float score = report.Score + (report.Water > 0f ? 15f : 0f);
                 if (score > bestScore) { bestScore = score; site = d; }
             }
-            return bestScore >= 25f;
+            if (bestScore >= 25f) return true;
+
+            // Stage 74: global planet fallback (48 samples anywhere on land, relaxed 55u spacing) so overcrowded island towns ALWAYS find a colony site!
+            for (int i = 0; i < 48; i++)
+            {
+                float u = (float)_rng.NextDouble() * 2f - 1f;
+                float theta = (float)_rng.NextDouble() * Mathf.PI * 2f;
+                float s = Mathf.Sqrt(Mathf.Max(0f, 1f - u * u));
+                Vector3 d = new Vector3(s * Mathf.Cos(theta), u, s * Mathf.Sin(theta));
+                if (data.IsWater(d)) continue;
+                bool farEnough = true;
+                for (int r = 0; r < _runtimes.Count; r++)
+                    if (SphericalMath.ArcDistance(d, _runtimes[r].Data.Center, data.Radius) < 55f) { farEnough = false; break; }
+                if (!farEnough) continue;
+                var report = SiteEvaluator.Evaluate(data, d, sp, year);
+                if (!report.Valid) continue;
+                float score = report.Score + (report.Water > 0f ? 15f : 0f);
+                if (score > bestScore) { bestScore = score; site = d; }
+            }
+            return bestScore >= 10f;
         }
 
         bool CanSettleMigrants(Vector3 dir)

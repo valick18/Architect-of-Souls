@@ -24,7 +24,11 @@ namespace VillageLife.Buildings
         // Stage 68: year-round glass greenhouse (grows food even in Winter!)
         Greenhouse,
         // Stage 69: metal mines (copper, iron, gold/silver) and coin mint
-        CopperMine, IronMine, GoldSilverMine, Mint }
+        CopperMine, IronMine, GoldSilverMine, Mint,
+        // Stage 70: Hospital (4 upgrade tiers + Doctor) and Library (2 tiers: classic & modern)
+        Hospital, Library,
+        // Stage 74 (report 223323, 004544, 142301, 145848): Spaceport, OilRig, Refinery, BatteryFactory, Helipad (LandingPad) & Flying Car Pad (CarPad)
+        Spaceport, OilRig, Refinery, BatteryFactory, LandingPad, CarPad }
 
     /// <summary>Static building rules (cost, work, beds, upgrades). Hut -> wooden house -> stone house (masonry).</summary>
     public static class BuildingCatalog
@@ -51,7 +55,21 @@ namespace VillageLife.Buildings
                 case BuildingType.Tavern: return "Корчма";
                 case BuildingType.Watermill: return "Водяний млин";
                 case BuildingType.Winery: return "Виноробня";
-                case BuildingType.School: return "Школа";   // Fix pack 6B
+                case BuildingType.School:
+                    return level >= 3 ? "Університет" : level == 2 ? "Академія" : "Школа";   // Fix pack 6B + Stage 70
+                case BuildingType.Hospital:
+                    return level >= 4 ? "Сучасний медцентр"
+                         : level == 3 ? "Міська лікарня"
+                         : level == 2 ? "Лазарет"
+                         : "Хатина лікаря";
+                case BuildingType.Library:
+                    return level >= 2 ? "Сучасна бібліотека" : "Бібліотека";
+                case BuildingType.Spaceport: return "Космодром";
+                case BuildingType.OilRig: return "Нафтова вишка";
+                case BuildingType.Refinery: return "Нафтопереробний завод";
+                case BuildingType.BatteryFactory: return "Завод акумуляторів";
+                case BuildingType.LandingPad: return "Вертолітний майданчик";
+                case BuildingType.CarPad: return "Парковка літаючих авто";
                 case BuildingType.Garden: return "Сад";   // Stage 27
                 case BuildingType.Windmill: return "Вітряк";
                 case BuildingType.Bakery: return "Пекарня";
@@ -144,6 +162,12 @@ namespace VillageLife.Buildings
                 case BuildingType.IronMine: return 22f;
                 case BuildingType.GoldSilverMine: return 26f;
                 case BuildingType.Mint: return 28f;
+                case BuildingType.OilRig: return 24f;
+                case BuildingType.Refinery: return 30f;
+                case BuildingType.BatteryFactory: return 26f;
+                case BuildingType.LandingPad: return 16f;
+                case BuildingType.CarPad: return 16f;
+                case BuildingType.Spaceport: return 45f;
             }
             if (level >= 5) return 36f + (level - 4) * 5f;
             return level >= 4 ? 36f : level >= 3 ? 28f : level >= 2 ? 22f : 10f;
@@ -190,6 +214,14 @@ namespace VillageLife.Buildings
                 case BuildingType.IronMine: return 280f;
                 case BuildingType.GoldSilverMine: return 320f;
                 case BuildingType.Mint: return 340f;
+                case BuildingType.Hospital: return 280f + (level - 1) * 80f;
+                case BuildingType.Library: return 260f + (level - 1) * 90f;
+                case BuildingType.OilRig: return 260f;
+                case BuildingType.Refinery: return 320f;
+                case BuildingType.BatteryFactory: return 280f;
+                case BuildingType.LandingPad: return 180f;
+                case BuildingType.CarPad: return 180f;
+                case BuildingType.Spaceport: return 420f;
             }
             if (level >= 5) return 480f + (level - 4) * 45f;
             return level >= 4 ? 480f : level >= 3 ? 380f : level >= 2 ? 300f : 160f;
@@ -222,6 +254,21 @@ namespace VillageLife.Buildings
                 if (Technologies.TechTree.Has(s, Technologies.TechId.Brickmaking) || Technologies.TechTree.Has(s, Technologies.TechId.Masonry)) return 2;
                 return 1;
             }
+            if (t == BuildingType.Hospital)
+            {
+                if (Technologies.TechTree.Has(s, Technologies.TechId.Modernism)) return 4;
+                if (Technologies.TechTree.Has(s, Technologies.TechId.Chemistry)) return 3;
+                if (Technologies.TechTree.Has(s, Technologies.TechId.Masonry) || Technologies.TechTree.Has(s, Technologies.TechId.Brickmaking)) return 2;
+                return 1;
+            }
+            if (t == BuildingType.Library)
+                return Technologies.TechTree.Has(s, Technologies.TechId.Modernism) ? 2 : 1;
+            if (t == BuildingType.School)
+            {
+                if (Technologies.TechTree.Has(s, Technologies.TechId.Philosophy)) return 3;
+                if (Technologies.TechTree.Has(s, Technologies.TechId.Mathematics)) return 2;
+                return 1;
+            }
             if (t != BuildingType.Hut) return 1;
             if (Technologies.TechTree.Has(s, Technologies.TechId.Skyscrapers)) return 21;
             if (Technologies.TechTree.Has(s, Technologies.TechId.Modernism)) return 18;
@@ -234,7 +281,11 @@ namespace VillageLife.Buildings
         }
 
         /// <summary>Absolute model limit (used by StartUpgrade; callers gate by technology).</summary>
-        public static int HardMaxLevel(BuildingType t) => t == BuildingType.Hut ? 21 : t == BuildingType.Workshop ? 4 : 1;
+        public static int HardMaxLevel(BuildingType t) =>
+            t == BuildingType.Hut ? 21
+          : (t == BuildingType.Workshop || t == BuildingType.Hospital) ? 4
+          : t == BuildingType.School ? 3
+          : t == BuildingType.Library ? 2 : 1;
 
         /// <summary>True when the settlement knows a technology that unlocks this building type.</summary>
         public static bool Unlocked(BuildingType t, Settlements.SettlementData s)
@@ -274,6 +325,14 @@ namespace VillageLife.Buildings
                 case BuildingType.IronMine: return Technologies.TechTree.Has(s, Technologies.TechId.IronMining);
                 case BuildingType.GoldSilverMine: return Technologies.TechTree.Has(s, Technologies.TechId.PreciousMining);
                 case BuildingType.Mint: return false;
+                case BuildingType.Hospital: return Technologies.TechTree.Has(s, Technologies.TechId.Medicine);
+                case BuildingType.Library: return Technologies.TechTree.Has(s, Technologies.TechId.Writing) && (Technologies.TechTree.Has(s, Technologies.TechId.Philosophy) || Technologies.TechTree.Has(s, Technologies.TechId.Mathematics));
+                case BuildingType.Spaceport: return Technologies.TechTree.Has(s, Technologies.TechId.Rocketry);
+                case BuildingType.OilRig: return Technologies.TechTree.Has(s, Technologies.TechId.Industrialization);
+                case BuildingType.Refinery: return Technologies.TechTree.Has(s, Technologies.TechId.Chemistry) && Technologies.TechTree.Has(s, Technologies.TechId.Industrialization);
+                case BuildingType.BatteryFactory: return Technologies.TechTree.Has(s, Technologies.TechId.Batteries);
+                case BuildingType.LandingPad: return Technologies.TechTree.Has(s, Technologies.TechId.Helicopters);
+                case BuildingType.CarPad: return Technologies.TechTree.Has(s, Technologies.TechId.FlyingCars);
             }
             return true; // hut, storehouse, farm, well: the god may always order them (old behaviour)
         }
@@ -315,6 +374,14 @@ namespace VillageLife.Buildings
                 case BuildingType.IronMine: return "«Видобуток заліза»";
                 case BuildingType.GoldSilverMine: return "«Видобуток золота і срібла»";
                 case BuildingType.Mint: return "«Валюта»";
+                case BuildingType.Hospital: return "«Цілительство»";
+                case BuildingType.Library: return "«Писемність» і «Математика» або «Філософія»";
+                case BuildingType.Spaceport: return "«Ракетобудівництво» (Космічна епоха)";
+                case BuildingType.OilRig: return "«Індустріалізація»";
+                case BuildingType.Refinery: return "«Хімія» та «Індустріалізація»";
+                case BuildingType.BatteryFactory: return "«Акумулятори»";
+                case BuildingType.LandingPad: return "«Вертольоти»";
+                case BuildingType.CarPad: return "«Літаючі машини»";
             }
             return "";
         }
@@ -353,6 +420,12 @@ namespace VillageLife.Buildings
                 case BuildingType.Glassworks: return 3.2f;
                 case BuildingType.SteelMill: return 3.5f;
                 case BuildingType.ConcretePlant: return 3.6f;
+                case BuildingType.Spaceport: return 5.2f;
+                case BuildingType.OilRig: return 3.2f;
+                case BuildingType.Refinery: return 3.8f;
+                case BuildingType.BatteryFactory: return 3.5f;
+                case BuildingType.LandingPad: return 3.6f;
+                case BuildingType.CarPad: return 3.6f;
                 case BuildingType.WoodYard: return 2.8f;
                 case BuildingType.MaterialYard: return 3.6f;
                 case BuildingType.Shipyard: return 3.8f;

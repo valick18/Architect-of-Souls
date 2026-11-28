@@ -167,12 +167,26 @@ namespace VillageLife.Settlements
                 AddContact(into, o, i < from.ContactRelations.Count ? from.ContactRelations[i] : 0f, false);
             }
             CleanDiplomacy6B(from);
-            // 6. the empty shell: no "died out" message, no resettling (no homes left), erased by DailyAbandoned after ~8 days
+            // Stage 71 (report 151412): immediately erase the absorbed shell so it NEVER shows up as "Abandoned" — it is now 100% part of `into`!
             from.AbsorbedBy = into.Id;
             from.ExtinctReported = true;
             from.LeaderId = -1;
             from.TributeTo = -1;
             from.AbandonedDay = _clock.State.Day;
+            from.Erased = true;
+            if (_roots.TryGetValue(from.Id, out var oldRoot) && oldRoot != null)
+            {
+                Destroy(oldRoot);
+                _roots.Remove(from.Id);
+            }
+            if (_deckViews.TryGetValue(from.Id, out var oldDeck) && oldDeck != null)
+            {
+                Destroy(oldDeck);
+                _deckViews.Remove(from.Id);
+            }
+            Walkways.RemoveOwner(from.Id);
+            BuildWalkways(into);
+            _roadsDirty = true;
             _allySince6B.Remove(PairKey6B(into.Id, from.Id));
         }
 

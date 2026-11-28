@@ -192,6 +192,30 @@ namespace VillageLife.Settlements
                         if (home.Type == BuildingType.Hut && home.Usable && home.Residents.Count == 0) { target = home; break; }
                 if (target != null) MoveHome(rt, v, target.Id);
             }
+            // 5. Stage 70: never leave villagers sleeping on the ground when any usable house/apartment/tower has free beds!
+            foreach (var v in rt.Residents)
+            {
+                if (v == null || !v.Alive || v.IsCaptive) continue;
+                var cur = rt.GetBuilding(v.HomeBuildingId);
+                if (cur != null && cur.Usable && !cur.Burned) continue;
+                v.HomeBuildingId = -1;
+                BuildingData bestHome = null;
+                int bestOcc = int.MaxValue;
+                foreach (var home in s.Buildings)
+                {
+                    if (home == null || home.Type != BuildingType.Hut || !home.Usable || home.Burned) continue;
+                    int cap = HomeCap68(home);
+                    if (home.Residents.Count >= cap) continue;
+                    // Prefer spouse's home if it has room
+                    if (v.SpouseId >= 0)
+                    {
+                        var sp = rt.GetVillager(v.SpouseId);
+                        if (sp != null && sp.HomeBuildingId == home.Id) { bestHome = home; break; }
+                    }
+                    if (home.Residents.Count < bestOcc) { bestOcc = home.Residents.Count; bestHome = home; }
+                }
+                if (bestHome != null) MoveHome(rt, v, bestHome.Id);
+            }
         }
 
         /// <summary>Stage 40: a living parent of the child lives in this home.</summary>
@@ -242,8 +266,14 @@ namespace VillageLife.Settlements
             var spot = FindBuildingSpot(rt, BuildingType.Hut);
             if (!spot.HasValue && WidenLevelGround28(rt)) spot = FindBuildingSpot(rt, BuildingType.Hut);   // Stage 28: more level ground for the family
             if (!spot.HasValue) return;
-            var hut = PlaceBuilding(rt, BuildingType.Hut, spot.Value, false);
-            hut.OwnerFamilyId = best.Id;
+            // Stage 71 (report 143907): in visible settlements, the family head walks to the spot to stake out their house!
+            if (rt.Data.Detail == SimulationDetail.Full && _clock != null)
+            {
+                if (TryQueueSiteByVillager71(rt, BuildingType.Hut, spot.Value, best.Id, best.Id))
+                    return;
+            }
+            var hut = PlaceBuildingImmediate71(rt, BuildingType.Hut, spot.Value, false);
+            if (hut != null) hut.OwnerFamilyId = best.Id;
             var wife = rt.GetVillager(best.SpouseId);
             string who = wife != null ? best.FirstName + " і " + wife.FirstName : best.FirstName;
             int parents = 0;

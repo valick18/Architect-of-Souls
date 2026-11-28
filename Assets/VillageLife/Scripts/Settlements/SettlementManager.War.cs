@@ -570,12 +570,27 @@ namespace VillageLife.Settlements
             int days = wr != null ? day - wr.StartDay : 0;
             bool helperWar = wr != null && (wr.HelpingId >= 0 || (WarWith(b, a.Id) != null && WarWith(b, a.Id).HelpingId >= 0));
 
+            // Stage 71 (report 152214): if either warring settlement has NO eligible warriors left, war ends decisively:
+            // EITHER full annexation & change of power OR razing/burning the defeated settlement!
+            int warA = CountEligibleWarriors71(ra), warB = CountEligibleWarriors71(rb);
+            if (!helperWar && (warA == 0 || warB == 0) && (warA > 0 || warB > 0))
+            {
+                var win = warA > 0 ? a : b;
+                var lose = win == a ? b : a;
+                bool raze = LeaderTrait(win, TraitAggression) > 0.62f && _rng.NextDouble() < 0.45;
+                if (raze) RazeSettlement71(win, lose);
+                else Annex(win, lose);
+                return;
+            }
+
             // conquest: a broken village is absorbed by a much stronger enemy
             // Stage 26: also a larger village, worn out by the war, falls to an enemy at least twice its size
             bool broken = weak.Population <= 3 || (weak.WarWeariness > 70f && strong.Population >= weak.Population * 2 && ratio > 3f);
             if (!helperWar && broken && strong.Population >= 6 && ratio > 2.5f)
             {
-                Annex(strong, weak);
+                bool raze = LeaderTrait(strong, TraitAggression) > 0.68f && _rng.NextDouble() < 0.35;
+                if (raze) RazeSettlement71(strong, weak);
+                else Annex(strong, weak);
                 return;
             }
             // surrender: the weak side pays tribute
@@ -593,6 +608,28 @@ namespace VillageLife.Settlements
             bool diplomats = (TechTree.CanAlly(a) || TechTree.CanAlly(b)) && _rng.NextDouble() < 0.15;
             if (tired || stalemate || diplomats || (peaceful > 0.7f && days > 3 && _rng.NextDouble() < 0.3))
                 MakePeace(a, b, "жоден не переміг, люди втомилися від війни");
+        }
+
+        /// <summary>Stage 71 (report 152214): decisive war ending #2 — burning and razing the defeated settlement to ashes!</summary>
+        void RazeSettlement71(SettlementData winner, SettlementData loser)
+        {
+            var lrt = GetRuntime(loser.Id);
+            if (lrt == null) return;
+            EndWarPair(winner, loser);
+            foreach (var b in loser.Buildings)
+            {
+                if (b == null) continue;
+                b.Burned = true;
+            }
+            var victims = new List<VillagerData>(lrt.Residents);
+            foreach (var v in victims)
+            {
+                if (v != null && v.Alive)
+                    _brain.Kill(v, lrt, "пожежі при спаленні поселення у війні");
+            }
+            loser.ExtinctReported = true;
+            loser.AbandonedDay = _clock != null ? _clock.State.Day : 0;
+            Notifications.Post("ЗНИЩЕННЯ У ВІЙНІ: «" + winner.Name + "» вщент спалило переможене поселення «" + loser.Name + "»!", loser.Center);
         }
 
         void Annex(SettlementData winner, SettlementData loser)

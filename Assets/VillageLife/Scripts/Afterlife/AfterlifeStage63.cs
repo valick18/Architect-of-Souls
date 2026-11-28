@@ -58,8 +58,8 @@ namespace VillageLife.Afterlife
 
         float SampleTerrainSurfaceY(bool heaven, float x, float z)
         {
-            // Bridge deck top is strictly at y = 0.08f
-            if (z < GateZ + 1.5f && Mathf.Abs(x) <= 6.2f) return 0.08f;
+            // Bridge deck & Gate Apron top is strictly at y = 0.08f (never let souls sink into the gate threshold!)
+            if (z < GateZ + 10.5f && Mathf.Abs(x) <= 9.2f) return 0.08f;
 
             var col = heaven ? _heavenTerrainCol : _hellTerrainCol;
             if (col != null)

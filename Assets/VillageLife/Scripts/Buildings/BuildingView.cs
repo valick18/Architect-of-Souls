@@ -113,7 +113,16 @@ namespace VillageLife.Buildings
             planet.TryGetGround(data.Position, out var p, out _);
             _up = data.Position.normalized;
             Vector3 toCamp = SphericalMath.ProjectTangent(planet.ApproxSurfacePoint(camp) - p, _up, Vector3.forward);
-            _rot = Quaternion.LookRotation(toCamp, _up);
+            // Stage 74 (report 235622): Shipyard pier (+Z) & moored ship must ALWAYS face OUT INTO THE WATER, never inland toward the town square!
+            if (data.Type == BuildingType.Shipyard)
+            {
+                Vector3 toWater = FindWaterDirection74(planet, _up, toCamp);
+                _rot = Quaternion.LookRotation(toWater, _up);
+            }
+            else
+            {
+                _rot = Quaternion.LookRotation(toCamp, _up);
+            }
             data.HeadingDeg = 0f;
             float foot = BuildingCatalog.Footprint(data.Type);
             var col = gameObject.AddComponent<SphereCollider>();
@@ -149,8 +158,8 @@ namespace VillageLife.Buildings
             round = false; earth = false;
             switch (t)
             {
-                case BuildingType.Farm: hx = 3.85f; hz = 3.85f; earth = true; return;
-                case BuildingType.Pen: hx = 3.55f; hz = 3.55f; round = true; earth = true; return;
+                case BuildingType.Farm: hx = 3.60f; hz = 3.60f; earth = true; return;
+                case BuildingType.Pen: hx = 5.05f; hz = 5.05f; round = true; earth = true; return;
                 case BuildingType.Storehouse: hx = 2.3f; hz = 1.8f; return;
                 case BuildingType.Well: hx = 1.05f; hz = 1.05f; round = true; return;
                 case BuildingType.Watchtower: hx = 1.45f; hz = 1.45f; return;
@@ -164,6 +173,8 @@ namespace VillageLife.Buildings
                 case BuildingType.Watermill: hx = 2.3f; hz = 1.9f; return;   // Stage 21
                 case BuildingType.Winery: hx = 2.4f; hz = 1.9f; return;
                 case BuildingType.School: hx = 2.45f; hz = 1.95f; return;   // Fix pack 6B
+                case BuildingType.Hospital: hx = 2.65f; hz = 2.15f; return;   // Stage 70
+                case BuildingType.Library: hx = 2.60f; hz = 2.05f; return;    // Stage 70
                 case BuildingType.Garden: hx = 2.85f; hz = 2.25f; return;   // Stage 27
                 case BuildingType.Bakery: hx = 2.45f; hz = 1.95f; return;
                 case BuildingType.Dairy: hx = 2.3f; hz = 1.85f; return;
@@ -176,6 +187,12 @@ namespace VillageLife.Buildings
                 case BuildingType.Brickworks: hx = 2.5f; hz = 2.1f; return;
                 case BuildingType.SandQuarry: hx = 2.4f; hz = 2.1f; earth = true; return;
                 case BuildingType.Glassworks: hx = 2.5f; hz = 2.1f; return;
+                case BuildingType.Spaceport: hx = 4.2f; hz = 4.2f; return;
+                case BuildingType.OilRig: hx = 2.8f; hz = 2.5f; return;
+                case BuildingType.Refinery: hx = 3.4f; hz = 2.9f; return;
+                case BuildingType.BatteryFactory: hx = 3.0f; hz = 2.6f; return;
+                case BuildingType.LandingPad:
+                case BuildingType.CarPad: hx = 3.2f; hz = 3.2f; return;
                 case BuildingType.SteelMill: hx = 2.7f; hz = 2.2f; return;
                 case BuildingType.ConcretePlant: hx = 2.7f; hz = 2.25f; return;
                 case BuildingType.WoodYard: hx = 2.35f; hz = 1.95f; earth = true; return;
@@ -277,11 +294,82 @@ namespace VillageLife.Buildings
                 _minH = keepMin;
                 _maxH = keepMax;
             }
-            transform.SetPositionAndRotation(center + _up * (_maxH + TopOffset), _rot);
+            float placeH = _maxH + TopOffset;
+            // Stage 74 (report 235622): keep Shipyard dock & pier anchored right at the waterline so pilings stand in the ocean and ships float on water!
+            if (Data.Type == BuildingType.Shipyard)
+            {
+                float sea = _planet.Data.Radius;
+                placeH = Mathf.Clamp(placeH, sea + 0.06f, sea + 0.45f);
+            }
+            transform.SetPositionAndRotation(center + _up * placeH, _rot);
             RebuildFoundation(level);
             if (_site != null) Destroy(_site);
             _site = AssetLibrary.BuildSite(foot, Depth).Spawn("Site", transform);
             _site.SetActive(Data.UnderConstruction);
+        }
+
+        static Vector3 FindWaterDirection74(Planet planet, Vector3 up, Vector3 fallback)
+        {
+            if (planet == null || planet.Data == null) return fallback;
+            var pd = planet.Data;
+            float R = pd.Radius;
+            Vector3 t1 = SphericalMath.ProjectTangent(fallback, up, Vector3.forward);
+            Vector3 t2 = Vector3.Cross(up, t1).normalized;
+            Vector3 waterSum = Vector3.zero;
+            int hits = 0;
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * Mathf.PI * 2f / 16f;
+                Vector3 tan = (t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a)).normalized;
+                for (float dist = 3.5f; dist <= 12f; dist += 2.5f)
+                {
+                    Vector3 d = SphericalMath.Rotate(up, tan, dist / R);
+                    if (pd.IsWater(d)) { waterSum += tan * (14f - dist); hits++; break; }
+                }
+            }
+            if (hits > 0 && waterSum.sqrMagnitude > 1e-4f)
+                return SphericalMath.ProjectTangent(waterSum, up, fallback);
+            return -fallback;
+        }
+
+        bool IsBlenderBuilding74(int level)
+        {
+            if (Data == null) return false;
+            switch (Data.Type)
+            {
+                case BuildingType.Spaceport:
+                case BuildingType.OilRig:
+                case BuildingType.Refinery:
+                case BuildingType.BatteryFactory:
+                case BuildingType.LandingPad:
+                case BuildingType.CarPad:
+                case BuildingType.Shipyard:
+                case BuildingType.CopperMine:
+                case BuildingType.IronMine:
+                case BuildingType.GoldSilverMine:
+                case BuildingType.Glassworks:
+                    return true;
+                case BuildingType.Castle:
+                    return IsModernSettlement74();
+                case BuildingType.School:
+                    return level >= 2;
+                case BuildingType.Workshop:
+                    return level >= 4;
+                case BuildingType.Hospital:
+                    return level >= 4;
+                case BuildingType.Library:
+                    return level <= 1;
+                default:
+                    return false;
+            }
+        }
+
+        bool IsModernSettlement74()
+        {
+            if (Data == null) return false;
+            var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
+            var st = sm != null ? sm.GetSettlement(Data.SettlementId) : null;
+            return st != null && VillageLife.Technologies.TechTree.Has(st, VillageLife.Technologies.TechId.Modernism);
         }
 
         /// <summary>Distance from the foundation top down to the lowest ground sample plus the safety margin.</summary>
@@ -291,15 +379,17 @@ namespace VillageLife.Buildings
         {
             FoundationOf(Data.Type, level, out float hx, out float hz, out bool round, out bool earth);
             if (_plinth != null) Destroy(_plinth);
-            _plinth = AssetLibrary.Plinth(hx, hz, Depth, round, earth).Spawn("Foundation", transform);
-            if (!earth) Steps32(hz);   // Stage 32: steps up to a door above the ground
+            _plinth = null;
+            // Stage 70 + 74: skip square plinth for Farms and water Shipyards (driven pilings); keep compact stone plinth for Mines so they NEVER float on slopes (report 141638)!
+            bool skipPlinth = Data.Type == BuildingType.Farm || Data.Type == BuildingType.Shipyard;
+            if (!skipPlinth)
+            {
+                _plinth = AssetLibrary.Plinth(hx, hz, Depth, round, earth).Spawn("Foundation", transform);
+                if (!earth) Steps32(hz);   // Stage 32: steps up to a door above the ground
+            }
             if (_yard30 != null) Destroy(_yard30);
             _yard30 = null;
-            // Stage 40 (report «земля біля будинків не повністю відображається і не скрізь типу газона»): the green yard was
-            // drawn only on a slope (an earth bank) and its top lay 0.05 under the foundation, i.e. at the height of the
-            // ground: on flat ground it was not there at all and elsewhere it flickered with the terrain. Every home now
-            // has its lawn, its top just above the highest ground of the house; on a slope the bank under it as before.
-            if (YardOf30(level, out float yx, out float yz, out bool yRound))
+            if (Data.Type != BuildingType.Farm && YardOf30(level, out float yx, out float yz, out bool yRound))
             {
                 float bank = Mathf.Max(0f, _maxH - _yardMinH);
                 _yard30 = AssetLibrary.Plinth(yx, yz, bank + TopOffset + BottomExtra, yRound, true).Spawn(bank > 0.12f ? "YardBank30" : "YardLawn40", transform);
@@ -338,7 +428,7 @@ namespace VillageLife.Buildings
             switch (Data.Type)
             {
                 case BuildingType.Storehouse: return AssetLibrary.Storehouse();
-                case BuildingType.Farm: return Data.Crop >= 0 ? AssetLibrary.FarmPlot(Data.Crop == (int)CropKind.Rice) : AssetLibrary.Farm();   // Stage 18
+                case BuildingType.Farm: return (Data.UnderConstruction || Data.Crop >= 0) ? AssetLibrary.FarmPlot(Data.Crop == (int)CropKind.Rice && !Data.UnderConstruction) : AssetLibrary.Farm();   // Stage 18 + 74 (report 004808): clean plowed dirt during construction, no premature crops/pumpkins!
                 case BuildingType.Well: return AssetLibrary.Well();
                 case BuildingType.Pen: return AssetLibrary.Pen();
                 case BuildingType.Watchtower: return AssetLibrary.Watchtower();
@@ -352,12 +442,21 @@ namespace VillageLife.Buildings
                     return hasMasonry ? AssetLibrary.Shrine() : AssetLibrary.ShrineWooden51();
                 }
                 case BuildingType.Smithy: return AssetLibrary.Smithy();
-                case BuildingType.Tavern: return AssetLibrary.Tavern();
+                case BuildingType.Tavern:
+                {
+                    // Stage 73 (report 175819): primitive rustic thatched alehouse for early/undeveloped villages; full 2-storey log tavern once Masonry is unlocked or Lv2+
+                    var sm73 = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
+                    var st73 = sm73 != null && Data != null ? sm73.GetSettlement(Data.SettlementId) : null;
+                    bool developed = level >= 2 || (st73 != null && (VillageLife.Technologies.TechTree.Has(st73, VillageLife.Technologies.TechId.Masonry) || st73.Techs.Count >= 10));
+                    return developed ? AssetLibrary.Tavern() : AssetLibrary.TavernPrimitive73();
+                }
                 case BuildingType.Barn: return AssetLibrary.Barn();
                 case BuildingType.Windmill: return AssetLibrary.Windmill();   // Stage 18
                 case BuildingType.Watermill: return AssetLibrary.Watermill();   // Stage 21
                 case BuildingType.Winery: return AssetLibrary.Winery();
-                case BuildingType.School: return AssetLibrary.School();   // Fix pack 6B
+                case BuildingType.School: return Data.Level >= 3 ? AssetLibrary.SchoolLevel70(3) : Data.Level == 2 ? AssetLibrary.SchoolLevel70(2) : AssetLibrary.School();   // Fix pack 6B + Stage 70 upgrades
+                case BuildingType.Hospital: return AssetLibrary.HospitalLevel70(Data.Level);   // Stage 70: 4 tiers
+                case BuildingType.Library: return AssetLibrary.LibraryLevel70(Data.Level);     // Stage 70: 2 tiers
                 case BuildingType.Garden: return AssetLibrary.Garden();   // Stage 27
                 case BuildingType.Bakery: return AssetLibrary.Bakery();
                 case BuildingType.Dairy: return AssetLibrary.Dairy();
@@ -420,10 +519,67 @@ namespace VillageLife.Buildings
                 bool first = _shownLevel < 0;
                 _shownLevel = level;
                 if (_model != null) Destroy(_model);
+                // Stage 72 + 74: Blender 5.3 high-detail FBX models with seamless procedural fallback!
+            if (Data.Type == BuildingType.Spaceport)
+                _model = BlenderModelLoader72.TrySpawn("Models/Spaceport74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.OilRig)
+                _model = BlenderModelLoader72.TrySpawn("Models/OilRig74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.Refinery)
+                _model = BlenderModelLoader72.TrySpawn("Models/Refinery74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.BatteryFactory)
+                _model = BlenderModelLoader72.TrySpawn("Models/BatteryFactory74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.LandingPad)
+                _model = BlenderModelLoader72.TrySpawn("Models/LandingPad74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.CarPad)
+                _model = BlenderModelLoader72.TrySpawn("Models/CarPad74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.Castle && IsModernSettlement74())
+                _model = BlenderModelLoader72.TrySpawn("Models/Parliament74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.Hospital && level >= 4)
+                _model = BlenderModelLoader72.TrySpawn("Models/ModernHospital74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.CopperMine)
+                _model = BlenderModelLoader72.TrySpawn("Models/MineCopper74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.IronMine)
+                _model = BlenderModelLoader72.TrySpawn("Models/MineIron74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.GoldSilverMine)
+                _model = BlenderModelLoader72.TrySpawn("Models/MineGold74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.Shipyard)
+                _model = BlenderModelLoader72.TrySpawn("Models/ShipyardDock74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.Glassworks)
+                _model = BlenderModelLoader72.TrySpawn("Models/Glassworks74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.School && level >= 2)
+            {
+                _model = BlenderModelLoader72.TrySpawn("Models/Academy74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+                // Stage 74 (report 010930): orient Academy portico & front entrance door (+Z) straight toward the front steps!
+                if (_model != null) _model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            }
+            else if (Data.Type == BuildingType.Workshop && level >= 4)
+                _model = BlenderModelLoader72.TrySpawn("Models/ModernWorkshop74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.Library && level <= 1)
+                _model = BlenderModelLoader72.TrySpawn("Models/LibraryClassic", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else
                 _model = ModelFor(level).Spawn("Model", transform);
+                // Stage 74 (report 164920): add nautical harbor details (lantern post, bollards, crates, flagpole) to Shipyard pier
+                if (Data.Type == BuildingType.Shipyard && _model != null && _model.transform.Find("HarborDecor74") == null)
+                    AttachShipyardDecor74(_model.transform);
                 ResetConstruction();
                 AttachFoodViews();
                 if (!first) RebuildFoundation(Mathf.Max(1, level)); // hut -> house changes the foundation shape
+            }
+            // Stage 74 (report 164920): ALWAYS update moored ship visibility on every Refresh() tick (not just on level change!) so it disappears the moment the ship sails!
+            if (Data.Type == BuildingType.Shipyard && !Data.UnderConstruction && _model != null)
+            {
+                var dockedTr = _model.transform.Find("MooredShip74");
+                var sm74 = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
+                bool atSea = sm74 != null && sm74.HasShipAtSea74(Data.SettlementId);
+                if (dockedTr == null && !atSea)
+                {
+                    var docked = BlenderModelLoader72.TrySpawn("Models/ShipDetailed74", "MooredShip74", _model.transform, 0.85f);
+                    if (docked != null) { docked.transform.localPosition = new Vector3(2.45f, -0.18f, 4.15f); docked.transform.localRotation = Quaternion.Euler(0f, 12f, 0f); }
+                }
+                else if (dockedTr != null && dockedTr.gameObject.activeSelf == atSea)
+                {
+                    dockedTr.gameObject.SetActive(!atSea);
+                }
             }
             // Stage 18: a field that got (or changed) its crop gets the plot without the old wheat
             if (Data.Type == BuildingType.Farm && (Data.Crop >= 0) != _plotShown && !Data.UnderConstruction) { _shownLevel = -3; return; }
@@ -435,6 +591,7 @@ namespace VillageLife.Buildings
             if (building && Data.Level >= 1) k = Mathf.Lerp(0.5f, 1f, Data.Progress01); // upgrading on top of the old house
             Vector3 target = new Vector3(1f, k, 1f);
             _model.transform.localScale = Vector3.Lerp(_model.transform.localScale, target, 0.5f);
+            UpdateWindowLights73();
         }
 
         // ---------------------------------------------------------------- Stage 17: piece by piece
@@ -443,6 +600,9 @@ namespace VillageLife.Buildings
         bool ShowConstruction()
         {
             if (_model == null) return false;
+            // Stage 74 (reports 233539, 234435, 235622-235712): Blender FBX buildings rise cleanly with scale instead of swapping to procedural meshes!
+            if (IsBlenderBuilding74(Mathf.Max(1, _shownLevel)))
+                return false;
             var asset = ModelFor(Mathf.Max(1, _shownLevel));
             if (_cm == null) _cm = ConstructionMesh.For(asset);
             var mf = _model.GetComponent<MeshFilter>();
@@ -563,7 +723,7 @@ namespace VillageLife.Buildings
         {
             if (_partial == null && _scaffold == null && _placing == null) return;
             ResetConstruction();
-            if (_model != null)
+            if (_model != null && !IsBlenderBuilding74(Mathf.Max(1, _shownLevel)))
             {
                 var mf = _model.GetComponent<MeshFilter>();
                 if (mf != null) mf.sharedMesh = ModelFor(Mathf.Max(1, _shownLevel)).Mesh;
@@ -571,10 +731,51 @@ namespace VillageLife.Buildings
             }
         }
 
+        /// <summary>Stage 74 (report 164920): nautical pier details (harbor lantern, flagpole, mooring bollards, cargo crates &amp; barrels).</summary>
+        static void AttachShipyardDecor74(Transform parent)
+        {
+            var root = new GameObject("HarborDecor74");
+            root.transform.SetParent(parent, false);
+            var woodDark = VillageLife.Core.MaterialFactory.Get(new Color(0.32f, 0.22f, 0.14f));
+            var woodCrate = VillageLife.Core.MaterialFactory.Get(new Color(0.62f, 0.45f, 0.26f));
+            var ropeMat = VillageLife.Core.MaterialFactory.Get(new Color(0.76f, 0.66f, 0.44f));
+            var ironMat = VillageLife.Core.MaterialFactory.Get(new Color(0.24f, 0.26f, 0.28f), 0.55f);
+            var flagMat = VillageLife.Core.MaterialFactory.Get(new Color(0.18f, 0.46f, 0.78f));
+            var goldTrim = VillageLife.Core.MaterialFactory.Get(new Color(0.92f, 0.76f, 0.26f));
+            var lampGlow = VillageLife.Core.MaterialFactory.NewGlow(new Color(1.0f, 0.84f, 0.42f), 2.4f, false);
+
+            // 1. Harbor lantern post at the end of the pier
+            VillageLife.Core.PrimitiveFactory.Create("LanternPost", PrimitiveType.Cylinder, root.transform, new Vector3(-1.35f, 1.35f, 3.35f), new Vector3(0.11f, 1.35f, 0.11f), woodDark);
+            VillageLife.Core.PrimitiveFactory.Create("LanternArm", PrimitiveType.Cube, root.transform, new Vector3(-1.12f, 2.55f, 3.35f), new Vector3(0.52f, 0.08f, 0.08f), ironMat);
+            VillageLife.Core.PrimitiveFactory.Create("LanternGlass", PrimitiveType.Cube, root.transform, new Vector3(-0.92f, 2.34f, 3.35f), new Vector3(0.24f, 0.30f, 0.24f), lampGlow);
+            VillageLife.Core.PrimitiveFactory.Create("LanternCap", PrimitiveType.Cube, root.transform, new Vector3(-0.92f, 2.52f, 3.35f), new Vector3(0.30f, 0.08f, 0.30f), ironMat);
+
+            // 2. Maritime flagpole with blue-and-gold pennant beside the harbor shed
+            VillageLife.Core.PrimitiveFactory.Create("FlagPole", PrimitiveType.Cylinder, root.transform, new Vector3(-2.35f, 2.25f, 0.65f), new Vector3(0.07f, 2.25f, 0.07f), woodDark);
+            VillageLife.Core.PrimitiveFactory.Create("FlagCloth", PrimitiveType.Cube, root.transform, new Vector3(-1.82f, 4.15f, 0.65f), new Vector3(1.02f, 0.48f, 0.05f), flagMat);
+            VillageLife.Core.PrimitiveFactory.Create("FlagStripe", PrimitiveType.Cube, root.transform, new Vector3(-1.82f, 4.15f, 0.65f), new Vector3(1.04f, 0.12f, 0.06f), goldTrim);
+
+            // 3. Mooring bollards & coiled ropes along both sides of the wooden pier
+            float[] bz = { 1.45f, 2.65f, 3.65f };
+            for (int i = 0; i < bz.Length; i++)
+            {
+                VillageLife.Core.PrimitiveFactory.Create("BollardR" + i, PrimitiveType.Cylinder, root.transform, new Vector3(1.38f, 0.46f, bz[i]), new Vector3(0.16f, 0.24f, 0.16f), ironMat);
+                VillageLife.Core.PrimitiveFactory.Create("RopeR" + i, PrimitiveType.Cylinder, root.transform, new Vector3(1.38f, 0.34f, bz[i]), new Vector3(0.24f, 0.06f, 0.24f), ropeMat);
+            }
+
+            // 4. Stacked cargo crates & harbor barrels near the pier entrance
+            VillageLife.Core.PrimitiveFactory.Create("CrateA", PrimitiveType.Cube, root.transform, new Vector3(-0.95f, 0.48f, 1.15f), new Vector3(0.58f, 0.56f, 0.58f), woodCrate);
+            VillageLife.Core.PrimitiveFactory.Create("CrateB", PrimitiveType.Cube, root.transform, new Vector3(-0.42f, 0.42f, 0.92f), new Vector3(0.46f, 0.44f, 0.46f), woodDark);
+            VillageLife.Core.PrimitiveFactory.Create("CrateTop", PrimitiveType.Cube, root.transform, new Vector3(-0.92f, 0.94f, 1.12f), new Vector3(0.40f, 0.38f, 0.40f), woodCrate);
+            VillageLife.Core.PrimitiveFactory.Create("BarrelA", PrimitiveType.Cylinder, root.transform, new Vector3(0.95f, 0.48f, 0.85f), new Vector3(0.36f, 0.34f, 0.36f), woodCrate);
+            VillageLife.Core.PrimitiveFactory.Create("BarrelB", PrimitiveType.Cylinder, root.transform, new Vector3(1.28f, 0.48f, 0.55f), new Vector3(0.36f, 0.34f, 0.36f), woodDark);
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
         public string Describe()
         {
             if (Data == null) return "";
-            string s = Data.Name;
+            string s = (Data.Type == BuildingType.Castle && IsModernSettlement74()) ? VillageLife.Core.Loc.T("Парламент", "Parliament") : Data.Name;
             if (Data.UnderConstruction)
             {
                 string eraMat = BuildingCatalog.EraMaterialSummary46(Data.Type, Data.TargetLevel);
@@ -692,7 +893,8 @@ namespace VillageLife.Buildings
                 }
             Vector3 wd = transform.TransformDirection(best);
             Vector3 cd = SphericalMath.Rotate(dir, wd.normalized, wd.magnitude / R);
-            if (pd.IsWater(cd)) cd = dir;   // fallback: never over water
+            // Stage 74 (report 011517): never float the campfire woodpile over open water!
+            if (pd.IsWater(cd)) { _woodRoot.gameObject.SetActive(false); return; }
             if (!planet.TryGetGround(cd, out var p0, out var n0)) { _woodRoot.localPosition = best + new Vector3(0f, 0.1f, 0f); return; }
             Quaternion rot = Quaternion.FromToRotation(transform.up, n0) * transform.rotation;
             // the pile rests on the highest ground under its footprint
@@ -752,15 +954,18 @@ namespace VillageLife.Buildings
             var mat = VillageLife.Core.MaterialFactory.GetLit(new Color(0.46f, 0.28f, 0.14f), 0.08f, 0f);
             for (int i = 0; i < _logs.Length; i++)
             {
-                int row = i / 5;
-                int col = i % 5;
+                int side = i < 5 ? -1 : 1;
+                int idx = i % 5;
+                int row = idx < 3 ? 0 : 1;
+                int col = idx < 3 ? idx : (idx - 3);
                 var log = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 log.name = "YardLog" + i;
                 Destroy(log.GetComponent<Collider>());
                 log.transform.SetParent(transform, false);
-                log.transform.localPosition = new Vector3(-0.95f + col * 0.48f, 0.34f + row * 0.28f, 0.10f);
-                log.transform.localScale = new Vector3(0.24f, 0.78f, 0.24f);
-                log.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                float zOff = (col - (row == 0 ? 1f : 0.5f)) * 0.40f;
+                log.transform.localPosition = new Vector3(side * 0.95f, 0.96f + row * 0.24f, zOff);
+                log.transform.localScale = new Vector3(0.22f, 0.68f, 0.22f);
+                log.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
                 var mr = log.GetComponent<MeshRenderer>();
                 if (mr != null) mr.sharedMaterial = mat;
                 log.SetActive(false);
