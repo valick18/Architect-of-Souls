@@ -18,7 +18,7 @@ namespace VillageLife.Core
     {
         const string PrefKey = "ao_lang";
         static bool _loaded;
-        static GameLang _current = GameLang.Ukrainian;
+        static GameLang _current = GameLang.English;
         static readonly Dictionary<string, string> _cache = new Dictionary<string, string>(4096, StringComparer.Ordinal);
 
         public static event Action Changed;
@@ -30,8 +30,8 @@ namespace VillageLife.Core
                 if (!_loaded)
                 {
                     _loaded = true;
-                    int saved = PlayerPrefs.GetInt(PrefKey, 0);
-                    _current = saved == 1 ? GameLang.English : GameLang.Ukrainian;
+                    int saved = PlayerPrefs.GetInt(PrefKey, 1);
+                    _current = saved == 0 ? GameLang.Ukrainian : GameLang.English;
                 }
                 return _current;
             }
