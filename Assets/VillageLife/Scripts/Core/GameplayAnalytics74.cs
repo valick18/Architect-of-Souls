@@ -118,11 +118,11 @@ namespace VillageLife.Core
             }
             try
             {
-                if (File.Exists(SummaryPath))
-                {
-                    string json = File.ReadAllText(SummaryPath);
+                string json = File.Exists(SummaryPath)
+                    ? File.ReadAllText(SummaryPath)
+                    : VillageLife.Saving.SaveSystem.TryReadMirror75("analytics74");
+                if (!string.IsNullOrEmpty(json))
                     _data = JsonUtility.FromJson<SummaryData>(json);
-                }
             }
             catch { }
             if (_data == null) _data = new SummaryData();
@@ -225,7 +225,9 @@ namespace VillageLife.Core
                 string dir = Path.GetDirectoryName(SummaryPath);
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
                 _data.LastUpdatedUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
-                File.WriteAllText(SummaryPath, JsonUtility.ToJson(_data, true));
+                string json = JsonUtility.ToJson(_data, true);
+                File.WriteAllText(SummaryPath, json);
+                VillageLife.Saving.SaveSystem.FlushWebGLPersistence75("analytics74", json);
             }
             catch { }
         }

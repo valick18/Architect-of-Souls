@@ -314,7 +314,9 @@ namespace VillageLife.Rocketry
                     var c = _colonists[i];
                     if (c != null) data.Colonists.Add(new ColonistSave74 { Name = c.Name, Female = c.Female, Age = c.Age });
                 }
-                File.WriteAllText(SlotPath74(slot), JsonUtility.ToJson(data, false));
+                string json = JsonUtility.ToJson(data, false);
+                File.WriteAllText(SlotPath74(slot), json);
+                VillageLife.Saving.SaveSystem.FlushWebGLPersistence75("space74_slot" + slot, json);
             }
             catch (Exception e) { Debug.LogWarning("[SpaceProgram74] Save failed: " + e.Message); }
         }
@@ -323,10 +325,11 @@ namespace VillageLife.Rocketry
         {
             ResetForNewWorld74();
             string path = SlotPath74(slot);
-            if (!File.Exists(path)) return;
+            string json = File.Exists(path) ? File.ReadAllText(path) : VillageLife.Saving.SaveSystem.TryReadMirror75("space74_slot" + slot);
+            if (string.IsNullOrEmpty(json)) return;
             try
             {
-                var data = JsonUtility.FromJson<SpaceSave74>(File.ReadAllText(path));
+                var data = JsonUtility.FromJson<SpaceSave74>(json);
                 if (data == null) return;
                 ColonyFounded = data.ColonyFounded;
                 ColonizedMoons = data.ColonizedMoons;

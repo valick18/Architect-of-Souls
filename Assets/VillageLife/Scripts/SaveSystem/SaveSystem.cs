@@ -1,6 +1,9 @@
 using System;
 using System.Globalization;
 using System.IO;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
 using System.Text;
 using UnityEngine;
 
@@ -20,6 +23,60 @@ namespace VillageLife.Saving
         static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
 
         static bool _migrated62;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern void VL_WebGLSyncFS75();
+        [DllImport("__Internal")] static extern void VL_WebGLMirrorSet75(string key, string val);
+        [DllImport("__Internal")] static extern int VL_WebGLMirrorHas75(string key);
+        [DllImport("__Internal")] static extern string VL_WebGLMirrorGet75(string key);
+        [DllImport("__Internal")] static extern void VL_WebGLMirrorDelete75(string key);
+#endif
+
+        /// <summary>
+        /// Stage 75: On WebGL, flushes Emscripten MEMFS -> browser IndexedDB (IDBFS) AND stores an optional
+        /// synchronous localStorage mirror so saves never vanish on reload or itch.io build updates.
+        /// </summary>
+        public static void FlushWebGLPersistence75(string mirrorKey = null, string mirrorJson = null)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            try
+            {
+                if (!string.IsNullOrEmpty(mirrorKey))
+                {
+                    if (mirrorJson != null) VL_WebGLMirrorSet75(mirrorKey, mirrorJson);
+                    else VL_WebGLMirrorDelete75(mirrorKey);
+                }
+                VL_WebGLSyncFS75();
+                PlayerPrefs.Save();
+            }
+            catch (Exception e) { Debug.LogWarning("[VillageLife] WebGL persistence flush failed: " + e.Message); }
+#endif
+        }
+
+        public static bool HasMirror75(string mirrorKey)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            try { return !string.IsNullOrEmpty(mirrorKey) && VL_WebGLMirrorHas75(mirrorKey) != 0; }
+            catch { return false; }
+#else
+            return false;
+#endif
+        }
+
+        public static string TryReadMirror75(string mirrorKey)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            try
+            {
+                if (string.IsNullOrEmpty(mirrorKey)) return null;
+                string s = VL_WebGLMirrorGet75(mirrorKey);
+                return string.IsNullOrEmpty(s) ? null : s;
+            }
+            catch { return null; }
+#else
+            return null;
+#endif
+        }
 
         public static string SaveFolder
         {
@@ -73,7 +130,7 @@ namespace VillageLife.Saving
         public static bool Exists(int slot)
         {
             if (!IsValidSlot(slot)) return false;
-            try { return File.Exists(PathFor(slot)) || File.Exists(PathFor(slot) + ".bak"); }
+            try { return File.Exists(PathFor(slot)) || File.Exists(PathFor(slot) + ".bak") || HasMirror75("slot" + slot); }
             catch (Exception e) { Debug.LogWarning("[VillageLife] Save check failed: " + e.Message); return false; }
         }
 
@@ -111,6 +168,7 @@ namespace VillageLife.Saving
                     File.Move(tmp, path);
                 }
                 Debug.Log("[VillageLife] Saved slot " + slot + " (" + (json.Length / 1024) + " KB) to " + path);
+                FlushWebGLPersistence75("slot" + slot, json);
                 return true;
             }
             catch (Exception e)
@@ -132,7 +190,47 @@ namespace VillageLife.Saving
                 Debug.LogWarning("[VillageLife] Slot " + slot + ": using backup file");
                 game = ReadFile(path + ".bak");
             }
+            if (game == null)
+            {
+                string mirrored = TryReadMirror75("slot" + slot);
+                if (!string.IsNullOrEmpty(mirrored))
+                {
+                    game = ParseSaveJson75(mirrored, "localStorage:slot" + slot);
+                    if (game != null)
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(SaveFolder);
+                            File.WriteAllText(path, mirrored, Utf8NoBom);
+                            FlushWebGLPersistence75();
+                        }
+                        catch { }
+                    }
+                }
+            }
             return game;
+        }
+
+        static SaveGame ParseSaveJson75(string json, string label)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(json)) return null;
+                var game = JsonUtility.FromJson<SaveGame>(json);
+                if (game == null || game.Settlements == null || game.Villagers == null || game.Nodes == null)
+                {
+                    Debug.LogError("[VillageLife] Save file is damaged: " + label);
+                    return null;
+                }
+                if (game.Version > SaveGame.CurrentVersion)
+                    Debug.LogWarning("[VillageLife] Save " + label + " was made by a newer version (" + game.Version + ")");
+                return game;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[VillageLife] Loading " + label + " failed: " + e);
+                return null;
+            }
         }
 
         static SaveGame ReadFile(string path)
@@ -140,17 +238,7 @@ namespace VillageLife.Saving
             try
             {
                 if (!File.Exists(path)) return null;
-                string json = File.ReadAllText(path, Utf8NoBom);
-                if (string.IsNullOrWhiteSpace(json)) return null;
-                var game = JsonUtility.FromJson<SaveGame>(json);
-                if (game == null || game.Settlements == null || game.Villagers == null || game.Nodes == null)
-                {
-                    Debug.LogError("[VillageLife] Save file is damaged: " + path);
-                    return null;
-                }
-                if (game.Version > SaveGame.CurrentVersion)
-                    Debug.LogWarning("[VillageLife] Save " + path + " was made by a newer version (" + game.Version + ")");
-                return game;
+                return ParseSaveJson75(File.ReadAllText(path, Utf8NoBom), path);
             }
             catch (Exception e)
             {
@@ -168,6 +256,9 @@ namespace VillageLife.Saving
                 if (File.Exists(path)) File.Delete(path);
                 if (File.Exists(path + ".bak")) File.Delete(path + ".bak");
                 if (File.Exists(path + ".tmp")) File.Delete(path + ".tmp");
+                FlushWebGLPersistence75("slot" + slot, null);
+                FlushWebGLPersistence75("afterlife_slot" + slot, null);
+                FlushWebGLPersistence75("space74_slot" + slot, null);
                 return true;
             }
             catch (Exception e)
@@ -184,11 +275,25 @@ namespace VillageLife.Saving
             string path = PathFor(slot);
             try
             {
-                if (!File.Exists(path)) path = path + ".bak";
-                if (!File.Exists(path)) return info;
+                string json = null;
+                if (File.Exists(path))
+                {
+                    info.SavedAtUtc = File.GetLastWriteTimeUtc(path);
+                    json = File.ReadAllText(path, Utf8NoBom);
+                }
+                else if (File.Exists(path + ".bak"))
+                {
+                    info.SavedAtUtc = File.GetLastWriteTimeUtc(path + ".bak");
+                    json = File.ReadAllText(path + ".bak", Utf8NoBom);
+                }
+                else
+                {
+                    json = TryReadMirror75("slot" + slot);
+                    if (string.IsNullOrEmpty(json)) return info;
+                    info.SavedAtUtc = DateTime.UtcNow;
+                }
                 info.Exists = true;
-                info.SavedAtUtc = File.GetLastWriteTimeUtc(path);
-                var header = JsonUtility.FromJson<SaveHeader>(File.ReadAllText(path, Utf8NoBom));
+                var header = JsonUtility.FromJson<SaveHeader>(json);
                 if (header == null) { info.Corrupt = true; return info; }
                 info.Day = header.Day;
                 info.Year = header.Year;

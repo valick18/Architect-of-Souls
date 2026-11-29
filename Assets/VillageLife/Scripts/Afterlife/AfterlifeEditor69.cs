@@ -68,7 +68,9 @@ namespace VillageLife.Afterlife
             {
                 var blob = BuildBlob69();
                 Directory.CreateDirectory(SaveSystem.SaveFolder);
-                File.WriteAllText(SlotFilePath69(slot), JsonUtility.ToJson(blob), new UTF8Encoding(false));
+                string json = JsonUtility.ToJson(blob);
+                File.WriteAllText(SlotFilePath69(slot), json, new UTF8Encoding(false));
+                SaveSystem.FlushWebGLPersistence75("afterlife_slot" + slot, json);
             }
             catch (Exception e) { Debug.LogWarning("[Afterlife] SaveToSlot69 failed: " + e.Message); }
         }
@@ -80,9 +82,9 @@ namespace VillageLife.Afterlife
             try
             {
                 string path = SlotFilePath69(slot);
-                if (File.Exists(path))
+                string json = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : SaveSystem.TryReadMirror75("afterlife_slot" + slot);
+                if (!string.IsNullOrEmpty(json))
                 {
-                    string json = File.ReadAllText(path, Encoding.UTF8);
                     ApplyBlob69(json);
                 }
                 else
