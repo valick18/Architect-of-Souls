@@ -367,6 +367,101 @@ namespace VillageLife.Villagers
                 // One-handed Revolver / Pistol aiming stance
                 Arm(_pose, 1, -76f, 6f, -16f, 0f, 0f);
             }
+
+            // 5) Stage 77: Richer expressive animations for existing daily interactions!
+            if (performing && gun == 0 && _cropCarryShown76 < 0)
+            {
+                float phase77 = t + (d.Id % 17) * 0.43f;
+                switch (action)
+                {
+                    case ActionType.Socialize:
+                    {
+                        // Expressive conversational hand gesturing & warm nodding
+                        float talk = Mathf.Sin(phase77 * 3.8f);
+                        float nod = Mathf.Sin(phase77 * 2.2f);
+                        Torso(_pose, 3f + nod * 3f, nod * 4f, talk * 5f, 0f);
+                        Arm(_pose, 1, -46f + talk * 16f, 16f + talk * 10f, -58f + talk * 14f, 0f, 0f);
+                        Arm(_pose, 0, -34f - talk * 10f, 12f, -44f - talk * 8f, 0f, 0f);
+                        break;
+                    }
+                    case ActionType.Celebrate:
+                    {
+                        // Joyful raised-arms dance & rhythmic clap/hop
+                        float beat = Mathf.Sin(phase77 * 7.2f);
+                        float alt = Mathf.Cos(phase77 * 3.6f);
+                        Torso(_pose, -4f, -3f, alt * 12f, beat * 6f);
+                        Arm(_pose, 0, -125f + beat * 18f, 24f, -24f - beat * 14f, 0f, 0f);
+                        Arm(_pose, 1, -125f - beat * 18f, 24f, -24f + beat * 14f, 0f, 0f);
+                        break;
+                    }
+                    case ActionType.Heal:
+                    {
+                        // Gentle doctor/healer leaning forward tending & bandaging with both hands
+                        float tend = Mathf.Sin(phase77 * 3.4f);
+                        Torso(_pose, 24f, 10f, tend * 4f, 0f);
+                        Arm(_pose, 0, -56f + tend * 10f, 14f, -42f + tend * 12f, 0f, 0f);
+                        Arm(_pose, 1, -56f - tend * 10f, 14f, -42f - tend * 12f, 0f, 0f);
+                        break;
+                    }
+                    case ActionType.Study:
+                    {
+                        // Scholar lecturing with gestures vs Student reading thoughtfully
+                        if (d.Profession == VillageLife.Jobs.Profession.Scholar)
+                        {
+                            float lect = Mathf.Sin(phase77 * 3.2f);
+                            Torso(_pose, 4f, 2f, lect * 7f, 0f);
+                            Arm(_pose, 1, -64f + lect * 22f, 18f, -36f + lect * 16f, 0f, 0f);
+                            Arm(_pose, 0, -48f, 10f, -66f, 0f, 0f);
+                        }
+                        else
+                        {
+                            float read = Mathf.Sin(phase77 * 1.9f);
+                            Torso(_pose, 10f, 12f + read * 4f, 0f, 0f);
+                            Arm(_pose, 0, -50f, 14f, -68f, 0f, 0f);
+                            Arm(_pose, 1, -50f, 14f, -68f, 0f, 0f);
+                        }
+                        break;
+                    }
+                    case ActionType.Tame:
+                    case ActionType.Herd:
+                    {
+                        // Gentle crouching & extended petting/offering hand
+                        float pet = Mathf.Sin(phase77 * 3.0f);
+                        Torso(_pose, 22f, 6f, 0f, 0f);
+                        Arm(_pose, 1, -68f + pet * 12f, 8f, -22f + pet * 10f, 0f, 0f);
+                        break;
+                    }
+                    case ActionType.Eat:
+                    case ActionType.Drink:
+                    {
+                        // Clear bring-hand-to-mouth eating / sipping rhythm
+                        float bite = 0.5f + 0.5f * Mathf.Sin(phase77 * 4.4f);
+                        Torso(_pose, 4f - bite * 4f, 4f - bite * 8f, 0f, 0f);
+                        Arm(_pose, 1, Mathf.Lerp(-28f, -88f, bite), 12f * bite, Mathf.Lerp(-36f, -92f, bite), -10f * bite, 0f);
+                        break;
+                    }
+                    case ActionType.Pray:
+                    {
+                        if (!d.Possessed)
+                        {
+                            float bow = 0.5f + 0.5f * Mathf.Sin(phase77 * 1.8f);
+                            Torso(_pose, 14f + bow * 16f, 10f + bow * 8f, 0f, 0f);
+                            Arm(_pose, 0, -68f - bow * 14f, 18f, -72f, 14f, 0f);
+                            Arm(_pose, 1, -68f - bow * 14f, 18f, -72f, -14f, 0f);
+                        }
+                        break;
+                    }
+                    case ActionType.Build:
+                    {
+                        // Rhythmic masonry / steelwork / hammering with upper-body lean
+                        float ham = Mathf.Sin(phase77 * 6.8f);
+                        Torso(_pose, 14f + ham * 6f, 6f, ham * 5f, 0f);
+                        Arm(_pose, 1, -52f + ham * 34f, 12f, -48f - ham * 24f, 0f, 0f);
+                        Arm(_pose, 0, -40f, 10f, -44f, 0f, 0f);
+                        break;
+                    }
+                }
+            }
         }
 
         void SpawnSmokePuff76()

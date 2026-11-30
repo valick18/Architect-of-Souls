@@ -438,18 +438,46 @@ namespace VillageLife.Buildings
             return 2.8f;
         }
 
-        /// <summary>Stage 46 + 48 + 69: human-readable era construction materials required beyond wood (Nails, Copper, Iron, Glass).</summary>
+        /// <summary>Stage 46 + 48 + 69 + 77: full era construction materials required for houses AND infrastructure upgrades.</summary>
         public static string EraMaterialSummary46(BuildingType t, int level)
         {
-            if (t == BuildingType.Castle) return "камінь 20, залізо 6";
-            if (t != BuildingType.Hut || level <= 2) return "";
-            if (level == 3) return "камінь 10 (+цвяхи)";
-            if (level == 4) return "камінь 18, цвяхи 4";
-            if (level <= 6) return "цегла " + (8 + (level - 5) * 2) + ", камінь 6, цвяхи " + (4 + (level - 4));
-            if (level <= 10) return "цегла " + (10 + (level - 6) * 2) + ", скло " + (4 + (level - 7) * 2) + ", цвяхи 6, мідь 2";
-            if (level <= 15) return "цегла " + (14 + (level - 11) * 2) + ", скло " + (8 + (level - 11) * 2) + ", цвяхи 8, залізо 3";
-            if (level <= 18) return "бетон " + (10 + (level - 16) * 4) + ", сталь " + (8 + (level - 16) * 3) + ", скло 12, мідь 4";
-            return "бетон " + (18 + (level - 19) * 5) + ", сталь " + (14 + (level - 19) * 4) + ", скло " + (16 + (level - 19) * 4) + ", мідь 6";
+            if (t == BuildingType.Castle) return "камінь 24, залізо 8, золото 3";
+            if (t == BuildingType.Greenhouse) return "скло 10, залізо 4";
+            if (t == BuildingType.Shipyard) return "залізо 6, цвяхи 8, мідь 2";
+            if (t == BuildingType.LandingPad || t == BuildingType.CarPad) return "бетон 12, сталь 8, акум. 2";
+            if (t == BuildingType.Spaceport) return "бетон 24, сталь 20, скло 12, мідь 8, акум. 6";
+            if (t == BuildingType.Workshop)
+            {
+                if (level == 2) return "камінь 10, цвяхи 4";
+                if (level == 3) return "цегла 12, залізо 6, мідь 3";
+                if (level >= 4) return "бетон 14, сталь 12, скло 8, акум. 2";
+                return "";
+            }
+            if (t == BuildingType.Hospital)
+            {
+                if (level == 2) return "камінь 10, глина 4";
+                if (level == 3) return "цегла 14, скло 8, цвяхи 6";
+                if (level >= 4) return "бетон 16, сталь 12, скло 14, акум. 4";
+                return "";
+            }
+            if (t == BuildingType.School)
+            {
+                if (level == 2) return "цегла 12, скло 6, мідь 2";
+                if (level >= 3) return "бетон 14, сталь 10, скло 14, золото 2";
+                return "";
+            }
+            if (t == BuildingType.Library && level >= 2)
+                return "бетон 12, сталь 8, скло 12, акум. 2";
+
+            if (t != BuildingType.Hut || level <= 1) return "";
+            if (level == 2) return "камінь 4, глина 2";
+            if (level == 3) return "камінь 12, глина 4, цвяхи 3";
+            if (level == 4) return "камінь 18, цвяхи 5, мідь 2";
+            if (level <= 6) return "цегла " + (10 + (level - 5) * 2) + ", камінь 6, глина 4, цвяхи " + (5 + (level - 4));
+            if (level <= 10) return "цегла " + (12 + (level - 7) * 2) + ", скло " + (4 + (level - 7) * 2) + ", цвяхи 8, мідь 3" + (level >= 9 ? ", срібло 1" : "");
+            if (level <= 15) return "цегла " + (16 + (level - 11) * 2) + ", скло " + (8 + (level - 11) * 2) + ", цвяхи 10, залізо 5, мідь 4" + (level >= 14 ? ", золото 2" : "");
+            if (level <= 18) return "бетон " + (12 + (level - 16) * 4) + ", сталь " + (10 + (level - 16) * 3) + ", скло 14, залізо 6, мідь 5, акум. 2";
+            return "бетон " + (20 + (level - 19) * 5) + ", сталь " + (16 + (level - 19) * 4) + ", скло " + (18 + (level - 19) * 4) + ", мідь 6, срібло 3, золото 4, акум. " + (4 + (level - 19));
         }
 
         public static int MaxBuilders => 3;

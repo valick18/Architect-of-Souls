@@ -894,7 +894,7 @@ namespace VillageLife.UI
             int nextLv = b.Level + 1;
             bool stone = b.Level >= 2;
             float price = stone ? 12f : 8f;
-            if (!SettlementManager.HasEraMaterials46(hrt.Data, nextLv))
+            if (!SettlementManager.HasBuildingEraMaterials77(hrt.Data, b.Type, nextLv))
             {
                 string req = BuildingCatalog.EraMaterialSummary46(b.Type, nextLv);
                 Notifications.Post("«" + hrt.Data.Name + "»: бракує матеріалів для «" + BuildingCatalog.Name(b.Type, nextLv) + "» (потрібно: " + req + ")");
@@ -902,7 +902,7 @@ namespace VillageLife.UI
             }
             if (god.Faith >= price && _settlements.StartUpgrade(hrt, b) && god.TrySpend(price))
             {
-                SettlementManager.TryConsumeEraMaterials46(hrt.Data, nextLv);
+                SettlementManager.TryConsumeBuildingEraMaterials77(hrt.Data, b.Type, nextLv);
                 b.OrderedByGod = true;
                 string req = BuildingCatalog.EraMaterialSummary46(b.Type, nextLv);
                 Notifications.Post(b.Name + ": за божою волею почалася перебудова" + (string.IsNullOrEmpty(req) ? "" : " (витрачено: " + req + ")"));
@@ -948,7 +948,7 @@ namespace VillageLife.UI
                 float price = stone ? 12f : 8f;
                 string nextName = BuildingCatalog.Name(b.Type, nextLv);
                 string req = BuildingCatalog.EraMaterialSummary46(b.Type, nextLv);
-                bool hasMats = upRt != null && SettlementManager.HasEraMaterials46(upRt.Data, nextLv);
+                bool hasMats = upRt != null && SettlementManager.HasBuildingEraMaterials77(upRt.Data, b.Type, nextLv);
                 _upgrade.text = "Перебудувати на «" + nextName + "» (" + price.ToString("0") + " віри)";
                 InfoPanelsToolkitUi.SetEnabledLook(_upgrade, god != null && god.Faith >= price && hasMats);
                 if (!string.IsNullOrEmpty(req))

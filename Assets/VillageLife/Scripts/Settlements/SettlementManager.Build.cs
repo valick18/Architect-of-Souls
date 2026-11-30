@@ -42,47 +42,47 @@ namespace VillageLife.Settlements
                 var spot = FindBuildingSpot(rt, BuildingType.Storehouse);
                 if (spot.HasValue) PlaceBuilding(rt, BuildingType.Storehouse, spot.Value, false);
             }
-            else if (upgradable != null && upgradable.Level == 1 && s.Stock.Wood >= 20f && pop >= 6 && Technologies.TechTree.Has(s, Technologies.TechId.Construction))
-            {
-                StartUpgrade(rt, upgradable);
-                Notifications.Post("«" + s.Name + "»: мешканці перебудовують хатину на дерев'яний будинок");
-            }
-            else if (upgradable != null && upgradable.Level == 2 && s.Stock.Wood >= 30f && s.Stock.Stone >= 10f && pop >= 10 && Technologies.TechTree.Has(s, Technologies.TechId.Masonry))
-            {
-                if (StartUpgrade(rt, upgradable)) s.Stock.Stone -= 10f;   // Stage 14: stone from the quarry
-                Notifications.Post("«" + s.Name + "»: мешканці зводять кам'яний будинок на місці дерев'яного");
-            }
-            else if (upgradable != null && upgradable.Level == 3 && s.Stock.Wood >= 35f && s.Stock.Stone >= 18f && pop >= 20 && Technologies.TechTree.Has(s, Technologies.TechId.GrandArchitecture))
-            {
-                if (StartUpgrade(rt, upgradable)) s.Stock.Stone -= 18f;   // Stage 41: grand manor upgrade
-                Notifications.Post("«" + s.Name + "»: мешканці розбудовують кам'яний будинок у Фахверкову садибу");
-            }
-            else if (upgradable != null && upgradable.Level >= 4 && upgradable.Level < BuildingCatalog.MaxLevel(BuildingType.Hut, s) && pop >= 22)
+            else if (upgradable != null && upgradable.Level < BuildingCatalog.MaxLevel(BuildingType.Hut, s))
             {
                 int nextLv = upgradable.Level + 1;
-                float woodNeed = Mathf.Min(55f, 22f + (upgradable.Level - 3) * 1.5f);
-                if (s.Stock.Wood >= woodNeed && HasEraMaterials46(s, nextLv) && StartUpgrade(rt, upgradable))
+                int minPop = nextLv == 2 ? 6 : nextLv == 3 ? 10 : nextLv == 4 ? 20 : 22;
+                float woodNeed = nextLv == 2 ? 20f : nextLv == 3 ? 30f : nextLv == 4 ? 35f : Mathf.Min(55f, 22f + (upgradable.Level - 3) * 1.5f);
+                if (pop >= minPop && s.Stock.Wood >= woodNeed && HasBuildingEraMaterials77(s, BuildingType.Hut, nextLv) && StartUpgrade(rt, upgradable))
                 {
-                    TryConsumeEraMaterials46(s, nextLv);
+                    TryConsumeBuildingEraMaterials77(s, BuildingType.Hut, nextLv);
                     Notifications.Post("«" + s.Name + "»: мешканці модернізують «" + BuildingCatalog.Name(BuildingType.Hut, upgradable.Level) + "» у «" + BuildingCatalog.Name(BuildingType.Hut, nextLv) + "»");
+                }
+            }
+            else
+            {
+                // Stage 77: Autonomous infrastructure upgrades (Workshop, Hospital, School, Library) using real era materials!
+                for (int i = 0; i < s.Buildings.Count; i++)
+                {
+                    var ib = s.Buildings[i];
+                    if (ib == null || ib.UnderConstruction || ib.Burned || ib.Type == BuildingType.Hut) continue;
+                    int maxInfra = BuildingCatalog.MaxLevel(ib.Type, s);
+                    if (ib.Level >= maxInfra) continue;
+                    int nextLv = ib.Level + 1;
+                    if (s.Stock.Wood >= 20f && HasBuildingEraMaterials77(s, ib.Type, nextLv) && StartUpgrade(rt, ib))
+                    {
+                        TryConsumeBuildingEraMaterials77(s, ib.Type, nextLv);
+                        Notifications.Post("«" + s.Name + "»: мешканці покращують «" + BuildingCatalog.Name(ib.Type, ib.Level) + "» до «" + BuildingCatalog.Name(ib.Type, nextLv) + "»");
+                        break;
+                    }
                 }
             }
         }
 
         /// <summary>
-        /// Stage 30 + Stage 45 + Stage 46: a new home is built at the highest unlocked residential tier (1..21)
-        /// for which the settlement has the era construction materials (Wood -> Stone -> Brick -> Glass/Steel -> Concrete).
+        /// Stage 30 + Stage 45 + Stage 46 + Stage 77: a new home is built at the highest unlocked residential tier (1..21)
+        /// for which the settlement has ALL required era construction materials (Wood -> Stone/Clay -> Nails/Copper -> Brick/Glass/Iron -> Concrete/Steel/Batteries).
         /// </summary>
         int HomeLevel30(SettlementRuntime rt)
         {
             var s = rt.Data;
-            int pop = rt.Population;
             int maxLv = BuildingCatalog.MaxLevel(BuildingType.Hut, s);
-            // Stage 74 (report 232848): whenever tech & materials allow, build directly at the highest unlocked house tier (no needless Lv1->Lv2->Lv3 rebuilds!)
-            for (int lv = maxLv; lv >= 4; lv--)
-                if (TryConsumeEraMaterials46(s, lv)) return lv;
-            if (Technologies.TechTree.Has(s, Technologies.TechId.Masonry) && s.Stock.Stone >= 8f) { s.Stock.Stone -= 8f; return 3; }
-            if (Technologies.TechTree.Has(s, Technologies.TechId.Construction)) return 2;
+            for (int lv = maxLv; lv >= 2; lv--)
+                if (TryConsumeBuildingEraMaterials77(s, BuildingType.Hut, lv)) return lv;
             return 1;
         }
 

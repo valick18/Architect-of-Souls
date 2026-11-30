@@ -278,38 +278,115 @@ namespace VillageLife.Settlements
             return best;
         }
 
-        /// <summary>Stage 46 + 48 + 69: checks whether the settlement has the era-appropriate construction materials (Nails, Copper, Iron, Glass).</summary>
-        public static bool HasEraMaterials46(SettlementData s, int level)
+        /// <summary>Stage 46 + 69 + 77: strict era construction materials for houses (Lv 2..21) using all unlocked resources.</summary>
+        public static bool HasEraMaterials46(SettlementData s, int level) => HasBuildingEraMaterials77(s, BuildingType.Hut, level);
+
+        /// <summary>Stage 77: checks era materials for ANY building type (houses AND infrastructure upgrades).</summary>
+        public static bool HasBuildingEraMaterials77(SettlementData s, BuildingType t, int level)
         {
             if (s == null) return false;
             var st = s.Stock;
-            if (level <= 2) return true;
-            bool needNails = TechTree.Has(s, TechId.IronTools) && TechTree.HasBuilding(s, BuildingType.Smithy) && TechTree.HasBuilding(s, BuildingType.IronMine);
-            bool needCopper = TechTree.HasBuilding(s, BuildingType.CopperMine);
-            bool needIron = TechTree.HasBuilding(s, BuildingType.IronMine);
-            bool needGold = TechTree.HasBuilding(s, BuildingType.GoldSilverMine);
-            if (level == 3) return st.Stone >= 10f;
-            if (level == 4) return st.Stone >= 18f && (!needNails || st.Nails >= 4f);
-            if (level <= 6) return st.Brick >= 8f + (level - 5) * 2f && st.Stone >= 6f && (!needNails || st.Nails >= 4f + (level - 4));
-            if (level <= 10) return st.Brick >= 10f + (level - 6) * 2f && st.Glass >= 4f + (level - 7) * 2f && (!needNails || st.Nails >= 6f) && (!needCopper || st.Copper >= 3f);
-            if (level <= 15) return st.Brick >= 14f + (level - 11) * 2f && st.Glass >= 8f + (level - 11) * 2f && (!needNails || st.Nails >= 8f) && (!needIron || st.Iron >= 4f) && (!needCopper || st.Copper >= 3f) && (level < 14 || !needGold || st.Gold >= 2f);
-            if (level <= 18) return st.Concrete >= 10f + (level - 16) * 4f && st.Steel >= 8f + (level - 16) * 3f && st.Glass >= 12f && (!needNails || st.Nails >= 10f) && (!needCopper || st.Copper >= 5f) && (!needIron || st.Iron >= 5f) && (!needGold || st.Gold >= 3f);
-            return st.Concrete >= 18f + (level - 19) * 5f && st.Steel >= 14f + (level - 19) * 4f && st.Glass >= 16f + (level - 19) * 4f && (!needNails || st.Nails >= 12f) && (!needCopper || st.Copper >= 6f) && (!needIron || st.Iron >= 6f) && (!needGold || st.Gold >= 5f);
+            bool hasNailsTech = TechTree.Has(s, TechId.IronTools);
+            bool hasClayTech = TechTree.Has(s, TechId.Pottery);
+            bool hasCopperTech = TechTree.Has(s, TechId.CopperMining);
+            bool hasIronTech = TechTree.Has(s, TechId.IronMining);
+            bool hasPreciousTech = TechTree.Has(s, TechId.PreciousMining);
+            bool hasBattTech = TechTree.Has(s, TechId.Batteries);
+
+            if (t == BuildingType.Castle)
+                return st.Stone >= 24f && (!hasIronTech || st.Iron >= 8f) && (!hasPreciousTech || st.Gold >= 3f);
+            if (t == BuildingType.Greenhouse)
+                return st.Glass >= 10f && (!hasIronTech || st.Iron >= 4f);
+            if (t == BuildingType.Shipyard)
+                return (!hasIronTech || st.Iron >= 6f) && (!hasNailsTech || st.Nails >= 8f) && (!hasCopperTech || st.Copper >= 2f);
+            if (t == BuildingType.LandingPad || t == BuildingType.CarPad)
+                return st.Concrete >= 12f && st.Steel >= 8f && (!hasBattTech || st.Batteries >= 2f);
+            if (t == BuildingType.Spaceport)
+                return st.Concrete >= 24f && st.Steel >= 20f && st.Glass >= 12f && (!hasCopperTech || st.Copper >= 8f) && (!hasBattTech || st.Batteries >= 6f);
+            if (t == BuildingType.Workshop)
+            {
+                if (level == 2) return st.Stone >= 10f && (!hasNailsTech || st.Nails >= 4f);
+                if (level == 3) return st.Brick >= 12f && (!hasIronTech || st.Iron >= 6f) && (!hasCopperTech || st.Copper >= 3f);
+                if (level >= 4) return st.Concrete >= 14f && st.Steel >= 12f && st.Glass >= 8f && (!hasBattTech || st.Batteries >= 2f);
+                return true;
+            }
+            if (t == BuildingType.Hospital)
+            {
+                if (level == 2) return st.Stone >= 10f && (!hasClayTech || st.Clay >= 4f);
+                if (level == 3) return st.Brick >= 14f && st.Glass >= 8f && (!hasNailsTech || st.Nails >= 6f);
+                if (level >= 4) return st.Concrete >= 16f && st.Steel >= 12f && st.Glass >= 14f && (!hasBattTech || st.Batteries >= 4f);
+                return true;
+            }
+            if (t == BuildingType.School)
+            {
+                if (level == 2) return st.Brick >= 12f && st.Glass >= 6f && (!hasCopperTech || st.Copper >= 2f);
+                if (level >= 3) return st.Concrete >= 14f && st.Steel >= 10f && st.Glass >= 14f && (!hasPreciousTech || st.Gold >= 2f);
+                return true;
+            }
+            if (t == BuildingType.Library && level >= 2)
+                return st.Concrete >= 12f && st.Steel >= 8f && st.Glass >= 12f && (!hasBattTech || st.Batteries >= 2f);
+
+            if (t != BuildingType.Hut || level <= 1) return true;
+            if (level == 2) return st.Stone >= 4f && (!hasClayTech || st.Clay >= 2f);
+            if (level == 3) return st.Stone >= 12f && (!hasClayTech || st.Clay >= 4f) && (!hasNailsTech || st.Nails >= 3f);
+            if (level == 4) return st.Stone >= 18f && (!hasNailsTech || st.Nails >= 5f) && (!hasCopperTech || st.Copper >= 2f);
+            if (level <= 6) return st.Brick >= 10f + (level - 5) * 2f && st.Stone >= 6f && (!hasClayTech || st.Clay >= 4f) && (!hasNailsTech || st.Nails >= 5f + (level - 4));
+            if (level <= 10) return st.Brick >= 12f + (level - 7) * 2f && st.Glass >= 4f + (level - 7) * 2f && (!hasNailsTech || st.Nails >= 8f) && (!hasCopperTech || st.Copper >= 3f) && (level < 9 || !hasPreciousTech || st.Silver >= 1f);
+            if (level <= 15) return st.Brick >= 16f + (level - 11) * 2f && st.Glass >= 8f + (level - 11) * 2f && (!hasNailsTech || st.Nails >= 10f) && (!hasIronTech || st.Iron >= 5f) && (!hasCopperTech || st.Copper >= 4f) && (level < 14 || !hasPreciousTech || st.Gold >= 2f);
+            if (level <= 18) return st.Concrete >= 12f + (level - 16) * 4f && st.Steel >= 10f + (level - 16) * 3f && st.Glass >= 14f && (!hasIronTech || st.Iron >= 6f) && (!hasCopperTech || st.Copper >= 5f) && (!hasBattTech || st.Batteries >= 2f);
+            return st.Concrete >= 20f + (level - 19) * 5f && st.Steel >= 16f + (level - 19) * 4f && st.Glass >= 18f + (level - 19) * 4f && (!hasCopperTech || st.Copper >= 6f) && (!hasPreciousTech || (st.Silver >= 3f && st.Gold >= 4f)) && (!hasBattTech || st.Batteries >= 4f + (level - 19));
         }
 
-        /// <summary>Stage 46 + 48 + 69 + 70: consumes Brick, Nails, Copper, Iron, Gold, Glass, Steel & Concrete scaling with building complexity.</summary>
-        public static bool TryConsumeEraMaterials46(SettlementData s, int level)
+        /// <summary>Stage 46 + 69 + 77: consumes era materials for houses (backward-compatible wrapper).</summary>
+        public static bool TryConsumeEraMaterials46(SettlementData s, int level) => TryConsumeBuildingEraMaterials77(s, BuildingType.Hut, level);
+
+        /// <summary>Stage 77: consumes all era-appropriate materials (Stone, Clay, Brick, Glass, Nails, Copper, Iron, Silver, Gold, Steel, Concrete, Batteries).</summary>
+        public static bool TryConsumeBuildingEraMaterials77(SettlementData s, BuildingType t, int level)
         {
-            if (!HasEraMaterials46(s, level)) return false;
+            if (!HasBuildingEraMaterials77(s, t, level)) return false;
             var st = s.Stock;
-            if (level == 2) { if (st.Nails >= 2f) st.Nails -= 2f; return true; }
-            if (level == 3) { st.Stone -= 10f; if (st.Nails >= 2f) st.Nails -= 2f; return true; }
-            if (level == 4) { st.Stone -= 18f; st.Nails = Mathf.Max(0f, st.Nails - 4f); return true; }
-            if (level <= 6) { st.Brick -= 8f + (level - 5) * 2f; st.Stone -= 6f; st.Nails = Mathf.Max(0f, st.Nails - (4f + (level - 4))); return true; }
-            if (level <= 10) { st.Brick -= 10f + (level - 6) * 2f; st.Glass -= 4f + (level - 7) * 2f; st.Nails = Mathf.Max(0f, st.Nails - 6f); st.Copper = Mathf.Max(0f, st.Copper - 3f); return true; }
-            if (level <= 15) { st.Brick -= 14f + (level - 11) * 2f; st.Glass -= 8f + (level - 11) * 2f; st.Nails = Mathf.Max(0f, st.Nails - 8f); st.Iron = Mathf.Max(0f, st.Iron - 4f); st.Copper = Mathf.Max(0f, st.Copper - 3f); if (level >= 14) st.Gold = Mathf.Max(0f, st.Gold - 2f); return true; }
-            if (level <= 18) { st.Concrete -= 10f + (level - 16) * 4f; st.Steel -= 8f + (level - 16) * 3f; st.Glass -= 12f; st.Nails = Mathf.Max(0f, st.Nails - 10f); st.Copper = Mathf.Max(0f, st.Copper - 5f); st.Iron = Mathf.Max(0f, st.Iron - 5f); st.Gold = Mathf.Max(0f, st.Gold - 3f); return true; }
-            if (level >= 19) { st.Concrete -= 18f + (level - 19) * 5f; st.Steel -= 14f + (level - 19) * 4f; st.Glass -= 16f + (level - 19) * 4f; st.Nails = Mathf.Max(0f, st.Nails - 12f); st.Copper = Mathf.Max(0f, st.Copper - 6f); st.Iron = Mathf.Max(0f, st.Iron - 6f); st.Gold = Mathf.Max(0f, st.Gold - 5f); return true; }
+            void Take(ref float field, float amt) => field = Mathf.Max(0f, field - amt);
+
+            if (t == BuildingType.Castle) { Take(ref st.Stone, 24f); Take(ref st.Iron, 8f); Take(ref st.Gold, 3f); return true; }
+            if (t == BuildingType.Greenhouse) { Take(ref st.Glass, 10f); Take(ref st.Iron, 4f); return true; }
+            if (t == BuildingType.Shipyard) { Take(ref st.Iron, 6f); Take(ref st.Nails, 8f); Take(ref st.Copper, 2f); return true; }
+            if (t == BuildingType.LandingPad || t == BuildingType.CarPad) { Take(ref st.Concrete, 12f); Take(ref st.Steel, 8f); Take(ref st.Batteries, 2f); return true; }
+            if (t == BuildingType.Spaceport) { Take(ref st.Concrete, 24f); Take(ref st.Steel, 20f); Take(ref st.Glass, 12f); Take(ref st.Copper, 8f); Take(ref st.Batteries, 6f); return true; }
+            if (t == BuildingType.Workshop)
+            {
+                if (level == 2) { Take(ref st.Stone, 10f); Take(ref st.Nails, 4f); }
+                else if (level == 3) { Take(ref st.Brick, 12f); Take(ref st.Iron, 6f); Take(ref st.Copper, 3f); }
+                else if (level >= 4) { Take(ref st.Concrete, 14f); Take(ref st.Steel, 12f); Take(ref st.Glass, 8f); Take(ref st.Batteries, 2f); }
+                return true;
+            }
+            if (t == BuildingType.Hospital)
+            {
+                if (level == 2) { Take(ref st.Stone, 10f); Take(ref st.Clay, 4f); }
+                else if (level == 3) { Take(ref st.Brick, 14f); Take(ref st.Glass, 8f); Take(ref st.Nails, 6f); }
+                else if (level >= 4) { Take(ref st.Concrete, 16f); Take(ref st.Steel, 12f); Take(ref st.Glass, 14f); Take(ref st.Batteries, 4f); }
+                return true;
+            }
+            if (t == BuildingType.School)
+            {
+                if (level == 2) { Take(ref st.Brick, 12f); Take(ref st.Glass, 6f); Take(ref st.Copper, 2f); }
+                else if (level >= 3) { Take(ref st.Concrete, 14f); Take(ref st.Steel, 10f); Take(ref st.Glass, 14f); Take(ref st.Gold, 2f); }
+                return true;
+            }
+            if (t == BuildingType.Library && level >= 2)
+            {
+                Take(ref st.Concrete, 12f); Take(ref st.Steel, 8f); Take(ref st.Glass, 12f); Take(ref st.Batteries, 2f);
+                return true;
+            }
+
+            if (t != BuildingType.Hut || level <= 1) return true;
+            if (level == 2) { Take(ref st.Stone, 4f); Take(ref st.Clay, 2f); return true; }
+            if (level == 3) { Take(ref st.Stone, 12f); Take(ref st.Clay, 4f); Take(ref st.Nails, 3f); return true; }
+            if (level == 4) { Take(ref st.Stone, 18f); Take(ref st.Nails, 5f); Take(ref st.Copper, 2f); return true; }
+            if (level <= 6) { Take(ref st.Brick, 10f + (level - 5) * 2f); Take(ref st.Stone, 6f); Take(ref st.Clay, 4f); Take(ref st.Nails, 5f + (level - 4)); return true; }
+            if (level <= 10) { Take(ref st.Brick, 12f + (level - 7) * 2f); Take(ref st.Glass, 4f + (level - 7) * 2f); Take(ref st.Nails, 8f); Take(ref st.Copper, 3f); if (level >= 9) Take(ref st.Silver, 1f); return true; }
+            if (level <= 15) { Take(ref st.Brick, 16f + (level - 11) * 2f); Take(ref st.Glass, 8f + (level - 11) * 2f); Take(ref st.Nails, 10f); Take(ref st.Iron, 5f); Take(ref st.Copper, 4f); if (level >= 14) Take(ref st.Gold, 2f); return true; }
+            if (level <= 18) { Take(ref st.Concrete, 12f + (level - 16) * 4f); Take(ref st.Steel, 10f + (level - 16) * 3f); Take(ref st.Glass, 14f); Take(ref st.Iron, 6f); Take(ref st.Copper, 5f); Take(ref st.Batteries, 2f); return true; }
+            Take(ref st.Concrete, 20f + (level - 19) * 5f); Take(ref st.Steel, 16f + (level - 19) * 4f); Take(ref st.Glass, 18f + (level - 19) * 4f); Take(ref st.Copper, 6f); Take(ref st.Silver, 3f); Take(ref st.Gold, 4f); Take(ref st.Batteries, 4f + (level - 19));
             return true;
         }
 
