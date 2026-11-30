@@ -387,66 +387,91 @@ namespace VillageLife.Settlements
             var season = NowSeason();
             var sample = _planet.Data.Sample(b.Position);
             float climate = CropInfo.Climate(crop, sample.TemperatureC + _planet.Data.SeasonalOffset(b.Position, (NowDayOfSeason() + (int)season * 7) / 28f), sample.Moisture);
+            // Stage 76A: Strict 4-season realistic field lifecycle
+            // Winter = dormant snow-dusted bare furrows (Greenhouses still produce year-round!)
+            // Spring = ploughing (0) -> sowing (1) -> sprouts (2)
+            // Summer = growing (3) -> ripening (4)
+            // Autumn = ready harvest (5) -> farmers harvest & physically carry crops to Storehouse -> stubble (6)
+            if (season == Season.Winter)
+            {
+                ReleaseWorker(b);
+                if (node != null) node.Amount = 0f;
+                b.CropStage = 0;
+                b.CropDays = 0f;
+                b.Producing = false;
+                return;
+            }
+
             switch (b.CropStage)
             {
-                case 0:   // ploughing
-                case 1:   // sowing
-                    // Stage 74 (report 001747): if current crop can't be sown in this season, switch to hardy Wheat/Cabbage instead of leaving fields permanently bare!
-                    if (!CropInfo.CanSow(crop, season))
+                case 0:   // Spring: ploughing
+                case 1:   // Spring: sowing
+                    if (season == Season.Autumn)
                     {
-                        if (season != Season.Winter || TechTree.Has(s, TechId.Irrigation) || TechTree.Has(s, TechId.Greenhouses))
-                        {
-                            crop = CropKind.Wheat;
-                            b.Crop = (int)crop;
-                        }
-                        else { if (node != null) node.Amount = 0f; return; }
+                        // Too late in autumn to sow a fresh crop; wait for spring
+                        if (node != null) node.Amount = 0f;
+                        b.Producing = false;
+                        return;
                     }
                     bool tended = TendBuilding(rt, b, Gesture.Dig, ref workers);
-                    // Dedicated farming progress so large cities with many workshops never starve fields of farmers
-                    if (tended || rt.Population >= 10)
+                    if (tended || rt.Population >= 8)
                     {
-                        b.CropDays += tended ? 0.25f : 0.14f;
+                        b.CropDays += tended ? 0.35f : 0.22f;
                         b.Producing = true;
-                        if (b.CropDays >= 0.25f) { b.CropDays = 0f; b.CropStage++; if (b.CropStage == 2) ReleaseWorker(b); }
+                        if (b.CropDays >= 0.25f)
+                        {
+                            b.CropDays = 0f;
+                            b.CropStage++;
+                            if (b.CropStage == 2) ReleaseWorker(b);
+                        }
                     }
                     return;
                 case 2: case 3: case 4:
                 {
-                    ReleaseWorker(b);
-                    if (season == Season.Winter && crop != CropKind.Wheat && crop != CropKind.Cabbage)
-                    {
-                        b.CropStage = 6; b.CropDays = 0f;   // frost kills tender crops
-                        return;
-                    }
-                    float speed = season == Season.Winter ? 0.1f : season == Season.Autumn ? 0.7f : season == Season.Summer ? 1.2f : 1f;
+                    if (season == Season.Summer && _rng.NextDouble() < 0.12) TendBuilding(rt, b, Gesture.Dig, ref workers);
+                    else ReleaseWorker(b);
+
+                    // Stage progression tightly aligned with Spring -> Summer -> Autumn
+                    float speed = season == Season.Summer ? 1.25f : season == Season.Autumn ? 1.8f : 0.9f;
                     if (s.IsRaining) speed *= 1.1f;
                     if (TechTree.Has(s, TechId.Irrigation)) speed *= 1.15f;
-                    bool watered = ShoreUtil.NearestWater(_planet.Data, b.Position, 14f, out _, out _);   // Stage 21: fields by a river or lake
+                    bool watered = ShoreUtil.NearestWater(_planet.Data, b.Position, 14f, out _, out _);
                     if (watered) speed *= 1.15f;
-                    b.CropDays += speed * Mathf.Max(0.1f, climate) / 24f;
-                    float k = b.CropDays / CropInfo.GrowDays(crop);
-                    b.CropStage = k >= 1f ? 5 : k >= 0.7f ? 4 : k >= 0.35f ? 3 : 2;
-                    if (b.CropStage == 5 && node != null && crop != CropKind.Flowers)
+                    b.CropDays += speed * Mathf.Max(0.25f, climate) / 24f;
+
+                    if (season == Season.Spring)
                     {
-                        float yield = CropInfo.BaseYield(crop) * TechTree.FarmYieldFactor(s) * Mathf.Clamp(climate, 0.4f, 1.4f) * (Pollinated(s, b.Position) ? 1.2f : 1f) * (watered ? 1.25f : 1f);
-                        node.MaxAmount = Mathf.Max(node.MaxAmount, yield);
-                        node.Amount = yield;
-                        Notifications.Post("«" + s.Name + "»: дозрів урожай — " + CropInfo.FieldName(crop).ToLowerInvariant() + ", люди йдуть збирати", b.Position);
+                        b.CropStage = b.CropDays >= 2.2f ? 3 : 2;
+                    }
+                    else if (season == Season.Summer)
+                    {
+                        b.CropStage = b.CropDays >= 5.2f ? 4 : 3;
+                    }
+                    else // Season.Autumn: ripen into full harvest!
+                    {
+                        b.CropStage = 5;
+                        if (node != null && crop != CropKind.Flowers)
+                        {
+                            float yield = CropInfo.BaseYield(crop) * TechTree.FarmYieldFactor(s) * Mathf.Clamp(climate, 0.45f, 1.4f) * (Pollinated(s, b.Position) ? 1.2f : 1f) * (watered ? 1.25f : 1f);
+                            node.MaxAmount = Mathf.Max(node.MaxAmount, yield);
+                            node.Amount = yield;
+                            Notifications.Post("«" + s.Name + "»: осінній урожай дозрів — " + CropInfo.FieldName(crop).ToLowerInvariant() + ", люди йдуть збирати", b.Position);
+                        }
                     }
                     return;
                 }
-                case 5:   // ready: villagers harvest it like any other work; flowers bloom until autumn ends
-                    if (crop == CropKind.Flowers)
+                case 5:   // Autumn: ready for physical harvest & carry to storehouse
+                    if (crop == CropKind.Flowers) return;
+                    if (node == null || node.Amount < 1f)
                     {
-                        if (season == Season.Winter) { b.CropStage = 6; b.CropDays = 0f; }
-                        return;
+                        b.CropStage = 6;
+                        b.CropDays = 0f;
+                        if (node != null) node.Amount = 0f;
                     }
-                    if (node == null || node.Amount < 1f) { b.CropStage = 6; b.CropDays = 0f; if (node != null) node.Amount = 0f; }
                     return;
-                default:  // stubble, then the field is ploughed again
+                default:  // Stage 6: harvested stubble until next spring
                     if (node != null) node.Amount = 0f;
-                    b.CropDays += 1f / 24f;
-                    if (b.CropDays >= 0.5f)
+                    if (season == Season.Spring)
                     {
                         b.CropDays = 0f;
                         b.CropStage = 0;

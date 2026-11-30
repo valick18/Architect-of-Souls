@@ -1619,6 +1619,27 @@ namespace VillageLife.Core
             R("Мегаполіс", "Metropolis");
             R("Сучасна інфраструктура, багатоповерхові мікрорайони й логістика великого міста.", "Modern infrastructure, high-density districts, and large-city logistics.");
             R("Підвищує максимальне населення поселення зі 100 до 200 мешканців.", "Raises this settlement's population cap from 100 to 200 residents.");
+
+            // Stage 76: Automobiles, 2-Lane Highways, Modern Firearms & Nuclear Weapons
+            R("Автомобілі та автошляхи", "Automobiles & Highways");
+            R("Серійні легкові й вантажні авто, автостоянки та 2-смугові дороги між містами.", "Passenger sedans, cargo trucks, outskirts parking lots, and 2-lane inter-city highways.");
+            R("Поселення будують Автостоянку на околиці, прокладають 2-смугову дорогу до сусідніх міст і запускають пасажирські та вантажні машини!", "Settlements build an outskirts Parking Lot, construct 2-lane highways to neighboring cities, and dispatch cars and trucks!");
+            R("Револьвери", "Revolvers");
+            R("Нарізний ствол і барабанний механізм для швидкої стрільби.", "Rifled barrel and revolving cylinder for rapid ranged fire.");
+            R("Воїни отримують револьвери: дальній бій, військова сила ×1.5, доступні у Вселенні.", "Warriors equip revolvers: ranged gunfire, military strength x1.5, usable in Possession.");
+            R("Гранати", "Grenades");
+            R("Ручні осколкові гранати з хімічним запалом.", "Hand fragmentation grenades with chemical fuses.");
+            R("Воїни кидають гранати по дузі (вибух по площі, пробиває укріплення), доступні у Вселенні.", "Warriors throw arcing grenades (AoE explosion, breaches fortifications), usable in Possession.");
+            R("Пістолети", "Pistols");
+            R("Напівавтоматичні пістолети з магазинним живленням.", "Semi-automatic magazine-fed pistols.");
+            R("Швидша стрільба й перезарядка, військова сила ×1.7, доступні у Вселенні.", "Faster firing and reload, military strength x1.7, usable in Possession.");
+            R("Автомати", "Assault Rifles");
+            R("Автоматичні штурмові гвинтівки зі стрільбою чергами.", "Automatic assault rifles capable of rapid burst fire.");
+            R("Висока скорострільність і дальність бою, військова сила ×2.2, доступні у Вселенні.", "High fire rate and range, military strength x2.2, usable in Possession.");
+            R("Ядерна зброя", "Nuclear Weapons");
+            R("Розщеплення атомного ядра й стратегічні балістичні ракети.", "Nuclear fission and strategic ballistic missiles.");
+            R("Відкриває Ядерну шахту: стратегічне стримування, запуск ядерної ракети у крайній війні або за волею Бога!", "Unlocks Nuclear Silo: strategic deterrence, nuclear missile launch in desperate wars or by divine command!");
+            R("Постріл!", "Shot fired!");
         }
     }
 }

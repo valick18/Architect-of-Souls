@@ -146,6 +146,7 @@ namespace VillageLife.Villagers
             _carryLogs.SetActive(false);
             _carryBasket.SetActive(false);
             _carryFish.SetActive(false);
+            InitPropsStage76(r, small);
             _carryShown = -2;
             _toolShown = -2;
             _mouthShown = -1;
@@ -249,6 +250,8 @@ namespace VillageLife.Villagers
             else if (carry < 0 && Data.Profession == Profession.Gatherer && _stage == LifeStage.Adult && IdleLike(Data.Action))
                 carry = (int)ResourceType.Berries;   // Stage 34: the gatherer goes about with an empty basket
             if (performing && (Data.Action == ActionType.Build || (Data.Action == ActionType.Work && carry != (int)ResourceType.Berries))) carry = -1;
+            bool cropPropActive = UpdateCropCarry76(performing);
+            if (cropPropActive) carry = -1;
             if (carry == _carryShown) return;
             _carryShown = carry;
             _carryLogs.SetActive(carry == (int)ResourceType.Wood);
@@ -769,6 +772,7 @@ namespace VillageLife.Villagers
                 tool = ArmWeapon(ToolClub, ActionType.Fight);   // Stage 25: the possessed body keeps its sword drawn in a fight
             UpdateLook(dt, moving, performing, action);
             Modifiers(t, performing, moving, tool);
+            ApplyStage76Animations(t, dt, performing, moving, action);
             tool = CaptivePose(moving, t, tool);   // a bound prisoner sits with the hands tied behind the back
             tool = ApplyGesture(t, dt, tool);   // Stage 12: strikes, reactions, pranks, romance, miracles
             tool = ArmWeapon(tool, action);     // Stage 25: strike gestures ask for the club / spear

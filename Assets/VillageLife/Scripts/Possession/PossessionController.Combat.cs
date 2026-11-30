@@ -224,6 +224,8 @@ namespace VillageLife.Possession
             if (_kind == TargetKind.Villager && _other != null)
             {
                 var o = _other;
+                if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null)
+                    VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(ChestOf(v), ChestOf(o));
                 float before = o.Health;
                 bool wasChild = IsChildOf(o);
                 _settlements.GodAvatarAttack(v, o, strength, out string msg, out bool fightsBack);
@@ -237,8 +239,22 @@ namespace VillageLife.Possession
             }
             if (_animal != null && _animal.Alive)
             {
+                if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null)
+                    VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(ChestOf(v), _planet.ApproxSurfacePoint(_animal.Position) + _animal.Position.normalized * 0.6f);
                 ShowStrikeOnAnimal(_animal.Position, impact);
                 HitAnimal(_animal, strength);
+                return;
+            }
+            // Stage 76D: Ranged firearm shot when no melee target is right in front!
+            if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null)
+            {
+                Vector3 up = v.Position.normalized;
+                Vector3 fwd = SphericalMath.ProjectTangent(Camera.main != null ? Camera.main.transform.forward : Vector3.forward, up, up);
+                if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(up, Vector3.up).normalized;
+                Vector3 muzzle = ChestOf(v);
+                Vector3 endPt = muzzle + fwd.normalized * 12f;
+                VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(muzzle, endPt);
+                Flash("Постріл!");
                 return;
             }
             Flash("Ви б'єте повітря");

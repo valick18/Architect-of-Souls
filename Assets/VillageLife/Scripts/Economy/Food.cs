@@ -74,8 +74,8 @@ namespace VillageLife.Economy
         static readonly string[] FieldNames = { "Пшеничне поле", "Рисове поле", "Картопляне поле", "Морквяне поле", "Капустяне поле", "Бурякове поле", "Цибулеве поле", "Квіткове поле", "Виноградник" };
         /// <summary>Days from sowing to harvest.</summary>
         static readonly float[] Days = { 9f, 10f, 8f, 6f, 7f, 8f, 6f, 5f, 12f };
-        /// <summary>Units harvested from one field.</summary>
-        static readonly float[] Yield = { 40f, 38f, 34f, 26f, 26f, 28f, 22f, 0f, 30f };
+        /// <summary>Stage 76A: 4-season farming yield (×2.3 for 1 annual autumn harvest that feeds through winter).</summary>
+        static readonly float[] Yield = { 92f, 88f, 78f, 60f, 60f, 64f, 52f, 0f, 70f };
 
         public static string Name(CropKind c) => Names[(int)c];
         public static string FieldName(CropKind c) => FieldNames[(int)c];

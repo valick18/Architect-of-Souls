@@ -17,10 +17,43 @@ namespace VillageLife.Graphics
     public sealed class FieldView : MonoBehaviour
     {
         BuildingData _b;
-        int _crop = -99, _stage = -1, _shownTier = -1;
+        int _crop = -99, _stage = -1, _shownTier = -1, _shownSeason76 = -1;
         float _timer;
         GameObject _batchedGo;
         Mesh _batchedMesh;
+        static AssetMesh _winterFurrowMesh76, _springFurrowMesh76;
+
+        static AssetMesh WinterFurrowMesh76()
+        {
+            if (_winterFurrowMesh76 != null && _winterFurrowMesh76.Mesh != null) return _winterFurrowMesh76;
+            var mb = new MeshBuilder();
+            int frost = mb.Col(new Color(0.84f, 0.88f, 0.93f), 0.12f);
+            int frozenSoil = mb.Col(new Color(0.42f, 0.40f, 0.39f), 0.08f);
+            for (int r = 0; r < 6; r++)
+            {
+                float z = -1.65f + r * 0.66f;
+                mb.Box(new Vector3(0f, 0.03f, z), new Vector3(3.7f, 0.055f, 0.36f), frozenSoil);
+                mb.Box(new Vector3(0f, 0.062f, z), new Vector3(3.55f, 0.03f, 0.24f), frost);
+            }
+            _winterFurrowMesh76 = mb.Build("WinterDormantField76");
+            return _winterFurrowMesh76;
+        }
+
+        static AssetMesh SpringFurrowMesh76()
+        {
+            if (_springFurrowMesh76 != null && _springFurrowMesh76.Mesh != null) return _springFurrowMesh76;
+            var mb = new MeshBuilder();
+            int richSoil = mb.Col(new Color(0.28f, 0.19f, 0.12f), 0.10f);
+            int ridge = mb.Col(new Color(0.35f, 0.24f, 0.15f), 0.12f);
+            for (int r = 0; r < 7; r++)
+            {
+                float z = -1.72f + r * 0.57f;
+                mb.Box(new Vector3(0f, 0.035f, z), new Vector3(3.75f, 0.07f, 0.30f), richSoil);
+                mb.Box(new Vector3(0f, 0.07f, z), new Vector3(3.65f, 0.025f, 0.14f), ridge);
+            }
+            _springFurrowMesh76 = mb.Build("SpringPloughedField76");
+            return _springFurrowMesh76;
+        }
 
         public void Init(BuildingData b) { _b = b; }
 
@@ -38,6 +71,7 @@ namespace VillageLife.Graphics
             if (_timer > 0f || _b == null) return;
             _timer = 0.6f;
             int crop = _b.Crop, stage = _b.CropStage;
+            int season = GameRoot.Instance != null && GameRoot.Instance.Clock != null ? (int)GameRoot.Instance.Clock.State.Season : 1;
             int tier = 4;
             if (stage == 5 && crop != (int)CropKind.Flowers)
             {
@@ -46,14 +80,28 @@ namespace VillageLife.Graphics
                 float k = n != null && n.MaxAmount > 0f ? Mathf.Clamp01(n.Amount / n.MaxAmount) : 1f;
                 tier = Mathf.Clamp(Mathf.CeilToInt(k * 4f), 0, 4);
             }
-            if (crop != _crop || stage != _stage || tier != _shownTier) Rebuild(crop, stage, tier);
+            if (crop != _crop || stage != _stage || tier != _shownTier || season != _shownSeason76) Rebuild(crop, stage, tier, season);
         }
 
-        void Rebuild(int crop, int stage, int tier)
+        void Rebuild(int crop, int stage, int tier, int season)
         {
-            _crop = crop; _stage = stage; _shownTier = tier;
+            _crop = crop; _stage = stage; _shownTier = tier; _shownSeason76 = season;
             ClearBatch();
-            if (crop < 0 || stage == 0 || tier <= 0) return;
+            if (crop < 0) return;
+
+            // Stage 76A: Distinct Winter dormant snow-dusted furrows (zero green plants)
+            if (season == (int)Season.Winter)
+            {
+                _batchedGo = WinterFurrowMesh76().Spawn("WinterField76", transform, Vector3.zero, Quaternion.identity, Vector3.one, false);
+                return;
+            }
+            // Stage 76A: Freshly ploughed moist dark soil furrows in Spring stage 0
+            if (stage == 0)
+            {
+                _batchedGo = SpringFurrowMesh76().Spawn("SpringField76", transform, Vector3.zero, Quaternion.identity, Vector3.one, false);
+                return;
+            }
+            if (tier <= 0) return;
             var kind = (CropKind)Mathf.Clamp(crop, 0, CropInfo.Count - 1);
 
             // Stage 74 optimization: combine all 49-56 plants of the field into ONE single batched Mesh (1 GameObject instead of 56!)

@@ -45,7 +45,9 @@ namespace VillageLife.Technologies
         // Stage 74 (report 142301): Engines, Helicopters & Flying Cars with Landing Pads!
         Engines, Helicopters, FlyingCars,
         // Stage 74 (report 165420): Dedicated Tech Tree nodes raising settlement population cap (30 -> 60 -> 100 -> 200)
-        SettlementExpansion60, UrbanDistricts100, Metropolis200
+        SettlementExpansion60, UrbanDistricts100, Metropolis200,
+        // Stage 76: Regular Automobiles & 2-lane highways + Modern Firearms & Nuclear Weapons
+        Automobiles, Revolvers, Grenades, Pistols, AssaultRifles, NuclearWeapons
     }
 
     public sealed class TechDef
@@ -171,13 +173,19 @@ namespace VillageLife.Technologies
             Add(TechId.Industrialization, "Індустріалізація", "Парові машини, багатоповерхові цегляні будинки й арт-деко.", "Відкриває житло 14–16 рівнів: квартальний дім, модерн, арт-деко висотка.", 415f, TechId.Classicism, TechId.Steelmaking, TechId.Physics);
             Add(TechId.Metropolis200, "Мегаполіс", "Сучасна інфраструктура, багатоповерхові мікрорайони й логістика великого міста.", "Підвищує максимальне населення поселення зі 100 до 200 мешканців.", 360f, TechId.UrbanDistricts100, TechId.UrbanPlanning);
             Add(TechId.Batteries, "Акумулятори", "Хімічні елементи живлення та промислові акумулятори.", "Відкриває Завод акумуляторів. Акумулятори живлять електричні ліхтарики, транспорт та космічні ракети!", 425f, TechId.Industrialization, TechId.Physics, TechId.Chemistry);
-            Add(TechId.Engines, "Двигуни", "Двигуни внутрішнього згоряння й реактивні турбіни.", "Відкриває шлях до авіації, вертольотів та літаючих машин.", 435f, TechId.Industrialization, TechId.Steelmaking, TechId.Chemistry);
+            Add(TechId.Engines, "Двигуни", "Двигуни внутрішнього згоряння й реактивні турбіни.", "Відкриває шлях до автомобілів, авіації, вертольотів та літаючих машин.", 435f, TechId.Industrialization, TechId.Steelmaking, TechId.Chemistry);
+            Add(TechId.Automobiles, "Автомобілі та автошляхи", "Серійні легкові й вантажні авто, автостоянки та 2-смугові дороги між містами.", "Поселення будують Автостоянку на околиці, прокладають 2-смугову дорогу до сусідніх міст і запускають пасажирські та вантажні машини!", 465f, TechId.Engines, TechId.ConcreteTech, TechId.Steelmaking);
+            Add(TechId.Revolvers, "Револьвери", "Нарізний ствол і барабанний механізм для швидкої стрільби.", "Воїни отримують револьвери: дальній бій, військова сила ×1.5, доступні у Вселенні.", 370f, TechId.Gunpowder, TechId.Steelmaking);
+            Add(TechId.Grenades, "Гранати", "Ручні осколкові гранати з хімічним запалом.", "Воїни кидають гранати по дузі (вибух по площі, пробиває укріплення), доступні у Вселенні.", 420f, TechId.Gunpowder, TechId.Chemistry, TechId.Steelmaking);
+            Add(TechId.Pistols, "Пістолети", "Напівавтоматичні пістолети з магазинним живленням.", "Швидша стрільба й перезарядка, військова сила ×1.7, доступні у Вселенні.", 430f, TechId.Revolvers, TechId.Industrialization);
             Add(TechId.Flashlights, "Ліхтарики", "Електричні ручні ліхтарі на акумуляторах сучасної епохи.", "Уночі мешканці освітлюють дорогу яскравим променем ліхтарика (використовує акумулятори).", 450f, TechId.Batteries, TechId.OilLamps);
-            Add(TechId.ConcreteTech, "Виробництво бетону", "Портландцемент: змішування каменю, піску й глини у монолітний бетон.", "Відкриває бетонний завод. Бетон потрібен для модерністських будинків і хмарочосів.", 440f, TechId.Industrialization, TechId.Chemistry, TechId.Brickmaking);
+            Add(TechId.ConcreteTech, "Виробництво бетону", "Портландцемент: змішування каменю, піску й глини у монолітний бетон.", "Відкриває бетонний завод. Бетон потрібен для модерністських будинків, доріг і хмарочосів.", 440f, TechId.Industrialization, TechId.Chemistry, TechId.Brickmaking);
             Add(TechId.Modernism, "Модернізм", "Бетон, скло, панорамні балкони й сучасні комплекси.", "Відкриває житло 17–18 рівнів, перебудову замків на Парламент і посаду Президента.", 490f, TechId.Industrialization, TechId.ConcreteTech, TechId.Steelmaking);
+            Add(TechId.AssaultRifles, "Автомати", "Автоматичні штурмові гвинтівки зі стрільбою чергами.", "Висока скорострільність і дальність бою, військова сила ×2.2, доступні у Вселенні.", 515f, TechId.Pistols, TechId.Modernism);
             Add(TechId.Helicopters, "Вертольоти", "Гвинтокрили для швидких перельотів між поселеннями.", "Відкриває Майданчик для транспорту: мешканці сідають у вертольоти, перелітають між містами, приземляються і виходять!", 525f, TechId.Engines, TechId.Modernism, TechId.Batteries);
             Add(TechId.Skyscrapers, "Еко-архітектура і хмарочоси", "Вертикальні сади та скляні хмарочоси-резиденції.", "Відкриває житло 19–21 рівнів: еко-вежа, панорамна резиденція, скляний хмарочос.", 580f, TechId.Modernism, TechId.ConcreteTech, TechId.Glassmaking);
             Add(TechId.FlyingCars, "Літаючі машини", "Антигравітаційні літаючі авто з вертикальним зльотом.", "Мешканці перелітають між майданчиками поселень на сучасних літаючих машинах!", 640f, TechId.Helicopters, TechId.Skyscrapers, TechId.Batteries);
+            Add(TechId.NuclearWeapons, "Ядерна зброя", "Розщеплення атомного ядра й стратегічні балістичні ракети.", "Відкриває Ядерну шахту: стратегічне стримування, запуск ядерної ракети у крайній війні або за волею Бога!", 665f, TechId.Physics, TechId.Chemistry, TechId.Modernism);
             Add(TechId.Rocketry, "Ракетобудівництво", "Космічні ракети, космодроми та колонізація супутників.", "Відкриває Космодром: люди завантажують паливо, акумулятори й ресурси у ракету та засновують колонію на супутнику!", 680f, TechId.Skyscrapers, TechId.Batteries, TechId.Chemistry);
 
             foreach (var d in All) d.Tier = TierOf(d, 0);
@@ -393,6 +401,11 @@ namespace VillageLife.Technologies
             if (Has(s, TechId.Iron)) k *= 1.25f;
             if (Has(s, TechId.Warfare)) k *= 1.3f;
             if (Has(s, TechId.Gunpowder)) k *= 1.35f;
+            if (Has(s, TechId.Revolvers)) k *= 1.5f;
+            if (Has(s, TechId.Grenades)) k *= 1.25f;
+            if (Has(s, TechId.Pistols)) k *= 1.15f;
+            if (Has(s, TechId.AssaultRifles)) k *= 1.35f;
+            if (Has(s, TechId.NuclearWeapons)) k *= 1.4f;
             if (s != null && s.Path == (int)CivPath.Military) k *= 1.25f;
             return k;
         }
