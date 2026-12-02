@@ -58,6 +58,21 @@ namespace VillageLife.Settlements
                     float d = SphericalMath.ArcDistance(o.Data.Center, s.Center, R);
                     if (d < best) { best = d; near = o; }
                 }
+                // Stage 82 (report 092315): if an abandoned settlement sits close to a living neighbour (within MergeReach6B),
+                // automatically absorb it after 1 day so its buildings, land & cemeteries join the neighbour (e.g. Ivanivka -> Landing)
+                // instead of lingering as an empty ghost town!
+                if (age >= 1 && near != null && !s.OnWater && !near.Data.OnWater &&
+                    near.Data.SpeciesId == s.SpeciesId && best <= MergeReach6B(near.Data) &&
+                    !WarbandsInvolve6B(near.Data) && !WarbandsInvolve6B(s))
+                {
+                    string oldName = s.Name;
+                    MergeSettlements6B(near.Data, s, false);
+                    Notifications.Post(Loc.T(
+                        "«" + near.Data.Name + "» приєднало спорожніле сусіднє поселення «" + oldName + "» — його будівлі та землі тепер належать їм!",
+                        "«" + near.Data.Name + "» absorbed the abandoned neighbour «" + oldName + "» — its buildings and lands are now theirs!"),
+                        near.Data.Center);
+                    continue;
+                }
                 // plunder
                 var st = s.Stock;
                 float goods = st.Food + st.Wood + st.Stone + st.Wool;

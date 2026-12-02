@@ -7,6 +7,7 @@ namespace VillageLife.Core
         static void RegisterUiCore(Action<string, string> A, Action<string, string> R)
         {
             R("Не вдалося завантажити збереження", "Failed to load save");
+            A("Кам'яна вежа", "Stone Watchtower");
             A("Новий світ. Створіть чоловіка й жінку (панель внизу, клавіші M і N).", "New world. Create a man and a woman (bottom panel, keys M and N).");
             R("►  Продовжити", "►  Continue");
             R("Продовжити", "Continue");

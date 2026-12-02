@@ -130,22 +130,23 @@ namespace VillageLife.Settlements
                 }
             }
 
-            // 2b. Stage 72 + 81: once cultural TechId.Fountains is researched, erect a Blender 5.3 TownFountain (respecting saved moved position/yaw!)
-            if (TechTree.Has(s, TechId.Fountains) && _roots.TryGetValue(s.Id, out var fRoot) && fRoot != null && fRoot.transform.Find("TownFountain72") == null)
+            // 2b. Stage 72 + 81 + 82 (reports 094917, 095153): only build TownFountain in developed settlements (pop >= 14, >= 6 buildings, PlazaLevel >= 1),
+            // never in brand-new starter camps, and strictly keep clear of statues, buildings & campfires!
+            bool eligibleForFountain82 = TechTree.Has(s, TechId.Fountains) && pop >= 14 && s.Buildings != null && s.Buildings.Count >= 6 && s.PlazaLevel >= 1;
+            if (eligibleForFountain82 && _roots.TryGetValue(s.Id, out var fRoot) && fRoot != null && fRoot.transform.Find("TownFountain72") == null)
             {
+                float fR = _planet.Data.Radius;
                 Vector3 fSpot = s.FountainPos81.sqrMagnitude > 0.5f ? s.FountainPos81.normalized : default;
+                // Validate saved spot isn't clipping a statue or building
+                if (fSpot.sqrMagnitude > 0.5f && IsFountainSpotBlocked82(s, fSpot, fR))
+                    fSpot = default;
                 bool freshlyPlaced = false;
                 if (fSpot.sqrMagnitude < 0.5f)
                 {
-                    float fR = _planet.Data.Radius;
-                    for (int tries = 0; tries < 6 && fSpot.sqrMagnitude < 0.5f; tries++)
+                    for (int tries = 0; tries < 8 && fSpot.sqrMagnitude < 0.5f; tries++)
                     {
-                        if (!FindFreeSpot(rt, 6.0f + tries * 1.5f, Mathf.Max(16f, s.Radius * 0.55f), 2.5f, out var cand)) continue;
-                        bool nearStatue = false;
-                        if (s.Statues != null)
-                            for (int si = 0; si < s.Statues.Count; si++)
-                                if (s.Statues[si] != null && SphericalMath.ArcDistance(cand, s.Statues[si].Position, fR) < 5.0f) { nearStatue = true; break; }
-                        if (!nearStatue) { fSpot = cand; freshlyPlaced = true; }
+                        if (!FindFreeSpot(rt, 7.5f + tries * 1.8f, Mathf.Max(18f, s.Radius * 0.62f), 4.0f, out var cand)) continue;
+                        if (!IsFountainSpotBlocked82(s, cand, fR)) { fSpot = cand; freshlyPlaced = true; }
                     }
                 }
                 if (fSpot.sqrMagnitude > 0.5f)
@@ -245,6 +246,33 @@ namespace VillageLife.Settlements
                     }
                 }
             }
+        }
+
+        /// <summary>Stage 82 (report 095153): keeps fountains well clear of statues, buildings, campfires, cemeteries and plazas.</summary>
+        static bool IsFountainSpotBlocked82(SettlementData s, Vector3 cand, float R)
+        {
+            if (s == null) return true;
+            if (SphericalMath.ArcDistance(cand, s.Center, R) < 6.8f) return true;
+            if (s.Statues != null)
+            {
+                for (int si = 0; si < s.Statues.Count; si++)
+                    if (s.Statues[si] != null && SphericalMath.ArcDistance(cand, s.Statues[si].Position, R) < 6.8f)
+                        return true;
+            }
+            if (s.Buildings != null)
+            {
+                for (int bi = 0; bi < s.Buildings.Count; bi++)
+                {
+                    var bd = s.Buildings[bi];
+                    if (bd == null || bd.Burned) continue;
+                    float clear = BuildingCatalog.Footprint(bd.Type) + 4.4f;
+                    if (SphericalMath.ArcDistance(cand, bd.Position, R) < clear)
+                        return true;
+                }
+            }
+            if (s.HasCemetery && SphericalMath.ArcDistance(cand, s.Cemetery, R) < Mathf.Max(6.5f, s.CemeteryRadius) + 4.5f)
+                return true;
+            return false;
         }
     }
 }

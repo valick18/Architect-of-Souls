@@ -219,9 +219,19 @@ namespace VillageLife.Core
             return true;
         }
 
-        /// <summary>Called once per frame (InputUpdater) to compute a backend-independent pointer delta.</summary>
+        /// <summary>Called once per frame (InputUpdater) to compute a backend-independent pointer delta (supports CursorLockMode.Locked!).</summary>
         public static void FrameUpdate()
         {
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+#if ENABLE_INPUT_SYSTEM
+                _delta = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+#else
+                _delta = new Vector2(Input.GetAxisRaw("Mouse X") * 14f, Input.GetAxisRaw("Mouse Y") * 14f);
+#endif
+                _hasLast = false;
+                return;
+            }
             Vector2 p = PointerPosition;
             _delta = _hasLast ? p - _lastPointer : Vector2.zero;
             _lastPointer = p;

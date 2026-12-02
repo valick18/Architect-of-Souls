@@ -522,7 +522,10 @@ namespace VillageLife.Settlements
                 rt.Data.HasWater = true;
             }
             else if (b.Type == BuildingType.Watchtower)
-                Notifications.Post("«" + rt.Data.Name + "»: з вартової вежі видно хижаків здалеку, напади стануть рідшими");
+                Notifications.Post(b.Level >= 2
+                    ? Loc.T("«" + rt.Data.Name + "»: кам'яна вежа завершена — огляд і захист поселення значно посилено (+50%)!",
+                            "«" + rt.Data.Name + "»: Stone Watchtower completed — settlement vision and defense greatly strengthened (+50%)!")
+                    : "«" + rt.Data.Name + "»: з вартової вежі видно хижаків здалеку, напади стануть рідшими");
             else if (b.Type == BuildingType.Workshop)
                 Notifications.Post("«" + rt.Data.Name + "»: у майстерні кращі знаряддя, уся робота +10%");
             else if (b.Type == BuildingType.Granary)

@@ -309,6 +309,8 @@ namespace VillageLife.Villagers
         Vector3 _center, _toward;
         Transform _graves;
         int _shown = -1, _shownDay = -1;
+        bool _hasTerrace82;
+        float _terraceY82;
 
         public void Init(Planet planet, Vector3 center) => Init(planet, center, Vector3.zero, FenceRadius);
 
@@ -325,6 +327,10 @@ namespace VillageLife.Villagers
             name = "Cemetery";
             _planet.TryGetGround(_center, out var g, out _);
             transform.SetPositionAndRotation(g, Quaternion.LookRotation(Forward(_center, toward), _center));
+
+            // Stage 82 (report 112536): never raise cemeteries onto tall drum/cylinder plinths — always sit cleanly on flat natural ground!
+            _hasTerrace82 = false;
+            _terraceY82 = 0f;
             int segs = Mathf.Max(24, Mathf.RoundToInt(24f * r / FenceRadius));
             float step = Mathf.PI * 2f / segs;
             float seg = 2f * r * Mathf.Sin(step * 0.5f);
@@ -370,8 +376,26 @@ namespace VillageLife.Villagers
         /// gate) was put on the ground under its middle, so on a slope one end hung in the air. Now it is put on the
         /// LOWEST ground of its middle and both ends (halfWidth along its own x axis); the higher end goes a little into
         /// the ground instead of floating.</summary>
+        void BuildTerrace82(float r, float topY, float bottomY)
+        {
+            float h = Mathf.Max(0.5f, topY - bottomY);
+            var b = new MeshBuilder();
+            int wall = b.Col(new Color(0.50f, 0.49f, 0.47f), 0.12f);
+            int rim = b.Col(new Color(0.58f, 0.57f, 0.54f), 0.14f);
+            int turf = b.Col(new Color(0.32f, 0.42f, 0.25f), 0.08f);
+            // Tapered stone retaining plinth + crisp stone coping + flat grassy cemetery lawn on top
+            b.Cylinder(new Vector3(0f, bottomY, 0f), r + 0.85f, r + 0.55f, h, 20, wall, turf);
+            b.Cylinder(new Vector3(0f, topY - 0.14f, 0f), r + 0.62f, r + 0.60f, 0.16f, 20, rim, turf);
+            b.Build("CemeteryTerrace82").Spawn("Terrace82", transform, Vector3.zero, Quaternion.identity, Vector3.one);
+        }
+
         void PlaceLow32(AssetMesh m, Vector3 local, float yaw, float halfWidth)
         {
+            if (_hasTerrace82)
+            {
+                m.Spawn(m.Mesh != null ? m.Mesh.name : "Prop", transform, new Vector3(local.x, _terraceY82 - 0.04f, local.z), Quaternion.Euler(0f, yaw, 0f), Vector3.one);
+                return;
+            }
             Vector3 side = Quaternion.Euler(0f, yaw, 0f) * Vector3.right * halfWidth;
             float dy = float.MaxValue;
             for (int i = -1; i <= 1; i++)
@@ -386,6 +410,11 @@ namespace VillageLife.Villagers
 
         void Place(AssetMesh m, Vector3 local, float yaw)
         {
+            if (_hasTerrace82)
+            {
+                m.Spawn(m.Mesh != null ? m.Mesh.name : "Prop", transform, new Vector3(local.x, _terraceY82 - 0.04f, local.z), Quaternion.Euler(0f, yaw, 0f), Vector3.one);
+                return;
+            }
             Vector3 wp = transform.TransformPoint(local);
             _planet.TryGetGround(_planet.DirectionOf(wp), out var gp, out _);
             float dy = transform.InverseTransformPoint(gp).y;
@@ -498,10 +527,17 @@ namespace VillageLife.Villagers
             for (float z = Radius - 0.1f; z >= end; z -= 0.4f, n++)
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    Vector3 wp = transform.TransformPoint(new Vector3(side * half, 0f, z));
-                    _planet.TryGetGround(_planet.DirectionOf(wp), out var gp, out _);
-                    Vector3 lp = transform.InverseTransformPoint(gp);
-                    verts.Add(new Vector3(side * half, lp.y + 0.035f, z));
+                    if (_hasTerrace82)
+                    {
+                        verts.Add(new Vector3(side * half, _terraceY82 + 0.045f, z));
+                    }
+                    else
+                    {
+                        Vector3 wp = transform.TransformPoint(new Vector3(side * half, 0f, z));
+                        _planet.TryGetGround(_planet.DirectionOf(wp), out var gp, out _);
+                        Vector3 lp = transform.InverseTransformPoint(gp);
+                        verts.Add(new Vector3(side * half, lp.y + 0.035f, z));
+                    }
                 }
             for (int i = 0; i + 1 < n; i++)
             {
@@ -562,11 +598,20 @@ namespace VillageLife.Villagers
             {
                 var gd = kv.Value;
                 Vector3 dir = GraveDirection(_center, _toward, kv.Key, R);
-                _planet.TryGetGround(dir, out var gp, out _);
                 var g = new GameObject("Grave_" + gd.Name).transform;
                 g.SetParent(_graves, false);
-                // Stage 43: lift grave slightly along planet normal so slopes never bury the kerb/slab
-                g.SetPositionAndRotation(gp + dir * 0.08f, Quaternion.LookRotation(SphericalMath.ProjectTangent(transform.forward, dir, transform.forward), dir));
+                if (_hasTerrace82)
+                {
+                    Vector2 off = GraveOffset(kv.Key);
+                    g.localPosition = new Vector3(off.x, _terraceY82 + 0.04f, off.y);
+                    g.localRotation = Quaternion.identity;
+                }
+                else
+                {
+                    _planet.TryGetGround(dir, out var gp, out _);
+                    // Stage 43: lift grave slightly along planet normal so slopes never bury the kerb/slab
+                    g.SetPositionAndRotation(gp + dir * 0.08f, Quaternion.LookRotation(SphericalMath.ProjectTangent(transform.forward, dir, transform.forward), dir));
+                }
                 int h = Hash(gd);
                 if (gd.Raised)   // Stage 15: an empty, opened grave with the earth thrown aside
                 {

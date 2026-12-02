@@ -637,7 +637,7 @@ namespace VillageLife.Settlements
         public bool GodAvatarAttack(VillagerData v, VillagerData o, out string message) => GodAvatarAttack(v, o, 1f, out message, out _);
 
         /// <summary>Hit with a strength multiplier (weapon, combo, stamina). fightsBack: the victim wants to fight on.</summary>
-        public bool GodAvatarAttack(VillagerData v, VillagerData o, float strength, out string message, out bool fightsBack)
+        public bool GodAvatarAttack(VillagerData v, VillagerData o, float strength, out string message, out bool fightsBack, bool isFirearm = false)
         {
             message = null;
             fightsBack = false;
@@ -645,7 +645,7 @@ namespace VillageLife.Settlements
             // Stage 29: a blow at a baby in someone's arms lands on the one who carries it (never the child)
             if (o.InArms) { var carrier = GetVillager(o.CarrierId); if (carrier != null && carrier.Alive && carrier != v) o = carrier; }
             bool alreadyFighting = o.Brawling; // a running fistfight is reported once, not for every blow
-            if (IsChild(o)) { message = "Рука не піднімається на дитину"; return false; }
+            if (!isFirearm && IsChild(o)) { message = "Рука не піднімається на дитину"; return false; }
             var rtO = GetRuntime(o.SettlementId);
             if (rtO == null) return false;
             float power = (0.7f + (v.Traits != null ? v.Traits.Aggression * 0.6f : 0.3f)) * Mathf.Clamp(v.Health / 100f, 0.4f, 1f);
@@ -659,13 +659,13 @@ namespace VillageLife.Settlements
             {
                 o.Health = 0f;
                 v.Victories++;
-                _brain.Kill(o, rtO, "удару " + v.FullName);
+                _brain.Kill(o, rtO, isFirearm ? "пострілу " + v.FullName : "удару " + v.FullName);
                 message = "Ви вбили " + o.FullName + "!";
             }
             else
             {
-                bool fightBack = o.Brawling || (o.Traits != null && o.Health > 25f &&
-                                 o.Traits.Bravery + o.Traits.Aggression > 0.9f + (float)_rng.NextDouble() * 0.4f);
+                bool fightBack = !IsChild(o) && (o.Brawling || (o.Traits != null && o.Health > 25f &&
+                                 o.Traits.Bravery + o.Traits.Aggression > 0.9f + (float)_rng.NextDouble() * 0.4f));
                 if (fightBack)
                 {
                     fightsBack = true;

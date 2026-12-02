@@ -43,7 +43,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Farm: return "Поле";
                 case BuildingType.Well: return "Колодязь";
                 case BuildingType.Pen: return "Загін для худоби";
-                case BuildingType.Watchtower: return "Вартова вежа";
+                case BuildingType.Watchtower: return level >= 2 ? "Кам'яна вежа" : "Вартова вежа";
                 case BuildingType.Workshop:
                     return level >= 4 ? "Сучасний виробничий центр"
                          : level == 3 ? "Механічна мануфактура"
@@ -129,7 +129,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Farm: return 12f;
                 case BuildingType.Well: return 8f;
                 case BuildingType.Pen: return 10f;
-                case BuildingType.Watchtower: return 18f;
+                case BuildingType.Watchtower: return level >= 2 ? 26f : 18f;
                 case BuildingType.Workshop: return 20f;
                 case BuildingType.Granary: return 18f;
                 case BuildingType.Shrine: return 14f;
@@ -263,6 +263,8 @@ namespace VillageLife.Buildings
             }
             if (t == BuildingType.Library)
                 return Technologies.TechTree.Has(s, Technologies.TechId.Modernism) ? 2 : 1;
+            if (t == BuildingType.Watchtower)
+                return Technologies.TechTree.Has(s, Technologies.TechId.Masonry) ? 2 : 1;
             if (t == BuildingType.School)
             {
                 if (Technologies.TechTree.Has(s, Technologies.TechId.Philosophy)) return 3;
@@ -285,7 +287,7 @@ namespace VillageLife.Buildings
             t == BuildingType.Hut ? 21
           : (t == BuildingType.Workshop || t == BuildingType.Hospital) ? 4
           : t == BuildingType.School ? 3
-          : t == BuildingType.Library ? 2 : 1;
+          : (t == BuildingType.Library || t == BuildingType.Watchtower) ? 2 : 1;
 
         /// <summary>True when the settlement knows a technology that unlocks this building type.</summary>
         public static bool Unlocked(BuildingType t, Settlements.SettlementData s)

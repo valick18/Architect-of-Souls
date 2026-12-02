@@ -225,15 +225,16 @@ namespace VillageLife.Animals
             float bob = Mathf.Abs(Mathf.Sin(_phase)) * 0.04f * info.Size * Mathf.Min(_gait, 1.5f);
             float lunge = d.LungeTimer > 0f ? Mathf.Sin(Mathf.Clamp01(1f - d.LungeTimer / 0.6f) * Mathf.PI) : 0f;
 
-            // body: lie down / side for dead (Stage 49: lift dead carcass slightly so it rests cleanly on top of terrain)
-            float drop = dead ? -Mathf.Max(0.16f, info.Size * 0.24f) * _lie : _parts.LegLength * 0.82f * _lie;
-            float breathe = dead ? 0f : Mathf.Sin(t * 1.6f) * 0.01f * info.Size;
-            _model.localPosition = new Vector3(0f, -drop + bob + breathe, lunge * info.Size * 0.25f);
+            // body: lie down / side for dead (Stage 49: lift dead carcass slightly; Stage 82 report 094456: natural tucked sleeping pose with zero twitching!)
+            float drop = dead ? -Mathf.Max(0.16f, info.Size * 0.24f) * _lie : _parts.LegLength * 0.62f * _lie;
+            float breathe = (dead || sleeping) ? 0f : Mathf.Sin(t * 1.6f) * 0.01f * info.Size;
+            float activeBob = sleeping ? 0f : bob;
+            _model.localPosition = new Vector3(0f, -drop + activeBob + breathe, lunge * info.Size * 0.25f);
             float roll = dead ? 85f * _lie : 0f;
-            float pitch = _gait > 1.2f ? Mathf.Sin(_phase * 2f) * 3f : 0f;
+            float pitch = (!sleeping && _gait > 1.2f) ? Mathf.Sin(_phase * 2f) * 3f : 0f;
             _model.localRotation = Quaternion.Euler(pitch - lunge * 8f, 0f, roll);
 
-            // legs: trot (diagonal pairs) or gallop (front/back pairs); folded when lying
+            // legs: trot (diagonal pairs) or gallop (front/back pairs); cleanly tucked under belly when sleeping (not splayed flat!)
             for (int i = 0; i < _legs.Length; i++)
             {
                 float off;
@@ -241,19 +242,19 @@ namespace VillageLife.Animals
                 else if (_gait > 1.3f) off = i < 2 ? 0f : Mathf.PI * 0.6f;
                 else off = i == 0 || i == 3 ? 0f : Mathf.PI;
                 float swing = Mathf.Sin(_phase + off) * amp;
-                float fold = _lie * (i < 2 || _parts.Bird ? -80f : 80f);
+                float fold = _lie * (_parts.Bird ? -70f : (dead ? (i < 2 ? -65f : 65f) : (i < 2 ? 72f : -68f)));
                 _legs[i].localRotation = Quaternion.Euler(swing * (1f - _lie) + fold, 0f, 0f);
             }
 
-            // head: graze down, look around while idle, up when lunging, down when sleeping
+            // head: graze down, look around while idle, up when lunging, calm & still when sleeping
             float look = d.State == AnimalState.Idle ? Mathf.Sin(t * 0.7f) * 25f : 0f;
             float nod = _parts.Bird && moving ? Mathf.Sin(_phase * 2f) * 12f : 0f;
-            float headPitch = _graze * (60f + Mathf.Sin(t * 3.1f) * 6f) + _lie * 20f - lunge * 20f + nod;
-            _head.localRotation = Quaternion.Euler(headPitch, look * (1f - _graze), 0f);
+            float headPitch = _graze * (60f + Mathf.Sin(t * 3.1f) * 6f) + _lie * 12f - lunge * 20f + nod;
+            _head.localRotation = Quaternion.Euler(headPitch, look * (1f - _graze) * (1f - _lie), 0f);
 
-            // tail wag
+            // tail wag (still when dead or sleeping)
             float wag = (d.Kind == AnimalKind.Dog ? 35f : 12f) * Mathf.Sin(t * (d.Kind == AnimalKind.Dog ? 9f : 2.3f));
-            _tail.localRotation = Quaternion.Euler(_gait > 1.2f ? -25f : 0f, dead ? 0f : wag, 0f);
+            _tail.localRotation = Quaternion.Euler(_gait > 1.2f ? -25f : 0f, (dead || sleeping) ? 0f : wag, 0f);
 
             // wings: flap when running, folded otherwise
             if (_wings != null)

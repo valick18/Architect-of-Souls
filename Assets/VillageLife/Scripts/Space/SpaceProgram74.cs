@@ -430,15 +430,17 @@ namespace VillageLife.Rocketry
                 if (s == null || s.Erased || s.Population < 6) continue;
 
                 // 0. Oil Extraction -> Fuel Refining & Battery Factory + Separate Helipad & CarPad + Tobacco/Alcohol + Rare Habits!
-                int rigs = 0, refs = 0, batFacts = 0, heliPads = 0, carPads = 0;
+                // Stage 82 (reports 095221, 095953): count BOTH finished (usable*) AND total (including under-construction) so settlements NEVER spam multiple Refineries or Battery Factories!
+                int rigs = 0, refs = 0, batFacts = 0;
+                int totalRigs = 0, totalRefs = 0, totalBatFacts = 0, heliPads = 0, carPads = 0;
                 BuildingData pad = null, heliPad = null, carPad = null;
                 for (int bi = 0; bi < s.Buildings.Count; bi++)
                 {
                     var b = s.Buildings[bi];
                     if (b == null || b.Burned) continue;
-                    if (b.Type == BuildingType.OilRig && b.Usable) rigs++;
-                    else if (b.Type == BuildingType.Refinery && b.Usable) refs++;
-                    else if (b.Type == BuildingType.BatteryFactory && b.Usable) batFacts++;
+                    if (b.Type == BuildingType.OilRig) { totalRigs++; if (b.Usable) rigs++; }
+                    else if (b.Type == BuildingType.Refinery) { totalRefs++; if (b.Usable) refs++; }
+                    else if (b.Type == BuildingType.BatteryFactory) { totalBatFacts++; if (b.Usable) batFacts++; }
                     else if (b.Type == BuildingType.LandingPad) { heliPads++; if (b.Usable) heliPad = b; }
                     else if (b.Type == BuildingType.CarPad) { carPads++; if (b.Usable) carPad = b; }
                     else if (b.Type == BuildingType.Spaceport) pad = b;
@@ -463,35 +465,39 @@ namespace VillageLife.Rocketry
                     TickHeresy74(rt);
                 }
 
-                // Auto-plan OilRig, Refinery, BatteryFactory, Helipad & Flying-Car Pad once unlocked
-                if (rt != null && s.Population >= 6 && s.Stock.Wood >= 12f)
+                // Auto-plan OilRig, Refinery, BatteryFactory, Helipad & Flying-Car Pad once unlocked (strictly max 1 each + cooldown against pending surveyor sites!)
+                float nowT82 = Time.time;
+                bool canPlanInd82 = !_indPlanCooldown82.TryGetValue(s.Id, out float nextPlanT) || nowT82 >= nextPlanT;
+                if (rt != null && canPlanInd82 && s.Population >= 6 && s.Stock.Wood >= 12f)
                 {
-                    if (rigs == 0 && s.Population >= 12 && BuildingCatalog.Unlocked(BuildingType.OilRig, s))
+                    bool queuedAny = false;
+                    if (totalRigs == 0 && s.Population >= 12 && BuildingCatalog.Unlocked(BuildingType.OilRig, s))
                     {
                         var spot = _settlements.FindBuildingSpot(rt, BuildingType.OilRig);
-                        if (spot.HasValue) _settlements.PlaceBuilding(rt, BuildingType.OilRig, spot.Value, false);
+                        if (spot.HasValue) { _settlements.PlaceBuilding(rt, BuildingType.OilRig, spot.Value, false); queuedAny = true; }
                     }
-                    else if (refs == 0 && rigs > 0 && BuildingCatalog.Unlocked(BuildingType.Refinery, s))
+                    else if (totalRefs == 0 && rigs > 0 && BuildingCatalog.Unlocked(BuildingType.Refinery, s))
                     {
                         var spot = _settlements.FindBuildingSpot(rt, BuildingType.Refinery);
-                        if (spot.HasValue) _settlements.PlaceBuilding(rt, BuildingType.Refinery, spot.Value, false);
+                        if (spot.HasValue) { _settlements.PlaceBuilding(rt, BuildingType.Refinery, spot.Value, false); queuedAny = true; }
                     }
-                    else if (batFacts == 0 && BuildingCatalog.Unlocked(BuildingType.BatteryFactory, s))
+                    else if (totalBatFacts == 0 && BuildingCatalog.Unlocked(BuildingType.BatteryFactory, s))
                     {
                         var spot = _settlements.FindBuildingSpot(rt, BuildingType.BatteryFactory);
-                        if (spot.HasValue) _settlements.PlaceBuilding(rt, BuildingType.BatteryFactory, spot.Value, false);
+                        if (spot.HasValue) { _settlements.PlaceBuilding(rt, BuildingType.BatteryFactory, spot.Value, false); queuedAny = true; }
                     }
                     // Stage 74 (report 165054): plan Helipad & CarPad independently so neighbor cities build CarPads promptly!
                     if (heliPads == 0 && anyHeliWorld)
                     {
                         var spot = _settlements.FindBuildingSpot(rt, BuildingType.LandingPad);
-                        if (spot.HasValue) _settlements.PlaceBuilding(rt, BuildingType.LandingPad, spot.Value, false);
+                        if (spot.HasValue) { _settlements.PlaceBuilding(rt, BuildingType.LandingPad, spot.Value, false); queuedAny = true; }
                     }
                     if (carPads == 0 && anyCarWorld)
                     {
                         var spot = _settlements.FindBuildingSpot(rt, BuildingType.CarPad);
-                        if (spot.HasValue) _settlements.PlaceBuilding(rt, BuildingType.CarPad, spot.Value, false);
+                        if (spot.HasValue) { _settlements.PlaceBuilding(rt, BuildingType.CarPad, spot.Value, false); queuedAny = true; }
                     }
+                    if (queuedAny) _indPlanCooldown82[s.Id] = nowT82 + 45f;
                 }
                 // Stage 74 (reports 145848, 165054): Pad-to-Pad flights (up to 4 concurrent air vehicles: Flying Cars & Helicopters!)
                 if (_airVehicles74.Count < 4)
@@ -665,41 +671,52 @@ namespace VillageLife.Rocketry
             }
         }
 
+        readonly Dictionary<int, float> _indPlanCooldown82 = new Dictionary<int, float>();
+        readonly Dictionary<int, double> _heresyRitualCooldown82 = new Dictionary<int, double>();
+
         static readonly string[] CultNamesUk = { "", "Культ Темного Ідола", "Секта Вогняного Змія", "Культ Безодні (Сатанізм)" };
         static readonly string[] CultNamesEn = { "", "Cult of the Dark Idol", "Sect of the Fire Serpent", "Cult of the Abyss (Satanism)" };
 
         void TickHeresy74(SettlementRuntime rt)
         {
             var s = rt.Data;
-            if (s.Population < 16) return;
+            // Stage 82 (report 095257): allow secret false-god cults in settlements with >= 10 people and make nocturnal rituals visibly happen!
+            if (s.Population < 10) return;
             var res = rt.Residents;
             int cultists = 0;
             VillagerData leader = null;
+            int maxCultists = Mathf.Max(3, s.Population / 15);
+            float recruitChance = 0.0085f + (s.Morale < 60f ? 0.006f : 0f);
             for (int i = 0; i < res.Count; i++)
             {
                 var v = res[i];
-                if (v == null || !v.Alive || v.AgeYears < 18f) continue;
+                if (v == null || !v.Alive || v.AgeYears < 16f) continue;
                 if (v.Heresy74 > 0)
                 {
                     cultists++;
                     if (leader == null) leader = v;
                     // Small chance a heretic repents and returns to the true faith
-                    if (UnityEngine.Random.value < 0.002f) v.Heresy74 = 0;
+                    if (UnityEngine.Random.value < 0.0012f) v.Heresy74 = 0;
                 }
-                else if (cultists < Mathf.Max(2, s.Population / 22) && UnityEngine.Random.value < 0.00035f)
+                else if (cultists < maxCultists && UnityEngine.Random.value < recruitChance)
                 {
-                    v.Heresy74 = UnityEngine.Random.Range(1, 4);
+                    v.Heresy74 = leader != null ? leader.Heresy74 : UnityEngine.Random.Range(1, 4);
                     cultists++;
                     if (leader == null) leader = v;
                 }
             }
 
-            // At night, active heretic cultists perform secret forbidden rituals & dark sacrifices (counted as SIN for Hell judgment!)
-            bool isNight = _clock != null && (_clock.State.HourOfDay >= 21f || _clock.State.HourOfDay < 4f);
-            if (isNight && cultists >= 2 && leader != null && UnityEngine.Random.value < 0.035f)
+            // At night (20:00..05:00), active heretic cultists gather on the outskirts for a visible forbidden ritual to a false god!
+            bool isNight = _clock != null && (_clock.State.HourOfDay >= 20f || _clock.State.HourOfDay < 5f);
+            double nowMin = _clock != null ? _clock.State.TotalMinutes : 0.0;
+            bool offCooldown = !_heresyRitualCooldown82.TryGetValue(s.Id, out double nextMin) || nowMin >= nextMin;
+            if (isNight && offCooldown && cultists >= 2 && leader != null && UnityEngine.Random.value < 0.22f)
             {
+                _heresyRitualCooldown82[s.Id] = nowMin + 1320.0; // ~1 game day between secret rituals per settlement
                 int cultId = Mathf.Clamp(leader.Heresy74, 1, 3);
                 string cultName = Loc.IsEn ? CultNamesEn[cultId] : CultNamesUk[cultId];
+                // Pick a secluded ritual spot near the cult leader (or village outskirts)
+                Vector3 ritualSpot = leader.Position.normalized;
                 int participants = 0;
                 for (int i = 0; i < res.Count; i++)
                 {
@@ -709,20 +726,30 @@ namespace VillageLife.Rocketry
                     v.SevereCrimes66 += 1;
                     if (v.SinLog67 != null && v.SinLog67.Count < 16)
                         v.SinLog67.Add(Loc.T("Єресь і жертвоприношення лжебогу (" + CultNamesUk[cultId] + ")", "Heresy & false-god sacrifice (" + CultNamesEn[cultId] + ")"));
+                    // Gather nearby cultists around the ritual circle so the player can literally see them performing it!
+                    if (v != leader && !v.Possessed && !v.Carried && v.CampaignId == 0 && _planet != null)
+                    {
+                        float R = _planet.Data.Radius;
+                        SphericalMath.TangentBasis(ritualSpot, out var rt1, out var rt2);
+                        float ang = participants * 2.1f;
+                        Vector3 spot = SphericalMath.Rotate(ritualSpot, rt1 * Mathf.Cos(ang) + rt2 * Mathf.Sin(ang), 1.6f / R);
+                        if (!_planet.Data.IsWater(spot)) v.Destination = spot;
+                    }
                     participants++;
                 }
-                // Spawn eerie crimson ritual flame glow at the cult leader's spot
+                // Spawn eerie crimson ritual flame ring + floating warning text at the ritual spot
                 if (_planet != null)
                 {
-                    Vector3 up = leader.Position.normalized;
-                    Vector3 pos = _planet.ApproxSurfacePoint(leader.Position);
-                    if (_planet.TryGetGround(leader.Position, out var gp, out _)) pos = gp;
-                    VillageLife.Graphics.GestureFx.Sparkles(pos + up * 1.1f, up, new Color(0.95f, 0.12f, 0.18f), 18, 1.6f, 0f);
+                    Vector3 up = ritualSpot;
+                    Vector3 pos = _planet.ApproxSurfacePoint(ritualSpot);
+                    if (_planet.TryGetGround(ritualSpot, out var gp, out _)) pos = gp;
+                    VillageLife.Graphics.GestureFx.Sparkles(pos + up * 1.1f, up, new Color(0.95f, 0.10f, 0.22f), 28, 2.6f, 0f);
+                    VillageLife.UI.FloatingText.Spawn(pos + up * 2.6f, up, Loc.T("Таємний обряд: " + cultName, "Secret ritual: " + cultName), new Color(1f, 0.28f, 0.32f), 14, 0f, 3.2f);
                 }
                 Notifications.Post(Loc.T(
-                    "«" + s.Name + "»: єретики («" + cultName + "», " + participants + " ос.) провели нічний обряд жертвоприношення лжебогу! (Тяжкий гріх)",
-                    "«" + s.Name + "»: heretics («" + cultName + "», " + participants + ") held a forbidden night sacrifice to a false god! (Grave Sin)"),
-                    leader.Position);
+                    "«" + s.Name + "»: єретики («" + cultName + "», " + participants + " ос.) провели таємний нічний ритуал іншому богу! (Тяжкий гріх)",
+                    "«" + s.Name + "»: heretics («" + cultName + "», " + participants + ") held a secret night ritual to another god! (Grave Sin)"),
+                    ritualSpot);
             }
         }
 

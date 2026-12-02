@@ -60,9 +60,14 @@ namespace VillageLife.Graphics
             if (_rear == null) { _rear = new GameObject("NoSecondPorter").transform; _rear.SetParent(_model, false); }
             _banner74 = PrimitiveFactory.Create("Banner", PrimitiveType.Cube, _model, new Vector3(0f, 1.95f, -0.86f),
                                     new Vector3(0.03f, 0.3f, 0.44f), MaterialFactory.Get(data.Banner));
-            _boat34 = AssetLibrary.Boat34().Spawn("Boat", transform);   // Stage 34
-            PrimitiveFactory.Create("BoatBanner74", PrimitiveType.Cube, _boat34.transform, new Vector3(0f, 1.45f, -0.85f),
-                                    new Vector3(0.03f, 0.28f, 0.42f), MaterialFactory.Get(data.Banner));
+            _boat34 = AssetLibrary.Boat34().Spawn("Boat", transform);   // Stage 34 + 82 (report 112557): clearly visible sailing trade boat with mast, white sail & banner!
+            _boat34.transform.localScale = Vector3.one * 1.35f;
+            PrimitiveFactory.Create("BoatMast82", PrimitiveType.Cylinder, _boat34.transform, new Vector3(0f, 1.05f, 0.05f),
+                                    new Vector3(0.08f, 1.0f, 0.08f), MaterialFactory.Get(new Color(0.38f, 0.24f, 0.12f)));
+            PrimitiveFactory.Create("BoatSail82", PrimitiveType.Cube, _boat34.transform, new Vector3(0f, 1.25f, 0.16f),
+                                    new Vector3(1.15f, 1.05f, 0.05f), MaterialFactory.Get(new Color(0.95f, 0.92f, 0.84f)));
+            PrimitiveFactory.Create("BoatBanner74", PrimitiveType.Cube, _boat34.transform, new Vector3(0f, 2.02f, -0.18f),
+                                    new Vector3(0.04f, 0.30f, 0.48f), MaterialFactory.Get(data.Banner));
             _boat34.SetActive(false);
             foreach (var porter in new[] { _front, _rear })
                 if (porter != null)
@@ -148,8 +153,8 @@ namespace VillageLife.Graphics
             dir.Normalize();
             _planet.TryGetGround(dir, out var ground, out _);
             var pd34 = _planet.Data;
-            bool water34 = pd34.IsWater(dir);
-            if (water34) ground = _planet.Center + dir * (pd34.Radius + Mathf.Max(0f, pd34.WaterLevelAt(dir)) + 0.14f);   // Stage 34 + 74: visibly afloat on water
+            bool water34 = pd34.IsWaterRaw(dir) && !Walkways.Covers(dir, pd34.Radius);
+            if (water34) ground = _planet.Center + dir * (pd34.Radius + Mathf.Max(0f, pd34.WaterLevelAt(dir)) + 0.42f);   // Stage 34 + 74 + 82: clearly afloat above waves!
             int mode34 = water34 ? 1 : _data.ByBoat34 ? 2 : 0;
             if (mode34 != _mode34) { _mode34 = mode34; ApplyMode34(mode34); }
             Vector3 forward = SphericalMath.ProjectTangent((_data.Heading33.sqrMagnitude > 0.5f ? _data.Heading33 : _data.End) - dir, dir, transform.forward);

@@ -81,13 +81,9 @@ namespace VillageLife.World
         float _scanTimer;
         float _spawnTimer;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        // Stage 82: ground cars, parking lots & 2-lane highways disabled per user request (flying cars & helicopters remain active!).
         static void AutoBoot()
         {
-            if (Instance != null) return;
-            var go = new GameObject("RoadAndCars76");
-            DontDestroyOnLoad(go);
-            Instance = go.AddComponent<RoadAndCars76>();
         }
 
         void Awake()
@@ -117,23 +113,12 @@ namespace VillageLife.World
 
         static string SlotPath76(int slot) => Path.Combine(Application.persistentDataPath, "road76_slot" + slot + ".json");
 
-        public void SaveToSlot76(int slot)
-        {
-            try
-            {
-                var blob = new RoadSaveBlob76();
-                foreach (var kv in _lots) blob.Lots.Add(kv.Value);
-                for (int i = 0; i < _highways.Count; i++) blob.Highways.Add(_highways[i].Data);
-                string json = JsonUtility.ToJson(blob, false);
-                File.WriteAllText(SlotPath76(slot), json);
-                SaveSystem.FlushWebGLPersistence75("road76_slot" + slot, json);
-            }
-            catch (Exception e) { Debug.LogWarning("[RoadAndCars76] Save failed: " + e.Message); }
-        }
+        public void SaveToSlot76(int slot) { }
 
         public void LoadFromSlot76(int slot)
         {
             ResetForNewWorld76();
+            return;
             string path = SlotPath76(slot);
             string json = File.Exists(path) ? File.ReadAllText(path) : SaveSystem.TryReadMirror75("road76_slot" + slot);
             if (string.IsNullOrEmpty(json)) return;

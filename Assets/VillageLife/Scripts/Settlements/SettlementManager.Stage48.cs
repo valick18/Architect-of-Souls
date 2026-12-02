@@ -230,14 +230,18 @@ namespace VillageLife.Settlements
             }
             if (!_planet.Data.IsWater(launch)) return;
 
-            // Stage 69: cast 16 radial ocean rays outward from launch to reliably discover reachable uninhabited shores!
+            // Stage 69 + 82 (report 103119): cast 16 radial ocean rays to find uninhabited colony shores, OR if all nearby
+            // coasts are settled, launch a lively maritime trade/fishing voyage across open water and back!
             Vector3 target = Vector3.zero;
+            bool isTradeVoyage = false;
             {
                 float R = _planet.Data.Radius;
                 Vector3 lUp = launch.normalized;
                 Vector3 lt1 = SphericalMath.ProjectTangent(Vector3.right, lUp, Vector3.forward).normalized;
                 Vector3 lt2 = Vector3.Cross(lUp, lt1).normalized;
                 int startRay = Random.Range(0, 16);
+                Vector3 fallbackSea = Vector3.zero;
+                float bestSeaDist = 0f;
                 for (int ri = 0; ri < 16 && target.sqrMagnitude < 0.5f; ri++)
                 {
                     float ang = ((startRay + ri) % 16) * (Mathf.PI * 2f / 16f);
@@ -246,7 +250,11 @@ namespace VillageLife.Settlements
                     for (float dist = 10f; dist <= 220f; dist += 6f)
                     {
                         Vector3 p = SphericalMath.Rotate(lUp, dir, dist / R);
-                        if (_planet.Data.IsWater(p)) continue;
+                        if (_planet.Data.IsWaterRaw(p))
+                        {
+                            if (dist >= 32f && dist <= 95f && dist > bestSeaDist) { bestSeaDist = dist; fallbackSea = p; }
+                            continue;
+                        }
                         if (dist >= 45f && NearestSettlement(p, 38f) == null)
                         {
                             target = p;
@@ -254,10 +262,15 @@ namespace VillageLife.Settlements
                         break; // hit land along this ray
                     }
                 }
+                if (target.sqrMagnitude < 0.5f && fallbackSea.sqrMagnitude > 0.5f)
+                {
+                    target = fallbackSea;
+                    isTradeVoyage = true;
+                }
             }
             if (target.sqrMagnitude < 0.5f) return;
 
-            s.Stock.Wood = Mathf.Max(0f, s.Stock.Wood - 12f);
+            if (!isTradeVoyage) s.Stock.Wood = Mathf.Max(0f, s.Stock.Wood - 12f);
             // Stage 74 (reports 141701, 141720): use upgraded ShipDetailed74 (no flat coin wheel or sticking-out pole!)
             var go = BlenderModelLoader72.TrySpawn("Models/ShipDetailed74", "Ship48_" + s.Name, transform)
                      ?? AssetLibrary.Ship48().Spawn("Ship48_" + s.Name, transform);
@@ -275,7 +288,9 @@ namespace VillageLife.Settlements
                 Returning = false
             };
             _ships48.Add(ship);
-            Notifications.Post("«" + s.Name + "»: з верфі зійшов вітрильник із колоністами на пошуки нових земель!", shipyard.Position);
+            Notifications.Post(isTradeVoyage
+                ? Loc.T("«" + s.Name + "»: з верфі вийшов вітрильник у морське плавання!", "«" + s.Name + "»: a sailing ship departed the Shipyard on a sea voyage!")
+                : "«" + s.Name + "»: з верфі зійшов вітрильник із колоністами на пошуки нових земель!", shipyard.Position);
         }
 
         /// <summary>Stage 71: places real CharacterBuilder villagers (helmsman + 2 colonists) standing on the ship deck.</summary>

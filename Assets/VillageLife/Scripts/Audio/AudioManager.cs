@@ -18,7 +18,9 @@ namespace VillageLife.Audio
             // Stage 19
             Dig, Stone, Whoosh, Crackle,
             // Stage 74 (report 004651): real crackling firework explosion boom
-            Firework }
+            Firework,
+            // Stage 82: crisp firearm gunshot (replaces reused Firework sound)
+            Gunshot }
 
         public static AudioManager Instance { get; private set; }
 
@@ -34,8 +36,8 @@ namespace VillageLife.Audio
         const float WorkSoundsPerSecond = 6f;
         const float AmbientSharpness = 1.5f;
 
-        static readonly float[] SfxGain = { 0.8f, 0.7f, 0.5f, 0.65f, 0.9f, 1f, 0.7f, 0.6f, 0.5f, 0.75f, 0.7f, 0.8f, 0.65f, 0.95f };
-        static readonly float[] SfxMinInterval = { 0.05f, 0.05f, 0.08f, 0.2f, 0.08f, 0.15f, 0.15f, 0.15f, 0.03f, 0.25f, 0.12f, 0.5f, 0.3f, 0.12f };
+        static readonly float[] SfxGain = { 0.8f, 0.7f, 0.5f, 0.65f, 0.9f, 1f, 0.7f, 0.6f, 0.5f, 0.75f, 0.7f, 0.8f, 0.65f, 0.95f, 0.88f };
+        static readonly float[] SfxMinInterval = { 0.05f, 0.05f, 0.08f, 0.2f, 0.08f, 0.15f, 0.15f, 0.15f, 0.03f, 0.25f, 0.12f, 0.5f, 0.3f, 0.12f, 0.05f };
 
         PlanetCamera _camera;
         Transform _camTransform;
@@ -53,7 +55,7 @@ namespace VillageLife.Audio
         readonly AudioSource[] _pool2D = new AudioSource[PoolSize2D];
         int _next3D, _next2D;
 
-        readonly AudioClip[] _sfx = new AudioClip[14];
+        readonly AudioClip[] _sfx = new AudioClip[SfxGain.Length];
         readonly AudioClip[] _ambient = new AudioClip[5];
         readonly AudioClip[] _music = new AudioClip[ProceduralAudio.ChordCount * 2];   // [0..3] day, [4..7] night
         AudioClip[] _bgmPlanet70, _bgmHeaven70, _bgmHell70;
@@ -61,7 +63,7 @@ namespace VillageLife.Audio
         int _bgmRealm70 = -1;
         int _bgmTrackIdx70 = -1;
         float _bgmFadeA70, _bgmFadeB70;
-        readonly float[] _lastPlay = new float[14];
+        readonly float[] _lastPlay = new float[SfxGain.Length];
 
         float _workTokens = WorkSoundsPerSecond;
         float _workTokenTime;
@@ -134,6 +136,7 @@ namespace VillageLife.Audio
             _sfx[(int)Sfx.Whoosh] = ProceduralAudio.Whoosh(Seed + 12);
             _sfx[(int)Sfx.Crackle] = ProceduralAudio.Crackle(Seed + 13);
             _sfx[(int)Sfx.Firework] = ProceduralAudio.Firework(Seed + 14);
+            _sfx[(int)Sfx.Gunshot] = ProceduralAudio.Gunshot(Seed + 15);
 
             _ambient[0] = ProceduralAudio.Wind(Seed + 20);
             _ambient[1] = ProceduralAudio.Birds(Seed + 21);

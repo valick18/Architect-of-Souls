@@ -122,7 +122,7 @@ namespace VillageLife.Villagers
             _visual.SetParent(transform, false);
             ApplyStageScale();
 
-            _rig = CharacterBuilder.Build(_visual, Data, _stage, _species);
+            _rig = CharacterBuilder.Build(_visual, Data, _stage, _species, _combatUniformBuilt82);
             for (int j = 0; j < JC; j++) { _pose[j] = Vector3.zero; _gait[j] = Vector3.zero; _ang[j] = Vector3.zero; }
             _twistL = _twistR = 0f;
             _lie = _sit = _hop = _spin = _mouthOpen = _sway = 0f;
@@ -287,7 +287,7 @@ namespace VillageLife.Villagers
         void UpdateArmor41()
         {
             if (_rig == null || _rig.ArmorChest41 == null) return;
-            bool inBattle = Data.CampaignId != 0 || Data.Action == ActionType.Fight;
+            bool inBattle = Data.CampaignId != 0 || Data.Action == ActionType.Fight || ArmedForFight;
             bool armored = false;
             if (inBattle && _stage != LifeStage.Child)
             {
@@ -487,6 +487,10 @@ namespace VillageLife.Villagers
         int ArmWeapon(int tool, ActionType action)
         {
             if (tool != ToolSpear && tool != ToolClub) return tool;
+            // Stage 82 (report 095918): once a settlement has unlocked firearms, NO villager equips medieval swords, spears, clubs, or shields!
+            var root = GameRoot.Instance;
+            var home = root != null && root.SettlementSystem != null ? root.SettlementSystem.GetSettlement(Data.SettlementId) : null;
+            if (VillageLife.Combat.ModernWeapons76.HasFirearm(home)) return -1;
             int tier = WeaponTier();
             if (tier == 0) return tool;
             bool keepSpear = tool == ToolSpear && (action == ActionType.Hunt || !Data.Possessed && (Data.Profession == Profession.Hunter || tier == 1));

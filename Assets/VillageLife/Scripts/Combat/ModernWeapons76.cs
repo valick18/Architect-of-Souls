@@ -139,16 +139,19 @@ namespace VillageLife.Combat
             if (_tracerMesh == null || _tracerMesh.Mesh == null)
             {
                 var b = new MeshBuilder();
-                int c = b.Col(new Color(1f, 0.78f, 0.26f), 0.15f, 1.8f);
-                // Stage 81: sleek, thin muzzle flash/tracer (no thick white rods!)
-                b.Box(Vector3.zero, new Vector3(0.018f, 0.018f, 0.30f), c);
+                int c = b.Col(new Color(1f, 0.82f, 0.24f), 0.1f, 3.2f);
+                // Stage 82 (report 105239): clearly visible glowing bullet tracer streak!
+                b.Box(Vector3.zero, new Vector3(0.055f, 0.055f, 0.95f), c);
                 _tracerMesh = b.Build("BulletTracer76");
             }
             Vector3 diff = endWorld - startWorld;
-            if (diff.sqrMagnitude < 2.25f) return; // Never spawn bullet streaks in point-blank melee!
+            if (diff.sqrMagnitude < 1.0f) return;
             var go = _tracerMesh.Spawn("Tracer", transform, startWorld, Quaternion.LookRotation(diff.normalized), Vector3.one, false);
-            Destroy(go, 0.18f); // Hard failsafe so a tracer can NEVER freeze on screen
-            _tracers.Add(new TracerFx { Go = go, Start = startWorld, End = endWorld, Duration = 0.09f });
+            Destroy(go, 0.26f); // Hard failsafe so a tracer can NEVER freeze on screen
+            _tracers.Add(new TracerFx { Go = go, Start = startWorld, End = endWorld, Duration = 0.16f });
+            // Muzzle flash sparks + crisp gunshot crack SFX
+            GestureFx.Sparkles(startWorld, diff.normalized, new Color(1f, 0.78f, 0.22f), 6, 0.45f, 0f);
+            VillageLife.Audio.AudioManager.PlayAt(VillageLife.Audio.AudioManager.Sfx.Gunshot, startWorld, 0.92f);
         }
 
         public void ThrowGrenade(Vector3 startDir, Vector3 endDir, int attackerSettlementId)
@@ -170,16 +173,48 @@ namespace VillageLife.Combat
         {
             if (_missileMesh == null || _missileMesh.Mesh == null)
             {
+                // Stage 82 (report 112934): sleek, detailed multi-stage ICBM ballistic missile with fins, stripes & warhead cone
                 var b = new MeshBuilder();
-                int body = b.Col(new Color(0.88f, 0.89f, 0.92f), 0.35f);
-                int nose = b.Col(new Color(0.88f, 0.18f, 0.14f), 0.35f);
-                int flame = b.Col(new Color(1f, 0.62f, 0.12f), 0.2f, 3.0f);
-                b.Cylinder(Vector3.zero, 0.22f, 0.22f, 2.2f, 8, body);
-                b.Cylinder(new Vector3(0f, 1.35f, 0f), 0.22f, 0.02f, 0.65f, 8, nose);
-                b.Cylinder(new Vector3(0f, -1.35f, 0f), 0.20f, 0.04f, 0.75f, 6, flame);
-                _missileMesh = b.Build("NukeMissile76");
+                int body = b.Col(new Color(0.92f, 0.93f, 0.95f), 0.42f);
+                int dark = b.Col(new Color(0.22f, 0.24f, 0.28f), 0.50f);
+                int nose = b.Col(new Color(0.88f, 0.16f, 0.14f), 0.35f);
+                int warn = b.Col(new Color(0.95f, 0.78f, 0.12f), 0.25f);
+                int flame = b.Col(new Color(1f, 0.68f, 0.16f), 0.15f, 3.6f);
+                b.Cylinder(new Vector3(0f, -0.35f, 0f), 0.28f, 0.25f, 1.55f, 12, body);
+                b.Cylinder(new Vector3(0f, 0.55f, 0f), 0.25f, 0.20f, 0.95f, 12, dark);
+                b.Cylinder(new Vector3(0f, 1.15f, 0f), 0.20f, 0.20f, 0.28f, 12, warn);
+                b.Cylinder(new Vector3(0f, 1.68f, 0f), 0.20f, 0.02f, 0.85f, 12, nose);
+                // 4 swept stabilizer tail fins
+                for (int f = 0; f < 4; f++)
+                {
+                    b.SetTRS(new Vector3(0f, -0.85f, 0f), Quaternion.Euler(0f, f * 90f, 0f), Vector3.one);
+                    b.Box(new Vector3(0.32f, 0f, 0f), new Vector3(0.32f, 0.62f, 0.05f), dark);
+                }
+                b.SetTRS(Vector3.zero, Quaternion.identity, Vector3.one);
+                b.Cylinder(new Vector3(0f, -1.45f, 0f), 0.22f, 0.04f, 0.72f, 8, flame);
+                _missileMesh = b.Build("NukeMissile82");
             }
-            var go = _missileMesh.Spawn("NuclearMissile", transform, Vector3.zero, Quaternion.identity, Vector3.one, false);
+            var go = _missileMesh.Spawn("NuclearMissile", transform, Vector3.zero, Quaternion.identity, Vector3.one * 1.15f, false);
+            // Live soft-glowing smoke & fire exhaust trail behind the ICBM
+            var trailGo = new GameObject("ExhaustTrail82");
+            trailGo.transform.SetParent(go.transform, false);
+            trailGo.transform.localPosition = new Vector3(0f, -1.6f, 0f);
+            var ps = trailGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 0.95f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.45f, 1.15f);
+            main.startColor = new Color(1f, 0.72f, 0.30f, 0.55f);
+            main.maxParticles = 60;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 45f;
+            var rend = trailGo.GetComponent<ParticleSystemRenderer>();
+            if (rend != null)
+            {
+                rend.material = MaterialFactory.NewGlow(new Color(1f, 0.72f, 0.28f, 0.55f), 2.0f, true, false, 1);
+                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
             _missiles.Add(new NukeMissileFx
             {
                 Go = go,
@@ -453,60 +488,148 @@ namespace VillageLife.Combat
         void DetonateNuclear(Planet planet, SettlementManager sm, Vector3 impactDir, int targetSettlementId)
         {
             Vector3 surf = planet.ApproxSurfacePoint(impactDir);
+            if (planet.TryGetGround(impactDir, out var hitGp, out _)) surf = hitGp;
             Quaternion rot = Quaternion.FromToRotation(Vector3.up, impactDir);
 
-            // 1. Blinding flash + growing Mushroom Cloud + Shockwave Ring
-            SpawnExplosion(surf + impactDir * 1.5f, 16f, 1.4f);
+            // 1. Thunderous audio + dramatic soft-particle Fireball, Mushroom Cloud & Shockwave Ring
+            VillageLife.Audio.AudioManager.PlayAt(VillageLife.Audio.AudioManager.Sfx.Thunder, surf, 1.0f);
+            VillageLife.Audio.AudioManager.PlayAt(VillageLife.Audio.AudioManager.Sfx.Firework, surf, 1.0f);
             SpawnMushroomCloud(surf, rot);
 
-            // 2. 50-75% devastation to target settlement
+            // 2. Stage 82 (report 112934): REAL nuclear devastation!
+            // Inner core (< 16u): 100% lethal to villagers & animals; outer ring (16..24u): 70% lethal + severe radiation sickness.
             float R = planet.Data.Radius;
-            var villagers = sm.Villagers;
+            var villagers = new List<VillagerData>(sm.Villagers);
             int casualties = 0;
             for (int i = 0; i < villagers.Count; i++)
             {
                 var v = villagers[i];
                 if (v == null || !v.Alive) continue;
                 float d = SphericalMath.ArcDistance(v.Position, impactDir, R);
-                if (d < 16f)
+                if (d < 16f || (d < 24f && UnityEngine.Random.value < 0.70f))
                 {
-                    if (UnityEngine.Random.value < 0.65f) { v.Health = 0f; v.Alive = false; casualties++; }
-                    else { v.Health = Mathf.Min(v.Health, 25f); v.Sick = true; }
+                    var rt = sm.GetRuntime(v.SettlementId);
+                    if (rt != null && sm.Brain != null) sm.Brain.Kill(v, rt, "ядерного вибуху");
+                    else { v.Health = 0f; v.Alive = false; }
+                    casualties++;
+                }
+                else if (d < 28f)
+                {
+                    v.Health = Mathf.Min(v.Health, 25f);
+                    v.Sick = true;
                 }
             }
 
-            // 3. Temporary glowing Radiation Zone (90s)
-            SpawnRadiationZone(surf + impactDir * 0.09f, rot, impactDir);
-            Notifications.Post("ЯДЕРНИЙ ВИБУХ! Загинуло " + casualties + " мешканців, утворилася зона радіації!", impactDir);
+            // Destroy buildings in blast radius & wipe any settlement fully caught inside the nuclear blast!
+            var settlements = sm.Settlements;
+            int wipedCount = 0;
+            if (settlements != null)
+            {
+                for (int si = 0; si < settlements.Count; si++)
+                {
+                    var s = settlements[si];
+                    if (s == null || s.Erased) continue;
+                    float sd = SphericalMath.ArcDistance(s.Center, impactDir, R);
+                    if (s.Buildings != null)
+                    {
+                        for (int bi = 0; bi < s.Buildings.Count; bi++)
+                        {
+                            var bd = s.Buildings[bi];
+                            if (bd == null || bd.Burned) continue;
+                            if (SphericalMath.ArcDistance(bd.Position, impactDir, R) < 20f)
+                            {
+                                bd.Burned = true;
+                                bd.Level = 0;
+                                bd.TargetLevel = 1;
+                                bd.Residents.Clear();
+                            }
+                        }
+                    }
+                    // If the settlement's center was inside the blast zone and everyone perished, completely obliterate it!
+                    var rt = sm.GetRuntime(s.Id);
+                    if (sd < 20f && (rt == null || rt.Population <= 0))
+                    {
+                        sm.EraseSettlement(s, false, out _);
+                        wipedCount++;
+                    }
+                }
+            }
+
+            // Scorch trees & vegetation in blast zone
+            if (WildNature.Instance != null) WildNature.Instance.AddClearing(impactDir, 18f);
+
+            // 3. Soft round glowing Radiation Zone (90s)
+            SpawnRadiationZone(surf + impactDir * 0.12f, rot, impactDir);
+            string wipedSuffix = wipedCount > 0
+                ? Loc.T(" Поселення в епіцентрі повністю знищено!", " The settlement at ground zero was completely obliterated!")
+                : "";
+            Notifications.Post(Loc.T(
+                "ЯДЕРНИЙ ВИБУХ! Загинуло " + casualties + " мешканців, утворилася зона радіації!" + wipedSuffix,
+                "NUCLEAR BLAST! " + casualties + " casualties, radiation zone formed!" + wipedSuffix), impactDir);
         }
 
         void SpawnMushroomCloud(Vector3 surf, Quaternion rot)
         {
-            if (_stemMesh == null || _stemMesh.Mesh == null)
-            {
-                var b1 = new MeshBuilder();
-                int stemCol = b1.Col(new Color(0.75f, 0.62f, 0.50f), 0.1f, 0.7f);
-                b1.Cylinder(new Vector3(0f, 3.5f, 0f), 1.6f, 0.9f, 7f, 10, stemCol);
-                _stemMesh = b1.Build("NukeStem76");
-
-                var b2 = new MeshBuilder();
-                int capCol = b2.Col(new Color(0.95f, 0.45f, 0.14f), 0.1f, 1.8f);
-                b2.Ellipsoid(new Vector3(0f, 7.2f, 0f), new Vector3(4.5f, 2.2f, 4.5f), 8, 12, capCol);
-                _capMesh = b2.Build("NukeCap76");
-
-                var b3 = new MeshBuilder();
-                int ringCol = b3.Col(new Color(0.95f, 0.88f, 0.78f), 0.1f, 1.2f);
-                b3.Cylinder(new Vector3(0f, 0.4f, 0f), 3.6f, 3.2f, 0.4f, 14, ringCol);
-                _ringMesh = b3.Build("NukeRing76");
-            }
-            var root = new GameObject("NuclearMushroom76");
+            // Stage 82 (report 112934): clean, dramatic multi-layer ParticleSystem mushroom cloud (uvMode=1 soft round puffs, zero blocky primitives!)
+            var root = new GameObject("NuclearMushroom82");
             root.transform.SetParent(transform, false);
             root.transform.position = surf;
             root.transform.rotation = rot;
-            var stem = _stemMesh.Spawn("Stem", root.transform, Vector3.zero, Quaternion.identity, Vector3.one * 0.2f, false).transform;
-            var cap = _capMesh.Spawn("Cap", root.transform, Vector3.zero, Quaternion.identity, Vector3.one * 0.2f, false).transform;
-            var ring = _ringMesh.Spawn("Ring", root.transform, Vector3.zero, Quaternion.identity, Vector3.one * 0.2f, false).transform;
-            _mushrooms.Add(new MushroomFx { Root = root, Stem = stem, Cap = cap, Ring = ring, Duration = 9.0f });
+
+            // Layer 1: Bright blinding fiery core + rising stem
+            var stemGo = new GameObject("StemFire82");
+            stemGo.transform.SetParent(root.transform, false);
+            var psStem = stemGo.AddComponent<ParticleSystem>();
+            var ms = psStem.main;
+            ms.loop = false;
+            ms.duration = 4.5f;
+            ms.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 5.5f);
+            ms.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 4.2f);
+            ms.startSize = new ParticleSystem.MinMaxCurve(3.5f, 6.5f);
+            ms.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.58f, 0.14f, 0.85f), new Color(0.95f, 0.28f, 0.08f, 0.75f));
+            ms.maxParticles = 90;
+            var emS = psStem.emission; emS.rateOverTime = 26f;
+            var shS = psStem.shape; shS.shapeType = ParticleSystemShapeType.Cone; shS.angle = 12f; shS.radius = 1.6f; shS.rotation = new Vector3(-90f, 0f, 0f);
+            var rS = stemGo.GetComponent<ParticleSystemRenderer>();
+            if (rS != null) { rS.material = MaterialFactory.NewGlow(new Color(1f, 0.52f, 0.14f, 0.85f), 2.6f, true, true, 1); rS.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+
+            // Layer 2: Wide billowing mushroom cap high above ground zero
+            var capGo = new GameObject("MushroomCap82");
+            capGo.transform.SetParent(root.transform, false);
+            capGo.transform.localPosition = new Vector3(0f, 10.5f, 0f);
+            var psCap = capGo.AddComponent<ParticleSystem>();
+            var mc = psCap.main;
+            mc.loop = false;
+            mc.duration = 5.5f;
+            mc.startLifetime = new ParticleSystem.MinMaxCurve(4.5f, 6.5f);
+            mc.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.2f);
+            mc.startSize = new ParticleSystem.MinMaxCurve(5.5f, 9.5f);
+            mc.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.45f, 0.12f, 0.78f), new Color(0.55f, 0.46f, 0.40f, 0.65f));
+            mc.maxParticles = 110;
+            var emC = psCap.emission; emC.rateOverTime = 24f;
+            var shC = psCap.shape; shC.shapeType = ParticleSystemShapeType.Sphere; shC.radius = 4.2f;
+            var rC = capGo.GetComponent<ParticleSystemRenderer>();
+            if (rC != null) { rC.material = MaterialFactory.NewGlow(new Color(0.95f, 0.48f, 0.18f, 0.78f), 2.0f, true, true, 1); rC.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+
+            // Layer 3: Expanding ground shockwave ring (burst of soft white-gold smoke puffs)
+            var ringGo = new GameObject("ShockwaveRing82");
+            ringGo.transform.SetParent(root.transform, false);
+            ringGo.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+            var psRing = ringGo.AddComponent<ParticleSystem>();
+            var mr = psRing.main;
+            mr.loop = false;
+            mr.duration = 1.5f;
+            mr.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.2f);
+            mr.startSpeed = new ParticleSystem.MinMaxCurve(7.5f, 11.0f);
+            mr.startSize = new ParticleSystem.MinMaxCurve(2.4f, 4.2f);
+            mr.startColor = new Color(1f, 0.90f, 0.72f, 0.65f);
+            mr.maxParticles = 64;
+            var emR = psRing.emission; emR.rateOverTime = 0f; emR.SetBursts(new[] { new ParticleSystem.Burst(0f, 48) });
+            var shR = psRing.shape; shR.shapeType = ParticleSystemShapeType.Circle; shR.radius = 1.2f; shR.rotation = new Vector3(90f, 0f, 0f);
+            var rR = ringGo.GetComponent<ParticleSystemRenderer>();
+            if (rR != null) { rR.material = MaterialFactory.NewGlow(new Color(1f, 0.88f, 0.70f, 0.65f), 2.2f, true, false, 1); rR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+
+            Destroy(root, 12.5f);
         }
 
         void TickMushrooms(float dt)
@@ -564,7 +687,8 @@ namespace VillageLife.Combat
             var rend = go.GetComponent<ParticleSystemRenderer>();
             if (rend != null)
             {
-                rend.material = MaterialFactory.NewGlow(new Color(0.32f, 0.95f, 0.22f, 0.42f), 1.6f, true);
+                // Stage 82 (report 112934): uvMode=1 renders smooth ROUND glowing radioactive mist instead of green squares!
+                rend.material = MaterialFactory.NewGlow(new Color(0.32f, 0.95f, 0.22f, 0.30f), 1.4f, true, false, 1);
                 rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 rend.receiveShadows = false;
             }

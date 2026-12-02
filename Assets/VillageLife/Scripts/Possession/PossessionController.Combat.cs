@@ -39,7 +39,7 @@ namespace VillageLife.Possession
         readonly List<KeyValuePair<VillagerData, float>> _followers = new List<KeyValuePair<VillagerData, float>>();
         float _attackCooldown, _lastStrike, _aggroTimer, _followTimer, _blessCooldown, _drownFlash;
         int _combo;
-        bool _blocking, _inWater, _swimMoving, _menuOpen;
+        bool _blocking, _inWater, _swimMoving, _menuOpen, _combatMode82;
         AnimalData _animal;
         Vector2 _menuScroll;
         static readonly AvatarAct[] MenuActs =
@@ -192,10 +192,16 @@ namespace VillageLife.Possession
             return k;
         }
 
-        // Stage 25: named after the weapon VillagerView puts in the body's hand (VillagerView.WeaponTierOf)
-        static string WeaponName(SettlementData s) =>
-            VillagerView.WeaponTierOf(s) >= 2 ? "залізний меч і щит" : VillagerView.WeaponTierOf(s) == 1 ? "бронзовий короткий меч" :
-            TechTree.Has(s, TechId.Hunting) ? "спис" : TechTree.Has(s, TechId.StoneTools) ? "кам'яний кийок" : "кулаки";
+        // Stage 25 + 82: named after the weapon VillagerView puts in the body's hand (including modern firearms!)
+        static string WeaponName(SettlementData s)
+        {
+            var gun = VillageLife.Combat.ModernWeapons76.BestFirearm(s);
+            if (gun == VillageLife.Combat.ModernWeapons76.FirearmKind.AssaultRifle) return Loc.T("штурмова гвинтівка", "assault rifle");
+            if (gun == VillageLife.Combat.ModernWeapons76.FirearmKind.Pistol) return Loc.T("пістолет", "pistol");
+            if (gun == VillageLife.Combat.ModernWeapons76.FirearmKind.Revolver) return Loc.T("револьвер", "revolver");
+            return VillagerView.WeaponTierOf(s) >= 2 ? "залізний меч і щит" : VillagerView.WeaponTierOf(s) == 1 ? "бронзовий короткий меч" :
+                TechTree.Has(s, TechId.Hunting) ? "спис" : TechTree.Has(s, TechId.StoneTools) ? "кам'яний кийок" : "кулаки";
+        }
 
         // ---------------------------------------------------------------- the player's strikes
 
@@ -214,7 +220,86 @@ namespace VillageLife.Possession
             v.SetNeed(NeedType.Rest, v.Need(NeedType.Rest) - 1.5f);
             Perform(ActionType.Fight);
             _actionHold = 0.6f;
-            // Stage 12: a real, readable blow (wind-up, impact, recovery)
+
+            // Stage 82: exact 3D crosshair raycast aiming for firearms! No melee arm-swing gesture when shooting a gun!
+            if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null && Camera.main != null)
+            {
+                var gun = VillageLife.Combat.ModernWeapons76.BestFirearm(home);
+                var cam = Camera.main;
+                Ray aimRay = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+                Vector3 muzzle = ChestOf(v) + cam.transform.right * 0.16f + cam.transform.forward * 0.35f;
+                float maxRange = 36f;
+                float terrainDist = maxRange;
+                Vector3 aimPoint = aimRay.origin + aimRay.direction * maxRange;
+                if (Physics.Raycast(aimRay, out var hitInfo, maxRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    terrainDist = hitInfo.distance;
+                    aimPoint = hitInfo.point;
+                }
+
+                // Check exact ray distance against all alive villagers within 34 units
+                float R = _planet.Data.Radius;
+                VillagerData hitV = null;
+                float bestT = terrainDist + 0.6f;
+                var allV = _settlements.Villagers;
+                for (int i = 0; i < allV.Count; i++)
+                {
+                    var o = allV[i];
+                    if (o == null || o == v || !o.Alive || o.Carried) continue;
+                    if (SphericalMath.ArcDistance(v.Position, o.Position, R) > 34f) continue;
+                    Vector3 center = ChestOf(o);
+                    Vector3 rel = center - aimRay.origin;
+                    float proj = Vector3.Dot(rel, aimRay.direction);
+                    if (proj <= 0.5f || proj >= bestT) continue;
+                    float perpSqr = (rel - aimRay.direction * proj).sqrMagnitude;
+                    if (perpSqr <= 0.68f * 0.68f) { bestT = proj; hitV = o; aimPoint = center; }
+                }
+
+                // Also check exact ray distance against all alive animals within 34 units
+                AnimalData hitA = null;
+                var am = AnimalManager.Instance;
+                if (am != null && am.Animals != null)
+                {
+                    var allA = am.Animals;
+                    for (int i = 0; i < allA.Count; i++)
+                    {
+                        var a = allA[i];
+                        if (a == null || !a.Alive) continue;
+                        if (SphericalMath.ArcDistance(v.Position, a.Position, R) > 34f) continue;
+                        Vector3 center = _planet.ApproxSurfacePoint(a.Position) + a.Position.normalized * Mathf.Max(0.45f, a.Info.Size * 0.55f);
+                        Vector3 rel = center - aimRay.origin;
+                        float proj = Vector3.Dot(rel, aimRay.direction);
+                        if (proj <= 0.5f || proj >= bestT) continue;
+                        float rad = Mathf.Max(0.65f, a.Info.Size * 0.95f);
+                        if ((rel - aimRay.direction * proj).sqrMagnitude <= rad * rad)
+                        {
+                            bestT = proj; hitA = a; hitV = null; aimPoint = center;
+                        }
+                    }
+                }
+
+                VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(muzzle, aimPoint);
+                float gunMul = gun == VillageLife.Combat.ModernWeapons76.FirearmKind.AssaultRifle ? 2.4f : gun == VillageLife.Combat.ModernWeapons76.FirearmKind.Pistol ? 1.8f : 1.5f;
+                if (hitV != null)
+                {
+                    float before = hitV.Health;
+                    _settlements.GodAvatarAttack(v, hitV, strength * gunMul, out string msg, out bool fightsBack, isFirearm: true);
+                    ShowStrikeOnVillager(hitV, Mathf.Max(0f, before - Mathf.Max(0f, hitV.Health)), !hitV.Alive, true, 0.06f);
+                    Flash(string.IsNullOrEmpty(msg) ? Loc.T("Влучання!", "Hit!") : msg);
+                    if (hitV.Alive && fightsBack && FindBrawler(hitV) == null) StartBrawl(hitV, null);
+                    if (hitV.Alive) CallDefenders(hitV);
+                    return;
+                }
+                if (hitA != null)
+                {
+                    ShowStrikeOnAnimal(hitA.Position, 0.06f);
+                    HitAnimal(hitA, strength * gunMul);
+                    return;
+                }
+                return;
+            }
+
+            // Stage 12: a real, readable melee blow (wind-up, impact, recovery) — only for melee weapons, never firearms!
             var swing = StrikeFor(home, _combo);
             if (_inWater) swing = Gesture.Punch;
             int swingTarget = _kind == TargetKind.Villager && _other != null ? _other.Id : -1;
@@ -224,10 +309,6 @@ namespace VillageLife.Possession
             if (_kind == TargetKind.Villager && _other != null)
             {
                 var o = _other;
-                // Stage 81: only fire bullet tracer at ranged distance (> 2.5u), never during close melee strikes!
-                if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null
-                    && SphericalMath.ArcDistance(v.Position, o.Position, _planet.Data.Radius) > 2.5f)
-                    VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(ChestOf(v), ChestOf(o));
                 float before = o.Health;
                 bool wasChild = IsChildOf(o);
                 _settlements.GodAvatarAttack(v, o, strength, out string msg, out bool fightsBack);
@@ -241,53 +322,8 @@ namespace VillageLife.Possession
             }
             if (_animal != null && _animal.Alive)
             {
-                if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null)
-                    VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(ChestOf(v), _planet.ApproxSurfacePoint(_animal.Position) + _animal.Position.normalized * 0.6f);
                 ShowStrikeOnAnimal(_animal.Position, impact);
                 HitAnimal(_animal, strength);
-                return;
-            }
-            // Stage 76D + Stage 79 (report 225228): REAL ranged firearm shooting up to 18 units along aim direction!
-            if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null)
-            {
-                var gun = VillageLife.Combat.ModernWeapons76.BestFirearm(home);
-                Vector3 up = v.Position.normalized;
-                Vector3 fwd = SphericalMath.ProjectTangent(Camera.main != null ? Camera.main.transform.forward : Vector3.forward, up, up);
-                if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(up, Vector3.up).normalized;
-                fwd.Normalize();
-                Vector3 muzzle = ChestOf(v);
-
-                // Find nearest villager within 18 units inside forward aim cone
-                float R = _planet.Data.Radius;
-                VillagerData hitV = null;
-                float bestD = 18f;
-                var allV = _settlements.Villagers;
-                for (int i = 0; i < allV.Count; i++)
-                {
-                    var o = allV[i];
-                    if (o == null || o == v || !o.Alive || o.Carried) continue;
-                    float d = SphericalMath.ArcDistance(v.Position, o.Position, R);
-                    if (d > bestD) continue;
-                    Vector3 toO = (ChestOf(o) - muzzle).normalized;
-                    if (Vector3.Dot(fwd, toO) > 0.72f) { bestD = d; hitV = o; }
-                }
-
-                if (hitV != null)
-                {
-                    VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(muzzle, ChestOf(hitV));
-                    float gunMul = gun == VillageLife.Combat.ModernWeapons76.FirearmKind.AssaultRifle ? 2.4f : gun == VillageLife.Combat.ModernWeapons76.FirearmKind.Pistol ? 1.8f : 1.5f;
-                    float before = hitV.Health;
-                    _settlements.GodAvatarAttack(v, hitV, strength * gunMul, out string msg, out bool fightsBack);
-                    ShowStrikeOnVillager(hitV, Mathf.Max(0f, before - Mathf.Max(0f, hitV.Health)), !hitV.Alive, true, 0.08f);
-                    Flash(string.IsNullOrEmpty(msg) ? "Влучання з вогнепальної зброї!" : msg);
-                    if (hitV.Alive && fightsBack && FindBrawler(hitV) == null) StartBrawl(hitV, null);
-                    if (hitV.Alive) CallDefenders(hitV);
-                    return;
-                }
-
-                Vector3 endPt = muzzle + fwd * 16f;
-                VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(muzzle, endPt);
-                Flash("Постріл!");
                 return;
             }
             Flash("Ви б'єте повітря");
@@ -401,7 +437,7 @@ namespace VillageLife.Possession
             if (_attackCooldown > 0f) _attackCooldown -= dt;
             if (_blessCooldown > 0f) _blessCooldown -= dt;
             _blocking = InputService.Held(GameAction.Block) && !_inWater;
-            if (_view != null) _view.ArmedForFight = (_brawlers.Count > 0 || _blocking) && !_inWater;   // Stage 25: the village's weapon stays in hand
+            if (_view != null) _view.ArmedForFight = (_combatMode82 || _brawlers.Count > 0 || _blocking) && !_inWater;   // Stage 25 + 82: weapon & uniform stay steadily equipped in combat mode
             if (_blocking && me.Action == ActionType.Idle) { me.Action = ActionType.Fight; me.Phase = ActionPhase.Performing; }
             if (_blocking) VillagerView.Play(me.Id, Gesture.Block, 0.25f);   // Stage 12: forearms up while B is held
 
@@ -438,6 +474,71 @@ namespace VillageLife.Possession
                 if (b.Calm <= 0f) { EndBrawl(i, o.FirstName + " охолов(ла) і йде геть", false); continue; }
 
                 Vector3 up = o.Position.normalized;
+                var oHome82 = _settlements.GetSettlement(o.SettlementId);
+                var oGun82 = VillageLife.Combat.ModernWeapons76.BestFirearm(oHome82);
+                if (oGun82 != VillageLife.Combat.ModernWeapons76.FirearmKind.None)
+                {
+                    // Stage 82: AI villagers with firearms engage at ranged distance and shoot real bullets with realistic imperfect accuracy!
+                    float gunRange = oGun82 == VillageLife.Combat.ModernWeapons76.FirearmKind.AssaultRifle ? 16f : 12f;
+                    if (d > gunRange)
+                    {
+                        var sp = SpeciesRegistry.Get(o.SpeciesId);
+                        float speed = Mathf.Max(0.3f, sp.WalkSpeed) * 3.2f * 1.5f * VillagerBrain.SpeedFactor(o, sp);
+                        float step = Mathf.Min(d - gunRange * 0.85f, speed * dt);
+                        Vector3 dir = SphericalMath.ProjectTangent(me.Position - o.Position, up, me.Position);
+                        Vector3 nxt = SphericalMath.Rotate(up, dir, Mathf.Max(0f, step) / R);
+                        if (!_planet.Data.IsWater(nxt))
+                        {
+                            o.Position = nxt;
+                            o.Action = ActionType.Wander;
+                            o.Phase = ActionPhase.Moving;
+                            o.HasLookAt = false;
+                        }
+                    }
+                    else
+                    {
+                        o.Action = ActionType.Fight;
+                        o.Phase = ActionPhase.Performing;
+                        o.LookAt = me.Position;
+                        o.HasLookAt = true;
+                        b.Cooldown -= dt;
+                        if (b.Cooldown <= 0f)
+                        {
+                            b.Cooldown = oGun82 == VillageLife.Combat.ModernWeapons76.FirearmKind.AssaultRifle
+                                ? (0.70f + Random.value * 0.45f)
+                                : (1.10f + Random.value * 0.55f);
+                            b.Calm = 30f;
+                            float baseAcc = oGun82 == VillageLife.Combat.ModernWeapons76.FirearmKind.AssaultRifle ? 0.60f
+                                : oGun82 == VillageLife.Combat.ModernWeapons76.FirearmKind.Pistol ? 0.54f : 0.48f;
+                            float hitChance = Mathf.Clamp(baseAcc - Mathf.Clamp01(d / 28f) * 0.18f, 0.22f, 0.72f);
+                            bool hit = Random.value <= hitChance;
+                            Vector3 muzzle = ChestOf(o);
+                            Vector3 targetPt = ChestOf(me);
+                            if (!hit)
+                            {
+                                Vector3 side = Vector3.Cross(me.Position.normalized, (targetPt - muzzle).normalized).normalized;
+                                float missSide = (Random.value < 0.5f ? -1f : 1f) * Random.Range(0.95f, 2.3f);
+                                float missUp = Random.Range(-0.25f, 1.15f);
+                                targetPt += side * missSide + me.Position.normalized * missUp;
+                            }
+                            if (VillageLife.Combat.ModernWeapons76.Instance != null)
+                                VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(muzzle, targetPt);
+                            if (hit)
+                            {
+                                EnemyHit(o);
+                                if (!me.Alive) return;
+                            }
+                            else
+                            {
+                                FloatingText.Spawn(ChestOf(me), me.Position.normalized, Loc.T("Мимо", "Miss"), new Color(0.85f, 0.85f, 0.9f), 14);
+                            }
+                        }
+                    }
+                    o.PreviousPosition = o.Position;
+                    o.Destination = o.Position;
+                    continue;
+                }
+
                 if (d > MeleeRange)
                 {
                     var sp = SpeciesRegistry.Get(o.SpeciesId);

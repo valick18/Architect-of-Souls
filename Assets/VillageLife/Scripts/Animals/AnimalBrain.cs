@@ -168,7 +168,8 @@ namespace VillageLife.Animals
             // prey (and the small fox) run from danger
             if (info.Diet != AnimalDiet.Predator || a.Kind == AnimalKind.Fox)
             {
-                var threat = NearestPredator(a, area, a.Tame ? 11f : 10f);
+                float predRange = a.State == AnimalState.Sleep ? 6.5f : (a.Tame ? 11f : 10f);
+                var threat = NearestPredator(a, area, predRange);
                 if (threat != null)
                 {
                     if (a.Tame) SetState(a, AnimalState.Flee, area.HasPen || area.HasPasture ? PenSpot(a, area) : Ring(area.Camp, 2f, 5f), 30f);   // Stage 30: into the pen
@@ -177,7 +178,7 @@ namespace VillageLife.Animals
                 }
                 if (!a.Tame && info.Shyness > 0f)
                 {
-                    var v = ScaryVillager(a, info, area, a.State == AnimalState.Sleep ? 0.5f : 1f);
+                    var v = ScaryVillager(a, info, area, a.State == AnimalState.Sleep ? 0.38f : 1f);
                     if (v != null && !(a.Kind == AnimalKind.Fox && night && a.Hunger < 50f)) { FleeFrom(a, v.Position, info, area); return; }
                 }
             }
@@ -262,32 +263,73 @@ namespace VillageLife.Animals
             return keep > 0f;
         }
 
+        /// <summary>Stage 82 (report 091428): finds a dry-land escape point away from 'awayFrom', fanning along the coast if straight back hits water.</summary>
+        bool FindEscapeLand82(Vector3 pos, Vector3 awayFrom, float dist, out Vector3 dest)
+        {
+            Vector3 up = pos.normalized;
+            Vector3 away = SphericalMath.ProjectTangent(pos - awayFrom, up, Vector3.right);
+            if (away.sqrMagnitude < 1e-6f) SphericalMath.TangentBasis(up, out away, out _);
+            away.Normalize();
+            Vector3 side = Vector3.Cross(up, away).normalized;
+            float[] angles = { 0f, 35f, -35f, 70f, -70f, 105f, -105f, 140f, -140f };
+            float[] scales = { 1.0f, 0.55f };
+            for (int si = 0; si < scales.Length; si++)
+            {
+                float d = dist * scales[si];
+                for (int i = 0; i < angles.Length; i++)
+                {
+                    float rad = angles[i] * Mathf.Deg2Rad;
+                    Vector3 dir = (away * Mathf.Cos(rad) + side * Mathf.Sin(rad)).normalized;
+                    Vector3 cand = SphericalMath.Rotate(up, dir, d / R);
+                    if (!_planet.IsWater(cand) && Dist(pos, cand) > 2.2f)
+                    {
+                        dest = cand;
+                        return true;
+                    }
+                }
+            }
+            dest = pos;
+            return false;
+        }
+
         void ChooseLeisure(AnimalData a, AnimalKindInfo info, AnimalArea area)
         {
-            // Stage 40+: wild animals strictly flee out of any inhabited village (never linger inside)
+            // Stage 40+ & 82 (report 091428): wild animals flee out of any inhabited village, steering along the coast if straight away is water!
             if (!a.Tame && !a.Raider && InVillage40(a.Position, a, out var vcamp, out float vkeep))
             {
                 float inside0 = Dist(a.Position, vcamp);
-                Vector3 out0 = SphericalMath.MoveTowards(a.Position, vcamp, -(vkeep - inside0 + Rand(6f, 14f)) / R);
-                if (!_planet.IsWater(out0)) { SetState(a, AnimalState.Flee, out0, 50f); return; }
+                float push0 = Mathf.Max(8f, vkeep - inside0 + Rand(6f, 14f));
+                if (FindEscapeLand82(a.Position, vcamp, push0, out var out0))
+                {
+                    a.Home = Vector3.Slerp(a.Home, out0, 0.45f).normalized;
+                    SetState(a, AnimalState.Flee, out0, 50f);
+                    return;
+                }
             }
-            // Stage 17: a wild animal that strayed into the village leaves it instead of grazing between the houses
+            // Stage 17 & 82: a wild animal that strayed into the village leaves it instead of grazing between the houses
             float keep = a.Tame ? 0f : WildKeep(area, a);   // Stage 30
             if (keep > 0f && Dist(a.Position, area.Camp) < keep)
             {
                 float inside = Dist(a.Position, area.Camp);
-                Vector3 outside = SphericalMath.MoveTowards(a.Position, area.Camp, -(keep - inside + Rand(3f, 10f)) / R);
-                if (!_planet.IsWater(outside)) { SetState(a, AnimalState.Wander, outside, 40f); return; }
+                float push = Mathf.Max(8f, keep - inside + Rand(3f, 10f));
+                if (FindEscapeLand82(a.Position, area.Camp, push, out var outside))
+                {
+                    a.Home = Vector3.Slerp(a.Home, outside, 0.45f).normalized;
+                    SetState(a, AnimalState.Wander, outside, 40f);
+                    return;
+                }
             }
             double roll = _rng.NextDouble();
             bool grazer = info.Diet != AnimalDiet.Predator;
-            // Stage 49 + 81: wild animals actively roam across dry land instead of standing still
+            // Stage 49 + 81 + 82: wild animals actively roam across dry land instead of standing still in one shoreline pile
             if (roll < 0.88)
             {
                 Vector3 dest = WildTarget(a, area);
-                for (int tries = 0; tries < 6 && _planet.IsWater(dest); tries++)
+                for (int tries = 0; tries < 6 && (_planet.IsWater(dest) || Dist(a.Position, dest) < 1.8f); tries++)
                     dest = WildTarget(a, area);
-                if (!_planet.IsWater(dest))
+                if (_planet.IsWater(dest) || Dist(a.Position, dest) < 1.8f)
+                    dest = Ring(a.Position, 6f, 18f);
+                if (!_planet.IsWater(dest) && Dist(a.Position, dest) >= 1.8f)
                 {
                     SetState(a, AnimalState.Wander, dest, 50f);
                     return;

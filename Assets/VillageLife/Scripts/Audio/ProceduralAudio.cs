@@ -802,5 +802,45 @@ namespace VillageLife.Audio
             FadeEdges(buf, rate, 0.003f, 0.08f);
             return ToClip("VL_Firework74", buf, rate);
         }
+
+        /// <summary>Stage 82: Crisp, punchy firearm gunshot — instant muzzle crack + tight barrel thump + short outdoor tail.</summary>
+        public static AudioClip Gunshot(int seed)
+        {
+            const int rate = 22050;
+            int n = (int)(0.24f * rate);
+            var buf = new float[n];
+            var rng = new System.Random(seed);
+            float lpLow = 0f, lpMid = 0f, lpHi = 0f;
+            float cLow = Coef(260f, rate), cMid = Coef(1500f, rate), cHi = Coef(4800f, rate);
+
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)rate;
+                float nz = Noise(rng);
+                lpLow += (nz - lpLow) * cLow;
+                lpMid += (nz - lpMid) * cMid;
+                lpHi += (nz - lpHi) * cHi;
+
+                // 1. Instant supersonic muzzle crack (0..18ms)
+                float attack = Smooth01(t / 0.0007f);
+                float crack = (lpHi - lpLow) * Mathf.Exp(-t * 135f) * attack * 1.55f;
+
+                // 2. Tight low-mid barrel pressure punch (0..55ms)
+                float punchFreq = 58f + 140f * Mathf.Exp(-t * 55f);
+                float punch = Mathf.Sin(TwoPi * punchFreq * t) * Mathf.Exp(-t * 44f) * attack * 0.95f;
+                float blast = lpLow * Mathf.Exp(-t * 32f) * attack * 0.85f;
+
+                // 3. Brief outdoor gunpowder tail + subtle early slapback
+                float tail = (lpMid - lpLow * 0.45f) * Mathf.Exp(-t * 17f) * Smooth01(t / 0.004f) * 0.52f;
+                float dtRefl = t - 0.038f;
+                float refl = dtRefl > 0f ? (lpMid - lpLow * 0.5f) * Mathf.Exp(-dtRefl * 24f) * 0.18f : 0f;
+
+                float sample = crack + punch + blast + tail + refl;
+                buf[i] = (float)System.Math.Tanh(sample * 1.35f);
+            }
+            Normalize(buf, 0.94f);
+            FadeEdges(buf, rate, 0.0005f, 0.035f);
+            return ToClip("VL_Gunshot82", buf, rate);
+        }
     }
 }

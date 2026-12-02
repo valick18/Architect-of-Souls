@@ -28,7 +28,8 @@ namespace VillageLife.Villagers
         GameObject _tacticalSleeveL81, _tacticalSleeveR81, _tacticalLegL81, _tacticalLegR81, _tacticalBootL81, _tacticalBootR81;
         int _cropCarryShown76 = -1;
         int _firearmShown76 = 0;
-        bool _modernUniformShown81;
+        bool _modernUniformShown81, _combatUniformBuilt82;
+        float _combatUniformHold82;
         bool _riotBannerShown79;
 
         // Habit animation timers (lightweight, zero ParticleSystem overhead for WebGL)
@@ -276,30 +277,22 @@ namespace VillageLife.Villagers
                 new Vector3(0.01f, -0.05f, 0.03f), Quaternion.Euler(75f, 0f, 0f), Vector3.one * small, false);
             _mug76 = BuildMug76().Spawn("Mug76", handR,
                 new Vector3(0f, -0.08f, 0.05f), Quaternion.Euler(15f, 0f, 0f), Vector3.one * small, false);
+            // Stage 82 (report 095918): align firearm barrel straight forward along the aimed forearm (handR local -Y points forward when arm is raised!)
             _revolver76 = BuildRevolver76().Spawn("Revolver76", handR,
-                new Vector3(0f, -0.06f, 0.06f), Quaternion.identity, Vector3.one * small, false);
+                new Vector3(0f, -0.05f, 0.02f), Quaternion.Euler(86f, 0f, 0f), Vector3.one * small, false);
             _pistol76 = BuildPistol76().Spawn("Pistol76", handR,
-                new Vector3(0f, -0.06f, 0.06f), Quaternion.identity, Vector3.one * small, false);
+                new Vector3(0f, -0.05f, 0.02f), Quaternion.Euler(86f, 0f, 0f), Vector3.one * small, false);
             _rifle76 = BuildAssaultRifle76().Spawn("AssaultRifle76", handR,
-                new Vector3(-0.02f, -0.04f, 0.08f), Quaternion.identity, Vector3.one * small, false);
+                new Vector3(-0.02f, -0.06f, 0.03f), Quaternion.Euler(84f, -6f, 0f), Vector3.one * small, false);
             _riotBanner79 = BuildRiotBanner79().Spawn("RiotBanner79", r.Joints[CharacterRig.JHandL],
                 new Vector3(0f, -0.02f, 0.04f), Quaternion.Euler(90f, 0f, 0f), Vector3.one * small, false);
             _tacticalHelmet79 = BuildTacticalHelmet79().Spawn("TacticalHelmet79", r.Joints[CharacterRig.JHead],
                 new Vector3(0f, 0.09f * small, 0f), Quaternion.identity, Vector3.one * small, false);
-            _tacticalVest79 = BuildTacticalVest79().Spawn("TacticalVest79", chest,
-                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
-            _tacticalSleeveL81 = BuildTacticalSleeve81().Spawn("TacticalSleeveL81", r.Joints[CharacterRig.JUpperArmL],
-                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
-            _tacticalSleeveR81 = BuildTacticalSleeve81().Spawn("TacticalSleeveR81", r.Joints[CharacterRig.JUpperArmR],
-                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
-            _tacticalLegL81 = BuildTacticalLeg81().Spawn("TacticalLegL81", r.Joints[CharacterRig.JUpperLegL],
-                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
-            _tacticalLegR81 = BuildTacticalLeg81().Spawn("TacticalLegR81", r.Joints[CharacterRig.JUpperLegR],
-                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
-            _tacticalBootL81 = BuildTacticalBoot81().Spawn("TacticalBootL81", r.Joints[CharacterRig.JLowerLegL],
-                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
-            _tacticalBootR81 = BuildTacticalBoot81().Spawn("TacticalBootR81", r.Joints[CharacterRig.JLowerLegR],
-                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
+            _tacticalHelmet79.SetActive(_combatUniformBuilt82);
+            _tacticalVest79 = null;
+            _tacticalSleeveL81 = _tacticalSleeveR81 = null;
+            _tacticalLegL81 = _tacticalLegR81 = null;
+            _tacticalBootL81 = _tacticalBootR81 = null;
 
             _carrySheaf76.SetActive(false);
             _carrySack76.SetActive(false);
@@ -311,17 +304,9 @@ namespace VillageLife.Villagers
             _pistol76.SetActive(false);
             _rifle76.SetActive(false);
             _riotBanner79.SetActive(false);
-            _tacticalHelmet79.SetActive(false);
-            _tacticalVest79.SetActive(false);
-            _tacticalSleeveL81.SetActive(false);
-            _tacticalSleeveR81.SetActive(false);
-            _tacticalLegL81.SetActive(false);
-            _tacticalLegR81.SetActive(false);
-            _tacticalBootL81.SetActive(false);
-            _tacticalBootR81.SetActive(false);
             _cropCarryShown76 = -1;
             _firearmShown76 = 0;
-            _modernUniformShown81 = false;
+            _modernUniformShown81 = _combatUniformBuilt82;
             _riotBannerShown79 = false;
             _habitTimer76 = 3f + (Data.Id % 11) * 0.7f;
         }
@@ -466,17 +451,26 @@ namespace VillageLife.Villagers
             if (_mug76 != null) _mug76.SetActive(_drinkPhase76 > 0f);
 
             // 4) Modern Firearm props, full tactical military uniform & aiming stance
+            // Stage 82 (reports 095918, 105239): 12s grace timer (_combatUniformHold82) for AI villagers so their uniform & gun
+            // NEVER flicker between hits during a fight! (Possessed villager toggles instantly via ArmedForFight / X key.)
             int gun = 0;
-            bool inCombat = d.CampaignId != 0 || action == ActionType.Fight || ArmedForFight;
+            bool rawCombat = d.CampaignId != 0 || action == ActionType.Fight || d.Brawling || ArmedForFight;
+            if (!d.Possessed)
+            {
+                if (rawCombat) _combatUniformHold82 = 12f;
+                else if (_combatUniformHold82 > 0f) _combatUniformHold82 = Mathf.Max(0f, _combatUniformHold82 - dt);
+            }
+            else _combatUniformHold82 = 0f;
+            bool inCombat = rawCombat || _combatUniformHold82 > 0f;
             bool modernSoldier = false;
             if (GameRoot.Instance != null && GameRoot.Instance.SettlementSystem != null)
             {
                 var home = GameRoot.Instance.SettlementSystem.GetSettlement(d.SettlementId);
                 int bestGun = (int)VillageLife.Combat.ModernWeapons76.BestFirearm(home);
-                if (inCombat) gun = bestGun;
-                // Stage 81: full modern military uniform for soldiers/warriors/hunters in firearm era!
+                if (bestGun >= 1 && (inCombat || action == ActionType.Hunt)) gun = bestGun;
+                // Stage 81 + 82: consistent modern military uniform for all soldiers/warriors/hunters/brawlers in firearm era
                 modernSoldier = bestGun >= 1 && _stage != LifeStage.Child
-                    && (inCombat || d.Profession == VillageLife.Jobs.Profession.Hunter);
+                    && (inCombat || action == ActionType.Hunt || d.Profession == VillageLife.Jobs.Profession.Hunter);
             }
             if (gun != _firearmShown76)
             {
@@ -488,25 +482,58 @@ namespace VillageLife.Villagers
             if (modernSoldier != _modernUniformShown81)
             {
                 _modernUniformShown81 = modernSoldier;
+                if (modernSoldier != _combatUniformBuilt82)
+                {
+                    // Stage 82: swap the villager's ENTIRE outfit via CharacterBuilder (zero boxy overlays!)
+                    _combatUniformBuilt82 = modernSoldier;
+                    BuildModel();
+                    if (_revolver76 != null) _revolver76.SetActive(gun == 1);
+                    if (_pistol76 != null) _pistol76.SetActive(gun == 2);
+                    if (_rifle76 != null) _rifle76.SetActive(gun == 3);
+                    _firearmShown76 = gun;
+                }
                 if (_tacticalHelmet79 != null) _tacticalHelmet79.SetActive(modernSoldier);
-                if (_tacticalVest79 != null) _tacticalVest79.SetActive(modernSoldier);
-                if (_tacticalSleeveL81 != null) _tacticalSleeveL81.SetActive(modernSoldier);
-                if (_tacticalSleeveR81 != null) _tacticalSleeveR81.SetActive(modernSoldier);
-                if (_tacticalLegL81 != null) _tacticalLegL81.SetActive(modernSoldier);
-                if (_tacticalLegR81 != null) _tacticalLegR81.SetActive(modernSoldier);
-                if (_tacticalBootL81 != null) _tacticalBootL81.SetActive(modernSoldier);
-                if (_tacticalBootR81 != null) _tacticalBootR81.SetActive(modernSoldier);
+                // Strictly hide any medieval knight plate or shield when modern uniform is active
+                if (modernSoldier && _rig != null)
+                {
+                    if (_rig.ArmorHelmet41 != null) _rig.ArmorHelmet41.SetActive(false);
+                    if (_rig.ArmorChest41 != null) _rig.ArmorChest41.SetActive(false);
+                    if (_rig.ArmorCape41 != null) _rig.ArmorCape41.SetActive(false);
+                    if (_rig.Shield != null) _rig.Shield.SetActive(false);
+                    _armorShown41 = false;
+                }
             }
+            // Stage 82: write combat aiming/ready stance directly to _ang (AFTER BlendPose!) so walking arm-swing
+            // NEVER waves the rifle/pistol/sword around, the barrel points level straight forward,
+            // and the empty left arm stays relaxed down at the side (unless holding a shield).
             if (gun == 3)
             {
-                // Two-handed Assault Rifle aiming stance
-                Arm(_pose, 1, -68f, 8f, -38f, -14f, 0f);
-                Arm(_pose, 0, -64f, 18f, -54f, 22f, 0f);
+                // Assault Rifle steady level aiming stance (right hand aims; empty left arm relaxed down)
+                Arm(_ang, 1, -74f, 6f, -14f, -10f, 0f);
+                Arm(_ang, 0, 4f, 6f, -10f, 0f, 0f);
+                Shoulder(_ang, 0, 0f);
             }
             else if (gun == 1 || gun == 2)
             {
-                // One-handed Revolver / Pistol aiming stance
-                Arm(_pose, 1, -76f, 6f, -16f, 0f, 0f);
+                // One-handed Revolver / Pistol steady level aiming stance (empty left arm relaxed down)
+                Arm(_ang, 1, -76f, 4f, -12f, 0f, 0f);
+                Arm(_ang, 0, 4f, 6f, -10f, 0f, 0f);
+                Shoulder(_ang, 0, 0f);
+            }
+            else if (ArmedForFight && _stage != LifeStage.Child)
+            {
+                // Steady melee combat guard stance (weapon in right hand; left arm raised ONLY when carrying a shield)
+                Arm(_ang, 1, -34f, 10f, -42f, -6f, 0f);
+                bool hasShield82 = _rig != null && _rig.Shield != null && _rig.Shield.activeSelf;
+                if (hasShield82)
+                {
+                    Arm(_ang, 0, -28f, 12f, -48f, 14f, 0f);
+                }
+                else
+                {
+                    Arm(_ang, 0, 4f, 6f, -10f, 0f, 0f);
+                    Shoulder(_ang, 0, 0f);
+                }
             }
 
             // 5) Stage 77 + Stage 80 (report 111239): smooth, gentle animations for daily interactions (skip when moving to prevent jitter!)

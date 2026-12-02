@@ -88,7 +88,7 @@ namespace VillageLife.Graphics
                          Lip, Blush, Iris, Linen, Accent, Stocking, Metal;
             public HairKind Hair_;
             public BeardKind Beard;
-            public bool LongSleeves, Boots, Hat, Scarf, Apron, Shawl, Vest, Mantle, RopeBelt;
+            public bool LongSleeves, Boots, Hat, Scarf, Apron, Shawl, Vest, Mantle, RopeBelt, CombatUniform82;
         }
 
         // Stage 72: crisper stylized-realistic shading for all villagers (livelier eyes, warmer skin, richer fabric & leather sheen)
@@ -135,12 +135,12 @@ namespace VillageLife.Graphics
 
         /// <summary>Builds the full character under 'visual' (feet at its origin). The caller owns the returned rig.</summary>
         /// <summary>Same as Create; the species argument is reserved for non-human body plans.</summary>
-        public static CharacterRig Build(Transform visual, VillagerData data, LifeStage stage, SpeciesDefinition species) =>
-            Create(visual, data, stage);
+        public static CharacterRig Build(Transform visual, VillagerData data, LifeStage stage, SpeciesDefinition species, bool combatUniform = false) =>
+            Create(visual, data, stage, combatUniform);
 
-        public static CharacterRig Create(Transform visual, VillagerData data, LifeStage stage)
+        public static CharacterRig Create(Transform visual, VillagerData data, LifeStage stage, bool combatUniform = false)
         {
-            var c = MakeContext(data, stage);
+            var c = MakeContext(data, stage, combatUniform);
             var r = new CharacterRig
             {
                 Root = visual, Height = c.H, Female = c.Female,
@@ -257,7 +257,7 @@ namespace VillageLife.Graphics
 
         // ---------------------------------------------------------------- proportions, colours, variants
 
-        static Ctx MakeContext(VillagerData d, LifeStage stage)
+        static Ctx MakeContext(VillagerData d, LifeStage stage, bool combatUniform = false)
         {
             var a = d.Appearance;
             var c = new Ctx
@@ -437,6 +437,31 @@ namespace VillageLife.Graphics
                     if (era >= 4 && !c.Scarf && !royal && Hash(c.Id, 44) % 3 == 0 && c.Hair_ != HairKind.Bun) c.Hat = true;
                 }
             }
+
+            // Stage 82: full native modern military combat uniform swap (clean tailored olive tunic, dark tactical vest,
+            // camo cargo trousers & black combat boots — completely replaces civilian dress/clothes with zero overlapping boxes!)
+            if (combatUniform && !c.Child)
+            {
+                c.CombatUniform82 = true;
+                c.Clothes = new Color(0.25f, 0.31f, 0.21f);
+                c.ClothesDark = new Color(0.17f, 0.21f, 0.14f);
+                c.Trim = new Color(0.42f, 0.39f, 0.28f);
+                c.Pants = new Color(0.20f, 0.24f, 0.17f);
+                c.PantsDark = new Color(0.14f, 0.17f, 0.12f);
+                c.Leather = new Color(0.13f, 0.14f, 0.13f);
+                c.LeatherDark = new Color(0.08f, 0.09f, 0.08f);
+                c.Sole = new Color(0.06f, 0.06f, 0.07f);
+                c.Metal = new Color(0.38f, 0.40f, 0.42f);
+                c.LongSleeves = true;
+                c.Boots = true;
+                c.Vest = true;
+                c.Apron = false;
+                c.Shawl = false;
+                c.Mantle = false;
+                c.Scarf = false;
+                c.Hat = false;
+                c.RopeBelt = false;
+            }
             return c;
         }
 
@@ -499,7 +524,7 @@ namespace VillageLife.Graphics
             // pelvis / trouser seat (hidden under dresses)
             {
                 var b = new MeshBuilder();
-                int col = b.Col(c.Female ? c.ClothesDark : c.Pants, FabricSmooth);
+                int col = b.Col(c.Female && !c.CombatUniform82 ? c.ClothesDark : c.Pants, FabricSmooth);
                 b.Lathe(new[] { V(0f, -jo - 0.05f * w), V(c.LegX * 1.1f, -jo - 0.045f * w), V(c.HipR * 0.95f, -jo * 0.2f), V(c.HipR, 0.05f * T), V(c.WaistR * 1.02f, 0.22f * T) },
                         12, col, Vector3.zero, dscale, 0f, 360f, null);
                 Put(r, b.BuildSmooth("Pelvis", Weld, Crease), "Pelvis", hips);
@@ -509,9 +534,9 @@ namespace VillageLife.Graphics
             var spineProf = new[] { V(c.HipR * 0.97f, -0.17f * T), V(c.WaistR * 1.03f, 0f), V(c.WaistR, 0.14f * T), V(Mathf.Lerp(c.WaistR, c.ChestR, 0.5f), 0.3f * T), V(c.ChestR * 0.96f, 0.42f * T) };
             {
                 var b = new MeshBuilder();
-                int main = b.Col(c.Female ? c.ClothesDark : c.Clothes, FabricSmooth);
+                int main = b.Col(c.Female && !c.CombatUniform82 ? c.ClothesDark : c.Clothes, FabricSmooth);
                 b.Lathe(spineProf, Seg, main, Vector3.zero, dscale, 0f, 360f, null);
-                if (!c.Female)
+                if (!c.Female || c.CombatUniform82)
                 {
                     float yb = -0.07f * T;
                     float rb = ProfileR(spineProf, yb) + 0.004f;
@@ -644,11 +669,11 @@ namespace VillageLife.Graphics
             // tunic skirt or dress (on the Skirt node so it can flare with the stride)
             {
                 var b = new MeshBuilder();
-                float zs = c.Female ? 0.8f : 0.74f;
+                float zs = c.Female && !c.CombatUniform82 ? 0.8f : 0.74f;
                 float topR = c.WaistR * dep / zs;
                 int main = b.Col(c.Clothes, FabricSmooth), dark = b.Col(c.ClothesDark, FabricSmooth), trim = b.Col(c.Trim, FabricSmooth);
                 Vector2[] sp;
-                if (c.Female)
+                if (c.Female && !c.CombatUniform82)
                 {
                     float hem = c.Child ? -(c.HipsY - (c.AnkleH + c.LoLeg)) - 0.03f : -(c.HipsY - 0.1f * c.H / 1.78f);
                     float hemR = (c.Child ? 0.24f : 0.31f) * w;

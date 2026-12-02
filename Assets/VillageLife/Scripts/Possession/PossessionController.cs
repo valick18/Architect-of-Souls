@@ -43,9 +43,12 @@ namespace VillageLife.Possession
 
         VillagerData _target;
         VillagerView _view;
-        Vector3 _camFwd = Vector3.forward;   // camera yaw: tangent vector at the villager's position
-        float _pitch = 18f, _zoom = 5f, _zoomTarget = 5f;
-        Vector3 _camPos;
+        Vector3 _camFwd = Vector3.forward;          // smoothed camera yaw: tangent vector at the villager's position
+        Vector3 _camFwdTarget = Vector3.forward;    // Stage 82: target yaw driven by mouse input
+        float _pitch = 18f, _pitchTarget = 18f, _zoom = 5f, _zoomTarget = 5f;
+        float _shoulderRightCur82 = 0.48f, _shoulderUpCur82 = 0.12f;
+        Vector3 _camPos, _smoothFeet82;
+        Quaternion _camRotCur82 = Quaternion.identity;
         bool _camInit;
         float _jumpHeight, _jumpVel;
         float _workTimer, _actionHold;
@@ -127,9 +130,11 @@ namespace VillageLife.Possession
             _camera.StopFollowing();
 
             Vector3 up = v.Position.normalized;
-            _camFwd = SphericalMath.ProjectTangent(view.transform.forward, up, _camera.transform.forward);
-            _pitch = 18f;
+            _camFwd = _camFwdTarget = SphericalMath.ProjectTangent(view.transform.forward, up, _camera.transform.forward);
+            _pitch = _pitchTarget = 18f;
             _zoom = _zoomTarget = 5f;
+            _shoulderRightCur82 = 0.48f;
+            _shoulderUpCur82 = 0.12f;
             _camInit = false;
             _jumpHeight = _jumpVel = 0f;
             _workTimer = 0f;
@@ -152,7 +157,9 @@ namespace VillageLife.Possession
                 Vector3 shore = FindShore(v.Position);
                 v.Position = v.PreviousPosition = v.Destination = shore;
             }
-            _inWater = _swimMoving = false;
+            _inWater = _swimMoving = _combatMode82 = _cursorFreeToggle82 = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
             _target = null;
             var view = _view;
             _view = null;
@@ -241,11 +248,23 @@ namespace VillageLife.Possession
 
         void HandleSocial()
         {
-            bool attack = InputService.Pressed(GameAction.Attack);
+            // Stage 82 (report 095918): X toggles Combat Mode ON/OFF; LMB fires / strikes while in Combat Mode!
+            if (InputService.Pressed(GameAction.Attack))
+            {
+                _combatMode82 = !_combatMode82;
+                Flash(_combatMode82
+                    ? Loc.T("Бойовий режим УВІМК (ЛКМ — вогонь/удар, X — вийти)", "Combat mode ON (LMB — fire/strike, X — exit)")
+                    : Loc.T("Бойовий режим ВИМК", "Combat mode OFF"));
+                return;
+            }
+            if (_combatMode82 && LeftPressed() && !UiBlocker.IsPointerOverUi)
+            {
+                AvatarStrike();
+                return;
+            }
             bool prank = InputService.Pressed(GameAction.Prank);
             bool romance = InputService.Pressed(GameAction.Romance);
-            if (!attack && !prank && !romance) return;
-            if (attack) { AvatarStrike(); return; }
+            if (!prank && !romance) return;
             if (_kind != TargetKind.Villager || _other == null)
             {
                 Flash("Підійдіть ближче до людини");
@@ -270,6 +289,35 @@ namespace VillageLife.Possession
             if (!string.IsNullOrEmpty(msg)) Flash(msg);
         }
 
+        bool _cursorFreeToggle82;
+
+        static bool AltPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && (Keyboard.current.leftAltKey.wasPressedThisFrame || Keyboard.current.rightAltKey.wasPressedThisFrame);
+#else
+            return Input.GetKeyDown(KeyCode.LeftAlt) || Input.GetKeyDown(KeyCode.RightAlt);
+#endif
+        }
+
+        void OnDisable()
+        {
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+        }
+
+        static bool LeftPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+#else
+            return Input.GetMouseButtonDown(0);
+#endif
+        }
+
         static bool RightHeld()
         {
 #if ENABLE_INPUT_SYSTEM
@@ -282,13 +330,52 @@ namespace VillageLife.Possession
         void HandleLook(float dt)
         {
             Vector3 up = _target.Position.normalized;
-            _camFwd = SphericalMath.ProjectTangent(_camFwd, up, _view.transform.forward);
+            _camFwdTarget = SphericalMath.ProjectTangent(_camFwdTarget, up, _view.transform.forward);
+            _camFwd = SphericalMath.ProjectTangent(_camFwd, up, _camFwdTarget);
             bool overUi = UiBlocker.IsPointerOverUi;
-            if (RightHeld())
+            // Stage 82: free mouse-look in Possession mode without holding RMB! Press Alt once to toggle free-cursor + RMB-drag mode.
+            if (AltPressed())
             {
+                _cursorFreeToggle82 = !_cursorFreeToggle82;
+                Flash(_cursorFreeToggle82
+                    ? Loc.T("Курсор вільний (ПКМ — крутити камеру, Alt — назад)", "Cursor free (hold RMB to rotate camera, Alt to lock)")
+                    : Loc.T("Вільна камера мишею (Alt — показати курсор)", "Free mouse-look (Alt to show cursor)"));
+            }
+            bool freeCursor = _menuOpen || MainMenuPanel.IsBlocking || _cursorFreeToggle82;
+            if (freeCursor)
+            {
+                if (Cursor.lockState != CursorLockMode.None) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+                if (RightHeld())
+                {
+                    Vector2 d = InputService.PointerDelta;
+                    float dx = Mathf.Clamp(d.x, -80f, 80f);
+                    float dy = Mathf.Clamp(d.y, -80f, 80f);
+                    _camFwdTarget = SphericalMath.ProjectTangent(Quaternion.AngleAxis(dx * 0.25f, up) * _camFwdTarget, up, _camFwdTarget);
+                    _pitchTarget = Mathf.Clamp(_pitchTarget - dy * 0.2f, -20f, 70f);
+                }
+            }
+            else
+            {
+                if (Cursor.lockState != CursorLockMode.Locked) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
                 Vector2 d = InputService.PointerDelta;
-                _camFwd = SphericalMath.ProjectTangent(Quaternion.AngleAxis(d.x * 0.25f, up) * _camFwd, up, _camFwd);
-                _pitch = Mathf.Clamp(_pitch - d.y * 0.2f, -20f, 70f);
+                if (d.sqrMagnitude > 1e-6f)
+                {
+                    float dx = Mathf.Clamp(d.x, -80f, 80f);
+                    float dy = Mathf.Clamp(d.y, -80f, 80f);
+                    _camFwdTarget = SphericalMath.ProjectTangent(Quaternion.AngleAxis(dx * 0.22f, up) * _camFwdTarget, up, _camFwdTarget);
+                    _pitchTarget = Mathf.Clamp(_pitchTarget - dy * 0.18f, -20f, 70f);
+                }
+            }
+            // Stage 82: balanced responsive damping — silky smooth rotation without sluggish "jelly" lag
+            float lookT = MathUtil.Damp(20f, dt);
+            _camFwd = SphericalMath.ProjectTangent(Vector3.Slerp(_camFwd, _camFwdTarget, lookT), up, _camFwdTarget);
+            _pitch = Mathf.Lerp(_pitch, _pitchTarget, lookT);
+
+            // In Combat Mode, smoothly orient the villager toward the camera aim direction so weapon aligns with crosshair
+            if (_combatMode82 && _target != null)
+            {
+                _target.HasLookAt = true;
+                _target.LookAt = (_target.Position + _camFwd * (12f / _planet.Data.Radius)).normalized;
             }
             if (!overUi)
             {
@@ -390,8 +477,30 @@ namespace VillageLife.Possession
             }
             _camFwd = SphericalMath.ProjectTangent(_camFwd, up, _view.transform.forward);
             Vector3 right = Vector3.Cross(up, _camFwd);
-            Vector3 head = feet + up * h;
-            Vector3 pivot = head + right * (0.35f * Mathf.Clamp(_zoom / 5f, 0.6f, 1.4f));
+
+            // Stage 82: smooth radial (vertical) feet tracking to eliminate micro-jitters on uneven terrain
+            if (!_camInit)
+            {
+                _smoothFeet82 = feet;
+            }
+            else
+            {
+                float prevRad = (_smoothFeet82 - c).magnitude;
+                float curRad = (feet - c).magnitude;
+                float smoothRad = Mathf.Lerp(prevRad, curRad, MathUtil.Damp(16f, dt));
+                _smoothFeet82 = c + up * smoothRad;
+            }
+
+            float zoomScale = Mathf.Clamp(_zoom / 5f, 0.65f, 1.35f);
+            // Stage 82: smooth over-the-right-shoulder transition when toggling Combat Mode (X)
+            float targetRight = _combatMode82 ? 0.72f : 0.48f;
+            float targetUp = _combatMode82 ? 0.24f : 0.12f;
+            float shT = MathUtil.Damp(10f, dt);
+            _shoulderRightCur82 = Mathf.Lerp(_shoulderRightCur82, targetRight, shT);
+            _shoulderUpCur82 = Mathf.Lerp(_shoulderUpCur82, targetUp, shT);
+
+            Vector3 head = _smoothFeet82 + up * h;
+            Vector3 pivot = head + right * (_shoulderRightCur82 * zoomScale) + up * _shoulderUpCur82;
             float p = _pitch * Mathf.Deg2Rad;
             Vector3 back = (-_camFwd * Mathf.Cos(p) + up * Mathf.Sin(p)).normalized;
 
@@ -418,15 +527,21 @@ namespace VillageLife.Possession
             Vector3 offset = desired - pivot;
             Vector3 current = _camInit ? _camPos - pivot : offset;
             if (offset.magnitude < current.magnitude) current = current.normalized * offset.magnitude;   // pull in at once
-            current = Vector3.Slerp(current, offset, MathUtil.Damp(12f, dt));
+            current = Vector3.Slerp(current, offset, MathUtil.Damp(14f, dt));
             _camPos = pivot + current;
-            _camInit = true;
 
             var t = _camera.transform;
-            Vector3 lookAt = head + _camFwd * 1.5f;
+            Vector3 aimDir = (_camFwd * Mathf.Cos(p) - up * Mathf.Sin(p)).normalized;
+            Vector3 lookAt = pivot + aimDir * 12f;
             Vector3 look = lookAt - _camPos;
             t.position = _camPos;
-            if (look.sqrMagnitude > 1e-6f) t.rotation = Quaternion.LookRotation(look.normalized, up);
+            if (look.sqrMagnitude > 1e-6f)
+            {
+                Quaternion desiredRot = Quaternion.LookRotation(look.normalized, up);
+                _camRotCur82 = _camInit ? Quaternion.Slerp(_camRotCur82, desiredRot, MathUtil.Damp(22f, dt)) : desiredRot;
+                t.rotation = _camRotCur82;
+            }
+            _camInit = true;
             var cam = _camera.Cam;
             if (cam != null)
             {
@@ -1136,6 +1251,23 @@ namespace VillageLife.Possession
             }
             float vw = UiScale.VirtualWidth, vh = UiScale.VirtualHeight;
 
+            // Stage 82 (report 095918): crisp center aiming crosshair when in Combat Mode with firearms!
+            var homeS82 = _settlements != null ? _settlements.GetSettlement(v.SettlementId) : null;
+            if (_combatMode82 && VillageLife.Combat.ModernWeapons76.HasFirearm(homeS82))
+            {
+                float cx = vw * 0.5f, cy = vh * 0.5f;
+                var prevC = GUI.color;
+                GUI.color = new Color(1f, 0.92f, 0.45f, 0.88f);
+                const float arm = 8f, gap = 4f, thick = 2f;
+                GUI.DrawTexture(new Rect(cx - gap - arm, cy - thick * 0.5f, arm, thick), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cx + gap, cy - thick * 0.5f, arm, thick), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cx - thick * 0.5f, cy - gap - arm, thick, arm), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cx - thick * 0.5f, cy + gap, thick, arm), Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 0.25f, 0.20f, 0.95f);
+                GUI.DrawTexture(new Rect(cx - 1.5f, cy - 1.5f, 3f, 3f), Texture2D.whiteTexture);
+                GUI.color = prevC;
+            }
+
             // Stage 81: minimal, sleek Health-only badge at top-left (needs don't drain while possessed!)
             const float cw = 216f;
             float ch = v.Sick ? 62f : 46f;
@@ -1179,9 +1311,10 @@ namespace VillageLife.Possession
                     GUI.Label(pr, Loc.Tr(key + ": " + _prompt), _promptStyle);
                     _hudRects.Add(pr);
                 }
-                Rect hr = new Rect((vw - pw) * 0.5f, vh - 34f, pw, 22f);
+                float hw = Mathf.Min(640f, vw - 220f);
+                Rect hr = new Rect((vw - hw) * 0.5f, vh - 36f, hw, 28f);
                 GUI.Box(hr, GUIContent.none, UiStyles.Panel);
-                GUI.Label(hr, Loc.Tr("R дія · X удар · B блок · Tab дії · H чудеса · G вихід"), _hintStyle);
+                GUI.Label(hr, Loc.T("R дія · X бій · ЛКМ атака · B блок · Alt курсор · Tab дії · G вихід", "R action · X combat · LMB attack · B block · Alt cursor · Tab actions · G exit"), _hintStyle);
                 _hudRects.Add(hr);
             }
             LateGui(vw, vh);

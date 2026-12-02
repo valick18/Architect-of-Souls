@@ -108,22 +108,58 @@ namespace VillageLife.Settlements
             }
 
             var coastalAnchors = new List<Vector3>(homes.Count);
+            var anchorDeckRadii = new List<float>(homes.Count);
             var connected = new List<Vector3>();
-            if (s.OnWater) connected.Add(s.Center);
+            var connectedRadii = new List<float>();
+            if (s.OnWater) { connected.Add(s.Center); connectedRadii.Add(WaterDeckRadius); }
 
-            // Stage 71 (reports 145433, 150153): connect coastal stilt houses via clean house-to-house bridges or shore (shortest span, no messy crossings!)
+            // Stage 82 (report 091348): sort stilt homes by distance to dry shore / village center so closer-to-shore
+            // houses connect first and outer houses chain cleanly to them instead of running bridges THROUGH other houses!
+            homes.Sort((a, b) =>
+            {
+                float da = SphericalMath.ArcDistance(a.Position, s.Center, R);
+                float db = SphericalMath.ArcDistance(b.Position, s.Center, R);
+                return da.CompareTo(db);
+            });
+
+            // Helper: checks if a walkway segment [pA, pB] cuts through any OTHER building in the settlement
+            BuildingData FindWalkwayBlocker82(BuildingData selfB, Vector3 pA, Vector3 pB, Vector3 ignorePos)
+            {
+                float segLen = SphericalMath.ArcDistance(pA, pB, R);
+                if (segLen < 1f) return null;
+                int samples = Mathf.Clamp(Mathf.CeilToInt(segLen / 1.4f), 3, 18);
+                for (int si = 1; si < samples; si++)
+                {
+                    float t = si / (float)samples;
+                    Vector3 pt = Vector3.Slerp(pA.normalized, pB.normalized, t).normalized;
+                    for (int bi = 0; bi < s.Buildings.Count; bi++)
+                    {
+                        var ob = s.Buildings[bi];
+                        if (ob == null || ob == selfB || ob.Burned) continue;
+                        if (ignorePos.sqrMagnitude > 0.5f && SphericalMath.ArcDistance(ob.Position, ignorePos, R) < 1.2f) continue;
+                        float clearance = BuildingCatalog.Footprint(ob.Type) + 1.45f;
+                        if (SphericalMath.ArcDistance(pt, ob.Position, R) < clearance)
+                            return ob;
+                    }
+                }
+                return null;
+            }
+
+            // Stage 71 + 82: connect coastal stilt houses via clean house-to-house bridges or shore (never cutting through another building!)
             for (int i = 0; i < homes.Count; i++)
             {
                 var b = homes[i];
                 float foot = BuildingCatalog.Footprint(b.Type);
                 float bh = s.OnWater ? h : DeckHeight(b.Position);
-                Walkways.AddDeck(s.Id, b.Position, foot + 1.55f, bh);
+                float myDeckR = foot + 1.55f;
+                Walkways.AddDeck(s.Id, b.Position, myDeckR, bh);
 
                 Vector3 bestAnchor = s.Center;
                 float bestDist = SphericalMath.ArcDistance(b.Position, s.Center, R);
+                float bestAnchorDeckR = s.OnWater ? WaterDeckRadius : 0f;
                 if (!s.OnWater)
                 {
-                    // Stage 73 (reports 222016, 222603): walk directly from the stilt house TOWARDS the village center to find the true dry shore!
+                    // Stage 73 + 82: walk from stilt house towards village center, or scan 24 shore directions for a clear unobstructed shore!
                     bool foundShore = false;
                     float totalToVillage = Mathf.Min(36f, bestDist);
                     for (float step = 2.0f; step <= totalToVillage; step += 1.0f)
@@ -131,11 +167,37 @@ namespace VillageLife.Settlements
                         Vector3 d = SphericalMath.MoveTowards(b.Position, s.Center, step / R);
                         if (!pd.IsWaterRaw(d) && pd.ElevationAt(d) > 0.12f)
                         {
-                            // Anchor 1.8 units onto dry land towards the village so the plank ramp lands solidly on shore
-                            bestAnchor = SphericalMath.MoveTowards(d, s.Center, Mathf.Min(1.8f, Mathf.Max(0f, totalToVillage - step)) / R);
-                            bestDist = step + 1.8f;
-                            foundShore = true;
+                            Vector3 cand = SphericalMath.MoveTowards(d, s.Center, Mathf.Min(1.8f, Mathf.Max(0f, totalToVillage - step)) / R);
+                            if (FindWalkwayBlocker82(b, b.Position, cand, Vector3.zero) == null)
+                            {
+                                bestAnchor = cand;
+                                bestDist = step + 1.8f;
+                                foundShore = true;
+                            }
                             break;
+                        }
+                    }
+                    if (!foundShore)
+                    {
+                        // Scan radially around the stilt house for nearest unobstructed dry shore point
+                        SphericalMath.TangentBasis(b.Position, out var st1, out var st2);
+                        float bestClearDist = float.MaxValue;
+                        for (float r = 2.5f; r <= 24f && bestClearDist > r; r += 1.8f)
+                        {
+                            for (int k = 0; k < 24; k++)
+                            {
+                                float ang = k * Mathf.PI * 2f / 24f;
+                                Vector3 cand = SphericalMath.Rotate(b.Position, st1 * Mathf.Cos(ang) + st2 * Mathf.Sin(ang), r / R);
+                                if (pd.IsWaterRaw(cand) || pd.ElevationAt(cand) <= 0.10f) continue;
+                                Vector3 shoreIn = SphericalMath.Rotate(b.Position, st1 * Mathf.Cos(ang) + st2 * Mathf.Sin(ang), (r + 1.2f) / R);
+                                if (pd.IsWaterRaw(shoreIn)) shoreIn = cand;
+                                if (FindWalkwayBlocker82(b, b.Position, shoreIn, Vector3.zero) != null) continue;
+                                bestClearDist = r + 1.2f;
+                                bestAnchor = shoreIn;
+                                bestDist = bestClearDist;
+                                foundShore = true;
+                                break;
+                            }
                         }
                     }
                     if (!foundShore && NearestRawLand(b.Position, 24f, out var shorePt))
@@ -144,18 +206,33 @@ namespace VillageLife.Settlements
                         bestDist = SphericalMath.ArcDistance(b.Position, bestAnchor, R);
                     }
                 }
-                // Check if another already-connected stilt deck is closer than the shore (bridge house-to-house!)
+                // Check if another already-connected stilt deck is closer (or avoids a blocker!) — bridge house-to-house cleanly
+                bool currentBlocked = FindWalkwayBlocker82(b, b.Position, bestAnchor, bestAnchorDeckR > 0f ? bestAnchor : Vector3.zero) != null;
                 for (int j = 0; j < connected.Count; j++)
                 {
                     float dj = SphericalMath.ArcDistance(b.Position, connected[j], R);
-                    if (dj < bestDist * 0.92f && dj <= 24f)
+                    if (dj > 24f) continue;
+                    bool candBlocked = FindWalkwayBlocker82(b, b.Position, connected[j], connected[j]) != null;
+                    if (candBlocked) continue;
+                    if (currentBlocked || dj < bestDist * 0.92f)
                     {
                         bestDist = dj;
                         bestAnchor = connected[j];
+                        bestAnchorDeckR = connectedRadii[j];
+                        currentBlocked = false;
                     }
                 }
+                // Final safety: if still blocked by an intermediate stilt building, connect directly to that blocker's deck!
+                var finalBlocker = FindWalkwayBlocker82(b, b.Position, bestAnchor, bestAnchorDeckR > 0f ? bestAnchor : Vector3.zero);
+                if (finalBlocker != null && pd.IsWaterRaw(finalBlocker.Position))
+                {
+                    bestAnchor = finalBlocker.Position;
+                    bestAnchorDeckR = BuildingCatalog.Footprint(finalBlocker.Type) + 1.45f;
+                }
                 coastalAnchors.Add(bestAnchor);
+                anchorDeckRadii.Add(bestAnchorDeckR);
                 connected.Add(b.Position);
+                connectedRadii.Add(myDeckR);
                 Walkways.AddPier(s.Id, b.Position, bestAnchor, 1.45f, bh);
             }
 
@@ -176,10 +253,20 @@ namespace VillageLife.Settlements
                 float bh = s.OnWater ? h : DeckHeight(b.Position);
                 float deckR = BuildingCatalog.Footprint(b.Type) + 1.45f;
                 DeckModel(go.transform, b.Position, deckR, bh, plank, post);
-                // Stage 74 (report 003603): skip short wooden bridge when the stilt deck already touches dry shore!
+                // Stage 74 + 82: trim pier ends to the deck rims so wooden bridge planks NEVER slice inside any house!
                 float pierDist = SphericalMath.ArcDistance(b.Position, coastalAnchors[i], R);
-                if (s.OnWater || pierDist > deckR + 2.4f)
-                    PierModel(go.transform, b.Position, coastalAnchors[i], 2.2f, bh, plank, post);
+                float endDeckR = anchorDeckRadii[i];
+                if (s.OnWater || pierDist > deckR + endDeckR + 1.2f)
+                {
+                    float trimA = Mathf.Max(0f, deckR - 0.55f);
+                    float trimB = endDeckR > 0f ? Mathf.Max(0f, endDeckR - 0.55f) : 0f;
+                    if (pierDist > trimA + trimB + 0.8f)
+                    {
+                        Vector3 pStart = SphericalMath.MoveTowards(b.Position, coastalAnchors[i], trimA / R);
+                        Vector3 pEnd = trimB > 0f ? SphericalMath.MoveTowards(coastalAnchors[i], b.Position, trimB / R) : coastalAnchors[i];
+                        PierModel(go.transform, pStart, pEnd, 2.2f, bh, plank, post);
+                    }
+                }
             }
         }
 

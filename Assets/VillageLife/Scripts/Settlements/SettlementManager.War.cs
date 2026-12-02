@@ -666,6 +666,7 @@ namespace VillageLife.Settlements
             loser.AbsorbedBy = winner.Id;
             loser.ExtinctReported = true;
             loser.LeaderId = -1;
+            if (loser.AbandonedDay < 0) loser.AbandonedDay = _clock != null ? _clock.State.Day : 0;
             foreach (int t in loser.Techs) if (!winner.Techs.Contains(t)) winner.Techs.Add(t);
             Notifications.Post("ЗАВОЮВАННЯ: «" + winner.Name + "» підкорило «" + loser.Name + "». " + moved +
                                " уцілілих переселено до переможців, їхні знання й запаси тепер належать «" + winner.Name + "».");

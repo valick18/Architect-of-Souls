@@ -47,11 +47,14 @@ namespace VillageLife.Possession
 
         Vector3 ChestOf(VillagerData v)
         {
+            var sp = SpeciesRegistry.Get(v.SpeciesId);
+            var st = sp.StageOf(v.AgeYears);
+            float chestH = 1.12f * sp.BodyScale * (st == LifeStage.Child ? 0.56f : st == LifeStage.Teen ? 0.84f : 1f);
             var view = _settlements.GetView(v.Id);
             Vector3 up = v.Position.normalized;
-            if (view != null) return view.transform.position + view.transform.up * 1.15f;
+            if (view != null) return view.transform.position + view.transform.up * chestH;
             _planet.TryGetGround(up, out var g, out _);
-            return g + up * 1.15f;
+            return g + up * chestH;
         }
 
         /// <summary>The visible part of the player's blow at a person: victim reaction, sparks, number.</summary>

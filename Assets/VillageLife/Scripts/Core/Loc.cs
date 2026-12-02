@@ -152,6 +152,7 @@ namespace VillageLife.Core
             RegisterDataTech(A, R);
             RegisterUiPanels(A, R);
             RegisterUiCore(A, R);
+            RegisterStage82(A, R);
             RegisterCoreOverrides(A, R);
             RegisterNamesAndPlaces(A, R);
             RegisterCommonWords(wordIC, R);

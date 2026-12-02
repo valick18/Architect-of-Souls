@@ -334,6 +334,17 @@ namespace VillageLife.Settlements
                 s.HasCemeteryToward = false;
                 Notifications.Post("«" + s.Name + "»: люди облаштували кладовище на краю селища", spot);
             }
+            else if (!s.Erased && CemeterySlopeDiff82(s.Cemetery, Mathf.Max(CemeteryView.FenceRadius, s.CemeteryRadius)) > 1.35f)
+            {
+                // Stage 82 (report 112536): automatically relocate legacy cliffside cemeteries onto flat ground!
+                if (FindCemeterySpot(rt, out var flatSpot) && CemeterySlopeDiff82(flatSpot, CemeteryView.FenceRadius) <= 1.25f)
+                {
+                    s.Cemetery = flatSpot;
+                    s.HasCemeteryToward = false;
+                    int key0 = s.Id * 64;
+                    if (_cemeteryViews.TryGetValue(key0, out var oldV) && oldV != null) { Destroy(oldV.gameObject); _cemeteryViews.Remove(key0); }
+                }
+            }
             GrowYard26(rt);   // Stage 26: one plot always free
             var parent = YardParent(s);
             if (parent == null) return;
@@ -377,13 +388,18 @@ namespace VillageLife.Settlements
                     if (_planet.Data.IsWater(d)) continue;
                     float clear = float.MaxValue;
                     bool bad = false;
+                    float e0 = _planet.Data.ElevationAt(d);
+                    float maxSlopeDiff = 0f;
+                    SphericalMath.TangentBasis(d, out var u1, out var u2);
                     for (int i = 0; i < 8 && !bad; i++)
                     {
                         float aa = i * Mathf.PI * 0.25f;
-                        SphericalMath.TangentBasis(d, out var u1, out var u2);
-                        if (_planet.Data.IsWater(SphericalMath.Rotate(d, u1 * Mathf.Cos(aa) + u2 * Mathf.Sin(aa), clearance / R))) bad = true;
+                        Vector3 qp = SphericalMath.Rotate(d, u1 * Mathf.Cos(aa) + u2 * Mathf.Sin(aa), clearance / R);
+                        if (_planet.Data.IsWater(qp)) bad = true;
+                        else maxSlopeDiff = Mathf.Max(maxSlopeDiff, Mathf.Abs(_planet.Data.ElevationAt(qp) - e0));
                     }
-                    if (bad) continue;
+                    // Stage 82 (reports 092507, 112536): strictly require flat ground for cemeteries (max slope <= 1.20u)
+                    if (bad || maxSlopeDiff > 1.20f) continue;
                     foreach (var b in s.Buildings)
                         if (b != null) clear = Mathf.Min(clear, SphericalMath.ArcDistance(b.Position, d, R) - BuildingCatalog_Footprint(b));
                     foreach (var n in rt.Nodes)
@@ -391,14 +407,31 @@ namespace VillageLife.Settlements
                     for (int y = 0; y < YardCount(s); y++) clear = Mathf.Min(clear, SphericalMath.ArcDistance(YardCenter(s, y), d, R) - YardRadius(s, y));
                     if (s.HasPasture) clear = Mathf.Min(clear, SphericalMath.ArcDistance(s.Pasture, d, R) - PastureRadiusOf(s));
                     if (s.Statues != null) foreach (var st in s.Statues) if (st != null) clear = Mathf.Min(clear, SphericalMath.ArcDistance(st.Position, d, R) - 1.2f);   // Stage 27
+                    if (s.FountainPos81.sqrMagnitude > 0.5f) clear = Mathf.Min(clear, SphericalMath.ArcDistance(s.FountainPos81, d, R) - 4.5f);
                     if (clear < clearance) continue;
                     if (accept != null && !accept(d)) continue;   // Fix pack 5
-                    float score = Mathf.Min(clear, clearance * 2f) - ring * 0.5f;
+                    float score = Mathf.Min(clear, clearance * 2f) - ring * 0.5f - maxSlopeDiff * 4.5f;
                     if (score > bestScore) { bestScore = score; spot = d; }
                 }
                 if (bestScore > float.MinValue) return true;
             }
             return false;
+        }
+
+        float CemeterySlopeDiff82(Vector3 center, float radius)
+        {
+            if (_planet == null) return 0f;
+            float R = _planet.Data.Radius;
+            float e0 = _planet.Data.ElevationAt(center);
+            float maxDiff = 0f;
+            SphericalMath.TangentBasis(center, out var u1, out var u2);
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.PI * 0.25f;
+                Vector3 q = SphericalMath.Rotate(center, u1 * Mathf.Cos(a) + u2 * Mathf.Sin(a), radius / R);
+                maxDiff = Mathf.Max(maxDiff, Mathf.Abs(_planet.Data.ElevationAt(q) - e0));
+            }
+            return maxDiff;
         }
 
         static float BuildingCatalog_Footprint(BuildingData b) => BuildingCatalog.Footprint(b.Type);

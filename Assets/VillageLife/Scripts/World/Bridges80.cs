@@ -92,7 +92,17 @@ namespace VillageLife.World
                 var blob = JsonUtility.FromJson<BridgeSaveBlob80>(json);
                 var planet = GameRoot.Instance != null ? GameRoot.Instance.World : null;
                 if (blob?.Bridges != null && planet != null)
-                    for (int i = 0; i < blob.Bridges.Count; i++) AddAndSpawnBridge(planet, blob.Bridges[i]);
+                {
+                    float R = planet.Data.Radius;
+                    for (int i = 0; i < blob.Bridges.Count; i++)
+                    {
+                        var rec = blob.Bridges[i];
+                        if (rec == null) continue;
+                        // Stage 82 (report 092000): prune legacy broken bridges that cut straight through buildings or shipyards
+                        if (HitsAnyBuilding82(rec.StartDir, rec.EndDir, R, 1.8f)) continue;
+                        AddAndSpawnBridge(planet, rec);
+                    }
+                }
             }
             catch (Exception e) { Debug.LogWarning("[Bridges80] Load failed: " + e.Message); }
         }
@@ -151,7 +161,7 @@ namespace VillageLife.World
                 if (landA.sqrMagnitude > 0.5f && landB.sqrMagnitude > 0.5f)
                 {
                     float span = SphericalMath.ArcDistance(landA, landB, R);
-                    if (span >= 2.2f && span <= 30f && span < bestSpan)
+                    if (span >= 2.2f && span <= 30f && !HitsAnyBuilding82(landA, landB, R, 1.4f) && span < bestSpan)
                     {
                         bestSpan = span; bestA = landA; bestB = landB;
                     }
@@ -249,26 +259,62 @@ namespace VillageLife.World
             float span = SphericalMath.ArcDistance(shoreA, shoreB, R);
             if (span < 3.5f || span > 18f) return false;
 
-            // Never build a bridge onto or overlapping an existing wooden stilt deck or pier!
+            // Never build a bridge onto or overlapping an existing wooden stilt deck, pier, or ANY building/shipyard!
             Vector3 mid = (shoreA + shoreB).normalized;
             if (Walkways.Covers(shoreA, R) || Walkways.Covers(shoreB, R) || Walkways.Covers(mid, R)) return false;
+            if (HitsAnyBuilding82(shoreA, shoreB, R, 3.2f)) return false;
 
-            // Verify there is genuine raw dry land beyond shoreB (not a tiny 1m sandbar or wooden platform)
+            // Verify there is genuine raw dry land beyond BOTH shoreA and shoreB (not a tiny sandbar or harbor corner)
             Vector3 fwd = Vector3.ProjectOnPlane(shoreB - shoreA, shoreB).normalized;
             if (fwd.sqrMagnitude < 1e-4f) return false;
-            int dryBeyond = 0;
+            int dryBeyondB = 0, dryBeyondA = 0;
+            Vector3 backA = Vector3.ProjectOnPlane(shoreA - shoreB, shoreA).normalized;
             for (float d = 1.5f; d <= 5.0f; d += 1.5f)
             {
-                Vector3 testP = (shoreB + fwd * (d / R)).normalized;
-                if (!planet.Data.IsWaterRaw(testP) && !Walkways.Covers(testP, R)) dryBeyond++;
+                Vector3 testB = (shoreB + fwd * (d / R)).normalized;
+                if (!planet.Data.IsWaterRaw(testB) && !Walkways.Covers(testB, R)) dryBeyondB++;
+                Vector3 testA = (shoreA + backA * (d / R)).normalized;
+                if (!planet.Data.IsWaterRaw(testA) && !Walkways.Covers(testA, R)) dryBeyondA++;
             }
-            if (dryBeyond < 2) return false;
+            if (dryBeyondB < 2 || dryBeyondA < 2) return false;
 
-            // Verify it's a real river/strait barrier (at least one flank ±7.5u perpendicular to midpoint is ALSO raw water)
+            // Stage 82 (report 092000): verify it's a real river/strait channel (BOTH flanks at ±6.5u perpendicular to midpoint are raw water,
+            // never a random cove corner beside a shipyard!)
             Vector3 side = Vector3.Cross(mid, fwd).normalized;
-            bool flankLeftWater = planet.Data.IsWaterRaw((mid + side * (7.5f / R)).normalized);
-            bool flankRightWater = planet.Data.IsWaterRaw((mid - side * (7.5f / R)).normalized);
-            return flankLeftWater || flankRightWater;
+            bool flankLeftWater = planet.Data.IsWaterRaw((mid + side * (6.5f / R)).normalized);
+            bool flankRightWater = planet.Data.IsWaterRaw((mid - side * (6.5f / R)).normalized);
+            return flankLeftWater && flankRightWater && span >= 4.2f;
+        }
+
+        /// <summary>Stage 82 (report 092000): true when any point along the bridge [a, b] intersects or crowds a building, shipyard, or plaza.</summary>
+        static bool HitsAnyBuilding82(Vector3 a, Vector3 b, float R, float extraMargin)
+        {
+            var root = GameRoot.Instance;
+            var sm = root != null ? root.SettlementSystem : null;
+            if (sm == null || sm.Settlements == null) return false;
+            var settlements = sm.Settlements;
+            Vector3 aN = a.normalized, bN = b.normalized;
+            const int samples = 8;
+            for (int si = 0; si < settlements.Count; si++)
+            {
+                var s = settlements[si];
+                if (s == null || s.Erased || s.Buildings == null) continue;
+                if (SphericalMath.ArcDistance((aN + bN).normalized, s.Center, R) > s.Radius + 48f) continue;
+                for (int bi = 0; bi < s.Buildings.Count; bi++)
+                {
+                    var bd = s.Buildings[bi];
+                    if (bd == null || bd.Burned) continue;
+                    float foot = VillageLife.Buildings.BuildingCatalog.Footprint(bd.Type);
+                    // Shipyards have a long pier extending into the water — keep bridges well clear!
+                    float clear = foot + extraMargin + (bd.Type == VillageLife.Buildings.BuildingType.Shipyard ? 4.5f : 0f);
+                    for (int k = 0; k <= samples; k++)
+                    {
+                        Vector3 p = Vector3.Slerp(aN, bN, k / (float)samples).normalized;
+                        if (SphericalMath.ArcDistance(p, bd.Position, R) < clear) return true;
+                    }
+                }
+            }
+            return false;
         }
 
         bool TryCommitBridge(Planet planet, SettlementData s, Vector3 shoreA, Vector3 shoreB, float R)

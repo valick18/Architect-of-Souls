@@ -171,12 +171,11 @@ namespace VillageLife.Settlements
             return true;
         }
 
-        /// <summary>Stage 81: GodPower.ClearNature brush — cleanly clears trees, bushes, rocks, grass &amp; flowers in radius without touching buildings or people!</summary>
+        /// <summary>Stage 81 + 82 (report 094527): protect only villager-planted crops, Garden orchards &amp; Groves40 — allow clearing wild/standalone fruit trees!</summary>
         bool IsVillagerPlantedTree81(SettlementRuntime rt, ResourceNode n)
         {
             if (n == null) return false;
             if (n.Crop >= 0) return true;
-            if (FloraInfo.IsGarden(n.Flora)) return true;
             var s = rt != null ? rt.Data : null;
             if (s != null && IsGrovePlot40(s, n.Id)) return true;
             return IsInsideVillagerGroveOrGarden81(rt, n.Position);
@@ -270,7 +269,7 @@ namespace VillageLife.Settlements
                 if (ch == null) continue;
                 var rnv = ch.GetComponent<ResourceNodeView>();
                 if (rnv == null) continue;
-                if (rnv.Node != null && (rnv.Node.Crop >= 0 || FloraInfo.IsGarden(rnv.Node.Flora))) continue;
+                if (rnv.Node != null && rnv.Node.Crop >= 0) continue;
                 if (SphericalMath.ArcDistance(_planet.DirectionOf(ch.position), center, R) <= radius)
                 {
                     UnityEngine.Object.Destroy(ch.gameObject);

@@ -558,6 +558,8 @@ namespace VillageLife.Buildings
                 _model = BlenderModelLoader72.TrySpawn("Models/ModernWorkshop74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
             else if (Data.Type == BuildingType.Library && level <= 1)
                 _model = BlenderModelLoader72.TrySpawn("Models/LibraryClassic", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.Watchtower && level >= 2)
+                _model = BlenderModelLoader72.TrySpawn("Models/StoneWatchtower82", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
             else
                 _model = ModelFor(level).Spawn("Model", transform);
                 // Stage 81: keep ShipyardDock74 clean & harmonious — do not stack overlapping procedural awnings/cranes/lamps on top of the pier!
