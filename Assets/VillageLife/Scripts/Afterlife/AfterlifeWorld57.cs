@@ -1426,6 +1426,96 @@ namespace VillageLife.Afterlife
 
         static AssetMesh _angelWingL, _angelWingR, _demonWingL, _demonWingR;
 
+        /// <summary>Stage 82: Spawns the exact Heaven Guardian Angel or Hell Demon character rig (scaled for world companion use).</summary>
+        public static GameObject SpawnCompanionSpirit82(Transform parent, bool isAngel, float scale, out Transform wingL, out Transform wingR)
+        {
+            wingL = null;
+            wingR = null;
+            var root = new GameObject(isAngel ? "GuardianAngelSpirit82" : "TempterDemonSpirit82");
+            if (parent != null) root.transform.SetParent(parent, false);
+            root.transform.localScale = Vector3.one * scale;
+
+            var vd = isAngel
+                ? new VillagerData
+                {
+                    Id = -8201,
+                    Gender = Gender.Male,
+                    AgeYears = 26f,
+                    Appearance = new Appearance
+                    {
+                        Skin = new Color(0.97f, 0.85f, 0.74f),
+                        Hair = new Color(0.94f, 0.80f, 0.44f),
+                        Clothes = new Color(0.96f, 0.94f, 0.88f),
+                        Pants = new Color(0.88f, 0.82f, 0.66f),
+                        Height = 1.06f,
+                        Build = 1.0f,
+                        HairCut = 6,
+                        Beard = 1,
+                        EyeColor = 6
+                    }
+                }
+                : new VillagerData
+                {
+                    Id = -8202,
+                    Gender = Gender.Male,
+                    AgeYears = 34f,
+                    Appearance = new Appearance
+                    {
+                        Skin = new Color(0.54f, 0.16f, 0.14f),
+                        Hair = new Color(0.12f, 0.09f, 0.10f),
+                        Clothes = new Color(0.20f, 0.14f, 0.16f),
+                        Pants = new Color(0.14f, 0.11f, 0.14f),
+                        Height = 1.08f,
+                        Build = 1.15f,
+                        Horns = 2,
+                        HornColor = new Color(0.22f, 0.18f, 0.16f, 1f),
+                        Tail = 1,
+                        Ears = 1,
+                        HairCut = 1,
+                        Beard = 1,
+                        EyeColor = 6
+                    }
+                };
+
+            var rig = CharacterBuilder.Create(root.transform, vd, LifeStage.Adult);
+            HideAllProps(rig);
+            var J = rig.Joints;
+            if (isAngel)
+            {
+                if (rig.MouthFilter != null && rig.MouthMeshes[2] != null) rig.MouthFilter.sharedMesh = rig.MouthMeshes[2];
+                if (rig.Staff != null) rig.Staff.SetActive(true);
+                J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-38f, 0f, 12f);
+                J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-48f, 0f, 0f);
+                J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-24f, 0f, -12f);
+                if (J[CharacterRig.JHead] != null)
+                    AssetLibrary.Halo34().Spawn("Halo", J[CharacterRig.JHead], new Vector3(0f, 0.30f, -0.02f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one, false);
+                if (_angelWingL == null) _angelWingL = BuildAngelWingMesh(true);
+                if (_angelWingR == null) _angelWingR = BuildAngelWingMesh(false);
+                var chest = J[CharacterRig.JChest];
+                if (chest != null)
+                {
+                    wingL = _angelWingL.Spawn("WingL", chest, new Vector3(-0.10f, 0.24f, -0.12f), Quaternion.identity, Vector3.one).transform;
+                    wingR = _angelWingR.Spawn("WingR", chest, new Vector3(0.10f, 0.24f, -0.12f), Quaternion.identity, Vector3.one).transform;
+                }
+            }
+            else
+            {
+                if (rig.MouthFilter != null && rig.MouthMeshes[0] != null) rig.MouthFilter.sharedMesh = rig.MouthMeshes[0];
+                if (rig.IronSpear != null) rig.IronSpear.SetActive(true);
+                J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-38f, 0f, 12f);
+                J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-52f, 0f, 0f);
+                if (_demonWingL == null) _demonWingL = BuildDemonWingMesh(true);
+                if (_demonWingR == null) _demonWingR = BuildDemonWingMesh(false);
+                var chest = J[CharacterRig.JChest];
+                if (chest != null)
+                {
+                    wingL = _demonWingL.Spawn("WingL", chest, new Vector3(-0.11f, 0.24f, -0.14f), Quaternion.identity, Vector3.one).transform;
+                    wingR = _demonWingR.Spawn("WingR", chest, new Vector3(0.11f, 0.24f, -0.14f), Quaternion.identity, Vector3.one).transform;
+                }
+            }
+            return root;
+        }
+
         void BuildAngelCharacter(Transform parent, Vector3 pos, float yaw, float scale, int variant)
         {
             var root = new GameObject("GuardianAngel" + variant).transform;

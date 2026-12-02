@@ -499,7 +499,7 @@ namespace VillageLife.Graphics
             int kind = water && Random.value < 0.4f ? 3 : Random.Range(0, 3);   // 0 sparrow, 1 crow, 2 stork, 3 gull
             int count = kind == 2 ? Random.Range(1, 4) : kind == 1 ? Random.Range(2, 6) : Random.Range(3, 8);
             var flock = new Flock { Life = 70f };
-            Vector3 start = center - dir * 70f + up * Random.Range(14f, 24f);
+            Vector3 start = center - dir * 70f + up * Random.Range(26f, 38f);
             for (int i = 0; i < count; i++) flock.Birds.Add(MakeBird(kind, start + (t1 * Random.Range(-3f, 3f) + t2 * Random.Range(-3f, 3f) + up * Random.Range(-1f, 1f)), dir * (kind == 2 ? 6f : 9f)));
             _flocks.Add(flock);
         }
@@ -564,13 +564,20 @@ namespace VillageLife.Graphics
                     }
                     else
                     {
-                        // cohesion, a lazy wander, keep height above ground (fast spherical surface point, zero physics raycasts)
+                        // Stage 81: fly high over mountains (look ahead + strong climb + hard floor clamp so birds NEVER clip mountain textures!)
                         b.Vel += (centre - b.Pos) * 0.05f * dt;
                         b.Vel = Quaternion.AngleAxis(Mathf.Sin(Time.time * 0.3f + b.Flap) * 25f * dt, up) * b.Vel;
                         Vector3 g = planet.ApproxSurfacePoint(up);
-                        float h = Vector3.Dot(b.Pos - g, up);
-                        b.Vel += up * (Mathf.Clamp(16f - h, -4f, 4f) * 0.3f * dt);
-                        b.Vel -= up * Vector3.Dot(b.Vel, up) * 0.4f * dt;
+                        Vector3 aheadUp = (b.Pos + b.Vel * 1.1f - planet.Center).normalized;
+                        Vector3 gAhead = planet.ApproxSurfacePoint(aheadUp);
+                        float hNow = Vector3.Dot(b.Pos - g, up);
+                        float hAhead = Vector3.Dot(b.Pos - gAhead, aheadUp);
+                        float hEff = Mathf.Min(hNow, hAhead);
+                        float targetAlt = b.Glider ? 32f : 26f;
+                        float climb = Mathf.Clamp(targetAlt - hEff, -5f, 16f);
+                        b.Vel += up * (climb * (hEff < 12f ? 1.8f : 0.55f) * dt);
+                        b.Vel -= up * Vector3.Dot(b.Vel, up) * 0.35f * dt;
+                        if (hNow < 7.5f) b.Pos = g + up * 7.5f;
                         if (flock.Life < 45f && flock.Life > 20f && !b.Glider && Random.value < dt * 0.04f)
                         {
                             b.Land = g + up * 0.15f;

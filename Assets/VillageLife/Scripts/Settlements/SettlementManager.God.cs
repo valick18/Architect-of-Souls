@@ -124,32 +124,192 @@ namespace VillageLife.Settlements
             return true;
         }
 
+        Vector3 _lastPlantedTreeDir81;
+
         public bool PlantForest(Vector3 dir, out string message)
         {
-            // Stage 51: allow planting trees anywhere on dry land across the planet (even far from any settlement!)
-            var rt = RuntimeNear(dir, 110f, out _);
+            // Stage 81: Precision Tree Brush! Plants a single chosen tree type right where the player paints,
+            // respecting clean spacing (~3.2u) so players can paint neat alleys, parks & forests (never chaotic random blobs!).
+            float R = _planet.Data.Radius;
+            Vector3 d = dir.normalized;
+            var s = _planet.Data.Sample(d);
+            if (s.IsWater)
+            {
+                message = "Не можна посадити дерево у воді.";
+                return false;
+            }
+            if (_lastPlantedTreeDir81.sqrMagnitude > 0.5f && SphericalMath.ArcDistance(d, _lastPlantedTreeDir81, R) < 3.1f)
+            {
+                message = null;
+                return false; // Wait until brush moves >= 3.1 units for neat spacing!
+            }
+
+            var rt = RuntimeNear(d, 110f, out _);
+            if (rt != null)
+            {
+                if (rt.NearestNode(d, 2.9f) != null || SphericalMath.ArcDistance(d, rt.Camp, R) < 6.5f)
+                { message = null; return false; }
+                foreach (var b in rt.Data.Buildings)
+                    if (b != null && SphericalMath.ArcDistance(d, b.Position, R) < 4.2f)
+                    { message = "Занадто близько до будівлі."; return false; }
+                if (IsBuiltUp(rt, d) || StatueBlocks27(rt, d, 3.0f))
+                { message = "Тут забудова або площа."; return false; }
+            }
+
             Transform parent = rt != null ? NatureOf30(rt) : _planet.transform;
             var rng = new System.Random(_rng.Next());
-            int planted = 0;
-            for (int i = 0; i < 36 && planted < 10; i++)
+            var biome = s.Biome == Biome.Desert || s.Biome == Biome.Beach ? Biome.Grassland : s.Biome;
+            int chosenKind = VillageLife.God.GodPowers.ForestTreeKind81;
+
+            ResourceNode node = rt != null ? CreateNode(rt, ResourceType.Wood, d, 26f, 1.4f) : new ResourceNode { Type = ResourceType.Wood, Position = d, Amount = 26f, MaxAmount = 26f };
+            if (chosenKind > 0) node.Flora = chosenKind;
+            WorldDecorator.SpawnTree(parent, _planet, d, rng, node, biome);
+            _lastPlantedTreeDir81 = d;
+
+            string treeLabel = chosenKind > 0 ? FloraInfo.Name(chosenKind) : "Дерево";
+            message = "Посаджено: " + treeLabel;
+            return true;
+        }
+
+        /// <summary>Stage 81: GodPower.ClearNature brush — cleanly clears trees, bushes, rocks, grass &amp; flowers in radius without touching buildings or people!</summary>
+        bool IsVillagerPlantedTree81(SettlementRuntime rt, ResourceNode n)
+        {
+            if (n == null) return false;
+            if (n.Crop >= 0) return true;
+            if (FloraInfo.IsGarden(n.Flora)) return true;
+            var s = rt != null ? rt.Data : null;
+            if (s != null && IsGrovePlot40(s, n.Id)) return true;
+            return IsInsideVillagerGroveOrGarden81(rt, n.Position);
+        }
+
+        bool IsInsideVillagerGroveOrGarden81(SettlementRuntime rt, Vector3 dir)
+        {
+            var s = rt != null ? rt.Data : null;
+            if (s == null || _planet == null) return false;
+            float R = _planet.Data.Radius;
+            if (s.Groves40 != null)
             {
-                Vector3 d = SphericalMath.RandomNearby(dir, 12f / _planet.Data.Radius, rng);
-                var s = _planet.Data.Sample(d);
-                if (s.IsWater) continue;
-                if (rt != null)
+                for (int g = 0; g < s.Groves40.Count; g++)
                 {
-                    if (rt.NearestNode(d, 2.8f) != null || SphericalMath.ArcDistance(d, rt.Camp, _planet.Data.Radius) < 8f) continue;
-                    bool blocked = false;
-                    foreach (var b in rt.Data.Buildings) if (SphericalMath.ArcDistance(d, b.Position, _planet.Data.Radius) < 5f) blocked = true;
-                    if (blocked || IsBuiltUp(rt, d) || StatueBlocks27(rt, d, 3.8f)) continue;
+                    var gr = s.Groves40[g];
+                    if (gr != null && SphericalMath.ArcDistance(gr.Center, dir, R) <= gr.Radius + 1.5f) return true;
                 }
-                var biome = s.Biome == Biome.Desert || s.Biome == Biome.Beach ? Biome.Grassland : s.Biome;
-                ResourceNode node = rt != null ? CreateNode(rt, ResourceType.Wood, d, 26f, 1.4f) : null;
-                WorldDecorator.SpawnTree(parent, _planet, d, rng, node, biome);
-                planted++;
             }
-            message = planted > 0 ? "Виріс новий гай: " + planted + " дерев" : "Тут немає місця для лісу (вода або забудова)";
-            return planted > 0;
+            if (s.Buildings != null)
+            {
+                for (int b = 0; b < s.Buildings.Count; b++)
+                {
+                    var bd = s.Buildings[b];
+                    if (bd != null && bd.Type == VillageLife.Buildings.BuildingType.Garden && SphericalMath.ArcDistance(bd.Position, dir, R) <= VillageLife.Buildings.BuildingCatalog.Footprint(VillageLife.Buildings.BuildingType.Garden) + 1.4f)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        int ClearSettlementNatureInRadius81(Vector3 center, float radius)
+        {
+            float R = _planet.Data.Radius;
+            int removed = 0;
+            GroundDetails.HideAround(center, radius, R);
+
+            for (int rIdx = 0; rIdx < _runtimes.Count; rIdx++)
+            {
+                var rt = _runtimes[rIdx];
+                if (rt == null) continue;
+                if (SphericalMath.ArcDistance(center, rt.Camp, R) > rt.Radius * 3.5f + radius + 35f) continue;
+
+                if (rt.Nodes != null)
+                {
+                    for (int i = rt.Nodes.Count - 1; i >= 0; i--)
+                    {
+                        var n = rt.Nodes[i];
+                        if (n == null) continue;
+                        if (n.Type != ResourceType.Wood && n.Type != ResourceType.Berries && n.Type != ResourceType.Stone) continue;
+                        // NEVER clear trees planted by villagers (orchard Gardens, Groves40, crops)
+                        if (IsVillagerPlantedTree81(rt, n)) continue;
+                        if (SphericalMath.ArcDistance(n.Position, center, R) <= radius)
+                        {
+                            n.Amount = 0f;
+                            rt.Nodes.RemoveAt(i);
+                            removed++;
+                        }
+                    }
+                }
+
+                var nature = NatureOf30(rt);
+                if (nature == null && _roots.TryGetValue(rt.Data.Id, out var rGo) && rGo != null)
+                    nature = rGo.transform.Find("Nature");
+                if (nature != null)
+                {
+                    var gd = nature.GetComponentInChildren<GroundDetails>(true);
+                    if (gd != null) gd.HideCleared81(p => SphericalMath.ArcDistance(p, center, R) <= radius);
+
+                    for (int i = nature.childCount - 1; i >= 0; i--)
+                    {
+                        var ch = nature.GetChild(i);
+                        if (ch == null || ch.GetComponent<GroundDetails>() != null) continue;
+                        // NEVER destroy villager-planted trees (Garden orchards, Groves40 stone-ringed groves, crops)
+                        var rnv = ch.GetComponent<ResourceNodeView>();
+                        if (rnv != null && rnv.Node != null && IsVillagerPlantedTree81(rt, rnv.Node)) continue;
+                        Vector3 chDir = _planet.DirectionOf(ch.position);
+                        if (IsInsideVillagerGroveOrGarden81(rt, chDir)) continue;
+                        if (SphericalMath.ArcDistance(chDir, center, R) <= radius + 1.2f)
+                        {
+                            UnityEngine.Object.Destroy(ch.gameObject);
+                            removed++;
+                        }
+                    }
+                }
+            }
+
+            // Also remove any standalone planet-parented wild trees outside settlements
+            for (int i = _planet.transform.childCount - 1; i >= 0; i--)
+            {
+                var ch = _planet.transform.GetChild(i);
+                if (ch == null) continue;
+                var rnv = ch.GetComponent<ResourceNodeView>();
+                if (rnv == null) continue;
+                if (rnv.Node != null && (rnv.Node.Crop >= 0 || FloraInfo.IsGarden(rnv.Node.Flora))) continue;
+                if (SphericalMath.ArcDistance(_planet.DirectionOf(ch.position), center, R) <= radius)
+                {
+                    UnityEngine.Object.Destroy(ch.gameObject);
+                    removed++;
+                }
+            }
+            return removed;
+        }
+
+        public bool ClearNatureArea81(Vector3 dir, float radius, out string message)
+        {
+            Vector3 center = dir.normalized;
+            int removed = 0;
+
+            // 1. Clear wild trees, bushes, rocks & ground details permanently (persisted in save via WildClearings; +1.8u margin catches edge boulders/trees)
+            float effectiveR = radius + 1.8f;
+            if (WildNature.Instance != null)
+            {
+                WildNature.Instance.AddClearing(center, effectiveR);
+                removed++;
+            }
+
+            // 2. Clear settlement wild nature & GroundDetails while strictly preserving villager-planted trees (Gardens & Groves)
+            removed += ClearSettlementNatureInRadius81(center, effectiveR);
+
+            message = removed > 0 ? "Територію очищено від дикої рослинності та каменів (дерева, посаджені людьми, збережено)." : null;
+            return removed > 0;
+        }
+
+        /// <summary>Stage 81: replays saved WildClearings onto settlement nature &amp; GroundDetails on load so cleared land NEVER grows back after reload!</summary>
+        public void ApplySavedClearings81(System.Collections.Generic.List<WildClearing30> clearings)
+        {
+            if (clearings == null || clearings.Count == 0 || _planet == null) return;
+            for (int i = 0; i < clearings.Count; i++)
+            {
+                var c = clearings[i];
+                if (c != null && c.Radius > 0f)
+                    ClearSettlementNatureInRadius81(c.Center.normalized, c.Radius);
+            }
         }
 
         public int Heal(Vector3 dir, float radius)

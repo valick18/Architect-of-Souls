@@ -157,7 +157,16 @@ namespace VillageLife.Possession
 
         void DrawMobileTouchHud74(float vw, float vh)
         {
-            // Compact toggle button at top-right so touch-laptop / tablet users can always enable or hide the virtual pad
+            // Stage 81: never show the Touchpad button on Desktop (Windows/macOS/Linux)!
+#if !UNITY_ANDROID && !UNITY_IOS
+            if (!Application.isMobilePlatform)
+            {
+                _joyRect74 = Rect.zero;
+                _useBtnRect74 = Rect.zero;
+                return;
+            }
+#endif
+            // Compact toggle button at top-right so mobile/tablet users can enable or hide the virtual pad
             Rect toggleRect = new Rect(vw - 148f, 58f, 134f, 28f);
             _hudRects.Add(toggleRect);
             if (GUI.Button(toggleRect, ShowMobileTouchHud74 ? Loc.T("Тачпад: Увімк.", "Touchpad: On") : Loc.T("Тачпад: Вимк.", "Touchpad: Off"), UiStyles.Button))

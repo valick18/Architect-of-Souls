@@ -179,6 +179,7 @@ namespace VillageLife.Rocketry
             _camDist = _targetDist = 32f;
             _camPan = _targetPan = Vector3.zero;
             _orbiting = false;
+            LunarProgram82.Instance?.RefreshMoonVisuals82();
             ApplyMoonCameraImmediate();
         }
 
@@ -551,26 +552,39 @@ namespace VillageLife.Rocketry
                 }
             }
 
-            // Simulate Lunar Colony life + Stage 74 (report 141905): expedition crews return home to Earth on the rocket after 4 days!
+            // Simulate Lunar Colony life + Stage 82 crew rotation (delegated to LunarProgram82 when active)
             if (ColonyFounded && _colonists.Count > 0)
             {
                 MoonFood = Mathf.Clamp(MoonFood + 1.2f - _colonists.Count * 0.08f, 10f, 999f);
                 MoonOxygen = 100f;
-                _moonExpeditionHours74 += 1f;
-                if (_moonExpeditionHours74 >= 96f && _colonists.Count > 4)
+                if (LunarProgram82.Instance == null)
                 {
-                    _moonExpeditionHours74 = 0f;
-                    int ret = Mathf.Min(4, _colonists.Count - 2);
-                    for (int k = 0; k < ret; k++)
+                    _moonExpeditionHours74 += 1f;
+                    if (_moonExpeditionHours74 >= 96f && _colonists.Count > 4)
                     {
-                        var last = _colonists[_colonists.Count - 1];
-                        if (last?.Go != null) Destroy(last.Go);
-                        _colonists.RemoveAt(_colonists.Count - 1);
+                        _moonExpeditionHours74 = 0f;
+                        int ret = Mathf.Min(4, _colonists.Count - 2);
+                        RotateReturningColonists82(ret);
+                        Notifications.Post(Loc.T(
+                            "ПОВЕРНЕННЯ З МІСЯЦЯ! Екіпаж із " + ret + " колоністів успішно повернувся на ракеті додому після 4-денної експедиції!",
+                            "LUNAR RETURN! Crew of " + ret + " colonists safely returned home by rocket after a 4-day expedition!"));
                     }
-                    if (_possessedIdx >= _colonists.Count) _possessedIdx = -1;
-                    Notifications.Post("ПОВЕРНЕННЯ З МІСЯЦЯ! Екіпаж із " + ret + " колоністів успішно повернувся на ракеті додому після 4-денної експедиції!");
                 }
             }
+        }
+
+        public Color GetBaseMoonGroundColor82(int moonIndex) => MoonGroundColors[Mathf.Clamp(moonIndex, 0, 2)];
+
+        public void RotateReturningColonists82(int count)
+        {
+            int ret = Mathf.Clamp(count, 0, Mathf.Max(0, _colonists.Count - 1));
+            for (int k = 0; k < ret; k++)
+            {
+                var last = _colonists[_colonists.Count - 1];
+                if (last?.Go != null) Destroy(last.Go);
+                _colonists.RemoveAt(_colonists.Count - 1);
+            }
+            if (_possessedIdx >= _colonists.Count) _possessedIdx = -1;
         }
 
         void TickHabits74(SettlementRuntime rt)
@@ -976,11 +990,12 @@ namespace VillageLife.Rocketry
         void UpdateAirTraffic74(float dt)
         {
             if (_planet == null || _airVehicles74.Count == 0) return;
+            float airBoost = LunarProgram82.Instance != null ? LunarProgram82.Instance.GetAirSpeedFactor82() : 1f;
             for (int i = _airVehicles74.Count - 1; i >= 0; i--)
             {
                 var av = _airVehicles74[i];
                 if (av.Go == null) { _airVehicles74.RemoveAt(i); continue; }
-                av.T += dt / av.Dur;
+                av.T += (dt / av.Dur) * (av.IsFlyingCar ? airBoost : 1f);
                 if (av.Rotor1 != null) av.Rotor1.Rotate(Vector3.up, dt * 1080f, Space.Self);
                 if (av.Rotor2 != null) av.Rotor2.Rotate(Vector3.right, dt * 1440f, Space.Self);
 
@@ -1073,15 +1088,29 @@ namespace VillageLife.Rocketry
             if (_lunarGroundMr != null)
                 _lunarGroundMr.sharedMaterial = MaterialFactory.GetLit(MoonGroundColors[ActiveMoonIndex], 0.06f, 0f);
 
-            // Pick 4 real colonist names from the launching settlement (or generate colonists)
+            // Pick 4 trained real colonist names from LunarProgram82 (or fallback names)
+            SettlementData launchCity = null;
+            if (_settlements != null && _launchSettlementId >= 0)
+            {
+                var slist = _settlements.Settlements;
+                for (int si = 0; si < slist.Count; si++)
+                    if (slist[si] != null && slist[si].Id == _launchSettlementId) { launchCity = slist[si]; break; }
+            }
+            var trained = LunarProgram82.Instance?.ConsumeTrainedCrewNames(launchCity, 4);
             string[] names = { "Олександр", "Марія", "Богдан", "Софія", "Дмитро", "Анна", "Тарас", "Олена" };
             for (int k = 0; k < 4; k++)
             {
                 bool fem = (k % 2 == 1);
-                string nm = names[(RocketsLaunched * 4 + k) % names.Length] + " (Колоніст)";
+                string baseName = (trained != null && k < trained.Count && !string.IsNullOrEmpty(trained[k]))
+                    ? trained[k]
+                    : names[(RocketsLaunched * 4 + k) % names.Length];
+                string nm = baseName + Loc.T(" (Астронавт)", " (Astronaut)");
                 SpawnMoonColonist(nm, fem, 22f + k * 3f);
             }
-            Notifications.Post("КОЛОНІЯ НА СУПУТНИКУ! Ракета успішно сіла — під куполом «" + ColonyName + "» уже живуть " + _colonists.Count + " поселенців! Натисніть «Місяць» угорі.");
+            LunarProgram82.Instance?.NotifyRocketArrived(ActiveMoonIndex);
+            Notifications.Post(Loc.T(
+                "КОЛОНІЯ НА СУПУТНИКУ! Ракета успішно сіла — під куполом «" + ColonyName + "» уже живуть " + _colonists.Count + " астронавтів! Натисніть «Місяць» угорі.",
+                "LUNAR COLONY! Rocket landed safely — " + _colonists.Count + " astronauts are now working in «" + ColonyName + "»! Click «Moon» at the top."));
         }
 
         void EnsureMoonScene()
@@ -1243,6 +1272,9 @@ namespace VillageLife.Rocketry
             lt.color = new Color(0.95f, 0.97f, 1.0f);
             lt.intensity = 3.2f;
             lt.range = 42f;
+
+            // Stage 82: attach Lunar Drill, Atmosphere Generators, Crater Lakes & Exterior Terraforming Trees
+            LunarProgram82.Instance?.AttachToMoonScene(_moonRoot.transform, _lunarGroundMr);
 
             _moonRoot.SetActive(false);
         }
@@ -1508,28 +1540,54 @@ namespace VillageLife.Rocketry
             UiStyles.Ensure();
             UiScale.Apply();
             float w = UiScale.VirtualWidth;
-            _moonHudRect = new Rect((w - 680f) * 0.5f, 54f, 680f, ColonizedMoons > 1 ? 92f : 58f);
+            var lp = LunarProgram82.Instance;
+            int terraPct = lp != null ? Mathf.RoundToInt(lp.GetTerraforming01(ActiveMoonIndex) * 100f) : 0;
+            float panelH = ColonizedMoons > 1 ? 128f : 96f;
+            _moonHudRect = new Rect((w - 760f) * 0.5f, 54f, 760f, panelH);
             GUI.Box(_moonHudRect, GUIContent.none, UiStyles.Panel);
 
             string title = Loc.T("Колонія на супутнику «" + ColonyName + "»", "Lunar Dome Colony «" + ColonyName + "»");
             string stats = Loc.T(
-                "Колоністів: " + _colonists.Count + "  ·  Їжа: " + MoonFood.ToString("0") + "  ·  Кисень: " + MoonOxygen.ToString("0") + "%  ·  Супутників: " + ColonizedMoons + "/" + Mathf.Clamp(Universe30.Moons, 1, 3),
-                "Colonists: " + _colonists.Count + "  ·  Food: " + MoonFood.ToString("0") + "  ·  Oxygen: " + MoonOxygen.ToString("0") + "%  ·  Moons: " + ColonizedMoons + "/" + Mathf.Clamp(Universe30.Moons, 1, 3));
+                "Астронавтів: " + _colonists.Count + "  ·  Їжа: " + MoonFood.ToString("0") + "  ·  Кисень: " + MoonOxygen.ToString("0") + "%  ·  Супутників: " + ColonizedMoons + "/" + Mathf.Clamp(Universe30.Moons, 1, 3),
+                "Astronauts: " + _colonists.Count + "  ·  Food: " + MoonFood.ToString("0") + "  ·  Oxygen: " + MoonOxygen.ToString("0") + "%  ·  Moons: " + ColonizedMoons + "/" + Mathf.Clamp(Universe30.Moons, 1, 3));
 
-            GUI.Label(new Rect(_moonHudRect.x + 16f, _moonHudRect.y + 6f, 480f, 24f), title, UiStyles.Header);
-            GUI.Label(new Rect(_moonHudRect.x + 16f, _moonHudRect.y + 30f, 480f, 22f), stats, UiStyles.Small);
+            GUI.Label(new Rect(_moonHudRect.x + 16f, _moonHudRect.y + 6f, 440f, 24f), title, UiStyles.Header);
+            GUI.Label(new Rect(_moonHudRect.x + 16f, _moonHudRect.y + 29f, 440f, 20f), stats, UiStyles.Small);
+
+            if (lp != null)
+            {
+                int shiftPct = Mathf.Clamp(Mathf.RoundToInt((lp.ShiftHours / LunarProgram82.ShiftDurationHours) * 100f), 0, 100);
+                string stats82 = Loc.T(
+                    "He-3: " + lp.TotalHelium3.ToString("0") + " (+" + lp.PendingHelium3.ToString("0") + ")  ·  Титан: " + lp.TotalTitanium.ToString("0") + " (+" + lp.PendingTitanium.ToString("0") + ")  ·  Тераформування: " + terraPct + "%  ·  Зміна: " + shiftPct + "%  ·  Героїв: " + lp.SpaceHeroesCount,
+                    "He-3: " + lp.TotalHelium3.ToString("0") + " (+" + lp.PendingHelium3.ToString("0") + ")  ·  Titanium: " + lp.TotalTitanium.ToString("0") + " (+" + lp.PendingTitanium.ToString("0") + ")  ·  Terraforming: " + terraPct + "%  ·  Shift: " + shiftPct + "%  ·  Heroes: " + lp.SpaceHeroesCount);
+                GUI.Label(new Rect(_moonHudRect.x + 16f, _moonHudRect.y + 50f, 728f, 20f), stats82, UiStyles.Small);
+
+                // Stage 82 action buttons: Terraform (+15% for 25 Faith) & Return Crew now
+                string terraBtn = terraPct >= 100
+                    ? Loc.T("Тераформовано 100%", "Terraformed 100%")
+                    : Loc.T("Тераформувати +15% (25 Віри)", "Terraform +15% (25 Faith)");
+                if (GUI.Button(new Rect(_moonHudRect.x + 16f, _moonHudRect.y + 70f, 224f, 22f), terraBtn, terraPct >= 100 ? UiStyles.ButtonActive : UiStyles.Button))
+                    lp.TryGodTerraformActiveMoon();
+
+                if (_colonists.Count >= 2)
+                {
+                    if (GUI.Button(new Rect(_moonHudRect.x + 248f, _moonHudRect.y + 70f, 196f, 22f),
+                        Loc.T("Повернути зміну на Землю", "Return Crew to Earth"), UiStyles.Button))
+                        lp.TriggerCrewReturnNow();
+                }
+            }
 
             if (_colonists.Count > 0)
             {
                 string posLbl = _possessedIdx >= 0 ? Loc.T("Вийти (G)", "Exit Body (G)") : Loc.T("Вселитися (G)", "Possess (G)");
-                if (GUI.Button(new Rect(_moonHudRect.xMax - 310f, _moonHudRect.y + 13f, 134f, 32f), posLbl, _possessedIdx >= 0 ? UiStyles.ButtonActive : UiStyles.Button))
+                if (GUI.Button(new Rect(_moonHudRect.xMax - 310f, _moonHudRect.y + 12f, 134f, 32f), posLbl, _possessedIdx >= 0 ? UiStyles.ButtonActive : UiStyles.Button))
                 {
                     _possessedIdx = _possessedIdx >= 0 ? -1 : 0;
                     if (_possessedIdx >= 0 && _colonists[_possessedIdx].Go != null)
                         _possessYaw = _colonists[_possessedIdx].Go.transform.localEulerAngles.y;
                 }
             }
-            if (GUI.Button(new Rect(_moonHudRect.xMax - 168f, _moonHudRect.y + 13f, 154f, 32f),
+            if (GUI.Button(new Rect(_moonHudRect.xMax - 168f, _moonHudRect.y + 12f, 154f, 32f),
                 Loc.T("← На планету", "← Back to Planet"), UiStyles.ButtonActive))
                 ExitMoonView();
 
@@ -1538,10 +1596,11 @@ namespace VillageLife.Rocketry
                 for (int mi = 0; mi < ColonizedMoons; mi++)
                 {
                     string lbl = Loc.IsEn ? MoonNamesEn[mi] : MoonNamesUk[mi];
-                    if (GUI.Button(new Rect(_moonHudRect.x + 16f + mi * 158f, _moonHudRect.y + 56f, 150f, 26f), lbl, ActiveMoonIndex == mi ? UiStyles.ButtonActive : UiStyles.Button))
+                    if (GUI.Button(new Rect(_moonHudRect.x + 16f + mi * 158f, _moonHudRect.y + 98f, 150f, 24f), lbl, ActiveMoonIndex == mi ? UiStyles.ButtonActive : UiStyles.Button))
                     {
                         ActiveMoonIndex = mi;
-                        if (_lunarGroundMr != null)
+                        if (lp != null) lp.RefreshMoonVisuals82();
+                        else if (_lunarGroundMr != null)
                             _lunarGroundMr.sharedMaterial = MaterialFactory.GetLit(MoonGroundColors[mi], 0.06f, 0f);
                     }
                 }

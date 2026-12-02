@@ -123,7 +123,9 @@ namespace VillageLife.Buildings
             {
                 _rot = Quaternion.LookRotation(toCamp, _up);
             }
-            data.HeadingDeg = 0f;
+            if (Mathf.Abs(data.CustomYawDeg81) > 0.01f)
+                _rot = _rot * Quaternion.Euler(0f, data.CustomYawDeg81, 0f);
+            data.HeadingDeg = data.CustomYawDeg81;
             float foot = BuildingCatalog.Footprint(data.Type);
             var col = gameObject.AddComponent<SphereCollider>();
             col.isTrigger = true;
@@ -431,7 +433,7 @@ namespace VillageLife.Buildings
                 case BuildingType.Farm: return (Data.UnderConstruction || Data.Crop >= 0) ? AssetLibrary.FarmPlot(Data.Crop == (int)CropKind.Rice && !Data.UnderConstruction) : AssetLibrary.Farm();   // Stage 18 + 74 (report 004808): clean plowed dirt during construction, no premature crops/pumpkins!
                 case BuildingType.Well: return AssetLibrary.Well();
                 case BuildingType.Pen: return AssetLibrary.Pen();
-                case BuildingType.Watchtower: return AssetLibrary.Watchtower();
+                case BuildingType.Watchtower: return level >= 2 ? AssetLibrary.StoneWatchtower81() : AssetLibrary.Watchtower();
                 case BuildingType.Workshop: return level >= 2 ? AssetLibrary.WorkshopEra53(level) : AssetLibrary.Workshop();
                 case BuildingType.Granary: return AssetLibrary.Granary();
                 case BuildingType.Shrine:
@@ -558,27 +560,28 @@ namespace VillageLife.Buildings
                 _model = BlenderModelLoader72.TrySpawn("Models/LibraryClassic", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
             else
                 _model = ModelFor(level).Spawn("Model", transform);
-                // Stage 74 (report 164920): add nautical harbor details (lantern post, bollards, crates, flagpole) to Shipyard pier
-                if (Data.Type == BuildingType.Shipyard && _model != null && _model.transform.Find("HarborDecor74") == null)
-                    AttachShipyardDecor74(_model.transform);
+                // Stage 81: keep ShipyardDock74 clean & harmonious — do not stack overlapping procedural awnings/cranes/lamps on top of the pier!
                 ResetConstruction();
                 AttachFoodViews();
                 if (!first) RebuildFoundation(Mathf.Max(1, level)); // hut -> house changes the foundation shape
             }
-            // Stage 74 (report 164920): ALWAYS update moored ship visibility on every Refresh() tick (not just on level change!) so it disappears the moment the ship sails!
+            // Stage 74 (report 164920) + Stage 79 (report 225320): hide moored ship if sailing OR if terrain sculpting left the Shipyard stranded on dry land!
             if (Data.Type == BuildingType.Shipyard && !Data.UnderConstruction && _model != null)
             {
                 var dockedTr = _model.transform.Find("MooredShip74");
                 var sm74 = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
                 bool atSea = sm74 != null && sm74.HasShipAtSea74(Data.SettlementId);
-                if (dockedTr == null && !atSea)
+                Vector3 pierTipDir = (transform.position + transform.forward * 4.5f - _planet.Center).normalized;
+                bool strandedOnLand = _planet != null && !_planet.Data.IsWater(pierTipDir) && !_planet.Data.IsWater(Data.Position);
+                bool showShip = !atSea && !strandedOnLand;
+                if (dockedTr == null && showShip)
                 {
                     var docked = BlenderModelLoader72.TrySpawn("Models/ShipDetailed74", "MooredShip74", _model.transform, 0.85f);
                     if (docked != null) { docked.transform.localPosition = new Vector3(2.45f, -0.18f, 4.15f); docked.transform.localRotation = Quaternion.Euler(0f, 12f, 0f); }
                 }
-                else if (dockedTr != null && dockedTr.gameObject.activeSelf == atSea)
+                else if (dockedTr != null && dockedTr.gameObject.activeSelf != showShip)
                 {
-                    dockedTr.gameObject.SetActive(!atSea);
+                    dockedTr.gameObject.SetActive(showShip);
                 }
             }
             // Stage 18: a field that got (or changed) its crop gets the plot without the old wheat
@@ -769,6 +772,21 @@ namespace VillageLife.Buildings
             VillageLife.Core.PrimitiveFactory.Create("CrateTop", PrimitiveType.Cube, root.transform, new Vector3(-0.92f, 0.94f, 1.12f), new Vector3(0.40f, 0.38f, 0.40f), woodCrate);
             VillageLife.Core.PrimitiveFactory.Create("BarrelA", PrimitiveType.Cylinder, root.transform, new Vector3(0.95f, 0.48f, 0.85f), new Vector3(0.36f, 0.34f, 0.36f), woodCrate);
             VillageLife.Core.PrimitiveFactory.Create("BarrelB", PrimitiveType.Cylinder, root.transform, new Vector3(1.28f, 0.48f, 0.55f), new Vector3(0.36f, 0.34f, 0.36f), woodDark);
+
+            // 5. Stage 80: Wooden harbor cargo crane with hanging rope/hook, twin pier railings & striped boathouse awning!
+            VillageLife.Core.PrimitiveFactory.Create("CraneMast", PrimitiveType.Cylinder, root.transform, new Vector3(1.42f, 1.55f, 2.05f), new Vector3(0.16f, 1.55f, 0.16f), woodDark);
+            var boom = VillageLife.Core.PrimitiveFactory.Create("CraneBoom", PrimitiveType.Cube, root.transform, new Vector3(1.95f, 2.75f, 2.65f), new Vector3(0.14f, 0.14f, 1.85f), woodDark);
+            boom.transform.localRotation = Quaternion.Euler(-28f, 38f, 0f);
+            VillageLife.Core.PrimitiveFactory.Create("CraneRope", PrimitiveType.Cylinder, root.transform, new Vector3(2.42f, 2.15f, 3.25f), new Vector3(0.03f, 0.85f, 0.03f), ropeMat);
+            VillageLife.Core.PrimitiveFactory.Create("CraneHook", PrimitiveType.Cube, root.transform, new Vector3(2.42f, 1.28f, 3.25f), new Vector3(0.16f, 0.16f, 0.16f), ironMat);
+
+            // Wooden pier guardrails + second harbor beacon on right side
+            VillageLife.Core.PrimitiveFactory.Create("PierRailL", PrimitiveType.Cube, root.transform, new Vector3(-1.45f, 0.78f, 2.35f), new Vector3(0.08f, 0.08f, 2.4f), woodCrate);
+            VillageLife.Core.PrimitiveFactory.Create("PierRailR", PrimitiveType.Cube, root.transform, new Vector3(1.45f, 0.78f, 2.35f), new Vector3(0.08f, 0.08f, 2.4f), woodCrate);
+            VillageLife.Core.PrimitiveFactory.Create("LanternPostR", PrimitiveType.Cylinder, root.transform, new Vector3(1.35f, 1.35f, 3.65f), new Vector3(0.11f, 1.35f, 0.11f), woodDark);
+            VillageLife.Core.PrimitiveFactory.Create("LanternGlassR", PrimitiveType.Cube, root.transform, new Vector3(1.12f, 2.34f, 3.65f), new Vector3(0.24f, 0.30f, 0.24f), lampGlow);
+            var awning = VillageLife.Core.PrimitiveFactory.Create("PierAwning", PrimitiveType.Cube, root.transform, new Vector3(-1.15f, 1.85f, 1.05f), new Vector3(1.45f, 0.08f, 1.25f), flagMat);
+            awning.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 

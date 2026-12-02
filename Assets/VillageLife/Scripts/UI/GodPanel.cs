@@ -213,6 +213,8 @@ namespace VillageLife.UI
             if (_trials48 != null) _trials48.style.display = DisplayStyle.None;
             if (_meteorBar54 != null) _meteorBar54.style.display = DisplayStyle.None;
             if (_personBar67 != null) _personBar67.style.display = DisplayStyle.None;
+            if (_forestBar81 != null) _forestBar81.style.display = DisplayStyle.None;
+            if (_predatorsBar81 != null) _predatorsBar81.style.display = DisplayStyle.None;
         }
 
         void OnTab(int t)
@@ -303,7 +305,7 @@ namespace VillageLife.UI
 
         // ------------------------------------------------------------------ Stage 30 + Stage 48 + Stage 67: dynamic era «Дари», «Людина», «Випробування», «Метеорит» sub-bars
 
-        VisualElement _gifts30, _trials48, _meteorBar54, _personBar67;
+        VisualElement _gifts30, _trials48, _meteorBar54, _personBar67, _forestBar81, _predatorsBar81;
         string _hoveredGiftLock67;
 
         void BuildGifts30()
@@ -388,6 +390,70 @@ namespace VillageLife.UI
             mClose.style.marginLeft = 6; mClose.style.height = 28;
             _meteorBar54.Add(mClose);
             _host.Add(_meteorBar54);
+
+            // Stage 81: tree species picker bar for GodPower.Forest precision brush
+            _forestBar81 = Box();
+            _forestBar81.style.flexDirection = FlexDirection.Row;
+            _forestBar81.style.flexWrap = Wrap.Wrap;
+            _forestBar81.style.alignItems = Align.Center;
+            _forestBar81.style.marginBottom = 4;
+            _forestBar81.style.paddingLeft = _forestBar81.style.paddingRight = 8;
+            _forestBar81.style.paddingTop = _forestBar81.style.paddingBottom = 4;
+            _forestBar81.style.display = DisplayStyle.None;
+            _forestBar81.Add(UiToolkitRoot.Label(Loc.T("Тип дерева:", "Tree type:"), 13, PowerText, true));
+            int[] treeKinds81 = { -1, (int)VillageLife.Economy.FloraKind.Oak, (int)VillageLife.Economy.FloraKind.Birch, (int)VillageLife.Economy.FloraKind.Spruce, (int)VillageLife.Economy.FloraKind.Willow, (int)VillageLife.Economy.FloraKind.Maple, (int)VillageLife.Economy.FloraKind.Palm, (int)VillageLife.Economy.FloraKind.Linden };
+            string[] treeLabels81 = { Loc.T("Авто", "Auto"), Loc.T("Дуб", "Oak"), Loc.T("Береза", "Birch"), Loc.T("Ялина", "Spruce"), Loc.T("Верба", "Willow"), Loc.T("Клен", "Maple"), Loc.T("Пальма", "Palm"), Loc.T("Липа", "Linden") };
+            for (int ti = 0; ti < treeKinds81.Length; ti++)
+            {
+                int tk = treeKinds81[ti];
+                var tb81 = UiToolkitRoot.Button(treeLabels81[ti], null, () =>
+                {
+                    GodPowers.ForestTreeKind81 = tk;
+                    _forestBar81.style.display = DisplayStyle.None;
+                    if (_interaction != null && !(_interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == GodPower.Forest))
+                        _interaction.TogglePower(GodPower.Forest);
+                    AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                });
+                tb81.style.marginLeft = 5;
+                tb81.style.height = 26;
+                _forestBar81.Add(tb81);
+            }
+            var fClose = new Button(() => _forestBar81.style.display = DisplayStyle.None) { text = "×" };
+            fClose.style.marginLeft = 6; fClose.style.height = 26;
+            _forestBar81.Add(fClose);
+            _host.Add(_forestBar81);
+
+            // Stage 81: unified Predators picker bar (Wolves / Bears)
+            _predatorsBar81 = Box();
+            _predatorsBar81.style.flexDirection = FlexDirection.Row;
+            _predatorsBar81.style.alignItems = Align.Center;
+            _predatorsBar81.style.marginBottom = 4;
+            _predatorsBar81.style.paddingLeft = _predatorsBar81.style.paddingRight = 8;
+            _predatorsBar81.style.paddingTop = _predatorsBar81.style.paddingBottom = 4;
+            _predatorsBar81.style.display = DisplayStyle.None;
+            _predatorsBar81.Add(UiToolkitRoot.Label(Loc.T("Наслати хижаків:", "Send predators:"), 13, PowerText, true));
+            var wolvesBtn = UiToolkitRoot.Button(Loc.T("Вовки (25 віри)", "Wolves (25 faith)"), null, () =>
+            {
+                _predatorsBar81.style.display = DisplayStyle.None;
+                if (_interaction != null && !(_interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == GodPower.SendWolves))
+                    _interaction.TogglePower(GodPower.SendWolves);
+                AudioManager.Play2D(AudioManager.Sfx.UiClick);
+            });
+            wolvesBtn.style.marginLeft = 6; wolvesBtn.style.height = 28;
+            _predatorsBar81.Add(wolvesBtn);
+            var bearBtn = UiToolkitRoot.Button(Loc.T("Ведмідь (30 віри)", "Bear (30 faith)"), null, () =>
+            {
+                _predatorsBar81.style.display = DisplayStyle.None;
+                if (_interaction != null && !(_interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == GodPower.SendBear))
+                    _interaction.TogglePower(GodPower.SendBear);
+                AudioManager.Play2D(AudioManager.Sfx.UiClick);
+            });
+            bearBtn.style.marginLeft = 6; bearBtn.style.height = 28;
+            _predatorsBar81.Add(bearBtn);
+            var predClose = new Button(() => _predatorsBar81.style.display = DisplayStyle.None) { text = "×" };
+            predClose.style.marginLeft = 6; predClose.style.height = 28;
+            _predatorsBar81.Add(predClose);
+            _host.Add(_predatorsBar81);
 
             _trials48 = Box();
             _trials48.style.flexDirection = FlexDirection.Row;
@@ -536,6 +602,22 @@ namespace VillageLife.UI
                 AudioManager.Play2D(AudioManager.Sfx.UiClick);
                 return;
             }
+            if (p == GodPower.Forest)
+            {
+                bool open = _forestBar81 != null && _forestBar81.style.display == DisplayStyle.None;
+                CloseAllSubBars67();
+                if (_forestBar81 != null && open) _forestBar81.style.display = DisplayStyle.Flex;
+                AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                return;
+            }
+            if (p == GodPower.SendWolves)
+            {
+                bool open = _predatorsBar81 != null && _predatorsBar81.style.display == DisplayStyle.None;
+                CloseAllSubBars67();
+                if (_predatorsBar81 != null && open) _predatorsBar81.style.display = DisplayStyle.Flex;
+                AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                return;
+            }
             if (p == GodPower.Gift30)   // Stage 30 + 48 + 67: dynamic era gifts menu with padlocks
             {
                 bool open = _gifts30 != null && _gifts30.style.display == DisplayStyle.None;
@@ -615,7 +697,8 @@ namespace VillageLife.UI
                 var c = _cells[i];
                 var p = c.Power;
                 bool active = powerMode && (_interaction.ActivePower == p ||
-                    (p == GodPower.CreateMan && _interaction.ActivePower == GodPower.CreateWoman));
+                    (p == GodPower.CreateMan && _interaction.ActivePower == GodPower.CreateWoman) ||
+                    (p == GodPower.SendWolves && _interaction.ActivePower == GodPower.SendBear));
                 string locked = PowerLocks.Reason(p, context);
                 bool afford = god != null && god.CanAfford(p);
                 if (p == _hovered) hoveredLock = locked;

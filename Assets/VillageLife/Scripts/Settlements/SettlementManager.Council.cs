@@ -335,14 +335,14 @@ namespace VillageLife.Settlements
                     continue;
                 }
 
-                // tribute demand from a much weaker neighbour
-                if (!ally && !truce && rel < 10f && ratio > 2.2f && agg > 0.6f && o.TributeTo < 0 && s.TributeTo != o.Id && _rng.NextDouble() < 0.15)
+                // tribute demand from a weaker neighbour (Stage 79: more active geopolitical pressure)
+                if (!ally && !truce && rel < 15f && ratio > 1.7f && agg > 0.45f && o.TributeTo < 0 && s.TributeTo != o.Id && _rng.NextDouble() < 0.25)
                 {
-                    if (LeaderTrait(o, TraitBravery) < 0.55f)
+                    if (LeaderTrait(o, TraitBravery) < 0.50f)
                     {
                         o.TributeTo = s.Id;
                         o.TributeUntilDay = day + 10;
-                        ChangeRelation(s, o, -10f);
+                        ChangeRelation(s, o, -12f);
                         Notifications.Post("«" + s.Name + "» вимагає данину, і налякане «" + o.Name + "» погоджується платити 10 днів");
                     }
                     else DeclareWar(s, o, "«" + o.Name + "» відмовилося платити данину");
@@ -350,19 +350,20 @@ namespace VillageLife.Settlements
                     continue;
                 }
 
-                // declaration of war — Stage 74: overcrowded empires (100+ / 150+ pop) wage wars much more frequently to contest territory and curb overpopulation!
+                // Stage 79: Much livelier, more frequent wars between settlements (natural border rivalry + lower thresholds!)
+                bool over60 = s.Population >= 60;
                 bool over100 = s.Population >= 100;
                 bool over150 = s.Population >= 150;
-                if (over100 && !ally && !truce) ChangeRelation(s, o, over150 ? -4.5f : -2.5f);
-                bool wantsWar = agg > 0.55f || grv > 60f || s.Policy == (int)CivPolicy.War || over100;
-                float relLimit = over150 ? 15f : over100 ? -15f : -60f;
-                float minRatio = over100 ? 0.85f : 1.2f;
-                float maxWeariness = over100 ? 75f : 40f;
-                double warChance = over150 ? 0.72 : over100 ? 0.52 : 0.25;
+                if (!ally && !truce) ChangeRelation(s, o, over150 ? -5.0f : over100 ? -3.5f : over60 ? -2.2f : -1.5f);
+                bool wantsWar = agg > 0.35f || grv > 35f || s.Policy == (int)CivPolicy.War || over60;
+                float relLimit = over150 ? 25f : over100 ? 0f : over60 ? -15f : -28f;
+                float minRatio = over100 ? 0.80f : 0.90f;
+                float maxWeariness = over100 ? 80f : 65f;
+                double warChance = over150 ? 0.85 : over100 ? 0.70 : over60 ? 0.58 : 0.46;
                 if (!ally && !truce && rel < relLimit && wantsWar && ratio > minRatio && s.WarWeariness < maxWeariness && _rng.NextDouble() < warChance)
                 {
                     float dist = SphericalMath.ArcDistance(s.Center, o.Center, _planet.Data.Radius);
-                    string cause = over100 ? "боротьба за життєвий простір і ресурси" : (grv > 40f ? "помста за " + GrievanceReason(s, o.Id) : dist < 200f ? "суперечка за землі й угіддя" : "давня ворожнеча");
+                    string cause = over100 ? "боротьба за життєвий простір і ресурси" : (grv > 30f ? "помста за " + GrievanceReason(s, o.Id) : dist < 200f ? "суперечка за землі й угіддя" : "давня ворожнеча");
                     acted = DeclareWar(s, o, cause);
                     continue;
                 }

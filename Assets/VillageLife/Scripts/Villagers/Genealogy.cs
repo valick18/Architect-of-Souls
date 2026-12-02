@@ -294,6 +294,7 @@ namespace VillageLife.Villagers
         public static string RelationName(int focus, int other)
         {
             if (focus == other) return "";
+            bool en = VillageLife.Core.Loc.IsEn;
             var o = Get(other);
             bool f = o != null && o.Female;
             var me = Get(focus);
@@ -305,86 +306,90 @@ namespace VillageLife.Villagers
                 foreach (var u in me.Partners)
                     if (u.PartnerId == other)
                     {
-                        Add(u.ToDay < 0 ? (u.Married ? (f ? "дружина" : "чоловік") : (f ? "кохана" : "коханий")) :
-                            (u.Married ? (f ? "колишня дружина" : "колишній чоловік") : (f ? "колишня кохана" : "колишній коханий")));
+                        if (en)
+                            Add(u.ToDay < 0 ? (u.Married ? (f ? "wife" : "husband") : (f ? "girlfriend" : "boyfriend")) :
+                                (u.Married ? (f ? "ex-wife" : "ex-husband") : "ex-partner"));
+                        else
+                            Add(u.ToDay < 0 ? (u.Married ? (f ? "дружина" : "чоловік") : (f ? "кохана" : "коханий")) :
+                                (u.Married ? (f ? "колишня дружина" : "колишній чоловік") : (f ? "колишня кохана" : "колишній коханий")));
                         break;
                     }
             }
-            if (Parents(focus).Contains(other)) Add(f ? "мати" : "батько");
-            if (Children(focus).Contains(other)) Add(f ? "донька" : "син");
-            if (Siblings(focus).Contains(other)) Add((FullSiblings(focus, other) ? "" : f ? "зведена " : "зведений ") + (f ? "сестра" : "брат"));
+            if (Parents(focus).Contains(other)) Add(en ? (f ? "mother" : "father") : (f ? "мати" : "батько"));
+            if (Children(focus).Contains(other)) Add(en ? (f ? "daughter" : "son") : (f ? "донька" : "син"));
+            if (Siblings(focus).Contains(other))
+                Add(en ? ((FullSiblings(focus, other) ? "" : "half-") + (f ? "sister" : "brother"))
+                       : ((FullSiblings(focus, other) ? "" : f ? "зведена " : "зведений ") + (f ? "сестра" : "брат")));
             bool ancestor = false;
-            if (Ancestors(focus, 2).Contains(other)) { Add(f ? "бабуся" : "дідусь"); ancestor = true; }
-            else if (Ancestors(focus, 3).Contains(other)) { Add(f ? "прабабуся" : "прадід"); ancestor = true; }
-            else for (int g = 4; g <= 8 && !ancestor; g++) if (Ancestors(focus, g).Contains(other)) { Add(Repeat("пра", g - 2) + (f ? "бабуся" : "дід")); ancestor = true; }
-            if (Descendants(focus, 2).Contains(other)) Add(f ? "онука" : "онук");
-            else if (Descendants(focus, 3).Contains(other)) Add(f ? "правнучка" : "правнук");
+            if (Ancestors(focus, 2).Contains(other)) { Add(en ? (f ? "grandmother" : "grandfather") : (f ? "бабуся" : "дідусь")); ancestor = true; }
+            else if (Ancestors(focus, 3).Contains(other)) { Add(en ? (f ? "great-grandmother" : "great-grandfather") : (f ? "прабабуся" : "прадід")); ancestor = true; }
+            else for (int g = 4; g <= 8 && !ancestor; g++) if (Ancestors(focus, g).Contains(other)) { Add(en ? (Repeat("great-", g - 2) + (f ? "grandmother" : "grandfather")) : (Repeat("пра", g - 2) + (f ? "бабуся" : "дід"))); ancestor = true; }
+            if (Descendants(focus, 2).Contains(other)) Add(en ? (f ? "granddaughter" : "grandson") : (f ? "онука" : "онук"));
+            else if (Descendants(focus, 3).Contains(other)) Add(en ? (f ? "great-granddaughter" : "great-grandson") : (f ? "правнучка" : "правнук"));
             foreach (int parent in Parents(focus))
             {
-                if (Siblings(parent).Contains(other)) Add(f ? "тітка" : "дядько");
-                foreach (int aunt in Siblings(parent)) if (Children(aunt).Contains(other)) Add(f ? "двоюрідна сестра" : "двоюрідний брат");
+                if (Siblings(parent).Contains(other)) Add(en ? (f ? "aunt" : "uncle") : (f ? "тітка" : "дядько"));
+                foreach (int aunt in Siblings(parent)) if (Children(aunt).Contains(other)) Add(en ? "cousin" : (f ? "двоюрідна сестра" : "двоюрідний брат"));
             }
-            foreach (int sib in Siblings(focus)) if (Children(sib).Contains(other)) Add(f ? "племінниця" : "племінник");
+            foreach (int sib in Siblings(focus)) if (Children(sib).Contains(other)) Add(en ? (f ? "niece" : "nephew") : (f ? "племінниця" : "племінник"));
             foreach (int c in Children(focus))
             {
                 var k = Get(c);
-                if (k != null) foreach (var u in k.Partners) if (u.PartnerId == other && u.Married) Add(f ? "невістка" : "зять");
+                if (k != null) foreach (var u in k.Partners) if (u.PartnerId == other && u.Married) Add(en ? (f ? "daughter-in-law" : "son-in-law") : (f ? "невістка" : "зять"));
             }
-            // Stage 32: the parents of a (current or former) spouse
             if (me != null)
                 foreach (var u in me.Partners)
                 {
                     if (u == null || !u.Married || u.PartnerId < 0) continue;
                     if (Parents(u.PartnerId).Contains(other))
-                        Add(meFemale ? (f ? "свекруха" : "свекор") : (f ? "теща" : "тесть"));
+                        Add(en ? (f ? "mother-in-law" : "father-in-law") : (meFemale ? (f ? "свекруха" : "свекор") : (f ? "теща" : "тесть")));
                 }
-            // Stage 33 (report «потрібно повністю писати хто кому ким приходиться»): step-family, in-laws and the wider kin
             foreach (int parent in Parents(focus))
             {
                 var pr = Get(parent);
                 if (pr != null)
                     foreach (var u in pr.Partners)
-                        if (u != null && u.Married && u.PartnerId == other && !Parents(focus).Contains(other)) Add(f ? "мачуха" : "вітчим");
+                        if (u != null && u.Married && u.PartnerId == other && !Parents(focus).Contains(other)) Add(en ? (f ? "stepmother" : "stepfather") : (f ? "мачуха" : "вітчим"));
                 foreach (int aunt in Siblings(parent))
                 {
                     var ar = Get(aunt);
-                    if (ar != null) foreach (var u in ar.Partners) if (u != null && u.Married && u.PartnerId == other) Add(f ? "тітка" : "дядько");
+                    if (ar != null) foreach (var u in ar.Partners) if (u != null && u.Married && u.PartnerId == other) Add(en ? (f ? "aunt" : "uncle") : (f ? "тітка" : "дядько"));
                 }
                 foreach (int gp in Parents(parent))
                 {
-                    if (Siblings(gp).Contains(other)) Add(f ? "двоюрідна бабуся" : "двоюрідний дід");
-                    foreach (int ga in Siblings(gp)) if (Children(ga).Contains(other)) Add(f ? "двоюрідна тітка" : "двоюрідний дядько");
+                    if (Siblings(gp).Contains(other)) Add(en ? (f ? "great-aunt" : "great-uncle") : (f ? "двоюрідна бабуся" : "двоюрідний дід"));
+                    foreach (int ga in Siblings(gp)) if (Children(ga).Contains(other)) Add(en ? "first cousin once removed" : (f ? "двоюрідна тітка" : "двоюрідний дядько"));
                 }
                 foreach (int aunt in Siblings(parent))
                     foreach (int cousin in Children(aunt))
-                        if (Children(cousin).Contains(other)) Add(f ? "двоюрідна племінниця" : "двоюрідний племінник");
+                        if (Children(cousin).Contains(other)) Add(en ? "first cousin once removed" : (f ? "двоюрідна племінниця" : "двоюрідний племінник"));
             }
             if (me != null)
                 foreach (var u in me.Partners)
                 {
                     if (u == null || !u.Married || u.PartnerId < 0) continue;
-                    if (Children(u.PartnerId).Contains(other) && !Children(focus).Contains(other)) Add(f ? "падчерка" : "пасинок");
-                    if (Siblings(u.PartnerId).Contains(other)) Add(meFemale ? (f ? "зовиця" : "дівер") : (f ? "своячка" : "шурин"));
+                    if (Children(u.PartnerId).Contains(other) && !Children(focus).Contains(other)) Add(en ? (f ? "stepdaughter" : "stepson") : (f ? "падчерка" : "пасинок"));
+                    if (Siblings(u.PartnerId).Contains(other)) Add(en ? (f ? "sister-in-law" : "brother-in-law") : (meFemale ? (f ? "зовиця" : "дівер") : (f ? "своячка" : "шурин")));
                 }
             foreach (int sib in Siblings(focus))
             {
                 var sr = Get(sib);
-                if (sr != null) foreach (var u in sr.Partners) if (u != null && u.Married && u.PartnerId == other) Add(f ? "невістка" : "зять");
-                foreach (int nep in Children(sib)) if (Children(nep).Contains(other)) Add(f ? "внучата племінниця" : "внучатий племінник");
+                if (sr != null) foreach (var u in sr.Partners) if (u != null && u.Married && u.PartnerId == other) Add(en ? (f ? "sister-in-law" : "brother-in-law") : (f ? "невістка" : "зять"));
+                foreach (int nep in Children(sib)) if (Children(nep).Contains(other)) Add(en ? (f ? "grandniece" : "grandnephew") : (f ? "внучата племінниця" : "внучатий племінник"));
             }
             foreach (int c in Children(focus))
             {
                 var k = Get(c);
                 if (k != null)
                     foreach (var u in k.Partners)
-                        if (u != null && u.Married && u.PartnerId >= 0 && Parents(u.PartnerId).Contains(other)) Add(f ? "сваха" : "сват");
+                        if (u != null && u.Married && u.PartnerId >= 0 && Parents(u.PartnerId).Contains(other)) Add(en ? "co-parent-in-law" : (f ? "сваха" : "сват"));
                 foreach (int gc in Children(c))
                 {
                     var g = Get(gc);
-                    if (g != null) foreach (var u in g.Partners) if (u != null && u.Married && u.PartnerId == other) Add(f ? "дружина онука" : "чоловік онуки");
+                    if (g != null) foreach (var u in g.Partners) if (u != null && u.Married && u.PartnerId == other) Add(en ? (f ? "granddaughter-in-law" : "grandson-in-law") : (f ? "дружина онука" : "чоловік онуки"));
                 }
             }
-            if (roles.Count == 0) return f ? "родичка" : "родич";
+            if (roles.Count == 0) return en ? "relative" : (f ? "родичка" : "родич");
             return string.Join(" · ", roles);
         }
 

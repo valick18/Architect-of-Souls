@@ -293,7 +293,9 @@ namespace VillageLife.Villagers
             {
                 var root = GameRoot.Instance;
                 var s = root != null && root.SettlementSystem != null ? root.SettlementSystem.GetSettlement(Data.SettlementId) : null;
-                if (s != null && (s.Armor41 >= 1f || VillageLife.Technologies.TechTree.Has(s, VillageLife.Technologies.TechId.Armorsmithing)))
+                // Stage 79 (report 225228): never put medieval knight plate armor on soldiers in the modern firearm era!
+                if (s != null && !VillageLife.Combat.ModernWeapons76.HasFirearm(s) &&
+                    (s.Armor41 >= 1f || VillageLife.Technologies.TechTree.Has(s, VillageLife.Technologies.TechId.Armorsmithing)))
                     armored = true;
             }
             if (armored == _armorShown41) return;
@@ -776,6 +778,8 @@ namespace VillageLife.Villagers
             tool = CaptivePose(moving, t, tool);   // a bound prisoner sits with the hands tied behind the back
             tool = ApplyGesture(t, dt, tool);   // Stage 12: strikes, reactions, pranks, romance, miracles
             tool = ArmWeapon(tool, action);     // Stage 25: strike gestures ask for the club / spear
+            // Stage 80: NEVER show medieval sword/shield/spear/club when a modern firearm is equipped!
+            if (_firearmShown76 > 0) tool = -1;
             SetTool(tool);
 
             ApplyPose(dt, true, t);

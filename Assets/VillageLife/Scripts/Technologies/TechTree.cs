@@ -47,7 +47,9 @@ namespace VillageLife.Technologies
         // Stage 74 (report 165420): Dedicated Tech Tree nodes raising settlement population cap (30 -> 60 -> 100 -> 200)
         SettlementExpansion60, UrbanDistricts100, Metropolis200,
         // Stage 76: Regular Automobiles & 2-lane highways + Modern Firearms & Nuclear Weapons
-        Automobiles, Revolvers, Grenades, Pistols, AssaultRifles, NuclearWeapons
+        Automobiles, Revolvers, Grenades, Pistols, AssaultRifles, NuclearWeapons,
+        // Stage 78: City Electricity (Wind/Thermal -> Solar/Nuclear) & Night Street/Window Lighting
+        Electricity, SolarNuclearPower
     }
 
     public sealed class TechDef
@@ -173,6 +175,8 @@ namespace VillageLife.Technologies
             Add(TechId.Industrialization, "Індустріалізація", "Парові машини, багатоповерхові цегляні будинки й арт-деко.", "Відкриває житло 14–16 рівнів: квартальний дім, модерн, арт-деко висотка.", 415f, TechId.Classicism, TechId.Steelmaking, TechId.Physics);
             Add(TechId.Metropolis200, "Мегаполіс", "Сучасна інфраструктура, багатоповерхові мікрорайони й логістика великого міста.", "Підвищує максимальне населення поселення зі 100 до 200 мешканців.", 360f, TechId.UrbanDistricts100, TechId.UrbanPlanning);
             Add(TechId.Batteries, "Акумулятори", "Хімічні елементи живлення та промислові акумулятори.", "Відкриває Завод акумуляторів. Акумулятори живлять електричні ліхтарики, транспорт та космічні ракети!", 425f, TechId.Industrialization, TechId.Physics, TechId.Chemistry);
+            Add(TechId.Electricity, "Електроенергія", "Генератори, вітряки, ТЕС та міські електромережі.", "Міста будують Електростанцію: вночі загоряються вікна й вуличні ліхтарі, а виробництво прискорюється на +20%!", 445f, TechId.Industrialization, TechId.Physics, TechId.CopperMining);
+            Add(TechId.SolarNuclearPower, "Сонячна та Атомна енергетика", "Сонячні електростанції та мирні атомні реактори.", "Модернізує Електростанцію в Сонячно-атомний комплекс: чиста енергія, яскраві нічні мегаполіси та +35% виробництва!", 610f, TechId.Electricity, TechId.Modernism, TechId.Batteries);
             Add(TechId.Engines, "Двигуни", "Двигуни внутрішнього згоряння й реактивні турбіни.", "Відкриває шлях до автомобілів, авіації, вертольотів та літаючих машин.", 435f, TechId.Industrialization, TechId.Steelmaking, TechId.Chemistry);
             Add(TechId.Automobiles, "Автомобілі та автошляхи", "Серійні легкові й вантажні авто, автостоянки та 2-смугові дороги між містами.", "Поселення будують Автостоянку на околиці, прокладають 2-смугову дорогу до сусідніх міст і запускають пасажирські та вантажні машини!", 465f, TechId.Engines, TechId.ConcreteTech, TechId.Steelmaking);
             Add(TechId.Revolvers, "Револьвери", "Нарізний ствол і барабанний механізм для швидкої стрільби.", "Воїни отримують револьвери: дальній бій, військова сила ×1.5, доступні у Вселенні.", 370f, TechId.Gunpowder, TechId.Steelmaking);
@@ -371,6 +375,17 @@ namespace VillageLife.Technologies
             if (Has(s, TechId.Philosophy)) k *= 1.1f;
             if (Has(s, TechId.Glassware)) k *= 1.1f;
             if (s != null && s.Path == (int)CivPath.Science) k *= 1.2f;
+            // Stage 80: Technology diffusion / catch-up (+40% research when another settlement is 6+ techs ahead!)
+            var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
+            if (s != null && s.Techs != null && sm != null && sm.Settlements != null)
+            {
+                int myCount = s.Techs.Count;
+                for (int i = 0; i < sm.Settlements.Count; i++)
+                {
+                    var o = sm.Settlements[i];
+                    if (o != null && o != s && o.Techs != null && o.Techs.Count >= myCount + 6) { k *= 1.4f; break; }
+                }
+            }
             return k;
         }
 
@@ -383,6 +398,10 @@ namespace VillageLife.Technologies
             return k;
         }
 
+        /// <summary>Stage 78: Power grid production speed multiplier (1.0 -> 1.20 Electricity -> 1.35 Solar/Nuclear).</summary>
+        public static float PowerProductionBonus78(SettlementData s) =>
+            Has(s, TechId.SolarNuclearPower) ? 1.35f : Has(s, TechId.Electricity) ? 1.20f : 1f;
+
         /// <summary>Multiplier for building wood cost (wheel: -20%).</summary>
         public static float BuildCostFactor(SettlementData s) => Has(s, TechId.Wheel) ? 0.8f : 1f;
 
@@ -392,21 +411,23 @@ namespace VillageLife.Technologies
 
         // ---------- Stage 8: war, society and diplomacy factors ----------
 
-        /// <summary>Attack strength multiplier: bronze, iron, warfare, gunpowder, the military path.</summary>
+        /// <summary>Stage 80 balanced military strength: uses highest weapon tier instead of cascading multiplication (no 11x stomp!).</summary>
         public static float MilitaryFactor(SettlementData s)
         {
-            float k = 1f;
-            if (Has(s, TechId.Hunting)) k *= 1.1f;
-            if (Has(s, TechId.Bronze)) k *= 1.15f;
-            if (Has(s, TechId.Iron)) k *= 1.25f;
-            if (Has(s, TechId.Warfare)) k *= 1.3f;
-            if (Has(s, TechId.Gunpowder)) k *= 1.35f;
-            if (Has(s, TechId.Revolvers)) k *= 1.5f;
-            if (Has(s, TechId.Grenades)) k *= 1.25f;
-            if (Has(s, TechId.Pistols)) k *= 1.15f;
-            if (Has(s, TechId.AssaultRifles)) k *= 1.35f;
-            if (Has(s, TechId.NuclearWeapons)) k *= 1.4f;
-            if (s != null && s.Path == (int)CivPath.Military) k *= 1.25f;
+            float weaponTier = 1.0f;
+            if (Has(s, TechId.AssaultRifles)) weaponTier = 2.6f;
+            else if (Has(s, TechId.Pistols)) weaponTier = 2.2f;
+            else if (Has(s, TechId.Revolvers)) weaponTier = 2.0f;
+            else if (Has(s, TechId.Gunpowder)) weaponTier = 1.8f;
+            else if (Has(s, TechId.Iron)) weaponTier = 1.5f;
+            else if (Has(s, TechId.Bronze)) weaponTier = 1.25f;
+            else if (Has(s, TechId.Hunting)) weaponTier = 1.1f;
+
+            float k = weaponTier;
+            if (Has(s, TechId.Warfare)) k *= 1.18f;
+            if (Has(s, TechId.Grenades)) k *= 1.10f;
+            if (Has(s, TechId.NuclearWeapons)) k *= 1.15f;
+            if (s != null && s.Path == (int)CivPath.Military) k *= 1.20f;
             return k;
         }
 

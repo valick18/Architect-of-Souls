@@ -110,24 +110,24 @@ namespace VillageLife.UI
         {
             var ui = UiToolkitRoot.Ensure(gameObject);
             if (ui == null || ui.Root == null) return;
-            _win = UiToolkitRoot.Window("\u0420\u043e\u0434\u0438\u043d\u043d\u0435 \u0434\u0435\u0440\u0435\u0432\u043e", () => _open = false, 1200f);
+            _win = UiToolkitRoot.Window(Loc.T("Родинне дерево", "Family Tree"), () => _open = false, 1200f);
             _win.style.left = 236;
             _win.style.top = 50;
             _title = _win.Q<Label>();
             var bar = UiToolkitRoot.Row();
             bar.style.flexWrap = Wrap.Wrap;
             bar.style.marginBottom = 6;
-            bar.Add(Small("\u041c\u0430\u0441\u0448\u0442\u0430\u0431"));
+            bar.Add(Small(Loc.T("Масштаб", "Zoom")));
             bar.Add(Btn("\u2212", () => ZoomAt(1f / 1.15f, ViewCenter())));
             bar.Add(Btn("+", () => ZoomAt(1.15f, ViewCenter())));
-            bar.Add(Small("  \u041f\u0440\u0435\u0434\u043a\u0438"));
+            bar.Add(Small(Loc.T("  Предки", "  Ancestors")));
             bar.Add(Btn("\u2212", () => { _up = Mathf.Max(0, _up - 1); _rebuild = true; }));
             bar.Add(Btn("+", () => { _up = Mathf.Min(12, _up + 1); _rebuild = true; }));
-            bar.Add(Small("  \u041d\u0430\u0449\u0430\u0434\u043a\u0438"));
+            bar.Add(Small(Loc.T("  Нащадки", "  Descendants")));
             bar.Add(Btn("\u2212", () => { _down = Mathf.Max(0, _down - 1); _rebuild = true; }));
             bar.Add(Btn("+", () => { _down = Mathf.Min(12, _down + 1); _rebuild = true; }));
-            bar.Add(Btn("\u0420\u043e\u0437\u0433\u043e\u0440\u043d\u0443\u0442\u0438 \u0432\u0441\u0435", () => { _collapsed.Clear(); _up = Mathf.Max(_up, 6); _down = Mathf.Max(_down, 6); _rebuild = true; }));
-            bar.Add(Btn("\u0414\u043e \u0446\u0435\u043d\u0442\u0440\u0443", () => _center = true));
+            bar.Add(Btn(Loc.T("Розгорнути все", "Expand All"), () => { _collapsed.Clear(); _up = Mathf.Max(_up, 6); _down = Mathf.Max(_down, 6); _rebuild = true; }));
+            bar.Add(Btn(Loc.T("До центру", "Center"), () => _center = true));
             _win.Add(bar);
             var body = UiToolkitRoot.Row();
             body.style.alignItems = Align.Stretch;
@@ -560,8 +560,9 @@ namespace VillageLife.UI
             var m = GenealogyBook.Get(p.MotherId);
             var f = GenealogyBook.Get(p.FatherId);
             string mn = m != null ? m.FirstName : null, fn = f != null ? f.FirstName : null;
-            string kid = p.Female ? "донька" : "син";
-            if (!string.IsNullOrEmpty(fn) && !string.IsNullOrEmpty(mn)) return kid + ": " + fn + " і " + mn;
+            string kid = p.Female ? Loc.T("донька", "daughter of") : Loc.T("син", "son of");
+            string andWord = Loc.T(" і ", " & ");
+            if (!string.IsNullOrEmpty(fn) && !string.IsNullOrEmpty(mn)) return kid + ": " + fn + andWord + mn;
             if (!string.IsNullOrEmpty(fn)) return kid + ": " + fn;
             if (!string.IsNullOrEmpty(mn)) return kid + ": " + mn;
             return null;
@@ -603,7 +604,9 @@ namespace VillageLife.UI
             foreach (int id in keys) _pos[id] = _pos[id] + new Vector2(ox, oy);
             if (_truncated)
             {
-                var note = UiToolkitRoot.Label("\u0420\u043e\u0434\u0438\u043d\u0430 \u0434\u0443\u0436\u0435 \u0432\u0435\u043b\u0438\u043a\u0430: \u043f\u043e\u043a\u0430\u0437\u0430\u043d\u043e " + MaxCards + " \u043a\u0430\u0440\u0442\u043e\u043a. \u0417\u043c\u0435\u043d\u0448\u0456\u0442\u044c \u0433\u043b\u0438\u0431\u0438\u043d\u0443 \u0430\u0431\u043e \u0437\u0433\u043e\u0440\u043d\u0456\u0442\u044c \u0433\u0456\u043b\u043a\u0438.", 13, UiToolkitRoot.Warn);
+                var note = UiToolkitRoot.Label(Loc.T(
+                    "Родина дуже велика: показано " + MaxCards + " карток. Зменшіть глибину або згорніть гілки.",
+                    "Very large family: showing " + MaxCards + " cards. Reduce depth or collapse branches."), 13, UiToolkitRoot.Warn);
                 note.style.position = Position.Absolute;
                 note.style.left = 8; note.style.top = 8;
                 _canvas.Add(note);
@@ -670,18 +673,21 @@ namespace VillageLife.UI
             card.Add(img);
 
             int fs = 12;
-            string name = p != null && !string.IsNullOrEmpty(p.FirstName) ? p.FullName : "\u041d\u0435\u0432\u0456\u0434\u043e\u043c" + (p != null && p.Female ? "\u0430" : "\u0438\u0439");
+            string name = p != null && !string.IsNullOrEmpty(p.FirstName) ? p.FullName : Loc.T("Невідом" + (p != null && p.Female ? "а" : "ий"), "Unknown");
             card.Add(CardLine(name, fs + 1, UiToolkitRoot.Text, true, w));
             if (p != null)
             {
-                string age = live != null ? Mathf.FloorToInt(live.AgeYears) + " \u0440." : p.AgeAtDeath >= 0f ? Mathf.FloorToInt(p.AgeAtDeath) + " \u0440." : "";
-                string status = live != null ? (p.Female ? "\u0436\u0438\u0432\u0430" : "\u0436\u0438\u0432\u0438\u0439") : p.Vanished ? (p.Female ? "\u0437\u043d\u0438\u043a\u043b\u0430" : "\u0437\u043d\u0438\u043a") :
-                                p.DiedDay >= 0 ? (p.Female ? "\u043f\u043e\u043c\u0435\u0440\u043b\u0430" : "\u043f\u043e\u043c\u0435\u0440") : "\u0434\u043e\u043b\u044f \u043d\u0435\u0432\u0456\u0434\u043e\u043c\u0430";
+                string yrSuffix = Loc.T(" р.", " y.o.");
+                string age = live != null ? Mathf.FloorToInt(live.AgeYears) + yrSuffix : p.AgeAtDeath >= 0f ? Mathf.FloorToInt(p.AgeAtDeath) + yrSuffix : "";
+                string status = live != null ? Loc.T(p.Female ? "жива" : "живий", "alive") :
+                                p.Vanished ? Loc.T(p.Female ? "зникла" : "зник", "missing") :
+                                p.DiedDay >= 0 ? Loc.T(p.Female ? "померла" : "помер", "deceased") :
+                                Loc.T("доля невідома", "fate unknown");
                 card.Add(CardLine(age + (age.Length > 0 ? " \u00b7 " : "") + status, fs, live != null ? new Color(0.6f, 0.9f, 0.6f) : UiToolkitRoot.TextDim, false, w));
                 float born = p.BornDay - p.BornAge * SimulationTime.DaysPerYear;
-                string years = "\u0440\u0456\u043a " + YearOf(born) + (p.DiedDay >= 0 ? " \u2013 " + YearOf(p.DiedDay) : "");
+                string years = Loc.T("рік ", "Year ") + YearOf(born) + (p.DiedDay >= 0 ? " \u2013 " + YearOf(p.DiedDay) : "");
                 card.Add(CardLine(years, fs - 1, UiToolkitRoot.TextDim, false, w));
-                string rel = focus ? "\u0443 \u0446\u0435\u043d\u0442\u0440\u0456 \u0434\u0435\u0440\u0435\u0432\u0430" : GenealogyBook.RelationName(_focus, id);
+                string rel = focus ? Loc.T("у центрі дерева", "tree focus") : GenealogyBook.RelationName(_focus, id);
                 card.Add(CardLine(rel, fs, UiToolkitRoot.Accent, false, w));
                 string par33 = ParentsLine33(id);   // Stage 33: whose child this is
                 if (par33 != null) card.Add(CardLine(par33, fs - 2, UiToolkitRoot.TextDim, false, w));
@@ -730,18 +736,20 @@ namespace VillageLife.UI
             {
                 int id = p.Id;
                 _side.Add(UiToolkitRoot.Label(p.FullName, 16, UiToolkitRoot.Accent, true));
-                _side.Add(Line(id == _focus ? "\u0443 \u0446\u0435\u043d\u0442\u0440\u0456 \u0434\u0435\u0440\u0435\u0432\u0430" : GenealogyBook.RelationName(_focus, id), UiToolkitRoot.TextDim));
+                _side.Add(Line(id == _focus ? Loc.T("у центрі дерева", "tree focus") : GenealogyBook.RelationName(_focus, id), UiToolkitRoot.TextDim));
                 if (!string.IsNullOrEmpty(p.SettlementName)) _side.Add(Line("\u00ab" + p.SettlementName + "\u00bb", UiToolkitRoot.TextDim));
-                if (!p.Alive && !string.IsNullOrEmpty(p.DeathCause)) _side.Add(Line("\u041f\u0440\u0438\u0447\u0438\u043d\u0430 \u0441\u043c\u0435\u0440\u0442\u0456: " + p.DeathCause, UiToolkitRoot.TextDim));
+                if (!p.Alive && !string.IsNullOrEmpty(p.DeathCause)) _side.Add(Line(Loc.T("Причина смерті: ", "Cause of death: ") + Loc.Tr(p.DeathCause), UiToolkitRoot.TextDim));
                 var acts = UiToolkitRoot.Row();
                 acts.style.flexWrap = Wrap.Wrap;
                 acts.style.marginTop = 4;
-                acts.Add(Btn("\u0412\u0456\u0434\u043a\u0440\u0438\u0442\u0438 \u043f\u0440\u043e\u0444\u0456\u043b\u044c", () => OpenProfile(id)));
-                if (id != _focus) acts.Add(Btn("\u0423 \u0446\u0435\u043d\u0442\u0440 \u0434\u0435\u0440\u0435\u0432\u0430", () => Refocus(id)));
-                acts.Add(Btn("\u041d\u0430 \u043c\u0430\u043f\u0456", () => ShowOnMap(id)));
+                acts.Add(Btn(Loc.T("Відкрити профіль", "Open Profile"), () => OpenProfile(id)));
+                if (id != _focus) acts.Add(Btn(Loc.T("У центр дерева", "Center on Person"), () => Refocus(id)));
+                acts.Add(Btn(Loc.T("На мапі", "Show on Map"), () => ShowOnMap(id)));
                 _side.Add(acts);
             }
-            var legend = UiToolkitRoot.Label("\u041a\u043e\u0436\u0435\u043d \u0441\u043e\u044e\u0437 \u043c\u0430\u0454 \u0441\u0432\u0456\u0439 \u043a\u043e\u043b\u0456\u0440: \u043b\u0456\u043d\u0456\u044f \u043f\u0430\u0440\u0438 \u0439 \u043b\u0456\u043d\u0456\u0457 \u0434\u043e \u0457\u0457 \u0434\u0456\u0442\u0435\u0439. \u0422\u043e\u0432\u0441\u0442\u0430 \u043b\u0456\u043d\u0456\u044f \u2014 \u0448\u043b\u044e\u0431, \u0441\u0456\u0440\u0430 \u2014 \u0441\u043e\u044e\u0437 \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0432\u0441\u044f. \u0422\u044f\u0433\u043d\u0456\u0442\u044c \u0441\u0445\u0435\u043c\u0443 \u043c\u0438\u0448\u043a\u043e\u044e, \u043a\u043e\u043b\u0435\u0441\u043e \u2014 \u043c\u0430\u0441\u0448\u0442\u0430\u0431, \u043f\u043e\u0434\u0432\u0456\u0439\u043d\u0438\u0439 \u043a\u043b\u0456\u043a \u2014 \u043f\u0440\u043e\u0444\u0456\u043b\u044c.", 12, UiToolkitRoot.TextDim);
+            var legend = UiToolkitRoot.Label(Loc.T(
+                "Кожен союз має свій колір: лінія пари й лінії до її дітей. Товста лінія — шлюб, сіра — союз завершився. Тягніть схему мишкою, колесо — масштаб, подвійний клік — профіль.",
+                "Each union has its own color: partner line and lines to its children. Thick line = marriage, gray = ended union. Drag to pan, wheel to zoom, double-click to open profile."), 12, UiToolkitRoot.TextDim);
             legend.style.marginTop = 8;
             _side.Add(legend);
             var me = GenealogyBook.Get(_focus);
@@ -752,30 +760,35 @@ namespace VillageLife.UI
 
         void Families(PersonRecord me)
         {
-            var head = UiToolkitRoot.Label("Історія сімей: " + me.FullName, 15, UiToolkitRoot.Accent, true);
+            var head = UiToolkitRoot.Label(Loc.T("Історія сімей: ", "Family history: ") + me.FullName, 15, UiToolkitRoot.Accent, true);
             head.style.marginTop = 12;
             _side.Add(head);
             var unions = GenealogyBook.Unions(me.Id);
             var listed = new HashSet<int>();
-            if (unions.Count == 0) _side.Add(Line((me.Female ? "Не мала" : "Не мав") + " пари."));
+            if (unions.Count == 0) _side.Add(Line(Loc.T((me.Female ? "Не мала" : "Не мав") + " пари.", "No partners.")));
             int i = 0;
             foreach (var u in unions)
             {
                 i++;
                 var o = GenealogyBook.Get(u.PartnerId);
-                string who = o != null ? o.FullName : "невідомо хто";
-                string kind = u.Married ? "шлюб" : "кохання";
-                string when = "з дня " + u.FromDay + (u.ToDay >= 0 ? " до дня " + u.ToDay + (string.IsNullOrEmpty(u.EndReason) ? "" : " (" + u.EndReason + ")") : " · триває");
-                _side.Add(Line(i + ". " + kind + " з " + who + ", " + when));
+                string who = o != null ? o.FullName : Loc.T("невідомо хто", "unknown");
+                string kind = u.Married ? Loc.T("шлюб", "marriage") : Loc.T("кохання", "romance");
+                string endR = string.IsNullOrEmpty(u.EndReason) ? "" :
+                    u.EndReason == "смерть" ? Loc.T("смерть", "death") :
+                    u.EndReason == "розлучення" ? Loc.T("розлучення", "divorce") :
+                    u.EndReason == "розлука" ? Loc.T("розлука", "separation") : Loc.Tr(u.EndReason);
+                string when = Loc.T("з дня ", "from day ") + u.FromDay + (u.ToDay >= 0 ? Loc.T(" до дня ", " to day ") + u.ToDay + (string.IsNullOrEmpty(endR) ? "" : " (" + endR + ")") : Loc.T(" · триває", " · ongoing"));
+                _side.Add(Line(i + ". " + kind + Loc.T(" з ", " with ") + who + ", " + when));
                 var kids = GenealogyBook.ChildrenWith(me.Id, u.PartnerId);
                 foreach (int k in kids) listed.Add(k);
-                _side.Add(Line("    Діти цього союзу: " + (kids.Count > 0 ? Names(kids) : "немає"), UiToolkitRoot.TextDim));
+                _side.Add(Line(Loc.T("    Діти цього союзу: ", "    Children of this union: ") + (kids.Count > 0 ? Names(kids) : Loc.T("немає", "none")), UiToolkitRoot.TextDim));
             }
             var other = new List<int>();
             foreach (int c in GenealogyBook.Children(me.Id)) if (!listed.Contains(c)) other.Add(c);
-            if (other.Count > 0) _side.Add(Line("Інші діти (другий з батьків невідомий або поза союзом): " + Names(other), UiToolkitRoot.TextDim));
-            _side.Add(Line("Усього дітей: " + GenealogyBook.Children(me.Id).Count + " · онуків: " + GenealogyBook.Descendants(me.Id, 2).Count +
-                              " · правнуків: " + GenealogyBook.Descendants(me.Id, 3).Count, UiToolkitRoot.TextDim));
+            if (other.Count > 0) _side.Add(Line(Loc.T("Інші діти (другий з батьків невідомий або поза союзом): ", "Other children (other parent unknown or outside union): ") + Names(other), UiToolkitRoot.TextDim));
+            _side.Add(Line(Loc.T("Усього дітей: ", "Total children: ") + GenealogyBook.Children(me.Id).Count +
+                              Loc.T(" · онуків: ", " · grandchildren: ") + GenealogyBook.Descendants(me.Id, 2).Count +
+                              Loc.T(" · правнуків: ", " · great-grandchildren: ") + GenealogyBook.Descendants(me.Id, 3).Count, UiToolkitRoot.TextDim));
         }
 
         static string Names(List<int> ids)
@@ -815,7 +828,7 @@ namespace VillageLife.UI
                 if (s.Corpses != null) foreach (var c in s.Corpses) if (c != null && c.VillagerId == personId) { CemeteryPanel.Open(s.Id, -1); return; }
                 if (s.Missing != null) foreach (var m in s.Missing) if (m != null && m.VillagerId == personId) { MissingPanel.Open(s.Id); return; }
             }
-            Notifications.Post("Про цю людину лишився тільки запис у родоводі");
+            Notifications.Post(Loc.T("Про цю людину лишився тільки запис у родоводі", "Only a genealogy record remains for this person"));
         }
 
         void ShowOnMap() => ShowOnMap(_focus);

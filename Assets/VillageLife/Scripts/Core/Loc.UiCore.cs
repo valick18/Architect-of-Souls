@@ -348,6 +348,46 @@ namespace VillageLife.Core
             R("КИСЛОТНИЙ ДОЩ над «", "ACID RAIN over «");
             R("»! Люди тікають ховатися у будинки — ті, хто лишиться надворі, захворіють і загинуть!", "»! Villagers flee indoors — those caught outside will sicken and die!");
             A("КИСЛОТНИЙ ДОЩ накрив місцевість!", "ACID RAIN has engulfed the region!");
+            // Stage 80 + 81: Bridge, Guardian Angel, Tempter Demon, Kraken & Naval Warfare
+            A("Міст", "Bridge");
+            A("Збудувати міст через річку або вузьку протоку (клацніть по воді між двома берегами).", "Build a bridge across a river or narrow strait (click on water between two shores).");
+            A("Ангел-охоронець", "Guardian Angel");
+            A("Відправити Ангела-охоронця до людини: літає поруч, зцілює, захищає від біди та вберігає від злих вчинків.", "Assign a Guardian Angel to a villager: flies alongside, heals, shields from harm, and wards off wicked deeds.");
+            A("Демон-спокусник", "Tempter Demon");
+            A("Відправити Демона-спокусника до людини: нашіптує спокуси, підбурює до злочинів, поганих звичок і бунтів.", "Send a Tempter Demon to a villager: whispers temptations and incites crime, bad habits, and riots.");
+            A("Кракен", "Kraken");
+            A("Викликати в океані гігантського Кракена (Левіафана): полює на торгові та бойові кораблі й топить їх щупальцями.", "Summon a giant Kraken (Leviathan) in the ocean: hunts merchant and naval ships and drags them down with its tentacles.");
+            A("Потрібно вказати на океан або море!", "Please click on an ocean or sea!");
+            A("З глибин океану піднявся гігантський Кракен!", "A giant Kraken has risen from the ocean depths!");
+            A("Гнів Бога: гігантський Кракен вийшов на полювання в океані!", "God's Wrath: a giant Kraken is hunting in the ocean!");
+            A("У відкритому океані помітили гігантського Кракена!", "A giant Kraken has been spotted in the open ocean!");
+            A("Флот подолав гігантського Кракена! Моря знову безпечні.", "The fleet has slain the giant Kraken! The seas are safe again.");
+            A("На віддаленому острові виникла Піратська бухта! Морські торгові шляхи під загрозою.", "A Pirate Cove has appeared on a remote island! Sea trade routes are under threat.");
+            R("Морський десант! ", "Amphibious Landing! ");
+            R(" воїнів «", " soldiers of «");
+            R("» висадилися на пляж «", "» landed on the beach of «");
+            R("Пірати пограбували торгове судно «", "Pirates raided a merchant ship of «");
+            R("» у відкритому морі!", "» on the open sea!");
+            R("Флот «", "The fleet of «");
+            R("» розгромив Піратську бухту!", "» destroyed a Pirate Cove!");
+            // Stage 81: MoveBuilding & Stone Watchtower
+            A("Перемістити", "Move Building");
+            A("Перенести будь-яку будівлю на нове місце (5 віри): 1-й клік обирає будівлю, 2-й ставить на нове місце. Верф і водяний млин — біля води.", "Move any building to a new location (5 faith): 1st click picks the building, 2nd click places it. Shipyards and watermills must stay near water.");
+            R("Перемістити будівлю (", "Move Building (");
+            A("Кам'яна вежа", "Stone Watchtower");
+            R("Покращити до Кам'яної вежі (", "Upgrade to Stone Watchtower (");
+            A("Верф має стояти біля самого берега води!", "Shipyard must be placed right by the water shoreline!");
+            A("Водяний млин має стояти біля річки або озера!", "Watermill must be placed next to a river or lake!");
+            A("Не можна перенести наземну будівлю у воду!", "Cannot move a land building into water!");
+            R("Будівлю «", "Building «");
+            R("» перенесено на нове місце!", "» has been moved to its new location!");
+            R("Обрано «", "Selected «");
+            R("» — тепер клацніть на нове місце (5 віри).", "» — now click the new spot (5 faith).");
+            // Stage 81: ClearNature & Precision Forest brush
+            A("Очистити землю", "Clear Land");
+            A("Пензель очищення: прибирає дерева, кущі, камені, квіти й траву, залишаючи чисту рівну поверхню. Будівлі та людей не чіпає.", "Clear brush: sweeps away trees, bushes, rocks, flowers, and grass to leave clean open land. Never touches buildings or people.");
+            A("Територію очищено від рослинності та каменів.", "Area cleared of vegetation and rocks.");
+            R("Посаджено: ", "Planted: ");
         }
     }
 }

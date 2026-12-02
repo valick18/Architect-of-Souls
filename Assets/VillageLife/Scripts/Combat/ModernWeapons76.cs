@@ -139,14 +139,16 @@ namespace VillageLife.Combat
             if (_tracerMesh == null || _tracerMesh.Mesh == null)
             {
                 var b = new MeshBuilder();
-                int c = b.Col(new Color(1f, 0.88f, 0.32f), 0.2f, 2.8f);
-                b.Box(Vector3.zero, new Vector3(0.055f, 0.055f, 0.85f), c);
+                int c = b.Col(new Color(1f, 0.78f, 0.26f), 0.15f, 1.8f);
+                // Stage 81: sleek, thin muzzle flash/tracer (no thick white rods!)
+                b.Box(Vector3.zero, new Vector3(0.018f, 0.018f, 0.30f), c);
                 _tracerMesh = b.Build("BulletTracer76");
             }
             Vector3 diff = endWorld - startWorld;
-            if (diff.sqrMagnitude < 0.01f) return;
+            if (diff.sqrMagnitude < 2.25f) return; // Never spawn bullet streaks in point-blank melee!
             var go = _tracerMesh.Spawn("Tracer", transform, startWorld, Quaternion.LookRotation(diff.normalized), Vector3.one, false);
-            _tracers.Add(new TracerFx { Go = go, Start = startWorld, End = endWorld, Duration = 0.16f });
+            Destroy(go, 0.18f); // Hard failsafe so a tracer can NEVER freeze on screen
+            _tracers.Add(new TracerFx { Go = go, Start = startWorld, End = endWorld, Duration = 0.09f });
         }
 
         public void ThrowGrenade(Vector3 startDir, Vector3 endDir, int attackerSettlementId)
@@ -193,9 +195,13 @@ namespace VillageLife.Combat
         {
             var root = GameRoot.Instance;
             if (root == null || root.Clock == null || root.World == null || root.SettlementSystem == null) return;
-            if (root.Clock.State.IsPaused) return;
 
             float dt = Time.deltaTime;
+            // Stage 79 (report 224939): ALWAYS expire short bullet tracers & explosions even when paused so no glowing rod freezes in mid-air!
+            TickTracers(dt);
+            TickExplosions(dt);
+            if (root.Clock.State.IsPaused) return;
+
             float simDt = dt * Mathf.Clamp(root.Clock.State.Speed, 0.25f, 6f);
 
             _scanTimer -= dt;
@@ -207,12 +213,37 @@ namespace VillageLife.Combat
 
             if (_aiNukeCooldown > 0f) _aiNukeCooldown -= simDt;
             TickWarbandGunfireAndNukes(root.World, root.SettlementSystem, simDt);
-            TickTracers(dt);
             TickGrenades(root.World, root.SettlementSystem, dt);
-            TickExplosions(dt);
             TickMissiles(root.World, root.SettlementSystem, dt);
             TickMushrooms(dt);
             TickRadiationZones(root.World, root.SettlementSystem, simDt);
+        }
+
+        /// <summary>Stage 79 (report 225729): God can launch a nuclear strike anywhere on the planet once ANY settlement unlocks NuclearWeapons!</summary>
+        public bool GodNuclearStrike79(Vector3 targetDir, out string message, out float harm)
+        {
+            harm = 0f;
+            var root = GameRoot.Instance;
+            if (root == null || root.SettlementSystem == null) { message = "Світ не готовий"; return false; }
+
+            SettlementData nukeOwner = null;
+            var list = root.SettlementSystem.Settlements;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] != null && HasNukes(list[i])) { nukeOwner = list[i]; break; }
+
+            if (nukeOwner == null)
+            {
+                message = "Спочатку хоча б одне поселення має дослідити «Ядерну зброю»!";
+                return false;
+            }
+
+            Vector3 fromDir = _siloDirs.TryGetValue(nukeOwner.Id, out var sd) ? sd : nukeOwner.Center;
+            var targetS = root.SettlementSystem.NearestSettlement(targetDir, 32f);
+            string targetName = targetS != null ? targetS.Name : "обрану ціль";
+            LaunchNuclearStrike(fromDir, targetDir.normalized, targetS != null ? targetS.Id : -1, "Воля Бога (" + nukeOwner.Name + ")", targetName);
+            harm = 65f;
+            message = "Ядерну ракету запущено по «" + targetName + "»!";
+            return true;
         }
 
         void EnsureNuclearSilos(Planet planet, SettlementManager sm)
@@ -262,28 +293,42 @@ namespace VillageLife.Combat
                 }
             }
 
-            // Visible gunfire tracers & grenades during active fights (any villager with Action == Fight)
+            // Visible & REAL damaging gunfire tracers & grenades during active fights/warbands (Stage 79: report 225228)
             var villagers = sm.Villagers;
+            float R = planet.Data.Radius;
             int shots = 0;
             for (int i = 0; i < villagers.Count && shots < 6; i++)
             {
                 var v = villagers[i];
-                if (v == null || !v.Alive || v.Action != ActionType.Fight) continue;
+                if (v == null || !v.Alive || (v.Action != ActionType.Fight && v.CampaignId == 0)) continue;
                 var home = sm.GetSettlement(v.SettlementId);
                 var gun = BestFirearm(home);
                 if (gun == FirearmKind.None) continue;
 
+                // Find nearest living enemy within 14 units
+                VillagerData targetEnemy = null;
+                float bestDist = 14f;
+                for (int j = 0; j < villagers.Count; j++)
+                {
+                    var o = villagers[j];
+                    if (o == null || !o.Alive || o.SettlementId == v.SettlementId) continue;
+                    var oHome = sm.GetSettlement(o.SettlementId);
+                    if (oHome == null || !sm.AtWar(home, oHome)) continue;
+                    float d = SphericalMath.ArcDistance(v.Position, o.Position, R);
+                    if (d < bestDist) { bestDist = d; targetEnemy = o; }
+                }
+                if (targetEnemy == null) continue;
+
                 Vector3 from = planet.ApproxSurfacePoint(v.Position) + v.Position.normalized * 1.1f;
-                Vector3 fwd = v.HasLookAt
-                    ? (planet.ApproxSurfacePoint(v.LookAt) + v.LookAt.normalized * 1.1f - from)
-                    : Vector3.Cross(v.Position.normalized, Vector3.up) * 5f;
-                if (fwd.sqrMagnitude < 0.2f) continue;
-                Vector3 to = from + fwd.normalized * Mathf.Min(9f, fwd.magnitude);
+                Vector3 to = planet.ApproxSurfacePoint(targetEnemy.Position) + targetEnemy.Position.normalized * 1.0f;
                 SpawnTracer(from, to);
+                float dmg = gun == FirearmKind.AssaultRifle ? 28f : gun == FirearmKind.Pistol ? 20f : 16f;
+                targetEnemy.Health -= dmg;
+                if (targetEnemy.Health <= 0f) { targetEnemy.Health = 0f; targetEnemy.Alive = false; }
                 shots++;
 
-                if (HasGrenades(home) && UnityEngine.Random.value < 0.14f && v.HasLookAt)
-                    ThrowGrenade(v.Position, v.LookAt, v.SettlementId);
+                if (HasGrenades(home) && UnityEngine.Random.value < 0.16f)
+                    ThrowGrenade(v.Position, targetEnemy.Position, v.SettlementId);
             }
         }
 
@@ -492,14 +537,38 @@ namespace VillageLife.Combat
 
         void SpawnRadiationZone(Vector3 surf, Quaternion rot, Vector3 dir)
         {
-            if (_radMesh == null || _radMesh.Mesh == null)
+            // Stage 80 (report 111140): Soft glowing ParticleSystem radioactive mist instead of a solid opaque green disc!
+            var go = new GameObject("RadiationZone80");
+            go.transform.SetParent(transform, false);
+            go.transform.position = surf + dir * 0.25f;
+            go.transform.rotation = rot;
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.4f, 3.2f);
+            main.startColor = new Color(0.30f, 0.94f, 0.22f, 0.34f);
+            main.maxParticles = 45;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            var em = ps.emission;
+            em.rateOverTime = 12f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 7.5f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            if (rend != null)
             {
-                var b = new MeshBuilder();
-                int radCol = b.Col(new Color(0.28f, 0.78f, 0.16f), 0.1f, 0.9f);
-                b.Cylinder(Vector3.zero, 9.5f, 9.5f, 0.08f, 16, radCol);
-                _radMesh = b.Build("RadiationZone76");
+                rend.material = MaterialFactory.NewGlow(new Color(0.32f, 0.95f, 0.22f, 0.42f), 1.6f, true);
+                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rend.receiveShadows = false;
             }
-            var go = _radMesh.Spawn("RadiationZone", transform, surf, rot, Vector3.one, false);
+
             _radZones.Add(new RadiationZone { Dir = dir, RadiusArc = 12f, RemainingSec = 90f, Go = go });
         }
 
@@ -538,17 +607,41 @@ namespace VillageLife.Combat
 
         static AssetMesh GetSiloMesh()
         {
+            // Stage 80 (report 111101): Detailed concrete missile silo bunker, steel launch gantry, and white/red ICBM rocket!
             if (_siloMesh != null && _siloMesh.Mesh != null) return _siloMesh;
             var b = new MeshBuilder();
-            int concrete = b.Col(new Color(0.56f, 0.57f, 0.59f), 0.15f);
-            int hatch = b.Col(new Color(0.28f, 0.30f, 0.34f), 0.35f);
-            int warn = b.Col(new Color(0.92f, 0.74f, 0.10f), 0.2f);
-            int tip = b.Col(new Color(0.86f, 0.20f, 0.16f), 0.3f);
-            b.Cylinder(new Vector3(0f, 0.22f, 0f), 2.1f, 1.9f, 0.45f, 10, concrete);
-            b.Cylinder(new Vector3(0f, 0.48f, 0f), 1.35f, 1.35f, 0.12f, 10, hatch);
-            b.Cylinder(new Vector3(0f, 0.56f, 0f), 1.48f, 1.48f, 0.04f, 10, warn);
-            b.Cylinder(new Vector3(0f, 0.95f, 0f), 0.38f, 0.06f, 0.85f, 8, tip);
-            _siloMesh = b.Build("NuclearSilo76");
+            int concrete = b.Col(new Color(0.58f, 0.60f, 0.63f), 0.16f);
+            int darkSteel = b.Col(new Color(0.26f, 0.28f, 0.32f), 0.48f);
+            int gantryRed = b.Col(new Color(0.76f, 0.24f, 0.18f), 0.35f);
+            int warn = b.Col(new Color(0.95f, 0.76f, 0.10f), 0.20f);
+            int rocketWhite = b.Col(new Color(0.93f, 0.94f, 0.96f), 0.40f);
+            int noseRed = b.Col(new Color(0.88f, 0.16f, 0.14f), 0.35f);
+
+            // Reinforced octagonal concrete bunker pad + hazard rim + open blast doors
+            b.Cylinder(new Vector3(0f, 0.24f, 0f), 2.5f, 2.25f, 0.48f, 8, concrete);
+            b.Cylinder(new Vector3(0f, 0.50f, 0f), 1.65f, 1.65f, 0.08f, 8, warn);
+            b.Cylinder(new Vector3(0f, 0.54f, 0f), 1.25f, 1.25f, 0.08f, 8, darkSteel);
+            b.Box(new Vector3(-1.45f, 0.78f, 0f), new Vector3(0.18f, 0.65f, 1.55f), darkSteel);
+            b.Box(new Vector3(1.45f, 0.78f, 0f), new Vector3(0.18f, 0.65f, 1.55f), darkSteel);
+
+            // Tall steel launch gantry tower beside the rocket
+            b.Box(new Vector3(-0.92f, 2.1f, -0.35f), new Vector3(0.22f, 3.2f, 0.22f), gantryRed);
+            b.Box(new Vector3(-0.92f, 2.1f, 0.35f), new Vector3(0.22f, 3.2f, 0.22f), gantryRed);
+            for (int lv = 0; lv < 4; lv++)
+                b.Box(new Vector3(-0.62f, 1.1f + lv * 0.75f, 0f), new Vector3(0.72f, 0.10f, 0.76f), darkSteel);
+
+            // Sleek white ballistic missile with red warhead cone & 4 tail stabilizer fins
+            b.Cylinder(new Vector3(0f, 1.85f, 0f), 0.36f, 0.32f, 2.65f, 10, rocketWhite);
+            b.Cylinder(new Vector3(0f, 2.35f, 0f), 0.35f, 0.35f, 0.14f, 10, warn);
+            b.Cylinder(new Vector3(0f, 3.55f, 0f), 0.32f, 0.03f, 0.85f, 10, noseRed);
+            for (int f = 0; f < 4; f++)
+            {
+                b.SetTRS(new Vector3(0f, 0.82f, 0f), Quaternion.Euler(0f, f * 90f, 0f), Vector3.one);
+                b.Box(new Vector3(0.42f, 0f, 0f), new Vector3(0.32f, 0.56f, 0.06f), darkSteel);
+            }
+            b.SetTRS(Vector3.zero, Quaternion.identity, Vector3.one);
+
+            _siloMesh = b.Build("NuclearSilo80");
             return _siloMesh;
         }
     }

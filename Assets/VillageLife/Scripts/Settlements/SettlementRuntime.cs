@@ -401,9 +401,47 @@ namespace VillageLife.Settlements
         public void Regenerate(float minutes, Season season)
         {
             float days = minutes / SimulationTime.MinutesPerDay * (IsRaining ? 2.5f : 1f);
+            bool inhabited = Population > 0;
+            float R = _planet != null ? _planet.Radius : 120f;
+            float villageZone = Mathf.Max(Radius * 1.15f, 16f);
             for (int i = 0; i < Nodes.Count; i++)
-                Nodes[i].Regenerate(days, ResourceInfo.SeasonalRegen(Nodes[i].Type, season) *
-                                          (Nodes[i].Flora != 0 ? FloraInfo.SeasonFactor(Nodes[i].Flora, season) : 1f));   // Stage 27
+            {
+                var n = Nodes[i];
+                // Stage 81: Wild trees & bushes felled/cleared inside an inhabited village NEVER regrow while residents live there!
+                // (Villager-planted Garden/orchard trees have FloraInfo.IsGarden == true and continue growing normally.)
+                if (n.Amount <= 0.01f
+                    && (n.Type == ResourceType.Wood || n.Type == ResourceType.Berries || n.Type == ResourceType.Stone)
+                    && !FloraInfo.IsGarden(n.Flora))
+                {
+                    bool isGroveTree = false;
+                    if (Data.Groves40 != null)
+                        for (int g = 0; g < Data.Groves40.Count; g++)
+                            if (Data.Groves40[g]?.Plots != null && Data.Groves40[g].Plots.Contains(n.Id)) { isGroveTree = true; break; }
+                    if (!isGroveTree)
+                    {
+                        if (WildNature.Instance != null && WildNature.Instance.IsCleared81(n.Position))
+                            continue;
+                        if (inhabited && (n.Type == ResourceType.Wood || n.Type == ResourceType.Berries))
+                        {
+                            if (SphericalMath.ArcDistance(n.Position, Camp, R) < villageZone)
+                                continue;
+                            bool nearBuilding = false;
+                            if (Data.Buildings != null)
+                            {
+                                for (int b = 0; b < Data.Buildings.Count; b++)
+                                {
+                                    var bd = Data.Buildings[b];
+                                    if (bd != null && !bd.Burned && SphericalMath.ArcDistance(n.Position, bd.Position, R) < 9.5f)
+                                    { nearBuilding = true; break; }
+                                }
+                            }
+                            if (nearBuilding) continue;
+                        }
+                    }
+                }
+                n.Regenerate(days, ResourceInfo.SeasonalRegen(n.Type, season) *
+                                  (n.Flora != 0 ? FloraInfo.SeasonFactor(n.Flora, season) : 1f));   // Stage 27
+            }
         }
 
         // ---------- Stage 7: animals ----------

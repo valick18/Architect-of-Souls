@@ -430,6 +430,7 @@ namespace VillageLife.Settlements
                     HourlyWar();
                     HourlyCaptives();
                     HourlyStage27();
+                    GroundDetails.TickGradualRegrow81(NowMinutes);
                 }
             }
             if (time.Day != _lastDay)

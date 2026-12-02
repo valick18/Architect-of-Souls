@@ -98,6 +98,20 @@ namespace VillageLife.UI
                 if (!BuildingCatalog.Unlocked(bt.Value, s))
                     return "Заблоковано: у «" + s.Name + "» ще не відкрито потрібну технологію — " + BuildingCatalog.UnlockHint(bt.Value) + ". Дослідіть її у вікні технологій (T).";
             }
+            if (p == GodPower.NuclearStrike)
+            {
+                var root = GameRoot.Instance;
+                bool anyNuke = false;
+                if (root != null && root.SettlementSystem != null)
+                {
+                    var all = root.SettlementSystem.Settlements;
+                    for (int i = 0; i < all.Count; i++)
+                        if (all[i] != null && all[i].Population > 0 && TechTree.Has(all[i], TechId.NuclearWeapons))
+                        { anyNuke = true; break; }
+                }
+                if (!anyNuke)
+                    return "Заблоковано: жодне поселення ще не дослідило технологію «Ядерна зброя».";
+            }
             if ((p == GodPower.Festival || p == GodPower.FoodGift || p == GodPower.WoodGift || p == GodPower.StoneGift || p == GodPower.Gift30 || p == GodPower.Enlighten ||
                  p == GodPower.Matchmaker || p == GodPower.BlessMarriage || p == GodPower.Divorce || p == GodPower.Demolish) && s == null)   // Fix pack 6
                 return "Поруч немає поселення: спершу створіть людей і наблизьте камеру до села.";
@@ -192,10 +206,16 @@ namespace VillageLife.UI
                 case GodPower.BuildMint: return "mint";
                 case GodPower.BuildHospital: return "hospital";
                 case GodPower.BuildLibrary: return "library";
-                case GodPower.ShrinkLand: return "lower";
-                case GodPower.ToxicAtmosphere: return "plague";
-                case GodPower.AcidRain: return "rain";
-                case GodPower.MeltPlanet: return "fire";
+                case GodPower.ShrinkLand: return "shrink_land";
+                case GodPower.ToxicAtmosphere: return "toxic";
+                case GodPower.AcidRain: return "acid_rain";
+                case GodPower.MeltPlanet: return "melt_planet";
+                case GodPower.NuclearStrike: return "nuclear";
+                case GodPower.BuildBridge: return "bridge";
+                case GodPower.GuardianAngel: return "angel";
+                case GodPower.TempterDemon: return "demon";
+                case GodPower.MoveBuilding: return "move_building";
+                case GodPower.ClearNature: return "clear_nature";
                 // Fix pack 6 (existing Icons.cs keys)
                 case GodPower.Matchmaker: return "matchmake";
                 case GodPower.BlessMarriage: return "reconcile";
@@ -260,6 +280,20 @@ namespace VillageLife.UI
                 case TechId.IronMining: return "ironmine";
                 case TechId.PreciousMining: return "goldmine";
                 case TechId.IronTools: return "nails";
+                case TechId.Shipbuilding: return "shipyard";
+                case TechId.Greenhouses: return "greenhouse";
+                case TechId.Gunpowder: return "gunpowder";
+                case TechId.Fireworks: return "fireworks";
+                case TechId.Fountains: return "well";
+                case TechId.Automobiles: return "car";
+                case TechId.Revolvers: return "pistol";
+                case TechId.Pistols: return "pistol";
+                case TechId.AssaultRifles: return "rifle";
+                case TechId.Grenades: return "grenade";
+                case TechId.NuclearWeapons: return "nuclear";
+                case TechId.Electricity: return "electricity";
+                case TechId.SolarNuclearPower: return "solar";
+                case TechId.Rocketry: return "rocket";
             }
             return "enlighten";
         }

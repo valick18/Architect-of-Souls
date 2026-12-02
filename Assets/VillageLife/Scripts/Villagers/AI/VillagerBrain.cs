@@ -638,10 +638,7 @@ namespace VillageLife.Villagers.AI
                     }
                     else v.Mounted67 = false;
                 }
-                float pathBonus76 = VillageLife.Core.GameRoot.Instance != null && VillageLife.Core.GameRoot.Instance.SettlementSystem != null
-                    ? VillageLife.World.SettlementPaths76.SpeedMultiplierFor(VillageLife.Core.GameRoot.Instance.SettlementSystem.GetSettlement(v.SettlementId))
-                    : 1f;
-                float speed = sp.WalkSpeed * SpeedFactor(v, sp) * v.WalkSpeedFactor61() * pathBonus76 * (v.Mounted67 ? 1.65f : 1f) * (v.Action == ActionType.Flee ? 1.7f : 1f) *
+                float speed = sp.WalkSpeed * SpeedFactor(v, sp) * v.WalkSpeedFactor61() * (v.Mounted67 ? 1.65f : 1f) * (v.Action == ActionType.Flee ? 1.7f : 1f) *
                               (v.Action == ActionType.Fight ? 1.5f : 1f) * (v.Action == ActionType.Tame && NearTarget(v, c, 8f) ? 0.4f : 1f) *
                               (v.Action == ActionType.Play ? 1.3f : 1f) * (v.Need(NeedType.Rest) < 15f ? 0.7f : 1f) *
                               (c.IsRaining ? 0.9f : 1f);

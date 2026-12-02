@@ -62,7 +62,8 @@ namespace VillageLife.Settlements
             want[(int)Profession.Woodcutter] = Mathf.Max(1, Mathf.RoundToInt(adults * (rt.Stock.Wood < 30f ? 0.22f : 0.14f)));
             want[(int)Profession.Miner] = stone && TechTree.Has(s, TechId.StoneTools) ? Mathf.Max(1, Mathf.RoundToInt(adults * (TechTree.Has(s, TechId.Masonry) ? 0.1f : 0.05f))) : 0;
             want[(int)Profession.Builder] = Mathf.Min(sites * 2, Mathf.RoundToInt(adults * 0.2f));
-            want[(int)Profession.Herder] = (TechTree.Has(s, TechId.Taming) || TechTree.Has(s, TechId.Herding)) && rt.TameAnimalCount > 0 ? Mathf.Clamp(rt.TameAnimalCount / 8, 1, adults / 8 + 1) : 0;
+            // Stage 81: assign at least 1 Herder once Taming/Herding is researched so villagers actively go tame wild animals even when pens start empty!
+            want[(int)Profession.Herder] = (TechTree.Has(s, TechId.Taming) || TechTree.Has(s, TechId.Herding)) ? Mathf.Clamp(Mathf.Max(1, rt.TameAnimalCount / 6), 1, adults / 6 + 1) : 0;
             want[(int)Profession.Healer] = (TechTree.Has(s, TechId.Herbalism) || TechTree.Has(s, TechId.Medicine)) && pop >= 10 ? Mathf.Max(1, pop / 25) : 0;
             want[(int)Profession.Scholar] = pop >= 12 ? Mathf.Max(1, pop / 20) : 0;
             want[(int)Profession.Explorer] = pop >= 15 ? Mathf.Max(1, pop / 50) : 0;

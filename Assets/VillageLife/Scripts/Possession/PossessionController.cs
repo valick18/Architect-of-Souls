@@ -1136,52 +1136,58 @@ namespace VillageLife.Possession
             }
             float vw = UiScale.VirtualWidth, vh = UiScale.VirtualHeight;
 
-            // needs card (left)
-            const float cw = 290f;
-            int needCount = System.Enum.GetValues(typeof(NeedType)).Length;
-            string carry = CarryText(v);
-            float ch = 74f + (needCount + 1) * 19f + (carry != null ? 20f : 0f) + (v.Sick ? 20f : 0f);
-            Rect card = new Rect(14f, Mathf.Max(60f, vh * 0.5f - ch * 0.5f), cw, ch);
+            // Stage 81: minimal, sleek Health-only badge at top-left (needs don't drain while possessed!)
+            const float cw = 216f;
+            float ch = v.Sick ? 62f : 46f;
+            Rect card = new Rect(14f, 56f, cw, ch);
             GUI.Box(card, GUIContent.none, UiStyles.Panel);
             _hudRects.Add(card);
-            float x = card.x + 10f, y = card.y + 8f, w = cw - 20f;
-            GUI.Label(new Rect(x, y, w, 22f), Loc.Tr("Ви — " + v.FullName), UiStyles.Header);
-            y += 24f;
-            GUI.Label(new Rect(x, y, w, 20f), Loc.Tr(Mathf.FloorToInt(v.AgeYears) + " р. · " + ActionInfo.GetName(v.Action)), UiStyles.Small);
-            y += 22f;
-            Row(x, ref y, w, Loc.Tr("Здоров'я"), v.Health / 100f);
-            for (int i = 0; i < needCount && i < v.Needs.Length; i++)
-                Row(x, ref y, w, Loc.Tr(NeedInfo.GetName((NeedType)i)), v.Needs[i] / 100f);
-            if (carry != null) { GUI.Label(new Rect(x, y, w, 20f), Loc.Tr("Несе: " + carry), UiStyles.Small); y += 20f; }
-            if (v.Sick) GUI.Label(new Rect(x, y, w, 20f), Loc.Tr("Хворіє"), UiStyles.Warning);
+            float x = card.x + 10f, y = card.y + 6f, w = cw - 20f;
+            GUI.Label(new Rect(x, y, w, 18f), Loc.Tr(v.FullName), UiStyles.Small);
+            y += 20f;
+            UiStyles.Bar(new Rect(x, y + 3f, w, 9f), Mathf.Clamp01(v.Health / 100f), NeedColor(v.Health / 100f));
+            if (v.Sick)
+            {
+                y += 16f;
+                GUI.Label(new Rect(x, y, w, 16f), Loc.Tr("Хворіє"), UiStyles.Warning);
+            }
 
-            // prompt + hint (bottom centre)
-            float pw = Mathf.Min(660f, vw - 40f);
-            float py = vh - 150f;
+            // Stage 81: ultra-compact bottom prompt with hide/show toggle button!
+            float pw = Mathf.Min(420f, vw - 80f);
+            float py = vh - 68f;
             if (_flash != null && Time.unscaledTime < _flashUntil)
             {
-                var fr = new Rect((vw - pw) * 0.5f, py - 32f, pw, 28f);   // Stage 15: on a panel
+                var fr = new Rect((vw - pw) * 0.5f, py - 30f, pw, 24f);
                 GUI.Box(fr, GUIContent.none, UiStyles.Panel);
                 GUI.Label(fr, Loc.Tr(_flash), _hintStyle);
             }
-            _hudRects.Add(new Rect((vw - pw) * 0.5f, vh - 216f, pw, 216f));   // status, flash, prompt and hint lines
-            // Stage 16: compact prompt (only when there is something to do), hints where the player wants them
-            bool compactHints = VillageLife.UI.HintSettings.Compact;
-            string key = InputService.KeyName(GameAction.Interact);
-            if (_prompt != null || !compactHints)
+
+            // Small toggle button to hide/show Possession prompt & hints
+            Rect hideBtn = new Rect(vw - 98f, vh - 34f, 84f, 22f);
+            _hudRects.Add(hideBtn);
+            if (GUI.Button(hideBtn, _hidePossessionHints81 ? Loc.T("Підказки ▲", "Hints ▲") : Loc.T("Сховати ▼", "Hide ▼"), UiStyles.Button))
+                _hidePossessionHints81 = !_hidePossessionHints81;
+
+            if (!_hidePossessionHints81)
             {
-                _promptStyle.fontSize = compactHints ? 15 : 17;
-                Rect pr = new Rect((vw - pw) * 0.5f, py, pw, compactHints ? 32f : 40f);
-                GUI.Box(pr, GUIContent.none, UiStyles.Panel);
-                GUI.Label(pr, Loc.Tr(_prompt != null ? key + ": " + _prompt : "Підійдіть до дерева, кущів, води, складу, будови або людини"), _promptStyle);
+                string key = InputService.KeyName(GameAction.Interact);
+                if (_prompt != null)
+                {
+                    _promptStyle.fontSize = 14;
+                    Rect pr = new Rect((vw - pw) * 0.5f, py, pw, 28f);
+                    GUI.Box(pr, GUIContent.none, UiStyles.Panel);
+                    GUI.Label(pr, Loc.Tr(key + ": " + _prompt), _promptStyle);
+                    _hudRects.Add(pr);
+                }
+                Rect hr = new Rect((vw - pw) * 0.5f, vh - 34f, pw, 22f);
+                GUI.Box(hr, GUIContent.none, UiStyles.Panel);
+                GUI.Label(hr, Loc.Tr("R дія · X удар · B блок · Tab дії · H чудеса · G вихід"), _hintStyle);
+                _hudRects.Add(hr);
             }
-            var hintRect = VillageLife.UI.HintSettings.Draw(
-                "G/Esc: вийти · WASD: рух/плавання · Shift: біг · R: дія · X: удар · B: блок · Пробіл: стрибок/ухилення · Z: пакість · V: залицятися · Tab: взаємодії · H: чудеса",
-                "R дія · X удар · B блок · Tab дії · H чудеса · G вихід",
-                vw, vh, new Rect((vw - pw) * 0.5f, py + (compactHints ? 36f : 44f), pw, 24f), false);
-            if (hintRect.width > 0f) _hudRects.Add(hintRect);
             LateGui(vw, vh);
         }
+
+        bool _hidePossessionHints81;
 
         void LateGui(float vw, float vh)
         {

@@ -71,28 +71,35 @@ namespace VillageLife.Graphics
             if (rec.Kind == 4) return 6;       // Sacred Healer (Staff & compassionate blessing)
             if (rec.Kind == 5) return 9;       // Miracle-worker (Outstretched blessing arms)
             if (rec.Kind == 6) return 6;       // Provider / Giver (Staff & open hand)
-            // 3. Match actual Deed text first!
+            // 3. Match actual Deed text first (including specific Discovery/Technology domains so statues are NEVER all scrolls!)
             string reason = (rec.Deed ?? "").ToLowerInvariant();
             if (reason.Contains("корол") || reason.Contains("монарх") || reason.Contains("вожд") || (data != null && data.RoyalTitle42 == (int)RoyalStatus42.Monarch))
                 return 10; // Sovereign
-            if (reason.Contains("відкри") || reason.Contains("технолог") || reason.Contains("винахід") || reason.Contains("вчен"))
-                return 11; // Scholar / Discoverer (Scroll + Staff)
-            if (reason.Contains("захис") || reason.Contains("перемог") || reason.Contains("бій") || reason.Contains("воїн") || reason.Contains("війн"))
+            if (reason.Contains("захис") || reason.Contains("перемог") || reason.Contains("бій") || reason.Contains("воїн") || reason.Contains("війн")
+                || reason.Contains("збро") || reason.Contains("порох") || reason.Contains("меч") || reason.Contains("пістол") || reason.Contains("автомат") || reason.Contains("ядерн") || reason.Contains("брон"))
                 return (rec.VillagerId & 1) == 0 ? 0 : 1; // Sword+Shield or Spear Warrior
-            if (reason.Contains("будів") || reason.Contains("збудув") || reason.Contains("майстер"))
+            if (reason.Contains("будів") || reason.Contains("збудув") || reason.Contains("майстер") || reason.Contains("мурув") || reason.Contains("цегл") || reason.Contains("бетон") || reason.Contains("замок") || reason.Contains("архітект"))
                 return 2; // Master Builder (Hammer)
-            if (reason.Contains("ковал") || reason.Contains("метал") || reason.Contains("кузн"))
+            if (reason.Contains("ковал") || reason.Contains("метал") || reason.Contains("кузн") || reason.Contains("стал") || reason.Contains("заліз") || reason.Contains("мід") || reason.Contains("бронз"))
                 return 7; // Master Blacksmith (Hammer + Anvil)
-            if (reason.Contains("лісоруб") || reason.Contains("дерев") || reason.Contains("руб"))
+            if (reason.Contains("лісоруб") || reason.Contains("дерев") || reason.Contains("руб") || reason.Contains("тесл"))
                 return 3; // Woodcutter (Axe)
-            if (reason.Contains("риб") || reason.Contains("море"))
-                return 4; // Fisher (Fishing Rod)
-            if (reason.Contains("шахт") || reason.Contains("камен") || reason.Contains("руд"))
+            if (reason.Contains("риб") || reason.Contains("море") || reason.Contains("корабл") || reason.Contains("верф") || reason.Contains("навігац"))
+                return 4; // Navigator / Fisher
+            if (reason.Contains("шахт") || reason.Contains("камен") || reason.Contains("руд") || reason.Contains("гірнич"))
                 return 8; // Miner / Mason (Pickaxe)
             if (reason.Contains("полюв") || reason.Contains("мислив") || reason.Contains("вовк") || reason.Contains("ведмед"))
                 return 1; // Hunter / Defender (Spear)
-            if (reason.Contains("врожа") || reason.Contains("ферм") || reason.Contains("поле") || reason.Contains("хліб"))
+            if (reason.Contains("врожа") || reason.Contains("ферм") || reason.Contains("поле") || reason.Contains("хліб") || reason.Contains("землероб") || reason.Contains("теплиц") || reason.Contains("добрив") || reason.Contains("сад"))
                 return 5; // Farmer (Shovel/Hoe)
+            if (reason.Contains("лікар") || reason.Contains("медиц") || reason.Contains("цілит") || reason.Contains("хімі"))
+                return 6; // Healer / Alchemist (Staff)
+            if (reason.Contains("відкри") || reason.Contains("технолог") || reason.Contains("винахід") || reason.Contains("вчен") || reason.Contains("наук") || reason.Contains("космос") || reason.Contains("електр") || reason.Contains("двигун"))
+            {
+                // Rotate across 4 distinct discovery archetypes: Scroll (11), Torch of Enlightenment (12), Inventor Wrench (13), Globe/Sphere Pioneer (14)!
+                int hash = Mathf.Abs((rec.VillagerId * 31) ^ (rec.Deed != null ? rec.Deed.Length * 17 : 0));
+                return 11 + (hash % 4);
+            }
             // 4. Fallback to the villager's actual Profession!
             if (data != null)
             {
@@ -233,6 +240,52 @@ namespace VillageLife.Graphics
                     J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-72f, 0f, 24f);
                     if (r.Staff != null) r.Staff.SetActive(true);
                     if (r.ArmorCape41 != null) r.ArmorCape41.SetActive(true);
+                    break;
+                case 12:  // 13. Pioneer / Torch of Enlightenment (torch firmly gripped in right hand!)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-132f, -6f, 12f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-24f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-22f, 0f, -10f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-48f, 0f, 16f);
+                    SpawnProp67("Torch81", J[CharacterRig.JHandR], b =>
+                    {
+                        int handle = b.Col(new Color(0.55f, 0.55f, 0.58f));
+                        int flame = b.Col(new Color(0.95f, 0.85f, 0.45f));
+                        b.Cylinder(new Vector3(0f, -0.10f, 0.04f), 0.030f, 0.052f, 0.46f, 8, handle);
+                        b.Ellipsoid(new Vector3(0f, 0.40f, 0.04f), new Vector3(0.085f, 0.14f, 0.085f), 7, 8, flame);
+                    });
+                    break;
+                case 13:  // 14. Inventor / Engineer (sculpted gear wheel held cleanly in palm!)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-84f, -12f, 14f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-48f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-28f, 0f, -12f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-66f, 0f, 22f);
+                    SpawnProp67("Gear81", J[CharacterRig.JHandR], b =>
+                    {
+                        int metal = b.Col(new Color(0.72f, 0.74f, 0.78f));
+                        int hub = b.Col(new Color(0.52f, 0.54f, 0.58f));
+                        Vector3 p = new Vector3(0f, -0.14f, 0.06f);
+                        b.Cylinder(p, 0.16f, 0.16f, 0.05f, 12, metal);
+                        b.Cylinder(p + new Vector3(0f, -0.01f, 0f), 0.06f, 0.06f, 0.07f, 8, hub);
+                        for (int t = 0; t < 8; t++)
+                        {
+                            float a = t * 45f * Mathf.Deg2Rad;
+                            b.Box(p + new Vector3(Mathf.Cos(a) * 0.17f, 0.025f, Mathf.Sin(a) * 0.17f), new Vector3(0.055f, 0.05f, 0.055f), metal);
+                        }
+                    });
+                    break;
+                case 14:  // 15. Explorer / Scientist (Celestial Globe cradled cleanly in right hand in front of chest!)
+                    J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-70f, 14f, 10f);
+                    J[CharacterRig.JLowerArmR].localRotation = Quaternion.Euler(-52f, 0f, 0f);
+                    J[CharacterRig.JUpperArmL].localRotation = Quaternion.Euler(-34f, -8f, -12f);
+                    J[CharacterRig.JLowerArmL].localRotation = Quaternion.Euler(-64f, 0f, 18f);
+                    SpawnProp67("Globe81", J[CharacterRig.JHandR], b =>
+                    {
+                        int orb = b.Col(new Color(0.76f, 0.79f, 0.84f));
+                        int ring = b.Col(new Color(0.58f, 0.60f, 0.65f));
+                        Vector3 p = new Vector3(0f, -0.18f, 0.05f);
+                        b.Ellipsoid(p, Vector3.one * 0.14f, 10, 12, orb);
+                        b.Cylinder(p + new Vector3(0f, -0.012f, 0f), 0.18f, 0.18f, 0.024f, 14, ring);
+                    });
                     break;
                 default:  // 12. Scholar / Discoverer / Lawgiver (Scroll held aloft + cape if royal)
                     J[CharacterRig.JUpperArmR].localRotation = Quaternion.Euler(-112f, -10f, 14f);

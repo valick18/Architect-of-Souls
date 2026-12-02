@@ -328,9 +328,9 @@ namespace VillageLife.World
                 }
                 else
                 {
-                    // Narrow river bridge allowed (up to 3 steps = ~9 units)
+                    // Stage 80: Bridges across rivers & narrow straits up to ~16 units (6 steps)
                     waterStreak++;
-                    if (waterStreak > 3) return null; // Ocean! Use ships/helicopters instead.
+                    if (waterStreak > 6) return null; // Open ocean -> use ships/helicopters instead.
                     pts.Add(baseDir);
                 }
             }
@@ -578,33 +578,57 @@ namespace VillageLife.World
             if (_sedanMeshes[variant] != null && _sedanMeshes[variant].Mesh != null) return _sedanMeshes[variant];
             Color[] palette =
             {
-                new Color(0.22f, 0.44f, 0.78f),
-                new Color(0.78f, 0.22f, 0.20f),
-                new Color(0.84f, 0.85f, 0.88f),
-                new Color(0.92f, 0.72f, 0.16f)
+                new Color(0.18f, 0.42f, 0.82f),
+                new Color(0.82f, 0.18f, 0.16f),
+                new Color(0.88f, 0.90f, 0.94f),
+                new Color(0.95f, 0.72f, 0.12f)
             };
             var b = new MeshBuilder();
-            int body = b.Col(palette[variant % palette.Length], 0.45f);
-            int glass = b.Col(new Color(0.28f, 0.42f, 0.54f), 0.65f);
-            int wheel = b.Col(new Color(0.12f, 0.12f, 0.14f), 0.15f);
-            int head = b.Col(new Color(1f, 0.96f, 0.75f), 0.2f, 2.2f);
-            int tail = b.Col(new Color(0.95f, 0.18f, 0.14f), 0.2f, 1.6f);
+            int body = b.Col(palette[variant % palette.Length], 0.55f);
+            int darkBody = b.Col(palette[variant % palette.Length] * 0.72f, 0.45f);
+            int glass = b.Col(new Color(0.22f, 0.36f, 0.48f), 0.78f);
+            int chrome = b.Col(new Color(0.82f, 0.85f, 0.88f), 0.85f);
+            int tire = b.Col(new Color(0.10f, 0.10f, 0.12f), 0.12f);
+            int driver = b.Col(new Color(0.24f, 0.20f, 0.18f), 0.15f);
+            int head = b.Col(new Color(1f, 0.96f, 0.74f), 0.2f, 2.4f);
+            int tail = b.Col(new Color(0.96f, 0.16f, 0.12f), 0.2f, 1.8f);
 
-            // Lower chassis + sleek cabin
-            b.Box(new Vector3(0f, 0.24f, 0f), new Vector3(0.68f, 0.26f, 1.48f), body);
-            b.Box(new Vector3(0f, 0.46f, -0.06f), new Vector3(0.58f, 0.22f, 0.78f), body);
-            b.Box(new Vector3(0f, 0.46f, -0.04f), new Vector3(0.60f, 0.16f, 0.64f), glass);
+            // Sculpted lower chassis + sloped hood + trunk
+            b.Box(new Vector3(0f, 0.24f, 0f), new Vector3(0.76f, 0.22f, 1.62f), body);
+            b.Box(new Vector3(0f, 0.33f, 0.52f), new Vector3(0.70f, 0.12f, 0.52f), body);
+            b.Box(new Vector3(0f, 0.32f, -0.58f), new Vector3(0.70f, 0.12f, 0.40f), body);
 
-            // 4 wheels
+            // Front & rear chrome bumpers + dark grille
+            b.Box(new Vector3(0f, 0.16f, 0.83f), new Vector3(0.78f, 0.09f, 0.08f), chrome);
+            b.Box(new Vector3(0f, 0.16f, -0.83f), new Vector3(0.78f, 0.09f, 0.08f), chrome);
+            b.Box(new Vector3(0f, 0.25f, 0.82f), new Vector3(0.36f, 0.09f, 0.04f), tire);
+
+            // Cabin roof + tinted wrap-around glass + visible seated driver silhouette
+            b.Box(new Vector3(0f, 0.56f, -0.06f), new Vector3(0.58f, 0.06f, 0.72f), body);
+            b.Box(new Vector3(0f, 0.45f, -0.04f), new Vector3(0.62f, 0.18f, 0.80f), glass);
+            b.Ellipsoid(new Vector3(-0.14f, 0.46f, 0.02f), new Vector3(0.08f, 0.09f, 0.08f), 4, 6, driver);
+
+            // Side mirrors
             for (int sx = -1; sx <= 1; sx += 2)
+                b.Box(new Vector3(sx * 0.42f, 0.39f, 0.24f), new Vector3(0.09f, 0.06f, 0.07f), darkBody);
+
+            // 4 cylindrical wheels with silver hubcaps
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
                 for (int sz = -1; sz <= 1; sz += 2)
-                    b.Box(new Vector3(sx * 0.36f, 0.14f, sz * 0.46f), new Vector3(0.12f, 0.24f, 0.24f), wheel);
+                {
+                    b.SetTRS(new Vector3(sx * 0.39f, 0.16f, sz * 0.48f), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+                    b.Cylinder(Vector3.zero, 0.16f, 0.16f, 0.12f, 10, tire);
+                    b.Cylinder(new Vector3(0f, sx * -0.055f, 0f), 0.09f, 0.09f, 0.03f, 8, chrome);
+                }
+            }
+            b.SetTRS(Vector3.zero, Quaternion.identity, Vector3.one);
 
             // Headlights & taillights
             for (int sx = -1; sx <= 1; sx += 2)
             {
-                b.Box(new Vector3(sx * 0.22f, 0.25f, 0.75f), new Vector3(0.14f, 0.08f, 0.04f), head);
-                b.Box(new Vector3(sx * 0.22f, 0.25f, -0.75f), new Vector3(0.14f, 0.08f, 0.04f), tail);
+                b.Box(new Vector3(sx * 0.25f, 0.27f, 0.82f), new Vector3(0.15f, 0.08f, 0.04f), head);
+                b.Box(new Vector3(sx * 0.25f, 0.27f, -0.82f), new Vector3(0.16f, 0.08f, 0.04f), tail);
             }
 
             _sedanMeshes[variant] = b.Build("Sedan76_" + variant);
@@ -615,20 +639,45 @@ namespace VillageLife.World
         {
             if (_truckMesh != null && _truckMesh.Mesh != null) return _truckMesh;
             var b = new MeshBuilder();
-            int cab = b.Col(new Color(0.24f, 0.50f, 0.34f), 0.35f);
-            int cargo = b.Col(new Color(0.86f, 0.84f, 0.78f), 0.15f);
-            int glass = b.Col(new Color(0.30f, 0.44f, 0.56f), 0.6f);
-            int wheel = b.Col(new Color(0.12f, 0.12f, 0.14f), 0.15f);
-            int head = b.Col(new Color(1f, 0.96f, 0.75f), 0.2f, 2.2f);
+            int cab = b.Col(new Color(0.20f, 0.48f, 0.36f), 0.42f);
+            int cargo = b.Col(new Color(0.90f, 0.89f, 0.85f), 0.18f);
+            int rib = b.Col(new Color(0.76f, 0.77f, 0.80f), 0.30f);
+            int glass = b.Col(new Color(0.22f, 0.38f, 0.52f), 0.78f);
+            int chrome = b.Col(new Color(0.80f, 0.82f, 0.86f), 0.85f);
+            int tire = b.Col(new Color(0.10f, 0.10f, 0.12f), 0.12f);
+            int head = b.Col(new Color(1f, 0.96f, 0.75f), 0.2f, 2.4f);
+            int tail = b.Col(new Color(0.95f, 0.18f, 0.14f), 0.2f, 1.8f);
 
-            b.Box(new Vector3(0f, 0.36f, 0.62f), new Vector3(0.76f, 0.46f, 0.56f), cab);
-            b.Box(new Vector3(0f, 0.44f, 0.74f), new Vector3(0.68f, 0.22f, 0.36f), glass);
-            b.Box(new Vector3(0f, 0.48f, -0.28f), new Vector3(0.82f, 0.66f, 1.18f), cargo);
+            // Chassis + cab + windshield + bumper + exhaust pipe
+            b.Box(new Vector3(0f, 0.22f, 0.04f), new Vector3(0.76f, 0.12f, 1.92f), tire);
+            b.Box(new Vector3(0f, 0.46f, 0.66f), new Vector3(0.78f, 0.48f, 0.60f), cab);
+            b.Box(new Vector3(0f, 0.54f, 0.78f), new Vector3(0.70f, 0.22f, 0.38f), glass);
+            b.Box(new Vector3(0f, 0.20f, 1.00f), new Vector3(0.84f, 0.12f, 0.08f), chrome);
+            b.Cylinder(new Vector3(-0.42f, 0.64f, 0.34f), 0.035f, 0.035f, 0.62f, 6, chrome);
+
+            // Detailed cargo container with vertical metallic ribs
+            b.Box(new Vector3(0f, 0.62f, -0.32f), new Vector3(0.86f, 0.72f, 1.28f), cargo);
+            for (int r = -1; r <= 1; r++)
+                b.Box(new Vector3(0f, 0.62f, -0.32f + r * 0.42f), new Vector3(0.89f, 0.74f, 0.06f), rib);
+
+            // 6 cylindrical wheels with rims
+            float[] zWheels = { 0.66f, -0.18f, -0.66f };
             for (int sx = -1; sx <= 1; sx += 2)
-                for (int sz = -1; sz <= 1; sz += 2)
-                    b.Box(new Vector3(sx * 0.40f, 0.16f, sz * 0.55f), new Vector3(0.14f, 0.28f, 0.28f), wheel);
+            {
+                for (int w = 0; w < zWheels.Length; w++)
+                {
+                    b.SetTRS(new Vector3(sx * 0.42f, 0.18f, zWheels[w]), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+                    b.Cylinder(Vector3.zero, 0.18f, 0.18f, 0.14f, 10, tire);
+                    b.Cylinder(new Vector3(0f, sx * -0.065f, 0f), 0.10f, 0.10f, 0.03f, 8, chrome);
+                }
+            }
+            b.SetTRS(Vector3.zero, Quaternion.identity, Vector3.one);
+
             for (int sx = -1; sx <= 1; sx += 2)
-                b.Box(new Vector3(sx * 0.26f, 0.26f, 0.91f), new Vector3(0.14f, 0.09f, 0.04f), head);
+            {
+                b.Box(new Vector3(sx * 0.26f, 0.30f, 0.99f), new Vector3(0.15f, 0.09f, 0.04f), head);
+                b.Box(new Vector3(sx * 0.30f, 0.28f, -0.97f), new Vector3(0.14f, 0.08f, 0.04f), tail);
+            }
 
             _truckMesh = b.Build("CargoTruck76");
             return _truckMesh;

@@ -91,5 +91,58 @@ namespace VillageLife.Settlements
                 if (wb.Id >= _nextWarbandId) _nextWarbandId = wb.Id + 1;
             }
         }
+
+        /// <summary>Stage 81: D-Day amphibious landing — deploys real soldiers from an assault ship onto an enemy beach.</summary>
+        public int SpawnNavalAssaultWarband81(int fromId, int toId, Vector3 beachWaterDir, int maxCount)
+        {
+            var home = GetRuntime(fromId);
+            var target = GetRuntime(toId);
+            if (home == null || target == null || home == target) return 0;
+
+            Vector3 landDir = Vector3.Slerp(beachWaterDir.normalized, target.Camp.normalized, 0.22f).normalized;
+            if (_planet != null && _planet.Data.IsWater(landDir))
+                landDir = Vector3.Slerp(beachWaterDir.normalized, target.Camp.normalized, 0.55f).normalized;
+
+            var chosen = new List<VillagerData>();
+            for (int i = 0; i < home.Residents.Count && chosen.Count < maxCount; i++)
+            {
+                var v = home.Residents[i];
+                if (v == null || !v.Alive || v.Carried || v.CampaignId != 0 || v.IsCaptive || v.ReturningHome) continue;
+                if (DraftWeight(v, DraftRule(home.Data)) <= 0f) continue;
+                chosen.Add(v);
+            }
+            if (chosen.Count == 0) return 0;
+
+            var wb = new Warband
+            {
+                Id = _nextWarbandId++,
+                FromId = fromId,
+                ToId = toId,
+                Phase = 0,
+                Banner = Color.HSVToRGB((fromId * 0.27f) % 1f, 0.72f, 0.88f),
+                HomeRt = home,
+                TargetRt = target
+            };
+
+            for (int i = 0; i < chosen.Count; i++)
+            {
+                var v = chosen[i];
+                v.CampaignId = wb.Id;
+                v.Position = landDir;
+                v.Action = ActionType.Wander;
+                v.Phase = ActionPhase.Moving;
+                v.HasLookAt = false;
+                if (_views.TryGetValue(v.Id, out var view) && view != null)
+                {
+                    view.transform.SetParent(transform, true);
+                    if (_planet != null) view.transform.position = _planet.ApproxSurfacePoint(landDir);
+                }
+                wb.Members.Add(v);
+            }
+
+            StartWarbandLeg(wb, landDir, target.Camp);
+            _warbands.Add(wb);
+            return chosen.Count;
+        }
     }
 }

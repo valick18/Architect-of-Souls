@@ -282,6 +282,53 @@ namespace VillageLife.Graphics
             return b.Build("Watchtower");
         });
 
+        /// <summary>Stage 81: Upgraded Stone Watchtower (Level 2) — fortified medieval stone tower with crenellated battlements, arrow slits, oak gate, and crimson banner!</summary>
+        public static AssetMesh StoneWatchtower81() => Cached("stone_watchtower81", () =>
+        {
+            var b = new MeshBuilder { TwoSided = true };
+            int stone = b.Col(new Color(0.60f, 0.60f, 0.57f), 0.14f);
+            int stoneDark = b.Col(new Color(0.42f, 0.43f, 0.41f), 0.16f);
+            int trim = b.Col(new Color(0.72f, 0.71f, 0.67f), 0.12f);
+            int slit = b.Col(new Color(0.10f, 0.11f, 0.13f), 0.20f);
+            int door = b.Col(new Color(0.36f, 0.22f, 0.12f), 0.18f);
+            int iron = b.Col(new Color(0.20f, 0.22f, 0.24f), 0.45f);
+            int flag = b.Col(new Color(0.80f, 0.18f, 0.16f), 0.14f);
+            int torch = b.Col(new Color(1.0f, 0.68f, 0.16f), 0.15f, 2.2f);
+
+            b.Box(new Vector3(0f, 0.35f, 0f), new Vector3(2.85f, 0.70f, 2.85f), stoneDark);
+            b.Box(new Vector3(0f, 2.65f, 0f), new Vector3(2.35f, 4.10f, 2.35f), stone);
+            for (int x = -1; x <= 1; x += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    b.Box(new Vector3(x * 1.18f, 2.50f, z * 1.18f), new Vector3(0.34f, 4.40f, 0.34f), trim);
+            b.Box(new Vector3(0f, 1.05f, 1.19f), new Vector3(0.78f, 1.38f, 0.10f), door);
+            b.Box(new Vector3(0f, 1.05f, 1.24f), new Vector3(0.76f, 0.08f, 0.04f), iron);
+            b.Box(new Vector3(0f, 1.45f, 1.24f), new Vector3(0.76f, 0.08f, 0.04f), iron);
+            for (int side = 0; side < 4; side++)
+            {
+                Vector3 n = Quaternion.Euler(0f, side * 90f, 0f) * Vector3.forward;
+                Vector3 sz = (side % 2 == 0) ? new Vector3(0.14f, 0.62f, 0.08f) : new Vector3(0.08f, 0.62f, 0.14f);
+                b.Box(n * 1.19f + Vector3.up * 2.85f, sz, slit);
+                b.Box(n * 1.19f + Vector3.up * 3.95f, sz, slit);
+            }
+            b.Box(new Vector3(0f, 4.82f, 0f), new Vector3(2.85f, 0.36f, 2.85f), trim);
+            b.Box(new Vector3(0f, 5.05f, 0f), new Vector3(2.65f, 0.12f, 2.65f), stoneDark);
+            for (int i = -1; i <= 1; i++)
+            {
+                b.Box(new Vector3(i * 0.96f, 5.42f, 1.28f), new Vector3(0.56f, 0.72f, 0.28f), stone);
+                b.Box(new Vector3(i * 0.96f, 5.42f, -1.28f), new Vector3(0.56f, 0.72f, 0.28f), stone);
+                if (i == 0)
+                {
+                    b.Box(new Vector3(1.28f, 5.42f, 0f), new Vector3(0.28f, 0.72f, 0.56f), stone);
+                    b.Box(new Vector3(-1.28f, 5.42f, 0f), new Vector3(0.28f, 0.72f, 0.56f), stone);
+                }
+            }
+            b.Cylinder(new Vector3(-0.75f, 5.10f, 0.75f), 0.22f, 0.14f, 0.45f, 7, iron);
+            b.Ellipsoid(new Vector3(-0.75f, 5.65f, 0.75f), new Vector3(0.16f, 0.24f, 0.16f), 5, 6, torch);
+            b.Cylinder(new Vector3(0.85f, 5.10f, -0.85f), 0.05f, 0.035f, 2.45f, 6, iron);
+            b.Box(new Vector3(1.38f, 7.15f, -0.85f), new Vector3(1.02f, 0.48f, 0.05f), flag);
+            return b.Build("StoneWatchtower81");
+        });
+
         // ---------- workshop ----------
 
         /// <summary>Open-front timber workshop on a stone sill: potter's wheel, kiln, shelf of pots and a loom.</summary>

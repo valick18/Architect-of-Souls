@@ -450,6 +450,184 @@ namespace VillageLife.UI
                     c.Arc(0.50f, 0.50f, 0.28f, 0.09f, 40f, 320f, Yellow);
                     c.Poly(Yellow, 0.70f, 0.18f, 0.84f, 0.38f, 0.60f, 0.38f);
                     break;
+                // Stage 81: Crisp custom icons for all new God Powers & modern technologies!
+                case "nuclear":
+                    // Radiation trefoil + mushroom cloud glow
+                    c.Circle(0.50f, 0.50f, 0.42f, new Color(0.95f, 0.78f, 0.12f));
+                    c.Arc(0.50f, 0.50f, 0.23f, 0.18f, 240f, 300f, Black);
+                    c.Arc(0.50f, 0.50f, 0.23f, 0.18f, 0f, 60f, Black);
+                    c.Arc(0.50f, 0.50f, 0.23f, 0.18f, 120f, 180f, Black);
+                    c.Circle(0.50f, 0.50f, 0.10f, new Color(0.95f, 0.78f, 0.12f));
+                    c.Circle(0.50f, 0.50f, 0.06f, Black);
+                    break;
+                case "bridge":
+                    // Arched stone/timber bridge over blue river
+                    c.Rect(0.08f, 0.66f, 0.84f, 0.22f, new Color(0.20f, 0.58f, 0.88f));
+                    c.Rect(0.10f, 0.42f, 0.80f, 0.12f, new Color(0.74f, 0.52f, 0.28f));
+                    c.Arc(0.50f, 0.74f, 0.26f, 0.10f, 190f, 350f, new Color(0.58f, 0.40f, 0.20f));
+                    c.Rect(0.16f, 0.50f, 0.10f, 0.34f, new Color(0.54f, 0.36f, 0.18f));
+                    c.Rect(0.74f, 0.50f, 0.10f, 0.34f, new Color(0.54f, 0.36f, 0.18f));
+                    c.Line(0.12f, 0.34f, 0.88f, 0.34f, 0.05f, new Color(0.84f, 0.66f, 0.40f));
+                    break;
+                case "angel":
+                    // Glowing golden halo + spread white angel wings
+                    c.Ellipse(0.50f, 0.22f, 0.20f, 0.07f, Yellow);
+                    c.Ellipse(0.50f, 0.22f, 0.12f, 0.03f, new Color(0.15f, 0.20f, 0.30f));
+                    c.Poly(White, 0.44f, 0.52f, 0.12f, 0.30f, 0.16f, 0.62f, 0.42f, 0.70f);
+                    c.Poly(White, 0.56f, 0.52f, 0.88f, 0.30f, 0.84f, 0.62f, 0.58f, 0.70f);
+                    c.Circle(0.50f, 0.44f, 0.10f, new Color(1f, 0.96f, 0.82f));
+                    c.Poly(new Color(0.92f, 0.96f, 1f), 0.38f, 0.84f, 0.62f, 0.84f, 0.55f, 0.54f, 0.45f, 0.54f);
+                    break;
+                case "demon":
+                    // Crimson horned demon head + bat wings + glowing eyes
+                    c.Poly(new Color(0.45f, 0.08f, 0.14f), 0.42f, 0.54f, 0.10f, 0.34f, 0.18f, 0.72f, 0.40f, 0.68f);
+                    c.Poly(new Color(0.45f, 0.08f, 0.14f), 0.58f, 0.54f, 0.90f, 0.34f, 0.82f, 0.72f, 0.60f, 0.68f);
+                    c.Poly(new Color(0.24f, 0.16f, 0.20f), 0.36f, 0.34f, 0.26f, 0.14f, 0.44f, 0.28f);
+                    c.Poly(new Color(0.24f, 0.16f, 0.20f), 0.64f, 0.34f, 0.74f, 0.14f, 0.56f, 0.28f);
+                    c.Circle(0.50f, 0.48f, 0.18f, new Color(0.84f, 0.14f, 0.18f));
+                    c.Circle(0.43f, 0.46f, 0.04f, Yellow);
+                    c.Circle(0.57f, 0.46f, 0.04f, Yellow);
+                    break;
+                case "kraken":
+                    // Deep-teal giant squid mantle + glowing eyes + curling tentacles
+                    c.Ellipse(0.50f, 0.34f, 0.22f, 0.24f, new Color(0.14f, 0.52f, 0.58f));
+                    c.Circle(0.42f, 0.40f, 0.045f, Yellow);
+                    c.Circle(0.58f, 0.40f, 0.045f, Yellow);
+                    c.Arc(0.26f, 0.70f, 0.14f, 0.07f, 90f, 290f, new Color(0.18f, 0.62f, 0.66f));
+                    c.Arc(0.74f, 0.70f, 0.14f, 0.07f, 250f, 90f, new Color(0.18f, 0.62f, 0.66f));
+                    c.Line(0.44f, 0.54f, 0.38f, 0.86f, 0.07f, new Color(0.24f, 0.56f, 0.62f));
+                    c.Line(0.56f, 0.54f, 0.62f, 0.86f, 0.07f, new Color(0.24f, 0.56f, 0.62f));
+                    break;
+                case "move_building":
+                    // 4-way crisp move arrows around a miniature house
+                    c.Line(0.50f, 0.12f, 0.50f, 0.88f, 0.07f, new Color(0.35f, 0.85f, 1f));
+                    c.Line(0.12f, 0.50f, 0.88f, 0.50f, 0.07f, new Color(0.35f, 0.85f, 1f));
+                    c.Poly(new Color(0.35f, 0.85f, 1f), 0.50f, 0.08f, 0.38f, 0.22f, 0.62f, 0.22f);
+                    c.Poly(new Color(0.35f, 0.85f, 1f), 0.50f, 0.92f, 0.38f, 0.78f, 0.62f, 0.78f);
+                    c.Poly(new Color(0.35f, 0.85f, 1f), 0.08f, 0.50f, 0.22f, 0.38f, 0.22f, 0.62f);
+                    c.Poly(new Color(0.35f, 0.85f, 1f), 0.92f, 0.50f, 0.78f, 0.38f, 0.78f, 0.62f);
+                    c.Rect(0.38f, 0.42f, 0.24f, 0.20f, Yellow);
+                    c.Poly(new Color(0.90f, 0.36f, 0.20f), 0.34f, 0.44f, 0.66f, 0.44f, 0.50f, 0.30f);
+                    break;
+                case "acid_rain":
+                    // Dark toxic cloud + glowing neon green rain droplets
+                    c.Ellipse(0.50f, 0.32f, 0.30f, 0.14f, new Color(0.28f, 0.36f, 0.30f));
+                    c.Circle(0.34f, 0.32f, 0.12f, new Color(0.32f, 0.42f, 0.34f));
+                    c.Circle(0.64f, 0.32f, 0.11f, new Color(0.32f, 0.42f, 0.34f));
+                    c.Line(0.30f, 0.50f, 0.24f, 0.76f, 0.07f, new Color(0.28f, 0.98f, 0.22f));
+                    c.Line(0.50f, 0.52f, 0.44f, 0.82f, 0.07f, new Color(0.28f, 0.98f, 0.22f));
+                    c.Line(0.70f, 0.50f, 0.64f, 0.76f, 0.07f, new Color(0.28f, 0.98f, 0.22f));
+                    break;
+                case "toxic":
+                    // Green biohazard / toxic gas cloud with skull
+                    c.Circle(0.50f, 0.50f, 0.36f, new Color(0.20f, 0.78f, 0.24f));
+                    c.Circle(0.50f, 0.45f, 0.16f, new Color(0.92f, 0.98f, 0.88f));
+                    c.Rect(0.42f, 0.56f, 0.16f, 0.12f, new Color(0.92f, 0.98f, 0.88f));
+                    c.Circle(0.44f, 0.44f, 0.04f, Black);
+                    c.Circle(0.56f, 0.44f, 0.04f, Black);
+                    break;
+                case "melt_planet":
+                    // Cracked molten lava globe
+                    c.Circle(0.50f, 0.50f, 0.36f, new Color(0.26f, 0.12f, 0.10f));
+                    c.Line(0.26f, 0.32f, 0.52f, 0.52f, 0.07f, new Color(1f, 0.48f, 0.08f));
+                    c.Line(0.52f, 0.52f, 0.76f, 0.36f, 0.06f, Yellow);
+                    c.Line(0.52f, 0.52f, 0.44f, 0.80f, 0.06f, new Color(1f, 0.32f, 0.08f));
+                    break;
+                case "shrink_land":
+                    // Island sinking into rising ocean waves
+                    c.Rect(0.10f, 0.62f, 0.80f, 0.24f, new Color(0.18f, 0.56f, 0.88f));
+                    c.Poly(new Color(0.44f, 0.72f, 0.32f), 0.24f, 0.64f, 0.76f, 0.64f, 0.58f, 0.44f, 0.42f, 0.44f);
+                    c.Line(0.50f, 0.14f, 0.50f, 0.42f, 0.07f, Yellow);
+                    c.Poly(Yellow, 0.50f, 0.48f, 0.36f, 0.32f, 0.64f, 0.32f);
+                    break;
+                case "pistol":
+                    c.Rect(0.22f, 0.34f, 0.56f, 0.15f, new Color(0.45f, 0.48f, 0.54f));
+                    c.Poly(new Color(0.44f, 0.28f, 0.16f), 0.24f, 0.46f, 0.40f, 0.46f, 0.34f, 0.76f, 0.20f, 0.76f);
+                    break;
+                case "rifle":
+                    c.Line(0.14f, 0.68f, 0.84f, 0.28f, 0.10f, new Color(0.32f, 0.35f, 0.40f));
+                    c.Line(0.46f, 0.50f, 0.54f, 0.74f, 0.08f, new Color(0.24f, 0.26f, 0.30f));
+                    break;
+                case "grenade":
+                    c.Ellipse(0.50f, 0.58f, 0.22f, 0.26f, new Color(0.30f, 0.46f, 0.24f));
+                    c.Rect(0.43f, 0.24f, 0.14f, 0.10f, Grey);
+                    c.Ring(0.64f, 0.26f, 0.08f, 0.035f, Yellow);
+                    break;
+                case "car":
+                    c.Rect(0.14f, 0.46f, 0.72f, 0.22f, new Color(0.86f, 0.26f, 0.24f));
+                    c.Poly(new Color(0.55f, 0.82f, 0.96f), 0.26f, 0.48f, 0.70f, 0.48f, 0.60f, 0.30f, 0.34f, 0.30f);
+                    c.Circle(0.30f, 0.70f, 0.10f, Black);
+                    c.Circle(0.70f, 0.70f, 0.10f, Black);
+                    break;
+                case "electricity":
+                    c.Poly(Yellow, 0.58f, 0.10f, 0.28f, 0.54f, 0.48f, 0.54f, 0.38f, 0.90f, 0.72f, 0.44f, 0.52f, 0.44f);
+                    break;
+                case "solar":
+                    c.Circle(0.50f, 0.34f, 0.16f, Yellow);
+                    c.Poly(new Color(0.18f, 0.46f, 0.86f), 0.18f, 0.82f, 0.82f, 0.82f, 0.72f, 0.54f, 0.28f, 0.54f);
+                    c.Line(0.50f, 0.54f, 0.50f, 0.82f, 0.03f, White);
+                    break;
+                case "rocket":
+                    c.Poly(White, 0.50f, 0.12f, 0.64f, 0.44f, 0.60f, 0.70f, 0.40f, 0.70f, 0.36f, 0.44f);
+                    c.Poly(new Color(0.88f, 0.22f, 0.20f), 0.36f, 0.56f, 0.24f, 0.74f, 0.40f, 0.70f);
+                    c.Poly(new Color(0.88f, 0.22f, 0.20f), 0.64f, 0.56f, 0.76f, 0.74f, 0.60f, 0.70f);
+                    c.Circle(0.50f, 0.42f, 0.07f, new Color(0.32f, 0.74f, 0.98f));
+                    c.Poly(Yellow, 0.42f, 0.70f, 0.58f, 0.70f, 0.50f, 0.90f);
+                    break;
+                case "fireworks":
+                    c.Circle(0.50f, 0.46f, 0.08f, Yellow);
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float a = k * 45f * Mathf.Deg2Rad;
+                        Color fc = (k % 2 == 0) ? new Color(1f, 0.32f, 0.45f) : new Color(0.30f, 0.88f, 1f);
+                        c.Line(0.50f, 0.46f, 0.50f + Mathf.Cos(a) * 0.34f, 0.46f + Mathf.Sin(a) * 0.34f, 0.055f, fc);
+                    }
+                    break;
+                case "gunpowder":
+                    c.Ellipse(0.50f, 0.58f, 0.24f, 0.26f, new Color(0.42f, 0.26f, 0.14f));
+                    c.Line(0.28f, 0.48f, 0.72f, 0.48f, 0.05f, Grey);
+                    c.Line(0.28f, 0.68f, 0.72f, 0.68f, 0.05f, Grey);
+                    c.Circle(0.58f, 0.24f, 0.09f, Yellow);
+                    break;
+                case "clear_nature":
+                    // Golden broom sweeping clean flat ground + sparkles
+                    c.Line(0.76f, 0.14f, 0.42f, 0.54f, 0.08f, new Color(0.68f, 0.46f, 0.24f));
+                    c.Poly(new Color(0.95f, 0.78f, 0.28f), 0.34f, 0.48f, 0.52f, 0.62f, 0.26f, 0.88f, 0.12f, 0.74f);
+                    c.Circle(0.72f, 0.72f, 0.06f, new Color(0.60f, 0.96f, 1f));
+                    c.Circle(0.84f, 0.58f, 0.045f, White);
+                    break;
+                case "res_coins":
+                    // Stacked gleaming gold coins with inner rim and glint
+                    c.Ellipse(0.42f, 0.68f, 0.26f, 0.14f, new Color(0.78f, 0.54f, 0.08f));
+                    c.Ellipse(0.42f, 0.60f, 0.26f, 0.14f, Gold);
+                    c.Ellipse(0.42f, 0.50f, 0.26f, 0.14f, new Color(0.82f, 0.58f, 0.10f));
+                    c.Ellipse(0.42f, 0.42f, 0.26f, 0.14f, Yellow);
+                    c.Circle(0.66f, 0.60f, 0.22f, new Color(0.82f, 0.58f, 0.10f));
+                    c.Circle(0.66f, 0.60f, 0.18f, Gold);
+                    c.Circle(0.66f, 0.60f, 0.12f, Yellow);
+                    c.Circle(0.60f, 0.53f, 0.04f, White);
+                    break;
+                case "res_oil":
+                    // Glossy dark crude oil drop
+                    Drop(c, 0.50f, 0.54f, 0.40f, new Color(0.14f, 0.16f, 0.22f));
+                    c.Circle(0.40f, 0.60f, 0.07f, new Color(0.48f, 0.56f, 0.72f));
+                    break;
+                case "res_fuel":
+                    // Red/amber fuel jerrycan with bright flame emblem
+                    c.Rect(0.24f, 0.26f, 0.52f, 0.62f, new Color(0.82f, 0.24f, 0.16f));
+                    c.Rect(0.32f, 0.14f, 0.24f, 0.14f, new Color(0.66f, 0.18f, 0.12f));
+                    c.Rect(0.58f, 0.16f, 0.12f, 0.12f, Yellow);
+                    c.Circle(0.50f, 0.62f, 0.14f, Orange);
+                    c.Circle(0.50f, 0.65f, 0.07f, Yellow);
+                    break;
+                case "res_battery":
+                    // Glowing power battery cell with green charge bars
+                    c.Rect(0.28f, 0.22f, 0.44f, 0.66f, new Color(0.22f, 0.30f, 0.42f));
+                    c.Rect(0.40f, 0.12f, 0.20f, 0.12f, Grey);
+                    c.Rect(0.34f, 0.30f, 0.32f, 0.13f, new Color(0.26f, 0.92f, 0.46f));
+                    c.Rect(0.34f, 0.48f, 0.32f, 0.13f, new Color(0.26f, 0.92f, 0.46f));
+                    c.Rect(0.34f, 0.66f, 0.32f, 0.13f, new Color(0.26f, 0.92f, 0.46f));
+                    break;
                 default: c.Circle(0.5f, 0.5f, 0.25f, Grey); break;
             }
         }

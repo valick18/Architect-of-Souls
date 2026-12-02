@@ -60,7 +60,9 @@ namespace VillageLife.Saving
                 {
                     VillageLife.Afterlife.AfterlifeManager55.Instance?.SaveToSlot69(slot);
                     VillageLife.Rocketry.SpaceProgram74.Instance?.SaveToSlot74(slot);
+                    VillageLife.Rocketry.LunarProgram82.Instance?.SaveToSlot82(slot);
                     VillageLife.World.RoadAndCars76.Instance?.SaveToSlot76(slot);
+                    VillageLife.World.Bridges80.Instance?.SaveToSlot80(slot);
                 }
                 PerfProbe.LastSaveMs = sw.Elapsed.TotalMilliseconds;
                 VillageLife.UI.DiagnosticsRecorder.Event("ЗБЕРЕЖЕННЯ", "слот " + slot + (ok ? " записано" : " НЕ записано") + " за " + Mathf.RoundToInt((float)PerfProbe.LastSaveMs) + " мс, людей " + save.Villagers.Count + ", поселень " + save.Settlements.Count);
@@ -89,8 +91,13 @@ namespace VillageLife.Saving
                 Live30 = true;
                 VillageLife.Afterlife.AfterlifeManager55.Instance?.LoadFromSlot69(slot);
                 VillageLife.Rocketry.SpaceProgram74.Instance?.LoadFromSlot74(slot);
+                VillageLife.Rocketry.LunarProgram82.Instance?.LoadFromSlot82(slot);
                 VillageLife.World.RoadAndCars76.Instance?.LoadFromSlot76(slot);
+                VillageLife.World.Bridges80.Instance?.LoadFromSlot80(slot);
                 VillageLife.Combat.ModernWeapons76.Instance?.ResetForNewWorld76();
+                VillageLife.God.GuardianAndDemon80.Instance?.ResetForNewWorld80();
+                VillageLife.World.PowerGrid78.Instance?.ResetForNewWorld78();
+                VillageLife.World.NaturalEvents78.Instance?.ResetForNewWorld78();
             }
             PerfProbe.LastLoadMs = sw.Elapsed.TotalMilliseconds;
             VillageLife.UI.DiagnosticsRecorder.Event("ЗАВАНТАЖЕННЯ", "слот " + slot + (applied ? " відкрито" : " НЕ відкрито") + " за " + Mathf.RoundToInt((float)PerfProbe.LastLoadMs) + " мс, людей " + save.Villagers.Count + ", день " + save.Day);
@@ -125,6 +132,7 @@ namespace VillageLife.Saving
             }
             RestoreAnimals(save);
             VillageLife.World.WildNature.Instance?.RestoreClearings(save.WildClearings);   // Stage 30
+            root.SettlementSystem.ApplySavedClearings81(save.WildClearings);              // Stage 81: keep cleared land & GroundDetails clear after reload!
             root.SettlementSystem.RestoreCaravans30(save.Caravans30);                     // Stage 30: caravans and their people
             root.SettlementSystem.RestoreWarbands30(save.Warbands30);                     // Stage 30: war campaigns
             time.SetSpeedIndex(save.SpeedIndex);
@@ -157,8 +165,13 @@ namespace VillageLife.Saving
             ForgetPreviousWorld31();   // Stage 31: the chronicle, the toasts and the god's journal of the old world
             VillageLife.Afterlife.AfterlifeManager55.Instance?.ResetForNewWorld69();   // Stage 69: never leak souls from previous saves!
             VillageLife.Rocketry.SpaceProgram74.Instance?.ResetForNewWorld74();        // Stage 74: never leak lunar colonies from previous saves!
+            VillageLife.Rocketry.LunarProgram82.Instance?.ResetForNewWorld82();        // Stage 82: clean lunar training, He-3/Ti & terraforming
             VillageLife.World.RoadAndCars76.Instance?.ResetForNewWorld76();            // Stage 76: clean roads & cars on new world
+            VillageLife.World.Bridges80.Instance?.ResetForNewWorld80();                // Stage 80: clean bridges on new world
+            VillageLife.God.GuardianAndDemon80.Instance?.ResetForNewWorld80();         // Stage 80: clean angels & demons on new world
             VillageLife.Combat.ModernWeapons76.Instance?.ResetForNewWorld76();         // Stage 76: clean nuclear silos & radiation on new world
+            VillageLife.World.PowerGrid78.Instance?.ResetForNewWorld78();              // Stage 78: clean power plants & night lights
+            VillageLife.World.NaturalEvents78.Instance?.ResetForNewWorld78();          // Stage 78: reset natural disaster timer
             ClearAnimals(); VillageLife.Core.GameRoot.Instance?.SettlementSystem?.WrathClear(); VillageLife.God.Trials.Instance?.ClearAll();
             try { AnimalManager.Instance?.SpawnAroundAll(); }
             catch (Exception e) { Debug.LogError("[VillageLife] Spawning animals failed: " + e); }

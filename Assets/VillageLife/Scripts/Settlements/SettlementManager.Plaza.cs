@@ -226,21 +226,19 @@ namespace VillageLife.Settlements
             if (_groundSig.TryGetValue(s.Id, out var old) && old == sig) return;
             _groundSig[s.Id] = sig;
             float R = _planet.Data.Radius;
-            var legs = new List<RoadLeg>();
-            CollectRoadLegs(rt, legs);
             float pr = s.HasPasture ? PastureRadiusOf(s) : 0f;
+            double nowMin81 = NowMinutes;
             System.Func<Vector3, bool> hide = d =>
             {
+                if (WildNature.Instance != null && WildNature.Instance.ShouldHideGrass81(d, nowMin81, 0)) return true;
                 if (s.HasPasture)
                 {
                     float dp = SphericalMath.ArcDistance(d, s.Pasture, R);
                     if (dp < pr - 0.6f) return false;   // the meadow of the herd
                     if (dp < pr + 0.6f) return true;    // the fence line
                 }
-                if (IsBuiltUp(rt, d)) return true;
-                for (int i = 0; i < legs.Count; i++)
-                    if (DistToArc(d, legs[i].A, legs[i].B, R) < (legs[i].Long ? 0.8f : 0.9f)) return true;
-                return false;
+                // Stage 81: inner village footpaths removed — only clear grass under buildings, plaza, and pasture fence
+                return IsBuiltUp(rt, d);
             };
             if (_groundRegrow.Remove(s.Id)) gd.Show(d => !hide(d));   // Fix pack 3: grass back where the paving was taken up
             gd.Hide(hide);
@@ -341,7 +339,8 @@ namespace VillageLife.Settlements
             void AddPoint(float r, float a, float extra)
             {
                 Vector3 d = r < 1e-4f ? up : SphericalMath.Rotate(up, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / R);
-                Vector3 g = FastGroundPoint(d);
+                // Stage 81: evaluate exact mathematical surface height (includes all Flatten/Raise/Lower edits) with ZERO Physics.Raycast stutter!
+                Vector3 g = _planet.ApproxSurfacePoint(d);
                 verts.Add(g + d * (0.045f + extra));
                 normals.Add(d);
                 dirs.Add(d);

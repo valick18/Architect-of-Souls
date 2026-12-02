@@ -365,7 +365,8 @@ namespace VillageLife.Settlements
                     var enemy = GetSettlement(w.EnemyId);
                     if (enemy == null || enemy.Population == 0) continue; // cleaned up by DailyWars
                     float dist = SphericalMath.ArcDistance(s.Center, enemy.Center, _planet.Data.Radius);
-                    w.NextRaidMinutes = now + 600.0 + _rng.NextDouble() * 900.0 + dist / CaravanSpeed;
+                    // Stage 79: faster raid cadence during active wars for livelier battles
+            w.NextRaidMinutes = now + 320.0 + _rng.NextDouble() * 480.0 + dist / CaravanSpeed;
                     // a defensive side or a weary one raids less often
                     double eager = (w.Aggressor ? 0.85 : 0.45) + (LeaderTrait(s, TraitAggression) - 0.5f) * 0.5 - s.WarWeariness / 200.0;
                     if (s.Policy == (int)CivPolicy.War) eager += 0.2;

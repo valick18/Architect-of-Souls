@@ -224,7 +224,9 @@ namespace VillageLife.Possession
             if (_kind == TargetKind.Villager && _other != null)
             {
                 var o = _other;
-                if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null)
+                // Stage 81: only fire bullet tracer at ranged distance (> 2.5u), never during close melee strikes!
+                if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null
+                    && SphericalMath.ArcDistance(v.Position, o.Position, _planet.Data.Radius) > 2.5f)
                     VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(ChestOf(v), ChestOf(o));
                 float before = o.Health;
                 bool wasChild = IsChildOf(o);
@@ -245,14 +247,45 @@ namespace VillageLife.Possession
                 HitAnimal(_animal, strength);
                 return;
             }
-            // Stage 76D: Ranged firearm shot when no melee target is right in front!
+            // Stage 76D + Stage 79 (report 225228): REAL ranged firearm shooting up to 18 units along aim direction!
             if (VillageLife.Combat.ModernWeapons76.HasFirearm(home) && VillageLife.Combat.ModernWeapons76.Instance != null)
             {
+                var gun = VillageLife.Combat.ModernWeapons76.BestFirearm(home);
                 Vector3 up = v.Position.normalized;
                 Vector3 fwd = SphericalMath.ProjectTangent(Camera.main != null ? Camera.main.transform.forward : Vector3.forward, up, up);
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.Cross(up, Vector3.up).normalized;
+                fwd.Normalize();
                 Vector3 muzzle = ChestOf(v);
-                Vector3 endPt = muzzle + fwd.normalized * 12f;
+
+                // Find nearest villager within 18 units inside forward aim cone
+                float R = _planet.Data.Radius;
+                VillagerData hitV = null;
+                float bestD = 18f;
+                var allV = _settlements.Villagers;
+                for (int i = 0; i < allV.Count; i++)
+                {
+                    var o = allV[i];
+                    if (o == null || o == v || !o.Alive || o.Carried) continue;
+                    float d = SphericalMath.ArcDistance(v.Position, o.Position, R);
+                    if (d > bestD) continue;
+                    Vector3 toO = (ChestOf(o) - muzzle).normalized;
+                    if (Vector3.Dot(fwd, toO) > 0.72f) { bestD = d; hitV = o; }
+                }
+
+                if (hitV != null)
+                {
+                    VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(muzzle, ChestOf(hitV));
+                    float gunMul = gun == VillageLife.Combat.ModernWeapons76.FirearmKind.AssaultRifle ? 2.4f : gun == VillageLife.Combat.ModernWeapons76.FirearmKind.Pistol ? 1.8f : 1.5f;
+                    float before = hitV.Health;
+                    _settlements.GodAvatarAttack(v, hitV, strength * gunMul, out string msg, out bool fightsBack);
+                    ShowStrikeOnVillager(hitV, Mathf.Max(0f, before - Mathf.Max(0f, hitV.Health)), !hitV.Alive, true, 0.08f);
+                    Flash(string.IsNullOrEmpty(msg) ? "Влучання з вогнепальної зброї!" : msg);
+                    if (hitV.Alive && fightsBack && FindBrawler(hitV) == null) StartBrawl(hitV, null);
+                    if (hitV.Alive) CallDefenders(hitV);
+                    return;
+                }
+
+                Vector3 endPt = muzzle + fwd * 16f;
                 VillageLife.Combat.ModernWeapons76.Instance.SpawnTracer(muzzle, endPt);
                 Flash("Постріл!");
                 return;
@@ -647,12 +680,17 @@ namespace VillageLife.Possession
         {
             var v = _target;
             var home = _settlements.GetSettlement(v.SettlementId);
-            // status line above the prompt
-            string state = "Зброя: " + WeaponName(home) + (_blocking ? " · БЛОК" : "") + (_combo > 1 && Time.unscaledTime - _lastStrike < 1.2f ? " · комбо ×" + _combo : "") +
-                           (_inWater ? " · пливете, сили " + Mathf.RoundToInt(v.Need(NeedType.Rest)) + "%" : "");
-            var stateRect = new Rect(vw * 0.5f - 330f, vh - 214f, 660f, 26f);   // Stage 15: on a panel, never loose over the world
-            GUI.Box(stateRect, GUIContent.none, UiStyles.Panel);
-            GUI.Label(stateRect, Loc.Tr(state), _hintStyle);
+            // Stage 81: move Weapon status cleanly into top-left under the Health bar & hide it when Hints are hidden!
+            if (!_hidePossessionHints81)
+            {
+                string state = WeaponName(home) + (_blocking ? " · БЛОК" : "") + (_combo > 1 && Time.unscaledTime - _lastStrike < 1.2f ? " · ×" + _combo : "") +
+                               (_inWater ? " · плавання" : "");
+                float wy = v.Sick ? 122f : 106f;
+                var stateRect = new Rect(14f, wy, 216f, 22f);
+                GUI.Box(stateRect, GUIContent.none, UiStyles.Panel);
+                GUI.Label(stateRect, Loc.Tr(state), _hintStyle);
+                _hudRects.Add(stateRect);
+            }
 
             if (_brawlers.Count == 0) { TopHudBottom = 52f; return; }
             float w = 280f, x = vw * 0.5f - w * 0.5f, y = 60f;

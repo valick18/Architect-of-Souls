@@ -54,7 +54,8 @@ namespace VillageLife.Graphics
                 // Stage 30: the people of the village who really travel with this caravan, in their own look and clothes
                 _front = Person30(0, new Vector3(0f, 0f, 1.55f));
             }
-            _rear = Person30(1, new Vector3(0.75f, 0f, -0.9f));
+            // Stage 81: horse-drawn cart caravan has only the mounted driver — no extra foot walker beside the wagon!
+            _rear = data.HorseDrawn67 ? null : Person30(1, new Vector3(0.75f, 0f, -0.9f));
             if (_front == null) _front = PorterMesh().Spawn("Porter", _model, new Vector3(0f, 0f, 1.55f), Quaternion.identity, Vector3.one).transform;   // data from before Stage 30
             if (_rear == null) { _rear = new GameObject("NoSecondPorter").transform; _rear.SetParent(_model, false); }
             _banner74 = PrimitiveFactory.Create("Banner", PrimitiveType.Cube, _model, new Vector3(0f, 1.95f, -0.86f),

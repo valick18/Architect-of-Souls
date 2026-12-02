@@ -777,17 +777,18 @@ namespace VillageLife.Villagers.AI
             if (sp.StageOf(v.AgeYears) != LifeStage.Adult || v.Sick || !c.KnowsTech(TechId.Taming)) return ch;
             bool horseTamer = v.Profession == Profession.HorseTamer;
             bool herder = v.Profession == Profession.Herder;
-            if (!horseTamer && !herder && v.Profession != Profession.None && v.Profession != Profession.Hunter) return ch;
-            if (!horseTamer && !herder && v.Traits.Friendliness < 0.62f) return ch;
             int tame = c.TameAnimalCount;
+            bool needStarterHerd = tame < 4;
+            if (!horseTamer && !herder && !needStarterHerd && v.Profession != Profession.None && v.Profession != Profession.Hunter) return ch;
+            if (!horseTamer && !herder && v.Traits.Friendliness < (needStarterHerd ? 0.35f : 0.55f)) return ch;
             int cap = c.Population * 2 + 4;
             if (c.KnowsTech(TechId.Herding)) cap += cap / 2;
             if ((c.PenPoint - c.Camp).sqrMagnitude > 1e-10f) cap += 8;
             if (tame >= cap) return ch;
             float s0 = WorkFactor(v, c, sp);
             if (s0 <= 0f) return ch;
-            // Stage 68 + 71: HorseTamer («Коневод») seeks reachable wild horses on the same landmass!
-            float tameRadius = Mathf.Min(80f, Mathf.Max(36f, c.Radius * 1.6f));
+            // Stage 68 + 71 + 81: actively seek reachable wild livestock & horses on the same landmass so pens never sit empty!
+            float tameRadius = Mathf.Min(115f, Mathf.Max(55f, c.Radius * 2.2f));
             AnimalData a = horseTamer && AnimalManager.Instance != null
                 ? AnimalManager.Instance.FindWildHorse68(v.Position, tameRadius)
                 : null;
@@ -796,7 +797,7 @@ namespace VillageLife.Villagers.AI
             if (a == null || CrossesWater71(v.Position, a.Position)) return ch;
             ch.AnimalId = a.Id;
             ch.Target = Approach(a.Position, v.Position, TameGap);
-            ch.Score = s0 * (horseTamer ? 1.65f : herder ? 1.2f : 0.35f) * (tame < 3 ? 1.3f : 1f);
+            ch.Score = s0 * (horseTamer ? 1.75f : herder ? 1.55f : (needStarterHerd ? 1.15f : 0.55f)) * (needStarterHerd ? 1.35f : 1f);
             return ch;
         }
 

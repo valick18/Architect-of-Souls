@@ -171,7 +171,7 @@ namespace VillageLife.Settlements
                 }
                 else if (IsWorkshop(b.Type)) TickWorkshop(rt, b, ref workers);
                 else if (b.Type == BuildingType.Watchtower) TickTower34(rt, b, ref workers);   // Stage 34: a sentry on the tower
-                else if (b.Type == BuildingType.Barn) TickBarn34(rt, b, ref workers);          // Stage 34: livestock is raised in the barn
+                else if (b.Type == BuildingType.Barn || b.Type == BuildingType.Pen) TickBarn34(rt, b, ref workers); // Stage 34 + 81: livestock raised in barns & pens!
             }
             // Stage 70: Hospital (4 tiers + Doctor) & Library (2 tiers + adult reading)
             HourlyCivic70(rt, ref workers);
@@ -434,6 +434,7 @@ namespace VillageLife.Settlements
                     // Stage progression tightly aligned with Spring -> Summer -> Autumn
                     float speed = season == Season.Summer ? 1.25f : season == Season.Autumn ? 1.8f : 0.9f;
                     if (s.IsRaining) speed *= 1.1f;
+                    else if (NaturalEvents78.IsDroughtActive && !TechTree.Has(s, TechId.Irrigation)) speed *= 0.45f;
                     if (TechTree.Has(s, TechId.Irrigation)) speed *= 1.15f;
                     bool watered = ShoreUtil.NearestWater(_planet.Data, b.Position, 14f, out _, out _);
                     if (watered) speed *= 1.15f;

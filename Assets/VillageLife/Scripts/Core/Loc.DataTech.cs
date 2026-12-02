@@ -1640,6 +1640,32 @@ namespace VillageLife.Core
             R("Розщеплення атомного ядра й стратегічні балістичні ракети.", "Nuclear fission and strategic ballistic missiles.");
             R("Відкриває Ядерну шахту: стратегічне стримування, запуск ядерної ракети у крайній війні або за волею Бога!", "Unlocks Nuclear Silo: strategic deterrence, nuclear missile launch in desperate wars or by divine command!");
             R("Постріл!", "Shot fired!");
+
+            // Stage 78: Electricity, Solar/Nuclear Power & Natural Events
+            R("Електроенергія", "Electricity");
+            R("Генератори, вітряки, ТЕС та міські електромережі.", "Generators, wind turbines, thermal power plants, and city power grids.");
+            R("Міста будують Електростанцію: вночі загоряються вікна й вуличні ліхтарі, а виробництво прискорюється на +20%!", "Cities build a Power Plant: windows and streetlamps light up at night, and factory production speeds up by +20%!");
+            R("Сонячна та Атомна енергетика", "Solar & Nuclear Power");
+            R("Сонячні електростанції та мирні атомні реактори.", "Solar arrays and peaceful nuclear reactors.");
+            R("Модернізує Електростанцію в Сонячно-атомний комплекс: чиста енергія, яскраві нічні мегаполіси та +35% виробництва!", "Upgrades the Power Plant into a Solar-Nuclear Complex: clean energy, bright night metropolises, and +35% production!");
+
+            // Stage 79: Parliamentary, Parliamentary-Presidential, Presidential Republics & Riots
+            R("Парламентська республіка", "Parliamentary Republic");
+            R("Парламентсько-президентська республіка", "Parliamentary-Presidential Republic");
+            R("Президентська республіка", "Presidential Republic");
+            R("Прем'єр-міністр", "Prime Minister");
+            R("Прем'єр-міністерка", "Prime Minister");
+            R("Ядерний удар", "Nuclear Strike");
+            R("Запустити ядерну ракету по будь-якій точці планети (відкривається, щойно хоча б одне поселення дослідить «Ядерну зброю»).", "Launch a nuclear missile at any point on the planet (unlocked as soon as any settlement researches Nuclear Weapons).");
+            R("Влучання з вогнепальної зброї!", "Firearm hit!");
+
+            // Stage 80: Bridges, Guardian Angel & Tempter Demon
+            R("Міст", "Bridge");
+            R("Збудувати міст через річку або вузьку протоку (клацніть по воді між двома берегами).", "Build a bridge across a river or narrow strait (click water between two shores).");
+            R("Ангел-охоронець", "Guardian Angel");
+            R("Відправити Ангела-охоронця до людини: літає поруч, зцілює, захищає від біди та вберігає від злих вчинків.", "Send a Guardian Angel to a villager: hovers beside them, heals, shields from danger, and prevents misdeeds.");
+            R("Демон-спокусник", "Tempter Demon");
+            R("Відправити Демона-спокусника до людини: нашіптує спокуси, підбурює до злочинів, поганих звичок і бунтів.", "Send a Tempter Demon to a villager: whispers temptation, inciting misdeeds, bad habits, and unrest.");
         }
     }
 }

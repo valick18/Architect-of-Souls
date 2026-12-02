@@ -15,6 +15,8 @@ namespace VillageLife.World
     {
         public Vector3 Center;
         public float Radius;
+        public double ClearedAtMinutes81;
+        [NonSerialized] public float MinDot81; // cached cos(Radius / R) for O(1) dot-product check (zero Acos!)
     }
 
     /// <summary>
@@ -260,7 +262,12 @@ namespace VillageLife.World
         bool Excluded(Vector3 d, float R)
         {
             for (int i = 0; i < _zones.Count; i++) if (SphericalMath.ArcDistance(d, _zones[i].Dir, R) < _zones[i].Radius) return true;
-            for (int i = 0; i < _clearings.Count; i++) if (SphericalMath.ArcDistance(d, _clearings[i].Center, R) < _clearings[i].Radius) return true;
+            for (int i = 0; i < _clearings.Count; i++)
+            {
+                var c = _clearings[i];
+                if (c.MinDot81 == 0f) c.MinDot81 = Mathf.Cos(Mathf.Min(Mathf.PI, c.Radius / R));
+                if (Vector3.Dot(d, c.Center) >= c.MinDot81) return true;
+            }
             return Walkways.Covers(d, R);
         }
 
@@ -440,10 +447,87 @@ namespace VillageLife.World
         {
             if (radius <= 0f) return;
             dir.Normalize();
-            foreach (var c in _clearings) if ((c.Center - dir).sqrMagnitude < 1e-6f && c.Radius >= radius) return;
-            if (_clearings.Count >= 400) _clearings.RemoveAt(0);
-            _clearings.Add(new WildClearing30 { Center = dir, Radius = radius });
-            InvalidateAround(dir, radius + 2f);
+            var root81 = VillageLife.Core.GameRoot.Instance;
+            double nowMin = root81 != null && root81.Clock != null && root81.Clock.State != null
+                ? root81.Clock.State.TotalMinutes : 0d;
+            float R = _planet != null && _planet.Data != null ? _planet.Data.Radius : 120f;
+            float mergeDot = Mathf.Cos(Mathf.Min(Mathf.PI, (radius * 0.42f) / R));
+            for (int i = 0; i < _clearings.Count; i++)
+            {
+                var c = _clearings[i];
+                if (c.Radius >= radius && Vector3.Dot(c.Center, dir) >= mergeDot)
+                {
+                    c.ClearedAtMinutes81 = nowMin;
+                    InvalidateAround(dir, radius + 3.5f);
+                    return;
+                }
+            }
+            if (_clearings.Count >= 600) _clearings.RemoveAt(0);
+            _clearings.Add(new WildClearing30
+            {
+                Center = dir,
+                Radius = radius,
+                ClearedAtMinutes81 = nowMin,
+                MinDot81 = Mathf.Cos(Mathf.Min(Mathf.PI, radius / R))
+            });
+            InvalidateAround(dir, radius + 3.5f);
+        }
+
+        /// <summary>Stage 81: fast dot-product check (zero Acos) — true if dir falls inside any saved clearing.</summary>
+        public bool IsCleared81(Vector3 dir)
+        {
+            int count = _clearings.Count;
+            if (count == 0 || _planet == null || _planet.Data == null) return false;
+            float R = _planet.Data.Radius;
+            for (int i = 0; i < count; i++)
+            {
+                var c = _clearings[i];
+                if (c == null || c.Radius <= 0f) continue;
+                if (c.MinDot81 == 0f) c.MinDot81 = Mathf.Cos(Mathf.Min(Mathf.PI, c.Radius / R));
+                if (Vector3.Dot(c.Center, dir) >= c.MinDot81) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Stage 81: fast dot-product smooth 0..1 natural growth factor for grass &amp; flowers inside cleared areas:
+        /// - 0.0 (bare soil) for the first 2.0 in-game days (or for legacy clearings with timestamp 0)
+        /// - Staggered per-tuft organic sprout from 0.0 -> 1.0 over 3.0 in-game days across days 2..10
+        /// - 1.0 when not in any clearing or fully regrown.
+        /// </summary>
+        public float GrassGrowth01_81(Vector3 dir, double nowMinutes, int tuftHash)
+        {
+            int count = _clearings.Count;
+            if (count == 0 || _planet == null || _planet.Data == null) return 1f;
+            float R = _planet.Data.Radius;
+            double newestClear = -1d;
+            bool inClearing = false;
+            for (int i = 0; i < count; i++)
+            {
+                var c = _clearings[i];
+                if (c == null || c.Radius <= 0f) continue;
+                if (c.MinDot81 == 0f) c.MinDot81 = Mathf.Cos(Mathf.Min(Mathf.PI, c.Radius / R));
+                if (Vector3.Dot(c.Center, dir) >= c.MinDot81)
+                {
+                    inClearing = true;
+                    if (c.ClearedAtMinutes81 > newestClear) newestClear = c.ClearedAtMinutes81;
+                }
+            }
+            if (!inClearing) return 1f;
+            if (newestClear <= 0d) return 0f; // legacy saved clearing stays bare
+            double ageDays = (nowMinutes - newestClear) / VillageLife.Core.SimulationTime.MinutesPerDay;
+            if (ageDays < 2.0d) return 0f;
+            uint h = (uint)(tuftHash * 747796405 + 2891336453);
+            h = ((h >> ((int)(h >> 28) + 4)) ^ h) * 277803737u;
+            double staggerDays = (((h ^ (h >> 22)) & 0xFFFFu) / 65535d) * 5.0d;
+            double sproutStart = 2.0d + staggerDays;
+            if (ageDays <= sproutStart) return 0f;
+            return Mathf.Clamp01((float)((ageDays - sproutStart) / 3.0d));
+        }
+
+        public bool ShouldHideGrass81(Vector3 dir, double nowMinutes, int tuftHash)
+        {
+            return GrassGrowth01_81(dir, nowMinutes, tuftHash) < 0.02f;
         }
 
         public List<WildClearing30> CaptureClearings() => new List<WildClearing30>(_clearings);

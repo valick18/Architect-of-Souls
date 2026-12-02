@@ -61,6 +61,7 @@ namespace VillageLife.UI
             t.SetSpeedIndex(0);
             _open = true;
             _openedAt = Time.unscaledTime;
+            _orbit = 148f; // Stage 81: start camera facing the sunlit day/terminator side of the planet!
             var cam = _root.CameraRig;
             if (cam != null)
             {
@@ -180,7 +181,7 @@ namespace VillageLife.UI
             _btnHover = Vertical(new Color(0.32f, 0.40f, 0.58f, 0.98f), new Color(0.16f, 0.21f, 0.33f, 0.98f));
             _btnMain = Vertical(new Color(0.30f, 0.48f, 0.78f, 1f), new Color(0.16f, 0.28f, 0.52f, 1f));
             _btnMainHover = Vertical(new Color(0.40f, 0.60f, 0.90f, 1f), new Color(0.22f, 0.36f, 0.64f, 1f));
-            _title = new GUIStyle(GUI.skin.label) { fontSize = 66, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            _title = new GUIStyle(GUI.skin.label) { fontSize = 58, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
             _title.normal.textColor = new Color(0.95f, 0.97f, 1f);
             _titleShadow = new GUIStyle(_title);
             _titleShadow.normal.textColor = new Color(0f, 0f, 0f, 0.55f);
@@ -219,17 +220,47 @@ namespace VillageLife.UI
             float tt = Time.unscaledTime;
             GUI.color = new Color(1f, 1f, 1f, fade);
 
-            // Stage 13 & Stage 68: title and control buttons with matching dedicated icons
-            float bw = 420f, bh = 58f, gap = 14f;
+            // Stage 13, 68 & 81: unified frosted glass menu panel + aligned Early-Access/Analytics card
             int buttons = _latest >= 0 ? 5 : 4;
-            float x = Mathf.Max(60f, vw * 0.07f);
-            float y = vh * 0.5f - (buttons * (bh + gap) - gap) * 0.5f + 40f;
+            float bh = 54f, gap = 10f;
+            float titleW = _title.CalcSize(new GUIContent("Architect of Souls")).x;
+            float panelW = Mathf.Min(Mathf.Max(620f, titleW + 64f), vw - 80f);
+            float panelX = Mathf.Max(40f, vw * 0.055f);
+            float x = panelX + 28f;
+            float bw = panelW - 56f;
+
+            float buttonsH = buttons * (bh + gap) - gap;
+            float topPad = 142f;
+            float botPad = 24f;
+            float panelH = topPad + buttonsH + botPad;
+            float cardGap = 14f;
+            float noteH = 142f;
+            float totalH = panelH + cardGap + noteH;
+            float panelY = Mathf.Max(20f, (vh - totalH) * 0.5f);
+            float y = panelY + topPad;
+
+            // Sleek vertical frosted glass panel behind title & buttons
+            Rect panelR = new Rect(panelX, panelY, panelW, panelH);
+            GUI.color = new Color(0.04f, 0.07f, 0.14f, 0.78f * fade);
+            GUI.DrawTexture(panelR, _white);
+            GUI.color = new Color(0.95f, 0.80f, 0.42f, 0.90f * fade);
+            GUI.DrawTexture(new Rect(panelR.x, panelR.y, 4f, panelR.height), _white);
+            GUI.color = new Color(0.35f, 0.52f, 0.78f, 0.34f * fade);
+            GUI.DrawTexture(new Rect(panelR.x, panelR.y, panelR.width, 1f), _white);
+            GUI.DrawTexture(new Rect(panelR.x, panelR.yMax - 1f, panelR.width, 1f), _white);
+            GUI.DrawTexture(new Rect(panelR.xMax - 1f, panelR.y, 1f, panelR.height), _white);
+            GUI.color = new Color(1f, 1f, 1f, fade);
+
             float glow = 0.5f + 0.5f * Mathf.Sin(tt * 1.3f);
-            GUI.Label(new Rect(x + 4f, y - 125f, 1060f, 100f), "Architect of Souls", _titleShadow);
+            GUI.Label(new Rect(x + 3f, panelY + 20f, bw + 12f, 74f), "Architect of Souls", _titleShadow);
             var tc = _title.normal.textColor;
-            _title.normal.textColor = Color.Lerp(new Color(0.88f, 0.93f, 1.0f), new Color(1f, 0.98f, 0.92f), glow);
-            GUI.Label(new Rect(x, y - 130f, 1060f, 100f), "Architect of Souls", _title);
+            _title.normal.textColor = Color.Lerp(new Color(0.92f, 0.95f, 1.0f), new Color(1f, 0.94f, 0.76f), glow);
+            GUI.Label(new Rect(x, panelY + 17f, bw + 12f, 74f), "Architect of Souls", _title);
             _title.normal.textColor = tc;
+            var subOld = _subtitle.normal.textColor;
+            _subtitle.normal.textColor = new Color(0.95f, 0.82f, 0.46f, 0.92f * fade);
+            GUI.Label(new Rect(x + 2f, panelY + 92f, bw, 34f), Loc.T("Симулятор Бога · Створи, веди та керуй світом", "God Simulator · Create, Guide & Rule Your World"), _subtitle);
+            _subtitle.normal.textColor = subOld;
             if (_latest >= 0)
             {
                 if (MenuButton68(new Rect(x, y, bw, bh), "menu_continue", Loc.Tr("Продовжити"), _buttonMain)) _pending = Op.Continue;
@@ -244,35 +275,33 @@ namespace VillageLife.UI
             y += bh + gap;
             if (MenuButton68(new Rect(x, y, bw, bh), "menu_quit", Loc.Tr("Вийти"), _button)) _pending = Op.Quit;
 
-            // Stage 70 + 74: Sleek styled Early-Access & Anonymous Analytics card matching Main Menu palette
-            float noteY = y + bh + 18f;
-            float noteW = Mathf.Min(680f, vw - x - 40f);
-            float noteH = 148f;
-            if (noteY + noteH > vh - 14f) noteY = vh - noteH - 14f;
+            // Stage 70 + 74 + 81: Aligned Early-Access & Anonymous Analytics card with identical width & X
+            float noteY = panelR.yMax + cardGap;
+            float noteW = panelW;
             Color bgOld = GUI.color;
-            // Card backdrop + subtle border + gold left accent
+            // Card backdrop + subtle border + matching gold left accent
             GUI.color = new Color(0.05f, 0.08f, 0.16f, 0.86f * fade);
-            GUI.DrawTexture(new Rect(x, noteY, noteW, noteH), _white);
+            GUI.DrawTexture(new Rect(panelX, noteY, noteW, noteH), _white);
             GUI.color = new Color(0.32f, 0.45f, 0.68f, 0.38f * fade);
-            GUI.DrawTexture(new Rect(x, noteY, noteW, 1f), _white);
-            GUI.DrawTexture(new Rect(x, noteY + noteH - 1f, noteW, 1f), _white);
-            GUI.DrawTexture(new Rect(x + noteW - 1f, noteY, 1f, noteH), _white);
-            GUI.color = new Color(0.95f, 0.80f, 0.42f, 0.92f * fade);
-            GUI.DrawTexture(new Rect(x, noteY, 4f, noteH), _white);
+            GUI.DrawTexture(new Rect(panelX, noteY, noteW, 1f), _white);
+            GUI.DrawTexture(new Rect(panelX, noteY + noteH - 1f, noteW, 1f), _white);
+            GUI.DrawTexture(new Rect(panelX + noteW - 1f, noteY, 1f, noteH), _white);
+            GUI.color = new Color(0.95f, 0.80f, 0.42f, 0.90f * fade);
+            GUI.DrawTexture(new Rect(panelX, noteY, 4f, noteH), _white);
             // Subtle inner horizontal divider
             GUI.color = new Color(0.45f, 0.58f, 0.82f, 0.22f * fade);
-            GUI.DrawTexture(new Rect(x + 16f, noteY + 56f, noteW - 32f, 1f), _white);
+            GUI.DrawTexture(new Rect(panelX + 20f, noteY + 54f, noteW - 40f, 1f), _white);
             GUI.color = bgOld;
 
             string devNote = Loc.IsEn
                 ? "This game is in active development. Leave a review on itch.io — thank you for playing!"
                 : "Гра знаходиться в активній розробці. Підтримайте автора — напишіть відгук на itch.io. Дякую за гру!";
-            GUI.Label(new Rect(x + 16f, noteY + 10f, noteW - 32f, 40f), devNote, _small);
+            GUI.Label(new Rect(panelX + 20f, noteY + 12f, noteW - 40f, 38f), devNote, _small);
 
             string anaText = Loc.IsEn
                 ? "Anonymous Analytics: the game collects anonymous data to improve your gameplay experience."
                 : "Анонімна аналітика: гра збирає анонімні дані для покращення ігрового досвіду.";
-            GUI.Label(new Rect(x + 16f, noteY + 72f, noteW - 216f, 56f), anaText, _small);
+            GUI.Label(new Rect(panelX + 20f, noteY + 66f, noteW - 224f, 60f), anaText, _small);
 
             bool anaOn = GameplayAnalytics74.Enabled;
             var pillStyle = new GUIStyle(anaOn ? _buttonMain : _button)
@@ -284,7 +313,7 @@ namespace VillageLife.UI
             string pillLbl = anaOn
                 ? Loc.T("● Аналітика: Увімк.", "● Analytics: On")
                 : Loc.T("○ Аналітика: Вимк.", "○ Analytics: Off");
-            if (GUI.Button(new Rect(x + noteW - 188f, noteY + 84f, 172f, 36f), pillLbl, pillStyle))
+            if (GUI.Button(new Rect(panelX + noteW - 192f, noteY + 78f, 172f, 36f), pillLbl, pillStyle))
                 GameplayAnalytics74.Enabled = !anaOn;
 
             GUI.color = old;

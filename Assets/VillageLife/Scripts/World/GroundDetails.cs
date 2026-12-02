@@ -23,6 +23,9 @@ namespace VillageLife.World
         Vector3[] _dirs;
         int[] _start, _end;
         bool[] _hidden;
+        bool[] _clearedByBrush81;   // Stage 81: tracks tufts cleared by ClearNature so they regrow gradually over days 2..10
+        int _clearedCount81;        // Stage 81: O(1) early-out when no tufts are pending regrowth!
+        static double _lastRegrowMin81 = -9999d;
         Vector3[] _orig;   // Fix pack 3: the untouched vertices, so tufts can grow back
         float[] _height;   // Stage 29: distance from the planet centre of the ground each tuft stands on
         Planet _planet;
@@ -36,6 +39,7 @@ namespace VillageLife.World
             _start = start.ToArray();
             _end = end.ToArray();
             _hidden = new bool[_dirs.Length];
+            _clearedByBrush81 = new bool[_dirs.Length];
             _orig = (Vector3[])_verts.Clone();
             Subscribe();
         }
@@ -118,21 +122,84 @@ namespace VillageLife.World
             return n;
         }
 
+        /// <summary>Stage 81: hides tufts cleared by ClearNature and marks them for gradual regrowth over days 2..10.</summary>
+        public int HideCleared81(Func<Vector3, bool> test)
+        {
+            if (_mesh == null || _dirs == null) return 0;
+            int n = 0;
+            for (int i = 0; i < _dirs.Length; i++)
+            {
+                if (!test(_dirs[i])) continue;
+                if (_clearedByBrush81 != null && !_clearedByBrush81[i]) { _clearedByBrush81[i] = true; _clearedCount81++; }
+                if (_hidden[i]) continue;
+                _hidden[i] = true;
+                n++;
+                int s = _start[i], e = Mathf.Min(_end[i], _verts.Length);
+                for (int v = s; v < e; v++) _verts[v] = Vector3.zero;
+            }
+            if (n > 0) _mesh.vertices = _verts;
+            return n;
+        }
+
         /// <summary>Fix pack 3: shows again every hidden tuft whose direction passes the test (paving taken up); returns how many.</summary>
         public int Show(Func<Vector3, bool> test)
         {
             if (_mesh == null || _dirs == null || _orig == null) return 0;
+            var root81 = VillageLife.Core.GameRoot.Instance;
+            double nowMin = root81 != null && root81.Clock != null && root81.Clock.State != null
+                ? root81.Clock.State.TotalMinutes : 0d;
             int n = 0;
             for (int i = 0; i < _dirs.Length; i++)
             {
                 if (!_hidden[i] || !test(_dirs[i])) continue;
+                if (WildNature.Instance != null && WildNature.Instance.ShouldHideGrass81(_dirs[i], nowMin, i)) continue;
                 _hidden[i] = false;
+                if (_clearedByBrush81 != null && _clearedByBrush81[i]) { _clearedByBrush81[i] = false; _clearedCount81 = Mathf.Max(0, _clearedCount81 - 1); }
                 n++;
                 int s = _start[i], e = Mathf.Min(_end[i], Mathf.Min(_verts.Length, _orig.Length));
                 for (int v = s; v < e; v++) _verts[v] = _orig[v];
             }
             if (n > 0) _mesh.vertices = _verts;
             return n;
+        }
+
+        /// <summary>Stage 81: smoothly sprouts grass &amp; flowers from 0% -> 100% height over days 2..10 (O(1) skip when idle, throttled to every 3 in-game hours).</summary>
+        public static void TickGradualRegrow81(double nowMinutes)
+        {
+            if (Mathf.Abs((float)(nowMinutes - _lastRegrowMin81)) < 180f) return;
+            _lastRegrowMin81 = nowMinutes;
+            var wn = WildNature.Instance;
+            if (wn == null) return;
+            for (int gIdx = 0; gIdx < All.Count; gIdx++)
+            {
+                var g = All[gIdx];
+                if (g == null || g._clearedCount81 <= 0 || g._mesh == null || g._dirs == null || g._clearedByBrush81 == null || g._orig == null) continue;
+                bool dirty = false;
+                for (int i = 0; i < g._dirs.Length; i++)
+                {
+                    if (!g._clearedByBrush81[i]) continue;
+                    float grow = wn.GrassGrowth01_81(g._dirs[i], nowMinutes, i);
+                    int s = g._start[i], e = Mathf.Min(g._end[i], Mathf.Min(g._verts.Length, g._orig.Length));
+                    if (s >= e) continue;
+                    if (grow <= 0.01f) continue;
+                    if (grow >= 0.99f)
+                    {
+                        for (int v = s; v < e; v++) g._verts[v] = g._orig[v];
+                        g._hidden[i] = false;
+                        g._clearedByBrush81[i] = false;
+                        g._clearedCount81 = Mathf.Max(0, g._clearedCount81 - 1);
+                        dirty = true;
+                    }
+                    else
+                    {
+                        Vector3 anchor = g._orig[s];
+                        for (int v = s; v < e; v++) g._verts[v] = Vector3.Lerp(anchor, g._orig[v], grow);
+                        g._hidden[i] = false;
+                        dirty = true;
+                    }
+                }
+                if (dirty) g._mesh.vertices = g._verts;
+            }
         }
 
         /// <summary>Hides the tufts of every settlement within radius (world units) of dir.</summary>
@@ -145,7 +212,7 @@ namespace VillageLife.World
             {
                 var g = All[i];
                 if (g == null) { All.RemoveAt(i); continue; }
-                g.Hide(d => Vector3.Dot(d, dir) >= minDot);
+                g.HideCleared81(d => Vector3.Dot(d, dir) >= minDot);
             }
         }
     }

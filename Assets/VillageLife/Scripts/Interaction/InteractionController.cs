@@ -113,6 +113,7 @@ namespace VillageLife.Interaction
             Vector2 pos = InputService.PointerPosition;
             bool overUi = UiBlocker.IsPointerOverUi;
             UpdateHover(pos, overUi);
+            UpdateMovePreview81(pos, overUi);
 
             // Stage 28 + 67: continuous hold-LMB brush painting for Plateau AND all landscape/climate tools!
             if (Mode == InteractionMode.GodPower && ActivePower == GodPower.Plateau && _god != null)
@@ -499,6 +500,32 @@ namespace VillageLife.Interaction
             }
             if (Mode == InteractionMode.GodPower)
             {
+                // Stage 81: MoveBuilding must NEVER use AimUnder30 when placing (AimUnder30 hits the carried building's own collider and snaps dir back to its OLD position!)
+                if (ActivePower == GodPower.MoveBuilding && _god != null)
+                {
+                    if (_god.ActiveMoveTarget81 != null)
+                    {
+                        if (!GroundUnder(screenPos, out var dropGround)) return;
+                        bool moved = _god.Apply(ActivePower, _planet.DirectionOf(dropGround), SelectedSpecies, out string dropMsg);
+                        if (moved) _liftedTr81 = null; // Stage 81: drop succeeded — do NOT snap reused transforms (like TownFountain72) back to old pos!
+                        if (dropMsg != null) Notifications.Post(dropMsg);
+                        return;
+                    }
+                    // Pickup click: prefer direct collider hit on BuildingView / StatueView / CemeteryView, else ground dir
+                    Vector3 pickDir = Vector3.zero;
+                    var bvPick = PickUnder<BuildingView>(screenPos, null);
+                    if (bvPick != null && bvPick.Data != null && !bvPick.Data.Burned) pickDir = bvPick.Data.Position.normalized;
+                    else
+                    {
+                        var svPick = PickUnder<VillageLife.Graphics.StatueView>(screenPos, null);
+                        if (svPick != null && svPick.Record != null) pickDir = svPick.Record.Position.normalized;
+                        else if (GroundUnder(screenPos, out var pickGround)) pickDir = _planet.DirectionOf(pickGround);
+                    }
+                    if (pickDir.sqrMagnitude < 0.5f) return;
+                    _god.Apply(ActivePower, pickDir, SelectedSpecies, out string pickMsg);
+                    if (pickMsg != null) Notifications.Post(pickMsg);
+                    return;
+                }
                 // Stage 30: the power lands exactly on what is under the pointer (see AimUnder30)
                 if (!AimUnder30(screenPos, out var aim)) return;
                 _god.Apply(ActivePower, aim, SelectedSpecies, out string message);
@@ -623,7 +650,11 @@ namespace VillageLife.Interaction
         public void TogglePower(GodPower p)
         {
             if (Mode == InteractionMode.GodPower && ActivePower == p) { CancelMode(); return; }
-            if (_god != null) _god.CancelPending();   // Fix pack 6: a new power forgets the first click of a two-click power
+            if (_god != null)
+            {
+                _god.CancelPending();   // Fix pack 6: a new power forgets the first click of a two-click power
+                if (p != GodPower.MoveBuilding) { _god.CancelMove81(); ClearMovePreview81(); }
+            }
             Select(null);
             HasSite = false;
             Mode = InteractionMode.GodPower;
@@ -645,7 +676,8 @@ namespace VillageLife.Interaction
 
         public void CancelMode()
         {
-            if (_god != null) _god.CancelPending();   // Fix pack 6
+            if (_god != null) { _god.CancelPending(); _god.CancelMove81(); }   // Fix pack 6 + Stage 81
+            ClearMovePreview81();
             RelocateTarget = null;
             Mode = InteractionMode.Normal;
             ActivePower = GodPower.None;
@@ -683,6 +715,255 @@ namespace VillageLife.Interaction
             CancelMode();
             _camera.FocusOn(s.Center, _camera.SettlementAltitude);
             return s;
+        }
+
+        // ---------- Stage 81: Live Carry & Placement Visual Preview for MoveBuilding ----------
+        Transform _liftedTr81;
+        Vector3 _liftedBasePos81;
+        Quaternion _liftedBaseRot81;
+        GameObject _moveSrcRoot81;
+        LineRenderer _moveSrcRing81;
+        GameObject _moveDstRoot81;
+        LineRenderer _moveDstRing81;
+        Material _moveMatValid81;
+        Material _moveMatInvalid81;
+        Material _moveMatGold81;
+        bool _moveDstValid81;
+        string _moveDstReason81;
+        GUIStyle _moveBannerBg81;
+        GUIStyle _moveBannerTitle81;
+        GUIStyle _moveBannerErr81;
+
+        void EnsureMovePreview81()
+        {
+            if (_moveDstRoot81 != null) return;
+            _moveMatValid81 = MaterialFactory.NewGlow(new Color(0.22f, 0.96f, 0.72f, 0.85f), 1.4f);
+            _moveMatInvalid81 = MaterialFactory.NewGlow(new Color(1.00f, 0.25f, 0.22f, 0.88f), 1.4f);
+            _moveMatGold81 = MaterialFactory.NewGlow(new Color(1.00f, 0.84f, 0.32f, 0.75f), 1.3f);
+
+            // Subtle golden ring marking the original spot where the structure was picked up
+            _moveSrcRoot81 = new GameObject("MoveSrcRing81");
+            _moveSrcRing81 = _moveSrcRoot81.AddComponent<LineRenderer>();
+            _moveSrcRing81.useWorldSpace = false;
+            _moveSrcRing81.loop = true;
+            _moveSrcRing81.positionCount = 36;
+            _moveSrcRing81.startWidth = 0.20f;
+            _moveSrcRing81.endWidth = 0.20f;
+            _moveSrcRing81.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _moveSrcRing81.receiveShadows = false;
+            _moveSrcRing81.material = _moveMatGold81;
+            _moveSrcRoot81.SetActive(false);
+
+            // Crisp valid (cyan-green) / invalid (red) footprint ring directly beneath the carried real 3D structure
+            _moveDstRoot81 = new GameObject("MoveDstPreview81");
+            _moveDstRing81 = _moveDstRoot81.AddComponent<LineRenderer>();
+            _moveDstRing81.useWorldSpace = false;
+            _moveDstRing81.loop = true;
+            _moveDstRing81.positionCount = 44;
+            _moveDstRing81.startWidth = 0.26f;
+            _moveDstRing81.endWidth = 0.26f;
+            _moveDstRing81.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _moveDstRing81.receiveShadows = false;
+            _moveDstRing81.material = _moveMatValid81;
+            _moveDstRoot81.SetActive(false);
+        }
+
+        static void SetCirclePoints81(LineRenderer lr, float radius, float yOffset)
+        {
+            int n = lr.positionCount;
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * Mathf.PI * 2f / n;
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, yOffset, Mathf.Sin(a) * radius));
+            }
+        }
+
+        void ClearMovePreview81()
+        {
+            if (_liftedTr81 != null)
+            {
+                _liftedTr81.SetPositionAndRotation(_liftedBasePos81, _liftedBaseRot81);
+                _liftedTr81 = null;
+            }
+            if (_moveSrcRoot81 != null && _moveSrcRoot81.activeSelf) _moveSrcRoot81.SetActive(false);
+            if (_moveDstRoot81 != null && _moveDstRoot81.activeSelf) _moveDstRoot81.SetActive(false);
+            _moveDstReason81 = null;
+        }
+
+        void UpdateMovePreview81(Vector2 pointerPos, bool overUi)
+        {
+            var target = (Mode == InteractionMode.GodPower && ActivePower == GodPower.MoveBuilding && _god != null)
+                ? _god.ActiveMoveTarget81
+                : null;
+            if (target == null || _settlements == null || _planet == null)
+            {
+                ClearMovePreview81();
+                return;
+            }
+
+            // Stage 81: Q (-15°), E (+15°), R (+45°) rotate the structure while carrying!
+            if (!InputService.TypingText)
+            {
+#if ENABLE_INPUT_SYSTEM
+                var kb = UnityEngine.InputSystem.Keyboard.current;
+                if (kb != null)
+                {
+                    if (kb.qKey.wasPressedThisFrame) target.YawOffsetDeg = (target.YawOffsetDeg - 15f + 360f) % 360f;
+                    if (kb.eKey.wasPressedThisFrame) target.YawOffsetDeg = (target.YawOffsetDeg + 15f) % 360f;
+                    if (kb.rKey.wasPressedThisFrame) target.YawOffsetDeg = (target.YawOffsetDeg + 45f) % 360f;
+                }
+#else
+                if (Input.GetKeyDown(KeyCode.Q)) target.YawOffsetDeg = (target.YawOffsetDeg - 15f + 360f) % 360f;
+                if (Input.GetKeyDown(KeyCode.E)) target.YawOffsetDeg = (target.YawOffsetDeg + 15f) % 360f;
+                if (Input.GetKeyDown(KeyCode.R)) target.YawOffsetDeg = (target.YawOffsetDeg + 45f) % 360f;
+#endif
+            }
+
+            EnsureMovePreview81();
+            float t = Time.unscaledTime;
+            float hoverH = 0.42f + 0.08f * Mathf.Sin(t * 4.5f);
+
+            // Capture the real 3D structure's Transform & original pose so we can carry IT directly in hand!
+            Transform tr = _settlements.GetMovableViewTransform81(target);
+            if (tr != _liftedTr81)
+            {
+                if (_liftedTr81 != null) _liftedTr81.SetPositionAndRotation(_liftedBasePos81, _liftedBaseRot81);
+                _liftedTr81 = tr;
+                if (_liftedTr81 != null)
+                {
+                    _liftedBasePos81 = _liftedTr81.position;
+                    _liftedBaseRot81 = _liftedTr81.rotation;
+                }
+            }
+
+            Vector3 srcDir = target.CurrentPos.normalized;
+            if (_planet.TryGetGround(srcDir, out var srcGround, out _))
+            {
+                _moveSrcRoot81.SetActive(true);
+                _moveSrcRoot81.transform.SetPositionAndRotation(srcGround, Quaternion.FromToRotation(Vector3.up, srcDir));
+                float pulseR = target.FootprintRadius * (0.96f + 0.04f * Mathf.Sin(t * 4.0f));
+                SetCirclePoints81(_moveSrcRing81, pulseR, 0.30f);
+            }
+
+            // Carry the ACTUAL 3D building / statue / cemetery / pasture / market right under the mouse cursor!
+            if (!overUi && GroundUnder(pointerPos, out var dstGround))
+            {
+                Vector3 dstDir = _planet.DirectionOf(dstGround);
+                _moveDstValid81 = _settlements.CanPlaceMovable81(target, dstDir, out _moveDstReason81);
+                var mat = _moveDstValid81 ? _moveMatValid81 : _moveMatInvalid81;
+
+                var rt = _settlements.GetRuntime(target.SettlementId);
+                Vector3 baseFwd = rt != null
+                    ? SphericalMath.ProjectTangent(_planet.ApproxSurfacePoint(rt.Camp) - dstGround, dstDir, Vector3.forward)
+                    : Vector3.ProjectOnPlane(Vector3.forward, dstDir);
+                if (baseFwd.sqrMagnitude < 1e-4f) baseFwd = Vector3.Cross(dstDir, Vector3.right).normalized;
+
+                _moveDstRoot81.SetActive(true);
+                _moveDstRoot81.transform.SetPositionAndRotation(dstGround, Quaternion.LookRotation(baseFwd, dstDir));
+                SetCirclePoints81(_moveDstRing81, target.FootprintRadius, 0.34f);
+                _moveDstRing81.material = mat;
+
+                if (_liftedTr81 != null)
+                {
+                    if (target.Kind == SettlementManager.MovableKind81.Market)
+                    {
+                        // Market34 children sit in planet-world space around Market34: rotate the whole stall cluster rigidly over the sphere!
+                        Quaternion sphereRot = Quaternion.AngleAxis(target.YawOffsetDeg, dstDir) * Quaternion.FromToRotation(srcDir, dstDir);
+                        _liftedTr81.rotation = sphereRot * _liftedBaseRot81;
+                        _liftedTr81.position = _planet.Center + sphereRot * (_liftedBasePos81 - _planet.Center) + dstDir * hoverH;
+                    }
+                    else if (target.Kind == SettlementManager.MovableKind81.Statue && target.Statue != null)
+                    {
+                        // Stage 81: match StatueView.Place() EXACTLY (TangentBasis + HeadingDeg) so placed statue faces the exact preview direction!
+                        SphericalMath.TangentBasis(dstDir, out var st1, out var st2);
+                        float ang = (target.Statue.HeadingDeg + target.YawOffsetDeg) * Mathf.Deg2Rad;
+                        Vector3 sfwd = st1 * Mathf.Cos(ang) + st2 * Mathf.Sin(ang);
+                        _liftedTr81.SetPositionAndRotation(dstGround + dstDir * hoverH, Quaternion.LookRotation(sfwd, dstDir));
+                    }
+                    else if (target.Kind == SettlementManager.MovableKind81.Fountain)
+                    {
+                        float fYaw = (rt != null && rt.Data != null ? rt.Data.FountainYaw81 : 0f) + target.YawOffsetDeg;
+                        SphericalMath.TangentBasis(dstDir, out var ft1, out _);
+                        Quaternion fRot = Quaternion.LookRotation(ft1, dstDir) * Quaternion.Euler(0f, fYaw, 0f);
+                        _liftedTr81.SetPositionAndRotation(dstGround + dstDir * hoverH, fRot);
+                    }
+                    else
+                    {
+                        float existingYaw = 0f;
+                        if (target.Kind == SettlementManager.MovableKind81.Building && target.Building != null)
+                            existingYaw = target.Building.CustomYawDeg81;
+                        else if (target.Kind == SettlementManager.MovableKind81.Pasture && rt != null && rt.Data != null)
+                            existingYaw = rt.Data.PastureYaw81;
+
+                        Quaternion targetRot = Quaternion.LookRotation(baseFwd, dstDir) * Quaternion.Euler(0f, existingYaw + target.YawOffsetDeg, 0f);
+                        _liftedTr81.SetPositionAndRotation(dstGround + dstDir * hoverH, targetRot);
+                    }
+                }
+            }
+            else
+            {
+                _moveDstRoot81.SetActive(false);
+                _moveDstReason81 = null;
+                if (_liftedTr81 != null)
+                {
+                    if (target.Kind == SettlementManager.MovableKind81.Market)
+                    {
+                        Quaternion yawRot = Quaternion.AngleAxis(target.YawOffsetDeg, srcDir);
+                        _liftedTr81.rotation = yawRot * _liftedBaseRot81;
+                        _liftedTr81.position = _planet.Center + yawRot * (_liftedBasePos81 - _planet.Center) + srcDir * hoverH;
+                    }
+                    else
+                    {
+                        _liftedTr81.position = _liftedBasePos81 + srcDir * hoverH;
+                        _liftedTr81.rotation = _liftedBaseRot81 * Quaternion.Euler(0f, target.YawOffsetDeg, 0f);
+                    }
+                }
+            }
+        }
+
+        void OnGUI()
+        {
+            if (Mode != InteractionMode.GodPower || ActivePower != GodPower.MoveBuilding || _god == null) return;
+            var target = _god.ActiveMoveTarget81;
+            if (target == null) return;
+
+            UiScale.Apply();
+            if (_moveBannerBg81 == null)
+            {
+                _moveBannerBg81 = new GUIStyle(GUI.skin.box);
+                var tex = new Texture2D(1, 1);
+                tex.SetPixel(0, 0, new Color(0.05f, 0.09f, 0.17f, 0.90f));
+                tex.Apply();
+                _moveBannerBg81.normal.background = tex;
+                _moveBannerTitle81 = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 14,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _moveBannerTitle81.normal.textColor = new Color(1f, 0.88f, 0.45f);
+                _moveBannerErr81 = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 13,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _moveBannerErr81.normal.textColor = new Color(1f, 0.42f, 0.38f);
+            }
+
+            float vw = UiScale.VirtualWidth;
+            bool hasErr = !_moveDstValid81 && !string.IsNullOrEmpty(_moveDstReason81);
+            float w = 680f;
+            float h = hasErr ? 56f : 36f;
+            Rect r = new Rect((vw - w) * 0.5f, 66f, w, h);
+            GUI.Box(r, GUIContent.none, _moveBannerBg81);
+            string yawTxt = Mathf.RoundToInt(target.YawOffsetDeg) + "°";
+            string title = Loc.IsEn
+                ? "Moving: " + Loc.Tr(target.DisplayName) + "  ·  Q/E/R: Rotate (" + yawTxt + ")  ·  LMB: Place (5 faith)  ·  RMB/Esc: Cancel"
+                : "Переміщення: «" + target.DisplayName + "»  ·  Q/E/R: крутити (" + yawTxt + ")  ·  ЛКМ: поставити (5 віри)  ·  ПКМ/Esc: скасувати";
+            GUI.Label(new Rect(r.x + 8f, r.y + 4f, r.width - 16f, 26f), title, _moveBannerTitle81);
+            if (hasErr)
+                GUI.Label(new Rect(r.x + 8f, r.y + 28f, r.width - 16f, 22f), "⚠ " + Loc.Tr(_moveDstReason81), _moveBannerErr81);
         }
     }
 }

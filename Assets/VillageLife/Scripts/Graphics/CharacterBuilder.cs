@@ -1208,16 +1208,24 @@ namespace VillageLife.Graphics
             return _shovel;
         }
 
-        /// <summary>Stage 17: pickaxe along local -Y from the grip, the curved iron head across local Z.</summary>
+        /// <summary>Stage 17 + 81: authentic curved forged iron pickaxe along local -Y from the grip, curved head arcing downward across local Z.</summary>
         public static AssetMesh PickProp()
         {
             if (_pick != null && _pick.Mesh != null) return _pick;
             var b = new MeshBuilder();
-            int wood = b.Col(WoodDark, 0.2f), iron = b.Col(Iron, 0.55f), edge = b.Col(Edge, 0.8f);
-            b.Beam(new Vector3(0f, 0.05f, 0f), new Vector3(0f, -0.5f, 0f), 0.016f, 6, wood);
-            b.Box(new Vector3(0f, -0.5f, 0f), new Vector3(0.03f, 0.04f, 0.2f), iron);
-            b.Box(new Vector3(0f, -0.52f, -0.13f), new Vector3(0.022f, 0.03f, 0.08f), edge);
-            b.Box(new Vector3(0f, -0.52f, 0.13f), new Vector3(0.022f, 0.03f, 0.08f), edge);
+            int wood = b.Col(WoodDark, 0.18f), iron = b.Col(Iron, 0.52f), edge = b.Col(Edge, 0.80f);
+            // Smooth wooden handle with slightly thicker grip near head
+            b.Beam(new Vector3(0f, 0.08f, 0f), new Vector3(0f, -0.52f, 0f), 0.016f, 7, wood);
+            // Forged iron socket collar around the handle top
+            b.Box(new Vector3(0f, -0.49f, 0f), new Vector3(0.044f, 0.068f, 0.056f), iron);
+            // Front curved pointed pick spike (-Z swing side, curving gracefully back toward handle)
+            b.Beam(new Vector3(0f, -0.49f, -0.02f), new Vector3(0f, -0.48f, -0.11f), 0.019f, 6, iron);
+            b.Beam(new Vector3(0f, -0.48f, -0.11f), new Vector3(0f, -0.44f, -0.19f), 0.014f, 6, iron);
+            b.Beam(new Vector3(0f, -0.44f, -0.19f), new Vector3(0f, -0.38f, -0.25f), 0.008f, 5, edge);
+            // Rear curved chisel/adze blade (+Z side, curving gently downward)
+            b.Beam(new Vector3(0f, -0.49f, 0.02f), new Vector3(0f, -0.48f, 0.10f), 0.019f, 6, iron);
+            b.Beam(new Vector3(0f, -0.48f, 0.10f), new Vector3(0f, -0.44f, 0.17f), 0.016f, 6, iron);
+            b.Box(new Vector3(0f, -0.42f, 0.19f), new Vector3(0.036f, 0.016f, 0.045f), edge);
             _pick = b.Build("Pickaxe");
             return _pick;
         }

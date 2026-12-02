@@ -126,6 +126,8 @@ namespace VillageLife.Graphics
         {
             _starMat = MaterialFactory.NewGlow(Color.white, 1.35f, false, true, 1);
             if (_starMat == null) return;
+            // Stage 81: render starfield in Background queue so stars NEVER bleed or overlap on top of the planet in the Main Menu!
+            _starMat.renderQueue = 1000;
             var rng = new System.Random(77);
             var verts = new List<Vector3>();
             var cols = new List<Color>();
@@ -312,6 +314,7 @@ namespace VillageLife.Graphics
 
         Texture2D BuildSnowflakeTex73()
         {
+            // Stage 81: Crisp 6-pointed crystalline snowflake with soft fluffy halo (no plain dots!)
             const int S = 64;
             var tex = new Texture2D(S, S, TextureFormat.RGBA32, false);
             tex.wrapMode = TextureWrapMode.Clamp;
@@ -322,9 +325,17 @@ namespace VillageLife.Graphics
                 for (int x = 0; x < S; x++)
                 {
                     float dx = (x - c) / c, dy = (y - c) / c;
-                    float r2 = dx * dx + dy * dy;
-                    float a = r2 >= 1f ? 0f : Mathf.Pow(1f - r2, 1.85f);
-                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (r >= 1f) { tex.SetPixel(x, y, Color.clear); continue; }
+                    float ang = Mathf.Atan2(dy, dx);
+                    // 6-fold crystal symmetry + subtle feathery side-branches
+                    float spokes = Mathf.Pow(Mathf.Abs(Mathf.Cos(ang * 3f)), 10f);
+                    float branches = Mathf.Pow(Mathf.Abs(Mathf.Cos((ang + r * 2.2f) * 3f)), 8f) * Mathf.SmoothStep(0.25f, 0.7f, r);
+                    float core = Mathf.Pow(Mathf.Clamp01(1f - r * 1.15f), 2.0f);
+                    float crystal = Mathf.Clamp01((spokes * 0.85f + branches * 0.45f) * (1f - r) * 1.65f);
+                    float softHalo = Mathf.Pow(1f - r, 2.6f) * 0.35f;
+                    float a = Mathf.Clamp01(Mathf.Max(core, crystal) + softHalo);
+                    tex.SetPixel(x, y, new Color(0.97f, 0.99f, 1f, a));
                 }
             }
             tex.Apply();
@@ -472,10 +483,19 @@ namespace VillageLife.Graphics
                     var pr = _rain.GetComponent<ParticleSystemRenderer>();
                     if (winter)
                     {
-                        rm.startLifetime = 6.0f;
-                        rm.startSpeed = acid ? 5.2f : 4.6f;
-                        rm.startSize = acid ? 0.36f : 0.28f;
-                        rm.startColor = acid ? new Color(0.24f, 1.0f, 0.16f, 0.94f) : new Color(0.97f, 0.99f, 1f, 0.92f);
+                        rm.startLifetime = 6.5f;
+                        rm.startSpeed = acid ? 5.0f : new ParticleSystem.MinMaxCurve(2.6f, 4.4f);
+                        rm.startSize = acid ? new ParticleSystem.MinMaxCurve(0.28f, 0.46f) : new ParticleSystem.MinMaxCurve(0.20f, 0.44f);
+                        rm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                        rm.startColor = acid ? new Color(0.24f, 1.0f, 0.16f, 0.94f) : new Color(0.97f, 0.99f, 1f, 0.90f);
+                        var rotLife = _rain.rotationOverLifetime;
+                        rotLife.enabled = true;
+                        rotLife.z = new ParticleSystem.MinMaxCurve(-1.4f, 1.4f);
+                        var noise = _rain.noise;
+                        noise.enabled = true;
+                        noise.strength = 1.6f;
+                        noise.frequency = 0.35f;
+                        noise.scrollSpeed = 0.45f;
                         if (_snowMat != null)
                         {
                             Color sc = acid ? new Color(0.24f, 1.0f, 0.16f, 0.95f) : new Color(0.98f, 0.99f, 1f, 0.95f);
@@ -487,6 +507,8 @@ namespace VillageLife.Graphics
                     }
                     else
                     {
+                        var rotLife = _rain.rotationOverLifetime; rotLife.enabled = false;
+                        var noise = _rain.noise; noise.enabled = false;
                         rm.startLifetime = 1.15f;
                         rm.startSpeed = 32f;
                         rm.startSize = acid ? 0.13f : 0.06f;

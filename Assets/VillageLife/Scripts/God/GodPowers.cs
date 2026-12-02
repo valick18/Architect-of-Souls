@@ -53,7 +53,13 @@ namespace VillageLife.God
         // Stage 70 (appended): Hospital (4 tiers + Doctor) & Library (2 tiers)
         BuildHospital, BuildLibrary,
         // Stage 71 (appended): Shrink Land (cut islands), Toxic Atmosphere, Acid Rain & Melt Planet
-        ShrinkLand, ToxicAtmosphere, AcidRain, MeltPlanet
+        ShrinkLand, ToxicAtmosphere, AcidRain, MeltPlanet,
+        // Stage 79 (report 225729): God Nuclear Strike power (unlocked when any settlement researches NuclearWeapons)
+        NuclearStrike,
+        // Stage 80: Build Bridge over water, Guardian Angel (Aid), Tempter Demon (Wrath)
+        BuildBridge, GuardianAngel, TempterDemon,
+        // Stage 81: Sea Monster (Kraken / Leviathan) + Move Building + Clear Nature Brush
+        SeaMonster, MoveBuilding, ClearNature
     }
 
     /// <summary>Powers aimed at one selected villager (villager panel).</summary>
@@ -85,7 +91,8 @@ namespace VillageLife.God
             GodPower.BuildGreenhouse, GodPower.Hurricane,   // Stage 68
             GodPower.BuildCopperMine, GodPower.BuildIronMine, GodPower.BuildGoldSilverMine,   // Stage 69
             GodPower.BuildHospital, GodPower.BuildLibrary,   // Stage 70
-            GodPower.ShrinkLand, GodPower.ToxicAtmosphere, GodPower.AcidRain   // Stage 71 (MeltPlanet hidden for now)
+            GodPower.ShrinkLand, GodPower.ToxicAtmosphere, GodPower.AcidRain, GodPower.NuclearStrike,   // Stage 71 + 79
+            GodPower.BuildBridge, GodPower.GuardianAngel, GodPower.TempterDemon, GodPower.MoveBuilding, GodPower.ClearNature   // Stage 80 + 81
         };
 
         /// <summary>Stage 67: 6 clean tabs («Будівництво» + «Господарство» merged into one tab; «Чоловік» + «Жінка» merged into one button with gender picker).</summary>
@@ -95,25 +102,25 @@ namespace VillageLife.God
         {
             // Stage 67: unified CreateMan button opens gender sub-bar (Чоловік / Жінка)
             new[] { GodPower.CreateMan, GodPower.Fertility, GodPower.Matchmaker, GodPower.BlessMarriage, GodPower.Divorce, GodPower.Grow, GodPower.Heal, GodPower.Festival, GodPower.Resurrect },
-            new[] { GodPower.Gift30, GodPower.Harvest, GodPower.Rain, GodPower.Forest, GodPower.Inspire, GodPower.Enlighten },   // Stage 30 + 70: Plant Grove moved to Aid tab
+            new[] { GodPower.Gift30, GodPower.Harvest, GodPower.Rain, GodPower.Forest, GodPower.Inspire, GodPower.Enlighten, GodPower.GuardianAngel },   // Stage 30 + 70 + 80
             // Stage 67: merged «Будівництво» + «Господарство» in one clean tab
             new[]
             {
                 GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildWoodYard, GodPower.BuildMaterialYard, GodPower.BuildFarm, GodPower.BuildWell,
-                GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.Demolish,
+                GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.BuildBridge, GodPower.MoveBuilding, GodPower.Demolish,
                 GodPower.BuildMill, GodPower.BuildWatermill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildPantry,
                 GodPower.BuildApiary, GodPower.BuildWinery, GodPower.BuildGarden, GodPower.BuildGreenhouse
             },
             new[]
             {
-                GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.Plateau, GodPower.ShrinkLand, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor,
+                GodPower.RaiseLand, GodPower.LowerLand, GodPower.Flatten, GodPower.Plateau, GodPower.ClearNature, GodPower.ShrinkLand, GodPower.CreateLake, GodPower.River, GodPower.Mountain, GodPower.Meteor,
                 GodPower.Warm, GodPower.Cool, GodPower.Fertile
             },
             new[]
             {
-                // Stage 48 + 68 + 71: Lightning, Meteor, Hurricane, Fire, Acid Rain, Toxic Atmosphere, Plague...
-                GodPower.Lightning, GodPower.MeteorStrike, GodPower.Hurricane, GodPower.Fire, GodPower.AcidRain, GodPower.ToxicAtmosphere, GodPower.Plague, GodPower.Drought,
-                GodPower.Earthquake, GodPower.SendWolves, GodPower.SendBear, GodPower.Cull34, GodPower.Curse, GodPower.Trial
+                // Stage 48 + 68 + 71 + 79: Lightning, Meteor, Hurricane, Fire, Acid Rain, Toxic Atmosphere, Nuclear Strike, Plague...
+                GodPower.Lightning, GodPower.MeteorStrike, GodPower.Hurricane, GodPower.Fire, GodPower.AcidRain, GodPower.ToxicAtmosphere, GodPower.NuclearStrike, GodPower.Plague, GodPower.Drought,
+                GodPower.Earthquake, GodPower.SendWolves, GodPower.Cull34, GodPower.Curse, GodPower.TempterDemon, GodPower.Trial
             },
             // Stage 13 + 41 + 46 + 48 + 69 + 70: village buildings, civic buildings, metal mines, industrial plants & shipyard
             new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.BuildCoop, GodPower.BuildSchool, GodPower.BuildHospital, GodPower.BuildLibrary, GodPower.BuildCastle, GodPower.BuildShipyard,
@@ -122,7 +129,7 @@ namespace VillageLife.God
         };
 
         /// <summary>Powers of the "Гнів" tab: they harm people and give fear faith (harm x 0.5).</summary>
-        public static bool IsWrath(GodPower p) => (p >= GodPower.StrikePerson && p <= GodPower.Curse) || p == GodPower.Hurricane || p == GodPower.ToxicAtmosphere || p == GodPower.AcidRain || p == GodPower.MeltPlanet;
+        public static bool IsWrath(GodPower p) => (p >= GodPower.StrikePerson && p <= GodPower.Curse) || p == GodPower.Hurricane || p == GodPower.ToxicAtmosphere || p == GodPower.AcidRain || p == GodPower.MeltPlanet || p == GodPower.NuclearStrike || p == GodPower.TempterDemon;
 
         /// <summary>Index into Tabs of the tab holding the power, or -1.</summary>
         public static int TabOf(GodPower p)
@@ -226,7 +233,7 @@ namespace VillageLife.God
                 case GodPower.Plague: return "Мор";
                 case GodPower.Drought: return "Посуха";
                 case GodPower.Earthquake: return "Землетрус";
-                case GodPower.SendWolves: return "Наслати вовків";
+                case GodPower.SendWolves: return "Хижаки";
                 case GodPower.SendBear: return "Наслати ведмедя";
                 case GodPower.Cull34: return "Знищити диких звірів";
                 case GodPower.Curse: return "Прокляття";
@@ -266,6 +273,13 @@ namespace VillageLife.God
                     return GameRoot.Instance != null && GameRoot.Instance.SettlementSystem != null && GameRoot.Instance.SettlementSystem.IsToxicAtmosphereActive71
                         ? "Очистити атмосферу" : "Отруйна атмосфера";
                 case GodPower.AcidRain: return "Кислотний дощ";
+                case GodPower.NuclearStrike: return "Ядерний удар";
+                case GodPower.BuildBridge: return "Міст";
+                case GodPower.GuardianAngel: return "Ангел-охоронець";
+                case GodPower.TempterDemon: return "Демон-спокусник";
+                case GodPower.SeaMonster: return "Кракен";
+                case GodPower.MoveBuilding: return "Перемістити";
+                case GodPower.ClearNature: return "Очистити землю";
                 case GodPower.MeltPlanet:
                     return GameRoot.Instance != null && GameRoot.Instance.SettlementSystem != null && GameRoot.Instance.SettlementSystem.IsPlanetMelted71
                         ? "Відновити планету" : "Розплавити планету";
@@ -346,6 +360,13 @@ namespace VillageLife.God
                 case GodPower.ShrinkLand: return "Опускає обрану ділянку суші під воду, дозволяючи відрізати частину землі або поселення від сусідів.";
                 case GodPower.ToxicAtmosphere: return "Робить атмосферу планети зеленою та непридатною для дихання — люди задихаються (повторне натискання очищує повітря).";
                 case GodPower.AcidRain: return "Зелена токсична злива над поселенням — ті, хто встигне сховатися в будинках, виживуть, а хто лишиться надворі — захворіють і загинуть.";
+                case GodPower.NuclearStrike: return "Запустити ядерну ракету по будь-якій точці планети (відкривається, щойно хоча б одне поселення дослідить «Ядерну зброю»).";
+                case GodPower.BuildBridge: return "Збудувати міст через річку або вузьку протоку (клацніть по воді між двома берегами).";
+                case GodPower.GuardianAngel: return "Відправити Ангела-охоронця до людини: літає поруч, зцілює, захищає від біди та вберігає від злих вчинків.";
+                case GodPower.TempterDemon: return "Відправити Демона-спокусника до людини: нашіптує спокуси, підбурює до злочинів, поганих звичок і бунтів.";
+                case GodPower.SeaMonster: return "Викликати в океані гігантського Кракена (Левіафана): полює на торгові та бойові кораблі й топить їх щупальцями.";
+                case GodPower.MoveBuilding: return "Перенести будь-яку будівлю, кладовище, пасовище, статую чи ринок (5 віри): 1-й клік обирає об'єкт, 2-й ставить на нове місце.";
+                case GodPower.ClearNature: return "Пензель очищення: прибирає дерева, кущі, камені, квіти й траву, залишаючи чисту рівну поверхню. Будівлі та людей не чіпає.";
                 case GodPower.MeltPlanet: return "Розплавити планету (тільки для бога): перетворює океани на розплавлену лаву, а всю планету — на вулканічний попіл (повторне натискання охолоджує й відновлює планету).";
                 case GodPower.Plateau: return "Розширити плато: натисніть на рівну землю (площу села, верхівку пагорба) і ведіть затиснутою ЛКМ — земля під пензлем стає рівною на тій самій висоті з пологим схилом по краях. Так верхівка пагорба перетворюється на велике плато. Радіус, ширину схилу й висоту задає віконце інструмента. Під будинками земля не зрушить. ≈1–4 віри за мазок.";   // Stage 28
                 case GodPower.Flatten: return "Вирівняти землю в колі до середньої висоти: рівне місце для будинків і полів. На мілині виросте рівний суходіл.";
@@ -359,7 +380,7 @@ namespace VillageLife.God
                 case GodPower.Plague: return "Наслати мор: більшість мешканців поселення захворіє.";
                 case GodPower.Drought: return "Посуха на 3 дні: ні краплі дощу, джерела й риба міліють, людей мучить спрага.";
                 case GodPower.Earthquake: return "Струсонути землю: кілька будівель пошкоджено, дехто поранений, усі налякані.";
-                case GodPower.SendWolves: return "Наслати на поселення зграю диких вовків.";
+                case GodPower.SendWolves: return "Наслати хижаків на поселення: оберіть зграю вовків (25 віри) або ведмедів (30 віри).";
                 case GodPower.SendBear: return "Наслати на поселення лютого ведмедя.";
                 case GodPower.Cull34: return "Знищити всіх диких звірів у колі: вовків, ведмедів, кабанів, лисиць, оленів, зайців. Свійська худоба не постраждає.";
                 case GodPower.Curse: return "Прокляти поселення на добу: люди сумні й працюють повільніше.";
@@ -459,6 +480,13 @@ namespace VillageLife.God
                 case GodPower.ShrinkLand: return 10f;
                 case GodPower.ToxicAtmosphere: return 45f;
                 case GodPower.AcidRain: return 28f;
+                case GodPower.NuclearStrike: return 55f;
+                case GodPower.BuildBridge: return 15f;
+                case GodPower.GuardianAngel: return 25f;
+                case GodPower.TempterDemon: return 22f;
+                case GodPower.SeaMonster: return 32f;
+                case GodPower.MoveBuilding: return 5f;
+                case GodPower.ClearNature: return 3f;
                 case GodPower.MeltPlanet: return 60f;
                 case GodPower.SendWolves: return 25f;
                 case GodPower.SendBear: return 20f;
@@ -493,6 +521,7 @@ namespace VillageLife.God
                 case GodPower.River: return 4f;
                 case GodPower.Mountain: return 20f;
                 case GodPower.Flatten: return 15f;
+                case GodPower.ClearNature: return 10f;
                 case GodPower.Plateau: return PlateauTool.Radius + PlateauTool.Slope;   // Stage 28
                 case GodPower.Meteor: return 9f;
                 case GodPower.Warm:
@@ -505,6 +534,7 @@ namespace VillageLife.God
                 case GodPower.ShrinkLand: return 11f;
                 case GodPower.AcidRain: return 24f;
                 case GodPower.ToxicAtmosphere: return 36f;
+                case GodPower.NuclearStrike: return 16f;
                 default: return 0f;
             }
         }
@@ -866,7 +896,11 @@ namespace VillageLife.God
                     ok = p == GodPower.Divorce ? _settlements.GodDivorce(wedded, out message) : _settlements.GodBlessMarriage(wedded, out message);
                     break;
                 }
+                case GodPower.BuildBridge: ok = VillageLife.World.Bridges80.Instance != null && VillageLife.World.Bridges80.Instance.GodBuildBridge80(dir, out message); break;
+                case GodPower.GuardianAngel: ok = GuardianAndDemon80.Instance != null && GuardianAndDemon80.Instance.AssignSpirit(dir, true, out message, out _); break;
                 case GodPower.Demolish: ok = DemolishAt(dir, out message); break;   // Fix pack 6: click, then click again
+                case GodPower.MoveBuilding: ok = MoveAt81(dir, out message); break;  // Stage 81: click building, then click destination
+                case GodPower.ClearNature: ok = _settlements.ClearNatureArea81(dir, r, out message); break; // Stage 81: clear trees/bushes/rocks/flowers brush
                 case GodPower.Trial:
                     ok = Trials.Instance != null && Trials.Instance.StartAt(dir, out message);
                     if (Trials.Instance == null) message = "Випробування недоступні";
@@ -899,11 +933,15 @@ namespace VillageLife.God
             return true;
         }
 
-        /// <summary>Stage 67 + 68: true for landscape powers (including River!) that paint continuously while holding LMB.</summary>
+        /// <summary>Stage 81: selected FloraKind tree type for GodPower.Forest brush (-1 = Auto by biome).</summary>
+        public static int ForestTreeKind81 = -1;
+
+        /// <summary>Stage 67 + 68 + 81: true for landscape &amp; nature brushes that paint continuously while holding LMB.</summary>
         public static bool IsLandscapeBrush67(GodPower p) =>
             p == GodPower.RaiseLand || p == GodPower.LowerLand || p == GodPower.Flatten ||
             p == GodPower.CreateLake || p == GodPower.River || p == GodPower.Mountain ||
-            p == GodPower.Warm || p == GodPower.Cool || p == GodPower.Fertile || p == GodPower.Forest;
+            p == GodPower.Warm || p == GodPower.Cool || p == GodPower.Fertile || p == GodPower.Forest ||
+            p == GodPower.ClearNature;
 
         bool _brushActive67;
         Vector3 _brushLast67;
@@ -981,6 +1019,18 @@ namespace VillageLife.God
                 Faith = Mathf.Max(0f, Faith - cost);
                 _brushStrokes67++;
                 _brushLastMsg67 = m;
+                PowerApplied?.Invoke(p, dir, true);
+                return true;
+            }
+            if (p == GodPower.ClearNature)
+            {
+                float cost = firstStroke ? GodPowerInfo.Cost(p) : Mathf.Max(0.8f, GodPowerInfo.Cost(p) * 0.35f);
+                if (Faith < cost) { _brushLastMsg67 = "Недостатньо віри"; return false; }
+                float cr = GodPowerInfo.Radius(p);
+                if (!_settlements.ClearNatureArea81(dir, cr, out string cm)) { _brushLastMsg67 = cm; return false; }
+                Faith = Mathf.Max(0f, Faith - cost);
+                _brushStrokes67++;
+                _brushLastMsg67 = cm;
                 PowerApplied?.Invoke(p, dir, true);
                 return true;
             }
@@ -1120,8 +1170,9 @@ namespace VillageLife.God
             if (b == null)
             {
                 _demolishArmedId = -1;
+                if (Bridges80.Instance != null && Bridges80.Instance.RemoveBridgeNear81(dir, out message)) return true;
                 if (_settlements.GodRemoveTreeNear70(dir, out message)) return true;
-                message = "Клацніть по будівлі, будові або дереву, яке треба прибрати";
+                message = "Клацніть по будівлі, мосту, будові або дереву, яке треба прибрати";
                 return false;
             }
             if (_demolishArmedId != b.Id || Time.unscaledTime - _demolishArmedAt > DemolishConfirmSeconds)
@@ -1169,6 +1220,44 @@ namespace VillageLife.God
             return true;
         }
 
+        // ---------- Stage 81: Move Structure (Buildings, Cemeteries, Pastures, Statues, Markets — 5 faith) ----------
+        SettlementManager.MovableTarget81 _moveTarget81;
+        public SettlementManager.MovableTarget81 ActiveMoveTarget81 => _moveTarget81 != null && _moveTarget81.IsValid(_settlements) ? _moveTarget81 : null;
+
+        public void BeginMoveBuilding81(BuildingData b)
+        {
+            _moveTarget81 = _settlements != null ? _settlements.WrapBuildingMovable81(b) : null;
+        }
+
+        public void CancelMove81()
+        {
+            _moveTarget81 = null;
+        }
+
+        bool MoveAt81(Vector3 dir, out string message)
+        {
+            message = null;
+            if (_moveTarget81 == null || !_moveTarget81.IsValid(_settlements))
+            {
+                var found = _settlements.FindMovableNear81(dir);
+                if (found == null)
+                {
+                    message = "Клацніть по будівлі, кладовищу, загону, статуї чи ринку, щоб взяти для перенесення.";
+                    return false;
+                }
+                _moveTarget81 = found;
+                message = "Взято «" + found.DisplayName + "» — оберіть нове місце (5 віри, ПКМ/Esc — скасувати).";
+                return false; // Don't spend faith on pickup click!
+            }
+
+            if (_settlements.GodMoveTarget81(_moveTarget81, dir, out message))
+            {
+                _moveTarget81 = null;
+                return true;
+            }
+            return false;
+        }
+
         // ---------------------------------------------------------------- the god's wrath (stage 7)
 
         /// <summary>Wrath powers: the effect, its visuals (done by SettlementManager.Wrath) and fear faith = harm x 0.5.</summary>
@@ -1208,6 +1297,10 @@ namespace VillageLife.God
                     break;
                 case GodPower.ToxicAtmosphere: ok = _settlements.WrathToxicAtmosphere71(out message, out harm); break;
                 case GodPower.AcidRain: ok = _settlements.WrathAcidRain71(dir, out message, out harm); break;
+                case GodPower.NuclearStrike: ok = VillageLife.Combat.ModernWeapons76.Instance != null && VillageLife.Combat.ModernWeapons76.Instance.GodNuclearStrike79(dir, out message, out harm); break;
+                case GodPower.BuildBridge: ok = VillageLife.World.Bridges80.Instance != null && VillageLife.World.Bridges80.Instance.GodBuildBridge80(dir, out message); break;
+                case GodPower.GuardianAngel: ok = GuardianAndDemon80.Instance != null && GuardianAndDemon80.Instance.AssignSpirit(dir, true, out message, out harm); break;
+                case GodPower.TempterDemon: ok = GuardianAndDemon80.Instance != null && GuardianAndDemon80.Instance.AssignSpirit(dir, false, out message, out harm); break;
                 case GodPower.MeltPlanet: ok = _settlements.WrathMeltPlanet71(out message, out harm); break;
                 case GodPower.Plague: ok = _settlements.WrathPlague(dir, out message, out harm); break;
                 case GodPower.Drought: ok = _settlements.WrathDrought(dir, out message, out harm); break;
@@ -1400,7 +1493,15 @@ namespace VillageLife.God
             TerrainFollower.Capture(_planet, center, reach);
             PlanetBuilder.RebuildRegions(_planet, center, reach);
             TerrainFollower.Apply(_planet);
-            _settlements.OnLakeCreated(pts[pts.Count / 2], 5f);
+            // Stage 82 (report 124556): clear wild trees/bushes/rocks along the entire carved river channel & re-snap nearby flora so nothing floats in mid-air!
+            for (int pi = 0; pi < pts.Count; pi++)
+            {
+                Vector3 q = pts[pi];
+                WildNature.Instance?.AddClearing(q, 5.2f);
+                GroundDetails.HideAround(q, 5.5f, R);
+                if (pi % 2 == 0 || pi == pts.Count - 1) _settlements.OnLakeCreated(q, 5.2f);
+            }
+            WildNature.Instance?.InvalidateAround(center, reach + 4f);
             message = "Потекла нова річка завдовжки ≈" + (pts.Count * 3) + " кроків" + (reached ? ", до моря чи озера" : " — внизу вона розлилася ставком") +
                       ". Поля біля води родять більше.";
             return true;

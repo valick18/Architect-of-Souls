@@ -154,6 +154,8 @@ namespace VillageLife.Settlements
             {
                 Vector3 d = SphericalMath.RandomNearby(around, 9f / _planet.Data.Radius, rng);
                 if (_planet.Data.IsWater(d) || rt.NearestNode(d, 2.5f) != null) continue;
+                if (WildNature.Instance != null && WildNature.Instance.IsCleared81(d)) continue;
+                if (rt.Population > 0 && SphericalMath.ArcDistance(d, rt.Camp, _planet.Data.Radius) < Mathf.Max(rt.Radius * 1.15f, 16f)) continue;
                 WorldDecorator.SpawnBerryBush(NatureOf30(rt), _planet, d, rng, CreateNode(rt, ResourceType.Berries, d, 8f, 5f));
                 planted++;
             }
@@ -219,12 +221,13 @@ namespace VillageLife.Settlements
         public void LaunchFestivalFireworks74(SettlementRuntime rt, bool godOrdered = true)
         {
             if (rt == null || _planet == null) return;
-            if (!godOrdered && !Technologies.TechTree.Has(rt.Data, Technologies.TechId.Fireworks) && !Technologies.TechTree.Has(rt.Data, Technologies.TechId.Gunpowder)) return;
+            // Stage 81: Fireworks strictly require TechId.Fireworks to be unlocked!
+            if (!Technologies.TechTree.Has(rt.Data, Technologies.TechId.Fireworks)) return;
             Vector3 up = rt.Camp.normalized;
             Vector3 center = _planet.ApproxSurfacePoint(rt.Camp);
             if (_planet.TryGetGround(rt.Camp, out var gp, out _)) center = gp;
             var go = new GameObject("FireworkShow74_" + rt.Data.Id);
-            go.AddComponent<FireworkShow74>().StartShow(center, up, godOrdered ? 12 : 7);
+            go.AddComponent<FireworkShow74>().StartShow(center, up, godOrdered ? 10 : 6);
         }
 
         sealed class FireworkShow74 : MonoBehaviour
@@ -302,29 +305,33 @@ namespace VillageLife.Settlements
             void SpawnRocket()
             {
                 float ang = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
-                float rad = UnityEngine.Random.Range(1.5f, 7.5f);
+                float rad = UnityEngine.Random.Range(1.5f, 6.5f);
                 Vector3 off = (_t1 * Mathf.Cos(ang) + _t2 * Mathf.Sin(ang)) * rad;
-                Vector3 start = _origin + off + _up * 1.2f;
-                Vector3 peak = start + _up * UnityEngine.Random.Range(11f, 19f) + (_t1 * UnityEngine.Random.Range(-2f, 2f) + _t2 * UnityEngine.Random.Range(-2f, 2f));
+                Vector3 start = _origin + off + _up * 1.4f;
+                Vector3 peak = start + _up * UnityEngine.Random.Range(14f, 22f) + (_t1 * UnityEngine.Random.Range(-1.8f, 1.8f) + _t2 * UnityEngine.Random.Range(-1.8f, 1.8f));
                 Color col = Palette[UnityEngine.Random.Range(0, Palette.Length)];
-                var mat = MaterialFactory.NewGlow(col, 3.5f, false, false, 0) ?? MaterialFactory.Get(col);
-                var go = PrimitiveFactory.Create("FwRocket", PrimitiveType.Sphere, transform, start, Vector3.one * 0.36f, mat);
-                _rockets.Add(new Rocket { Go = go, Start = start, Peak = peak, T = 0f, Dur = UnityEngine.Random.Range(0.75f, 1.15f), Col = col });
+                var mat = MaterialFactory.NewGlow(new Color(1f, 0.92f, 0.55f), 4.0f, true, false, 0) ?? MaterialFactory.Get(col);
+                var go = PrimitiveFactory.Create("FwRocket", PrimitiveType.Sphere, transform, start, new Vector3(0.14f, 0.34f, 0.14f), mat);
+                _rockets.Add(new Rocket { Go = go, Start = start, Peak = peak, T = 0f, Dur = UnityEngine.Random.Range(0.65f, 0.95f), Col = col });
             }
 
             void Explode(Vector3 pos, Color col)
             {
-                var mat = MaterialFactory.NewGlow(col, 4.2f, false, false, 0) ?? MaterialFactory.Get(col);
+                var mat = MaterialFactory.NewGlow(col, 4.5f, true, false, 0) ?? MaterialFactory.Get(col);
                 Color col2 = Palette[UnityEngine.Random.Range(0, Palette.Length)];
-                var mat2 = MaterialFactory.NewGlow(col2, 3.8f, false, false, 0) ?? MaterialFactory.Get(col2);
-                int count = 26;
+                var mat2 = MaterialFactory.NewGlow(col2, 4.0f, true, false, 0) ?? MaterialFactory.Get(col2);
+                var gold = MaterialFactory.NewGlow(new Color(1f, 0.92f, 0.45f), 4.8f, true, false, 0) ?? MaterialFactory.Get(Color.yellow);
+                // Crisp spherical chrysanthemum burst (outer ring + golden inner core)
+                int count = 34;
                 for (int i = 0; i < count; i++)
                 {
+                    bool core = i < 10;
                     Vector3 dir = UnityEngine.Random.onUnitSphere;
-                    float spd = UnityEngine.Random.Range(4.8f, 9.8f);
-                    float sz = UnityEngine.Random.Range(0.24f, 0.44f);
-                    var go = PrimitiveFactory.Create("FwSpark", PrimitiveType.Sphere, transform, pos, Vector3.one * sz, (i % 3 == 0) ? mat2 : mat);
-                    _sparks.Add(new Spark { Go = go, Vel = dir * spd, Age = 0f, Life = UnityEngine.Random.Range(1.2f, 2.1f), BaseScale = sz });
+                    float spd = core ? UnityEngine.Random.Range(2.4f, 4.2f) : UnityEngine.Random.Range(6.2f, 8.6f);
+                    float sz = core ? UnityEngine.Random.Range(0.11f, 0.16f) : UnityEngine.Random.Range(0.13f, 0.21f);
+                    var mUse = core ? gold : ((i % 3 == 0) ? mat2 : mat);
+                    var go = PrimitiveFactory.Create("FwSpark", PrimitiveType.Sphere, transform, pos, Vector3.one * sz, mUse);
+                    _sparks.Add(new Spark { Go = go, Vel = dir * spd, Age = 0f, Life = core ? UnityEngine.Random.Range(0.8f, 1.2f) : UnityEngine.Random.Range(1.3f, 2.0f), BaseScale = sz });
                 }
                 VillageLife.Audio.AudioManager.PlayAt(VillageLife.Audio.AudioManager.Sfx.Firework, pos, 0.85f);
             }

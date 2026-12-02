@@ -493,6 +493,7 @@ namespace VillageLife.Buildings
         public int TargetLevel = 1;     // level being built
         public Vector3 Position;        // unit direction on the planet
         public float HeadingDeg;        // door faces the campfire
+        public float CustomYawDeg81;    // Stage 81: player-rotated yaw offset when moved by GodPower.MoveBuilding
         public Vector3 DoorPosition;    // unit direction in front of the door
         public float WoodDelivered;
         public float WorkDone;

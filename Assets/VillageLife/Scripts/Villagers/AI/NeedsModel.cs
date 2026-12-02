@@ -11,6 +11,18 @@ namespace VillageLife.Villagers.AI
 
         public static void Update(VillagerData v, IVillageContext c, SpeciesDefinition sp, float minutes, float planetRadius)
         {
+            // Stage 81: Possessed villager's needs never drain (prevents dying during fast-forward!)
+            if (v.Possessed)
+            {
+                if (v.Needs != null)
+                {
+                    for (int i = 0; i < v.Needs.Length; i++)
+                        if (v.Needs[i] < 85f) v.Needs[i] = 100f;
+                }
+                v.Mood = Mathf.Max(v.Mood, 80f);
+                return;
+            }
+
             float h = minutes / 60f;
             float[] n = v.Needs;
             var stage = sp.StageOf(v.AgeYears);

@@ -209,7 +209,9 @@ namespace VillageLife.Settlements
             _planet.TryGetGround(up, out var g, out _);
             SphericalMath.TangentBasis(up, out var t1, out _);
             Vector3 toCamp = SphericalMath.ProjectTangent(s.Center - up, up, t1);
-            go.transform.SetPositionAndRotation(g, Quaternion.LookRotation(toCamp, up));
+            Quaternion pRot = Quaternion.LookRotation(toCamp, up);
+            if (Mathf.Abs(s.PastureYaw81) > 0.01f) pRot = pRot * Quaternion.Euler(0f, s.PastureYaw81, 0f);
+            go.transform.SetPositionAndRotation(g, pRot);
             var post = MaterialFactory.Get(new Color(0.42f, 0.29f, 0.18f));
             var rail = MaterialFactory.Get(new Color(0.55f, 0.41f, 0.26f));
             var hay = MaterialFactory.Get(new Color(0.86f, 0.74f, 0.38f));

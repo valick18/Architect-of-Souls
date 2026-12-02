@@ -18,13 +18,18 @@ namespace VillageLife.Villagers
     {
         static AssetMesh _sheafMesh76, _sackMesh76, _cabbageMesh76, _grapeCrateMesh76;
         static AssetMesh _cigaretteMesh76, _mugMesh76, _smokePuffMesh76;
-        static AssetMesh _revolverMesh76, _pistolMesh76, _rifleMesh76;
+        static AssetMesh _revolverMesh76, _pistolMesh76, _rifleMesh76, _riotBannerMesh79;
+        static AssetMesh _tacticalHelmetMesh79, _tacticalVestMesh79, _tacticalSleeveMesh81, _tacticalLegMesh81, _tacticalBootMesh81;
 
         GameObject _carrySheaf76, _carrySack76, _carryCabbage76, _carryGrapes76;
         GameObject _cigarette76, _mug76;
-        GameObject _revolver76, _pistol76, _rifle76;
+        GameObject _revolver76, _pistol76, _rifle76, _riotBanner79;
+        GameObject _tacticalHelmet79, _tacticalVest79;
+        GameObject _tacticalSleeveL81, _tacticalSleeveR81, _tacticalLegL81, _tacticalLegR81, _tacticalBootL81, _tacticalBootR81;
         int _cropCarryShown76 = -1;
         int _firearmShown76 = 0;
+        bool _modernUniformShown81;
+        bool _riotBannerShown79;
 
         // Habit animation timers (lightweight, zero ParticleSystem overhead for WebGL)
         float _habitTimer76;
@@ -32,6 +37,10 @@ namespace VillageLife.Villagers
         float _drinkPhase76;   // > 0 while drinking
         float _tipsyTimer76;   // > 0 gentle sway after drinking
         float _smokePuffCooldown76;
+        float _snowballTimer81;
+        float _snowballPhase81; // > 0 during winter child snowball scoop & throw
+        bool _snowballThrown81;
+        GameObject _handSnowball81;
 
         static AssetMesh BuildSheaf76()
         {
@@ -164,6 +173,92 @@ namespace VillageLife.Villagers
             return _rifleMesh76;
         }
 
+        static AssetMesh BuildRiotBanner79()
+        {
+            if (_riotBannerMesh79 != null && _riotBannerMesh79.Mesh != null) return _riotBannerMesh79;
+            var b = new MeshBuilder();
+            int pole = b.Col(new Color(0.46f, 0.30f, 0.14f), 0.12f);
+            int flag = b.Col(new Color(0.90f, 0.16f, 0.14f), 0.14f);
+            int stripe = b.Col(new Color(0.96f, 0.86f, 0.24f), 0.14f);
+            b.Cylinder(new Vector3(0f, 0.42f, 0f), 0.024f, 0.022f, 0.95f, 5, pole);
+            b.Box(new Vector3(0f, 0.78f, 0.02f), new Vector3(0.44f, 0.28f, 0.03f), flag);
+            b.Box(new Vector3(0f, 0.78f, 0.04f), new Vector3(0.32f, 0.06f, 0.015f), stripe);
+            _riotBannerMesh79 = b.Build("RiotBanner79");
+            return _riotBannerMesh79;
+        }
+
+        static AssetMesh BuildTacticalHelmet79()
+        {
+            if (_tacticalHelmetMesh79 != null && _tacticalHelmetMesh79.Mesh != null) return _tacticalHelmetMesh79;
+            var b = new MeshBuilder();
+            int olive = b.Col(new Color(0.24f, 0.31f, 0.21f), 0.22f);
+            int camo = b.Col(new Color(0.18f, 0.23f, 0.15f), 0.20f);
+            int visor = b.Col(new Color(0.12f, 0.15f, 0.18f), 0.55f);
+            int strap = b.Col(new Color(0.12f, 0.13f, 0.11f), 0.18f);
+            b.Ellipsoid(new Vector3(0f, 0.048f, -0.005f), new Vector3(0.155f, 0.125f, 0.165f), 7, 8, olive);
+            b.Box(new Vector3(0f, 0.035f, 0.145f), new Vector3(0.20f, 0.055f, 0.045f), visor);   // ballistic goggles
+            b.Box(new Vector3(0.14f, 0.04f, 0.02f), new Vector3(0.03f, 0.045f, 0.10f), camo);    // side rail R
+            b.Box(new Vector3(-0.14f, 0.04f, 0.02f), new Vector3(0.03f, 0.045f, 0.10f), camo);   // side rail L
+            b.Box(new Vector3(0f, -0.04f, 0.06f), new Vector3(0.22f, 0.022f, 0.03f), strap);     // chin strap
+            _tacticalHelmetMesh79 = b.Build("TacticalHelmet79");
+            return _tacticalHelmetMesh79;
+        }
+
+        static AssetMesh BuildTacticalVest79()
+        {
+            if (_tacticalVestMesh79 != null && _tacticalVestMesh79.Mesh != null) return _tacticalVestMesh79;
+            var b = new MeshBuilder();
+            int jacket = b.Col(new Color(0.26f, 0.33f, 0.22f), 0.18f);   // olive military BDU jacket
+            int plate = b.Col(new Color(0.18f, 0.22f, 0.16f), 0.24f);    // ballistic plate carrier
+            int pouch = b.Col(new Color(0.15f, 0.17f, 0.13f), 0.18f);    // ammo pouches & belt
+            int patch = b.Col(new Color(0.84f, 0.68f, 0.22f), 0.20f);    // rank insignia
+            b.Box(new Vector3(0f, -0.02f, 0f), new Vector3(0.42f, 0.50f, 0.28f), jacket);        // full torso cover
+            b.Box(new Vector3(0f, 0.03f, 0f), new Vector3(0.37f, 0.36f, 0.31f), plate);          // plate carrier
+            b.Box(new Vector3(0f, -0.20f, 0f), new Vector3(0.43f, 0.07f, 0.30f), pouch);         // tactical belt
+            b.Box(new Vector3(0.22f, 0.17f, 0f), new Vector3(0.10f, 0.09f, 0.20f), plate);       // shoulder pad R
+            b.Box(new Vector3(-0.22f, 0.17f, 0f), new Vector3(0.10f, 0.09f, 0.20f), plate);      // shoulder pad L
+            b.Box(new Vector3(0f, 0.14f, 0.16f), new Vector3(0.09f, 0.04f, 0.02f), patch);       // chest insignia
+            for (int i = -1; i <= 1; i++)
+                b.Box(new Vector3(i * 0.11f, -0.06f, 0.165f), new Vector3(0.08f, 0.12f, 0.05f), pouch);
+            _tacticalVestMesh79 = b.Build("TacticalVest79");
+            return _tacticalVestMesh79;
+        }
+
+        static AssetMesh BuildTacticalSleeve81()
+        {
+            if (_tacticalSleeveMesh81 != null && _tacticalSleeveMesh81.Mesh != null) return _tacticalSleeveMesh81;
+            var b = new MeshBuilder();
+            int olive = b.Col(new Color(0.25f, 0.32f, 0.21f), 0.18f);
+            int pad = b.Col(new Color(0.16f, 0.18f, 0.15f), 0.22f);
+            b.Cylinder(new Vector3(0f, -0.14f, 0f), 0.078f, 0.068f, 0.28f, 7, olive);
+            b.Box(new Vector3(0f, -0.24f, 0.03f), new Vector3(0.09f, 0.07f, 0.08f), pad);
+            _tacticalSleeveMesh81 = b.Build("TacticalSleeve81");
+            return _tacticalSleeveMesh81;
+        }
+
+        static AssetMesh BuildTacticalLeg81()
+        {
+            if (_tacticalLegMesh81 != null && _tacticalLegMesh81.Mesh != null) return _tacticalLegMesh81;
+            var b = new MeshBuilder();
+            int camo = b.Col(new Color(0.24f, 0.30f, 0.20f), 0.16f);
+            int knee = b.Col(new Color(0.14f, 0.15f, 0.14f), 0.25f);
+            b.Cylinder(new Vector3(0f, -0.18f, 0f), 0.095f, 0.082f, 0.36f, 7, camo);
+            b.Box(new Vector3(0f, -0.32f, 0.065f), new Vector3(0.10f, 0.10f, 0.05f), knee); // kneepad
+            _tacticalLegMesh81 = b.Build("TacticalLeg81");
+            return _tacticalLegMesh81;
+        }
+
+        static AssetMesh BuildTacticalBoot81()
+        {
+            if (_tacticalBootMesh81 != null && _tacticalBootMesh81.Mesh != null) return _tacticalBootMesh81;
+            var b = new MeshBuilder();
+            int boot = b.Col(new Color(0.11f, 0.11f, 0.12f), 0.30f);
+            b.Cylinder(new Vector3(0f, -0.18f, 0f), 0.078f, 0.072f, 0.26f, 7, boot);
+            b.Box(new Vector3(0f, -0.32f, 0.05f), new Vector3(0.12f, 0.09f, 0.20f), boot);
+            _tacticalBootMesh81 = b.Build("TacticalBoot81");
+            return _tacticalBootMesh81;
+        }
+
         void InitPropsStage76(CharacterRig r, float small)
         {
             var chest = r.Joints[JChest];
@@ -187,6 +282,24 @@ namespace VillageLife.Villagers
                 new Vector3(0f, -0.06f, 0.06f), Quaternion.identity, Vector3.one * small, false);
             _rifle76 = BuildAssaultRifle76().Spawn("AssaultRifle76", handR,
                 new Vector3(-0.02f, -0.04f, 0.08f), Quaternion.identity, Vector3.one * small, false);
+            _riotBanner79 = BuildRiotBanner79().Spawn("RiotBanner79", r.Joints[CharacterRig.JHandL],
+                new Vector3(0f, -0.02f, 0.04f), Quaternion.Euler(90f, 0f, 0f), Vector3.one * small, false);
+            _tacticalHelmet79 = BuildTacticalHelmet79().Spawn("TacticalHelmet79", r.Joints[CharacterRig.JHead],
+                new Vector3(0f, 0.09f * small, 0f), Quaternion.identity, Vector3.one * small, false);
+            _tacticalVest79 = BuildTacticalVest79().Spawn("TacticalVest79", chest,
+                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
+            _tacticalSleeveL81 = BuildTacticalSleeve81().Spawn("TacticalSleeveL81", r.Joints[CharacterRig.JUpperArmL],
+                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
+            _tacticalSleeveR81 = BuildTacticalSleeve81().Spawn("TacticalSleeveR81", r.Joints[CharacterRig.JUpperArmR],
+                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
+            _tacticalLegL81 = BuildTacticalLeg81().Spawn("TacticalLegL81", r.Joints[CharacterRig.JUpperLegL],
+                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
+            _tacticalLegR81 = BuildTacticalLeg81().Spawn("TacticalLegR81", r.Joints[CharacterRig.JUpperLegR],
+                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
+            _tacticalBootL81 = BuildTacticalBoot81().Spawn("TacticalBootL81", r.Joints[CharacterRig.JLowerLegL],
+                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
+            _tacticalBootR81 = BuildTacticalBoot81().Spawn("TacticalBootR81", r.Joints[CharacterRig.JLowerLegR],
+                Vector3.zero, Quaternion.identity, Vector3.one * small, false);
 
             _carrySheaf76.SetActive(false);
             _carrySack76.SetActive(false);
@@ -197,8 +310,19 @@ namespace VillageLife.Villagers
             _revolver76.SetActive(false);
             _pistol76.SetActive(false);
             _rifle76.SetActive(false);
+            _riotBanner79.SetActive(false);
+            _tacticalHelmet79.SetActive(false);
+            _tacticalVest79.SetActive(false);
+            _tacticalSleeveL81.SetActive(false);
+            _tacticalSleeveR81.SetActive(false);
+            _tacticalLegL81.SetActive(false);
+            _tacticalLegR81.SetActive(false);
+            _tacticalBootL81.SetActive(false);
+            _tacticalBootR81.SetActive(false);
             _cropCarryShown76 = -1;
             _firearmShown76 = 0;
+            _modernUniformShown81 = false;
+            _riotBannerShown79 = false;
             _habitTimer76 = 3f + (Data.Id % 11) * 0.7f;
         }
 
@@ -341,13 +465,18 @@ namespace VillageLife.Villagers
             if (_cigarette76 != null) _cigarette76.SetActive(_smokePhase76 > 0f);
             if (_mug76 != null) _mug76.SetActive(_drinkPhase76 > 0f);
 
-            // 4) Modern Firearm props & aiming stance in combat/campaigns
+            // 4) Modern Firearm props, full tactical military uniform & aiming stance
             int gun = 0;
             bool inCombat = d.CampaignId != 0 || action == ActionType.Fight || ArmedForFight;
-            if (inCombat && GameRoot.Instance != null && GameRoot.Instance.SettlementSystem != null)
+            bool modernSoldier = false;
+            if (GameRoot.Instance != null && GameRoot.Instance.SettlementSystem != null)
             {
                 var home = GameRoot.Instance.SettlementSystem.GetSettlement(d.SettlementId);
-                gun = (int)VillageLife.Combat.ModernWeapons76.BestFirearm(home);
+                int bestGun = (int)VillageLife.Combat.ModernWeapons76.BestFirearm(home);
+                if (inCombat) gun = bestGun;
+                // Stage 81: full modern military uniform for soldiers/warriors/hunters in firearm era!
+                modernSoldier = bestGun >= 1 && _stage != LifeStage.Child
+                    && (inCombat || d.Profession == VillageLife.Jobs.Profession.Hunter);
             }
             if (gun != _firearmShown76)
             {
@@ -355,6 +484,18 @@ namespace VillageLife.Villagers
                 if (_revolver76 != null) _revolver76.SetActive(gun == 1);
                 if (_pistol76 != null) _pistol76.SetActive(gun == 2);
                 if (_rifle76 != null) _rifle76.SetActive(gun == 3);
+            }
+            if (modernSoldier != _modernUniformShown81)
+            {
+                _modernUniformShown81 = modernSoldier;
+                if (_tacticalHelmet79 != null) _tacticalHelmet79.SetActive(modernSoldier);
+                if (_tacticalVest79 != null) _tacticalVest79.SetActive(modernSoldier);
+                if (_tacticalSleeveL81 != null) _tacticalSleeveL81.SetActive(modernSoldier);
+                if (_tacticalSleeveR81 != null) _tacticalSleeveR81.SetActive(modernSoldier);
+                if (_tacticalLegL81 != null) _tacticalLegL81.SetActive(modernSoldier);
+                if (_tacticalLegR81 != null) _tacticalLegR81.SetActive(modernSoldier);
+                if (_tacticalBootL81 != null) _tacticalBootL81.SetActive(modernSoldier);
+                if (_tacticalBootR81 != null) _tacticalBootR81.SetActive(modernSoldier);
             }
             if (gun == 3)
             {
@@ -368,30 +509,28 @@ namespace VillageLife.Villagers
                 Arm(_pose, 1, -76f, 6f, -16f, 0f, 0f);
             }
 
-            // 5) Stage 77: Richer expressive animations for existing daily interactions!
-            if (performing && gun == 0 && _cropCarryShown76 < 0)
+            // 5) Stage 77 + Stage 80 (report 111239): smooth, gentle animations for daily interactions (skip when moving to prevent jitter!)
+            if (performing && !moving && _moveBlend < 0.25f && gun == 0 && _cropCarryShown76 < 0)
             {
                 float phase77 = t + (d.Id % 17) * 0.43f;
                 switch (action)
                 {
                     case ActionType.Socialize:
                     {
-                        // Expressive conversational hand gesturing & warm nodding
-                        float talk = Mathf.Sin(phase77 * 3.8f);
-                        float nod = Mathf.Sin(phase77 * 2.2f);
-                        Torso(_pose, 3f + nod * 3f, nod * 4f, talk * 5f, 0f);
-                        Arm(_pose, 1, -46f + talk * 16f, 16f + talk * 10f, -58f + talk * 14f, 0f, 0f);
-                        Arm(_pose, 0, -34f - talk * 10f, 12f, -44f - talk * 8f, 0f, 0f);
+                        float talk = Mathf.Sin(phase77 * 2.4f);
+                        float nod = Mathf.Sin(phase77 * 1.5f);
+                        Torso(_pose, 2f + nod * 2f, nod * 3f, talk * 3f, 0f);
+                        Arm(_pose, 1, -38f + talk * 10f, 12f + talk * 6f, -48f + talk * 8f, 0f, 0f);
+                        Arm(_pose, 0, -28f - talk * 6f, 10f, -36f - talk * 5f, 0f, 0f);
                         break;
                     }
                     case ActionType.Celebrate:
                     {
-                        // Joyful raised-arms dance & rhythmic clap/hop
-                        float beat = Mathf.Sin(phase77 * 7.2f);
-                        float alt = Mathf.Cos(phase77 * 3.6f);
-                        Torso(_pose, -4f, -3f, alt * 12f, beat * 6f);
-                        Arm(_pose, 0, -125f + beat * 18f, 24f, -24f - beat * 14f, 0f, 0f);
-                        Arm(_pose, 1, -125f - beat * 18f, 24f, -24f + beat * 14f, 0f, 0f);
+                        float beat = Mathf.Sin(phase77 * 4.8f);
+                        float alt = Mathf.Cos(phase77 * 2.4f);
+                        Torso(_pose, -3f, -2f, alt * 8f, beat * 4f);
+                        Arm(_pose, 0, -118f + beat * 12f, 20f, -22f - beat * 8f, 0f, 0f);
+                        Arm(_pose, 1, -118f - beat * 12f, 20f, -22f + beat * 8f, 0f, 0f);
                         break;
                     }
                     case ActionType.Heal:
@@ -462,6 +601,130 @@ namespace VillageLife.Villagers
                     }
                 }
             }
+
+            // 6) Stage 79: Visible Riot / Protest against rulers (red protest banner + angry raised fist pumping!)
+            bool protesting = gun == 0 && _cropCarryShown76 < 0 && VillageLife.Settlements.GovernmentEvolution79.IsProtestingVillager(d);
+            if (protesting != _riotBannerShown79)
+            {
+                _riotBannerShown79 = protesting;
+                if (_riotBanner79 != null) _riotBanner79.SetActive(protesting);
+            }
+            if (protesting)
+            {
+                float chant = Mathf.Sin((t + d.Id * 0.31f) * 7.5f);
+                Torso(_pose, 8f + chant * 4f, 4f, chant * 6f, 0f);
+                // Stage 82 (report 123629): Left forearm held horizontally forward (-90 deg) so the rotated placard pole stands strictly UPRIGHT!
+                Arm(_pose, 0, -52f + chant * 6f, 10f, -38f, 0f, 0f);
+                Arm(_pose, 1, -124f - chant * 24f, 18f, -34f + chant * 14f, 0f, 0f);
+            }
+
+            // 7) Stage 81: Winter-ONLY children snowball fights — strictly crouch to scoop snow from ground -> visible snowball in hand -> wind up -> throw!
+            bool isWinter = GameRoot.Instance != null && GameRoot.Instance.Clock != null && GameRoot.Instance.Clock.State.Season == Season.Winter;
+            bool snowOnGround = isWinter && _planet != null && _planet.Data != null && _planet.Data.Sample(d.Position).Biome != VillageLife.World.Biome.Desert;
+            if (snowOnGround && _stage == LifeStage.Child && !moving && !d.Carried && d.CampaignId == 0 && gun == 0 && _cropCarryShown76 < 0
+                && action == ActionType.Play)
+            {
+                if (_snowballPhase81 <= 0f)
+                {
+                    if (_handSnowball81 != null && _handSnowball81.activeSelf) _handSnowball81.SetActive(false);
+                    _snowballTimer81 -= dt;
+                    if (_snowballTimer81 <= 0f)
+                    {
+                        _snowballTimer81 = Random.Range(5.0f, 10.0f);
+                        _snowballPhase81 = 1.85f;
+                        _snowballThrown81 = false;
+                    }
+                }
+                else
+                {
+                    _snowballPhase81 -= dt;
+                    float u = 1f - Mathf.Clamp01(_snowballPhase81 / 1.85f);
+                    if (u < 0.52f)
+                    {
+                        // Phase 1: crouch down to the ground & scoop snow with both hands
+                        float k = Mathf.Sin((u / 0.52f) * Mathf.PI);
+                        LegFlat(_pose, 0, -58f * k, 8f, 92f * k);
+                        LegFlat(_pose, 1, -64f * k, 8f, 98f * k);
+                        Torso(_pose, 56f * k, 14f * k, 0f, 0f);
+                        Arm(_pose, 0, -68f * k, 14f, -45f * k, 0f, 0f);
+                        Arm(_pose, 1, -68f * k, 14f, -45f * k, 0f, 0f);
+                        SetHandSnowball81(u >= 0.34f); // snowball appears in hand ONLY after scooping from the ground!
+                    }
+                    else if (u < 0.72f)
+                    {
+                        // Phase 2: stand up with snowball in hand & wind up for throw
+                        float k = (u - 0.52f) / 0.20f;
+                        Torso(_pose, Mathf.Lerp(10f, -12f, k), 4f, Mathf.Lerp(0f, 22f, k), 0f);
+                        Arm(_pose, 1, Mathf.Lerp(-60f, -150f, k), 16f, -35f, 0f, 0f);
+                        Arm(_pose, 0, -36f, 10f, -26f, 0f, 0f);
+                        SetHandSnowball81(true);
+                    }
+                    else
+                    {
+                        // Phase 3: throw forward & release snowball
+                        float k = (u - 0.72f) / 0.28f;
+                        float swing = Mathf.Lerp(-150f, -20f, Mathf.SmoothStep(0f, 1f, k));
+                        Torso(_pose, Mathf.Lerp(-12f, 18f, k), 4f, Mathf.Lerp(22f, -22f, k), 0f);
+                        Arm(_pose, 1, swing, 14f, -20f, 0f, 0f);
+                        Arm(_pose, 0, -40f, 10f, -30f, 0f, 0f);
+                        if (!_snowballThrown81 && k >= 0.35f)
+                        {
+                            _snowballThrown81 = true;
+                            SetHandSnowball81(false);
+                            SpawnSnowball81();
+                        }
+                    }
+                }
+            }
+            else
+            {
+                _snowballPhase81 = 0f;
+                if (_handSnowball81 != null && _handSnowball81.activeSelf) _handSnowball81.SetActive(false);
+            }
+        }
+
+        void SetHandSnowball81(bool show)
+        {
+            if (!show)
+            {
+                if (_handSnowball81 != null && _handSnowball81.activeSelf) _handSnowball81.SetActive(false);
+                return;
+            }
+            if (_handSnowball81 == null && _rig != null)
+            {
+                Transform hand = _rig.Joints[CharacterRig.JHandR];
+                if (hand != null)
+                {
+                    _handSnowball81 = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    _handSnowball81.name = "HandSnowball81";
+                    Destroy(_handSnowball81.GetComponent<Collider>());
+                    _handSnowball81.transform.SetParent(hand, false);
+                    _handSnowball81.transform.localPosition = new Vector3(0f, -0.08f, 0.06f);
+                    _handSnowball81.transform.localScale = Vector3.one * 0.16f;
+                    var mr = _handSnowball81.GetComponent<MeshRenderer>();
+                    if (mr != null) mr.sharedMaterial = MaterialFactory.GetLit(new Color(0.95f, 0.98f, 1f), 0.15f, 0.1f);
+                }
+            }
+            if (_handSnowball81 != null && !_handSnowball81.activeSelf) _handSnowball81.SetActive(true);
+        }
+
+        void SpawnSnowball81()
+        {
+            if (!_renderersOn) return;
+            Vector3 up = transform.up;
+            Vector3 start = HeadPoint() + transform.forward * 0.25f - up * 0.12f;
+            Vector3 target = start + transform.forward * Random.Range(3.2f, 5.5f) - up * 0.45f;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = "Snowball81";
+            Destroy(go.GetComponent<Collider>());
+            go.transform.position = start;
+            go.transform.localScale = Vector3.one * 0.16f;
+            var mr = go.GetComponent<MeshRenderer>();
+            if (mr != null) mr.sharedMaterial = MaterialFactory.GetLit(new Color(0.95f, 0.98f, 1f), 0.15f, 0.1f);
+            var sb = go.AddComponent<SnowballProj81>();
+            sb.StartPos = start;
+            sb.EndPos = target;
+            sb.Up = up;
         }
 
         void SpawnSmokePuff76()
@@ -486,6 +749,24 @@ namespace VillageLife.Villagers
             transform.position += Up * (0.45f * Time.deltaTime);
             float s = Mathf.Lerp(0.6f, 2.2f, _age / 1.4f) * (1f - Mathf.Clamp01((_age - 0.9f) / 0.5f));
             transform.localScale = Vector3.one * Mathf.Max(0.01f, s);
+        }
+    }
+
+    sealed class SnowballProj81 : MonoBehaviour
+    {
+        public Vector3 StartPos, EndPos, Up = Vector3.up;
+        float _age;
+        const float Dur = 0.55f;
+        void Update()
+        {
+            _age += Time.deltaTime;
+            float t = Mathf.Clamp01(_age / Dur);
+            transform.position = Vector3.Lerp(StartPos, EndPos, t) + Up * (Mathf.Sin(t * Mathf.PI) * 1.15f);
+            if (_age >= Dur)
+            {
+                VillageLife.Graphics.GestureFx.Sparkles(transform.position, Up, new Color(0.94f, 0.97f, 1f), 6, 0.45f, 0f);
+                Destroy(gameObject);
+            }
         }
     }
 }

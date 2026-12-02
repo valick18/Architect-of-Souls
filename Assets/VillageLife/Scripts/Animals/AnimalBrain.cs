@@ -281,18 +281,24 @@ namespace VillageLife.Animals
             }
             double roll = _rng.NextDouble();
             bool grazer = info.Diet != AnimalDiet.Predator;
-            // Stage 49: wild animals actively roam and migrate across the planet instead of standing still in one spot
-            if (roll < 0.78)
+            // Stage 49 + 81: wild animals actively roam across dry land instead of standing still
+            if (roll < 0.88)
             {
-                SetState(a, AnimalState.Wander, WildTarget(a, area), 45f);
+                Vector3 dest = WildTarget(a, area);
+                for (int tries = 0; tries < 6 && _planet.IsWater(dest); tries++)
+                    dest = WildTarget(a, area);
+                if (!_planet.IsWater(dest))
+                {
+                    SetState(a, AnimalState.Wander, dest, 50f);
+                    return;
+                }
+            }
+            if (grazer && roll < 0.96)
+            {
+                SetState(a, AnimalState.Graze, a.Position, Rand(2.5f, 6f));
                 return;
             }
-            if (grazer && roll < 0.92)
-            {
-                SetState(a, AnimalState.Graze, a.Position, Rand(5f, 12f));
-                return;
-            }
-            SetState(a, AnimalState.Idle, a.Position, Rand(2f, 6f));
+            SetState(a, AnimalState.Idle, a.Position, Rand(1.5f, 3.5f));
         }
 
         Vector3 WildTarget(AnimalData a, AnimalArea area)

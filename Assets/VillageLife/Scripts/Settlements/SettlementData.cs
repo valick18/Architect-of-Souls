@@ -180,6 +180,10 @@ namespace VillageLife.Settlements
         public UnityEngine.Vector3 Market34;
         public float MarketBuilt34;
         public int MarketStalls34;
+        public float MarketYaw81;
+        public float PastureYaw81;
+        public UnityEngine.Vector3 FountainPos81;
+        public float FountainYaw81;
         /// <summary>Stage 25: the village campfire (SettlementManager.Hearth): 0 unlit, 1 burning, 2 embers, 3 cleared for good.</summary>
         public int HearthState;
         /// <summary>Stage 25: game minutes the fire still burns / the embers still glow; lighting progress 0..1.</summary>

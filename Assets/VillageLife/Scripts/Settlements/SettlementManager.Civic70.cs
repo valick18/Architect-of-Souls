@@ -130,32 +130,40 @@ namespace VillageLife.Settlements
                 }
             }
 
-            // 2b. Stage 72: once cultural TechId.Fountains is researched, erect a Blender 5.3 TownFountain near the town square!
+            // 2b. Stage 72 + 81: once cultural TechId.Fountains is researched, erect a Blender 5.3 TownFountain (respecting saved moved position/yaw!)
             if (TechTree.Has(s, TechId.Fountains) && _roots.TryGetValue(s.Id, out var fRoot) && fRoot != null && fRoot.transform.Find("TownFountain72") == null)
             {
-                if (FindFreeSpot(rt, 6.5f, Mathf.Max(14f, s.Radius * 0.45f), 2.8f, out var fSpot))
+                Vector3 fSpot = s.FountainPos81.sqrMagnitude > 0.5f ? s.FountainPos81.normalized : default;
+                bool freshlyPlaced = false;
+                if (fSpot.sqrMagnitude < 0.5f)
                 {
-                    // Stage 74 (report 233909): never place a fountain on top of an existing statue!
-                    bool nearStatue = false;
-                    if (s.Statues != null)
+                    float fR = _planet.Data.Radius;
+                    for (int tries = 0; tries < 6 && fSpot.sqrMagnitude < 0.5f; tries++)
                     {
-                        float fR = _planet.Data.Radius;
-                        for (int si = 0; si < s.Statues.Count; si++)
-                            if (s.Statues[si] != null && SphericalMath.ArcDistance(fSpot, s.Statues[si].Position, fR) < 6.0f) { nearStatue = true; break; }
+                        if (!FindFreeSpot(rt, 6.0f + tries * 1.5f, Mathf.Max(16f, s.Radius * 0.55f), 2.5f, out var cand)) continue;
+                        bool nearStatue = false;
+                        if (s.Statues != null)
+                            for (int si = 0; si < s.Statues.Count; si++)
+                                if (s.Statues[si] != null && SphericalMath.ArcDistance(cand, s.Statues[si].Position, fR) < 5.0f) { nearStatue = true; break; }
+                        if (!nearStatue) { fSpot = cand; freshlyPlaced = true; }
                     }
-                    if (nearStatue) fSpot = default;
                 }
                 if (fSpot.sqrMagnitude > 0.5f)
                 {
+                    s.FountainPos81 = fSpot;
                     var fGo = VillageLife.Graphics.BlenderModelLoader72.TrySpawn("Models/TownFountain", "TownFountain72", fRoot.transform);
                     if (fGo != null)
                     {
-                        Vector3 gp = _planet.ApproxSurfacePoint(fSpot);
-                        if (_planet.TryGetGround(fSpot, out var hit, out _)) gp = hit;
-                        fGo.transform.SetPositionAndRotation(gp, Quaternion.FromToRotation(Vector3.up, fSpot.normalized));
+                        Vector3 upF = fSpot.normalized;
+                        Vector3 gp = _planet.ApproxSurfacePoint(upF);
+                        if (_planet.TryGetGround(upF, out var hit, out _)) gp = hit;
+                        SphericalMath.TangentBasis(upF, out var ft1, out _);
+                        Quaternion fRot = Quaternion.LookRotation(ft1, upF) * Quaternion.Euler(0f, s.FountainYaw81, 0f);
+                        fGo.transform.SetPositionAndRotation(gp, fRot);
+                        fGo.SetActive(true);
                         // Stage 74 (report 232639): always clear any trees/bushes right under the fountain!
-                        ClearTreesNearBuilding48(rt, fSpot, 3.8f);
-                        Notifications.Post("«" + s.Name + "»: на площі відкрито мармуровий фонтан!", fSpot);
+                        ClearTreesNearBuilding48(rt, upF, 3.8f);
+                        if (freshlyPlaced) Notifications.Post("«" + s.Name + "»: на площі відкрито мармуровий фонтан!", upF);
                     }
                 }
             }

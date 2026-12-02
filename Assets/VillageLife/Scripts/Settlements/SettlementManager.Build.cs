@@ -163,10 +163,14 @@ namespace VillageLife.Settlements
             if (data.IsWater(d) && !stilts) return false;
             float e0 = data.ElevationAt(d);
             SphericalMath.TangentBasis(d, out var t1, out var t2);
-            for (int i = 0; i < (stilts ? 0 : 4); i++)
+            // Stage 82 (report 125032): check 8 perimeter points (using full Farm corner reach) against BOTH elevation AND IsWater
+            // so fields and houses NEVER overhang highland rivers or lakes!
+            float checkR = type == BuildingType.Farm ? FieldHalf * 1.38f : foot + 1.0f;
+            for (int i = 0; i < (stilts ? 0 : 8); i++)
             {
-                float a = i * Mathf.PI * 0.5f;
-                Vector3 q = SphericalMath.Rotate(d, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), (foot + 1f) / data.Radius);
+                float a = i * Mathf.PI * 0.25f;
+                Vector3 q = SphericalMath.Rotate(d, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), checkR / data.Radius);
+                if (data.IsWater(q)) return false;
                 float e = data.ElevationAt(q);
                 if (e < 0.15f || Mathf.Abs(e - e0) > 2.2f) return false;
             }

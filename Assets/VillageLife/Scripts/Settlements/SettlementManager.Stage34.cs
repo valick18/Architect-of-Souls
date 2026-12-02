@@ -360,9 +360,16 @@ namespace VillageLife.Settlements
             if (_marketViews34.TryGetValue(s.Id, out var old) && old != null) return;
             var root = new GameObject("Market34_" + s.Name);
             root.transform.SetParent(transform, false);
+            Vector3 mCenter = s.Market34.normalized;
+            Quaternion mRot = Mathf.Abs(s.MarketYaw81) > 0.01f ? Quaternion.AngleAxis(s.MarketYaw81, mCenter) : Quaternion.identity;
             for (int i = 0; i < s.MarketStalls34; i++)
             {
                 Vector3 d = StallPoint34(rt, i, 0f, 0f), front = StallPoint34(rt, i, 1f, 0f);
+                if (Mathf.Abs(s.MarketYaw81) > 0.01f)
+                {
+                    d = (mCenter + mRot * (d - mCenter)).normalized;
+                    front = (mCenter + mRot * (front - mCenter)).normalized;
+                }
                 Vector3 up = d.normalized;
                 Vector3 fwd = SphericalMath.ProjectTangent(front - d, up, Vector3.forward);
                 var go = AssetLibrary.MarketStall34(i + s.Id).Spawn("Stall", root.transform);
@@ -457,6 +464,7 @@ namespace VillageLife.Settlements
         void PlantTree34(SettlementRuntime rt, Vector3 d)
         {
             if (rt.NearestNode(d, 1.4f) != null) return;
+            if (WildNature.Instance != null && WildNature.Instance.IsCleared81(d)) return;
             var smp = _planet.Data.Sample(d);
             if (smp.IsWater) return;
             var biome = smp.Biome == Biome.Desert || smp.Biome == Biome.Beach ? Biome.Grassland : smp.Biome;

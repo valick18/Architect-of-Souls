@@ -10,7 +10,11 @@ namespace VillageLife.Settlements
         Republic = 1,
         Dictatorship = 2,
         Oligarchy = 3,
-        Theocracy = 4
+        Theocracy = 4,
+        // Stage 79: Modern constitutional government forms
+        Parliamentary = 5,
+        ParliamentaryPresidential = 6,
+        Presidential = 7
     }
 
     /// <summary>Stage 42: Emergent ruling style derived from the ruler's traits and state of the realm.</summary>
@@ -115,12 +119,19 @@ namespace VillageLife.Settlements
                 case GovernmentType42.Dictatorship: return "Диктатура";
                 case GovernmentType42.Oligarchy: return "Олігархія";
                 case GovernmentType42.Theocracy: return "Теократія";
+                case GovernmentType42.Parliamentary: return "Парламентська республіка";
+                case GovernmentType42.ParliamentaryPresidential: return "Парламентсько-президентська республіка";
+                case GovernmentType42.Presidential: return "Президентська республіка";
                 default: return "Монархія";
             }
         }
 
         public static string RulerTitle(int gov, bool female, bool modern = false)
         {
+            if (gov == (int)GovernmentType42.Parliamentary)
+                return female ? "Прем'єр-міністерка" : "Прем'єр-міністр";
+            if (gov == (int)GovernmentType42.ParliamentaryPresidential || gov == (int)GovernmentType42.Presidential)
+                return female ? "Президентка" : "Президент";
             // Stage 74 (report 141151): in Modernism era, Kings/Queens transition into Presidents governing from Parliament!
             if (modern && (gov == (int)GovernmentType42.Monarchy || gov == (int)GovernmentType42.Republic))
                 return female ? "Президентка" : "Президент";

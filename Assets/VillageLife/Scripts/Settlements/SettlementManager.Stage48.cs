@@ -65,6 +65,7 @@ namespace VillageLife.Settlements
             ButcherCarcasses48(rt);
             UnstickVillagers48(rt);
             TickEconomy48(rt);
+            TickWinterHeating82(rt);
             AutoPlanStorageAndShipyard48(rt);
 
             // Periodic checks (spread across settlements by Id)
@@ -677,24 +678,71 @@ namespace VillageLife.Settlements
             }
         }
 
-        /// <summary>Stage 48 + 49 + 73: clears stray pebbles/grass on outskirts, removes boulders blocking the cemetery entrance, and ensures animal pens/pastures stay clear of trees.</summary>
+        readonly Dictionary<int, int> _lastColdWarnDay82 = new Dictionary<int, int>();
+
+        /// <summary>Stage 82: Firewood (Wood) is consumed for heating houses in Winter!</summary>
+        void TickWinterHeating82(SettlementRuntime rt)
+        {
+            if (rt == null || rt.Data == null || _clock == null) return;
+            if (_clock.State.Season != Season.Winter) return;
+            var s = rt.Data;
+            int houses = 0;
+            if (s.Buildings != null)
+            {
+                for (int i = 0; i < s.Buildings.Count; i++)
+                {
+                    var b = s.Buildings[i];
+                    if (b != null && b.Usable && !b.Burned && b.Type == BuildingType.Hut) houses++;
+                }
+            }
+            float burn = Mathf.Max(0.8f, houses * 0.55f + rt.Population * 0.16f);
+            // Modern power grids reduce firewood heating demand by 35%
+            if (TechTree.Has(s, TechId.SolarNuclearPower) || TechTree.Has(s, TechId.Electricity)) burn *= 0.65f;
+
+            if (s.Stock.Wood >= burn)
+            {
+                s.Stock.Wood -= burn;
+            }
+            else
+            {
+                s.Stock.Wood = 0f;
+                for (int i = 0; i < rt.Residents.Count; i++)
+                {
+                    var v = rt.Residents[i];
+                    if (v == null || !v.Alive) continue;
+                    v.Mood = Mathf.Max(15f, v.Mood - 2.0f);
+                    v.Happiness = Mathf.Max(15f, v.Happiness - 1.5f);
+                }
+                int day = _clock.State.Day;
+                if (!_lastColdWarnDay82.TryGetValue(s.Id, out int lastD) || day - lastD >= 2)
+                {
+                    _lastColdWarnDay82[s.Id] = day;
+                    Notifications.Post(Loc.T(
+                        "«" + s.Name + "»: взимку закінчилися дрова для опалення! Мешканці мерзнуть.",
+                        "«" + s.Name + "»: ran out of firewood for winter heating! Villagers are freezing."), s.Center);
+                }
+            }
+        }
+
+        /// <summary>Stage 48 + 49 + 73 + 82: clears stray pebbles/grass, removes boulders blocking the cemetery entrance, and clears encroaching trees &amp; bushes inside settlements!</summary>
         void TidyOutskirts48(SettlementRuntime rt)
         {
             if (rt == null || rt.Data == null || _planet == null || _planet.Data == null) return;
             var s = rt.Data;
             float R = _planet.Data.Radius;
-            // Stage 73 (report 171741): ensure all animal pens / pastures / farms / barns have zero trees inside them (including loaded saves!)
+            // Stage 82 (reports 125122, 125730): keep the settlement core & EVERY building clear of regrowing trees AND bushes!
+            float coreClear = Mathf.Clamp(s.Radius * 0.48f, 9f, 18f);
+            if (WildNature.Instance != null) WildNature.Instance.AddClearing(rt.Camp, coreClear);
+            ClearTreesNearBuilding48(rt, rt.Camp, coreClear * 0.72f);
+
             if (s.Buildings != null)
             {
                 for (int bi = 0; bi < s.Buildings.Count; bi++)
                 {
                     var b = s.Buildings[bi];
                     if (b == null || b.Burned) continue;
-                    if (b.Type == BuildingType.Pen || b.Type == BuildingType.Barn || b.Type == BuildingType.Farm || b.Type == BuildingType.Coop || b.Type == BuildingType.Apiary)
-                    {
-                        float penR = b.Type == BuildingType.Pen ? 6.2f : BuildingCatalog.Footprint(b.Type) + 1.5f;
-                        ClearTreesNearBuilding48(rt, b.Position, penR);
-                    }
+                    float clearR = b.Type == BuildingType.Pen ? 6.2f : BuildingCatalog.Footprint(b.Type) + 1.8f;
+                    ClearTreesNearBuilding48(rt, b.Position, clearR);
                 }
             }
             // Stage 49: remove any Stone boulder overlapping the cemetery perimeter or gate

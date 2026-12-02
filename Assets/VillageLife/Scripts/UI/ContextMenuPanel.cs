@@ -762,6 +762,31 @@ namespace VillageLife.UI
             }
             // Fix pack 6: the god removes it (asks first: the menu re-opens with the confirmation)
             int demolishId = b.Id;
+            if (b.Type == BuildingType.Watchtower && !b.UnderConstruction && b.Level < 2 && rt != null)
+            {
+                bool hasMasonry = VillageLife.Technologies.TechTree.Has(rt.Data, VillageLife.Technologies.TechId.Masonry)
+                               || VillageLife.Technologies.TechTree.Has(rt.Data, VillageLife.Technologies.TechId.Fortification);
+                bool canAfford = hasMasonry && (_god.Faith >= 8f || rt.Stock.Stone >= 12f);
+                string upgLabel = !hasMasonry
+                    ? "Покращити до Кам'яної вежі (потрібна «Кам'яна кладка»)"
+                    : (rt.Stock.Stone >= 12f ? "Покращити до Кам'яної вежі (12 каменю)" : "Покращити до Кам'яної вежі (8 віри)");
+                Add(upgLabel, canAfford, () =>
+                {
+                    if (rt.Stock.Stone >= 12f) rt.Stock.Stone -= 12f;
+                    else if (!_god.TrySpend(8f)) return;
+                    b.Level = 2;
+                    b.TargetLevel = 2;
+                    Notifications.Post("«" + rt.Data.Name + "»: Вартову вежу покращено до Кам'яної вежі!", b.Position);
+                }, "tower");
+            }
+            float moveCost = GodPowerInfo.Cost(GodPower.MoveBuilding);
+            Add("Перемістити будівлю (" + moveCost.ToString("0") + " віри)", _god.Faith >= moveCost, () =>
+            {
+                _god.BeginMoveBuilding81(b);
+                if (_interaction != null && !(_interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == GodPower.MoveBuilding))
+                    _interaction.TogglePower(GodPower.MoveBuilding);
+                Notifications.Post("Обрано «" + b.Name + "» — клацніть на нове місце для перенесення (5 віри, ПКМ/Esc — скасувати).");
+            }, PowerLocks.IconOf(GodPower.MoveBuilding));
             Add((b.UnderConstruction ? "Розібрати будову" : "Знести будівлю") + "… (" + demolishCost.ToString("0") + " віри)", _god.Faith >= demolishCost, () =>
             {
                 _confirmNext = demolishId;

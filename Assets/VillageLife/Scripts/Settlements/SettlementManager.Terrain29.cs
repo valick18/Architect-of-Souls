@@ -43,13 +43,26 @@ namespace VillageLife.Settlements
             foreach (var cap in caps)
             {
                 ShoreNodesAfterTerrain29(cap.Center, cap.Radius);
-                // Stage 71 (report 150251): when God levels/raises land under stilt buildings, immediately rebuild/remove their water decks & bridges!
+                // Stage 71 + 81: when God levels/raises land, immediately rebuild stilt decks, Plaza paving & re-snap TownFountain!
                 for (int i = 0; i < _runtimes.Count; i++)
                 {
                     var rt = _runtimes[i];
                     if (rt?.Data == null || rt.Data.Erased) continue;
                     if (float.IsInfinity(cap.Radius) || SphericalMath.ArcDistance(rt.Data.Center, cap.Center, _planet.Data.Radius) <= cap.Radius + rt.Data.Radius + 48f)
+                    {
                         BuildWalkways(rt.Data);
+                        BuildPlaza(rt);
+                        if (_roots.TryGetValue(rt.Data.Id, out var fRoot) && fRoot != null)
+                        {
+                            var fTr = fRoot.transform.Find("TownFountain72");
+                            if (fTr != null)
+                            {
+                                Vector3 fDir = rt.Data.FountainPos81.sqrMagnitude > 0.5f ? rt.Data.FountainPos81.normalized : _planet.DirectionOf(fTr.position);
+                                if (_planet.TryGetGround(fDir, out var fHit, out _))
+                                    fTr.position = fHit;
+                            }
+                        }
+                    }
                 }
                 RescueAnimals29(cap.Center, cap.Radius);
                 RescueVillagers29(null, cap.Center, cap.Radius);

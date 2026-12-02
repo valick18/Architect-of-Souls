@@ -187,7 +187,7 @@ namespace VillageLife.Settlements
             if (ib >= 0) b.ContactRelations[ib] = value;
         }
 
-        void ChangeRelation(SettlementData a, SettlementData b, float delta) => SetRelation(a, b, Relation(a, b) + delta);
+        public void ChangeRelation(SettlementData a, SettlementData b, float delta) => SetRelation(a, b, Relation(a, b) + delta);
 
         void CountTradeToday(SettlementData a, SettlementData b)
         {

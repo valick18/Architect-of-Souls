@@ -200,16 +200,48 @@ namespace VillageLife.Graphics
         /// <summary>Whitewashed bakery with a red tile roof, a brick oven with a glowing mouth, a chimney and bread on a table.</summary>
         public static AssetMesh Bakery() => Cached("bakery", () =>
         {
+            // Stage 81: Clean, symmetrical medieval European half-timbered bakery with stone plinth, built-in side brick oven, tiled gable roof, warm windows & bread stall!
             var b = new MeshBuilder { TwoSided = true };
-            int wall = b.Col(Whitewash), beam = b.Col(LogDark), roof = b.Col(RoofRed), roofDark = b.Col(RoofRedDark), brick = b.Col(new Color(0.66f, 0.36f, 0.26f));
-            int fire = b.Col(new Color(1f, 0.55f, 0.15f), 0.1f, 3f), bread = b.Col(new Color(0.8f, 0.55f, 0.25f)), table = b.Col(Plank), door = b.Col(Plank);
-            SmallHouse(b, 4.2f, 3.2f, 2.3f, wall, beam, roof, roofDark);
-            b.Box(new Vector3(1.4f, 3.4f, -0.6f), new Vector3(0.55f, 2.2f, 0.55f), brick);   // chimney
-            b.Box(new Vector3(0f, 0.9f, 1.62f), new Vector3(0.9f, 1.8f, 0.1f), door);
-            b.Ellipsoid(new Vector3(-1.4f, 0.6f, 2.2f), new Vector3(0.9f, 0.75f, 0.8f), 4, 8, brick);   // outdoor oven
-            b.Box(new Vector3(-1.4f, 0.45f, 2.95f), new Vector3(0.45f, 0.4f, 0.1f), fire);
-            b.Box(new Vector3(1.2f, 0.75f, 2.3f), new Vector3(1.3f, 0.08f, 0.7f), table);
-            for (int i = 0; i < 4; i++) b.Ellipsoid(new Vector3(0.75f + i * 0.3f, 0.86f, 2.3f), new Vector3(0.13f, 0.07f, 0.2f), 3, 6, bread);
+            int stone = b.Col(Stone), stoneDark = b.Col(StoneDark);
+            int wall = b.Col(new Color(0.92f, 0.88f, 0.78f)), beam = b.Col(LogDark);
+            int roof = b.Col(RoofRed), roofDark = b.Col(RoofRedDark);
+            int brick = b.Col(new Color(0.68f, 0.34f, 0.24f)), brickDark = b.Col(new Color(0.48f, 0.23f, 0.17f));
+            int fire = b.Col(new Color(1f, 0.58f, 0.14f), 0.1f, 2.8f);
+            int glass = b.Col(new Color(0.98f, 0.84f, 0.44f), 0.2f, 1.1f);
+            int bread = b.Col(new Color(0.84f, 0.56f, 0.24f)), plank = b.Col(Plank), awning = b.Col(new Color(0.82f, 0.32f, 0.22f));
+
+            // Level stone foundation & main half-timbered hall
+            b.Box(new Vector3(0f, 0.18f, 0f), new Vector3(4.5f, 0.36f, 3.6f), stoneDark);
+            b.Box(new Vector3(0f, 1.38f, 0f), new Vector3(4.1f, 2.10f, 3.2f), wall);
+            // Corner & mid timber framing posts
+            for (int x = -1; x <= 1; x += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    b.Box(new Vector3(x * 2.02f, 1.38f, z * 1.58f), new Vector3(0.18f, 2.12f, 0.18f), beam);
+            b.Box(new Vector3(0f, 2.38f, 1.60f), new Vector3(4.18f, 0.16f, 0.14f), beam);
+            b.Box(new Vector3(0f, 2.38f, -1.60f), new Vector3(4.18f, 0.16f, 0.14f), beam);
+            // Crisp symmetrical gable roof (aligned cleanly over the walls)
+            AddGableRoof(b, 4.55f, 3.70f, 2.42f, 3.75f, roof, roofDark, wall, 0f, 0f);
+            // Tall sturdy brick chimney on the right side
+            b.Box(new Vector3(1.55f, 3.25f, -0.45f), new Vector3(0.68f, 2.45f, 0.68f), brick);
+            b.Box(new Vector3(1.55f, 4.52f, -0.45f), new Vector3(0.82f, 0.16f, 0.82f), brickDark);
+            // Center wooden arched door + warm bakery windows with shutters
+            b.Box(new Vector3(0f, 1.08f, 1.62f), new Vector3(0.92f, 1.48f, 0.10f), plank);
+            b.Box(new Vector3(0f, 1.84f, 1.63f), new Vector3(1.06f, 0.12f, 0.12f), beam);
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                b.Box(new Vector3(sx * 1.28f, 1.45f, 1.62f), new Vector3(0.68f, 0.64f, 0.08f), glass);
+                b.Box(new Vector3(sx * 1.28f, 1.08f, 1.65f), new Vector3(0.78f, 0.10f, 0.14f), beam);
+            }
+            // Built-in side brick bread oven integrated cleanly into the right wall (no floating egg!)
+            b.Box(new Vector3(2.22f, 0.65f, 0.45f), new Vector3(0.78f, 0.68f, 1.15f), stone);
+            b.Ellipsoid(new Vector3(2.22f, 1.05f, 0.45f), new Vector3(0.46f, 0.48f, 0.56f), 8, 10, brick);
+            b.Box(new Vector3(2.22f, 1.02f, 0.98f), new Vector3(0.42f, 0.36f, 0.10f), fire);
+            // Front bread display counter under a tidy red awning on the left side
+            b.Box(new Vector3(-1.22f, 0.55f, 2.02f), new Vector3(1.38f, 0.62f, 0.58f), plank);
+            b.Box(new Vector3(-1.22f, 0.88f, 2.02f), new Vector3(1.48f, 0.08f, 0.66f), beam);
+            b.Box(new Vector3(-1.22f, 2.08f, 1.98f), new Vector3(1.56f, 0.10f, 0.78f), awning);
+            for (int i = 0; i < 4; i++)
+                b.Ellipsoid(new Vector3(-1.68f + i * 0.31f, 0.99f, 2.02f), new Vector3(0.12f, 0.07f, 0.18f), 5, 7, bread);
             return b.Build("Bakery");
         });
 

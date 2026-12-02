@@ -20,7 +20,10 @@ namespace VillageLife.World
         Planet _planet;
         SimulationClock _clock;
         readonly Transform[] _moons = new Transform[3];
+        readonly MeshRenderer[] _moonMrs = new MeshRenderer[3];
         readonly GameObject[] _colonyMarkers = new GameObject[3];
+        readonly GameObject[] _atmoHalos82 = new GameObject[3];
+        readonly float[] _lastTerra82 = { -1f, -1f, -1f };
 
         public void Init(Planet planet, SimulationClock clock)
         {
@@ -45,6 +48,19 @@ namespace VillageLife.World
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
             _moons[i] = go.transform;
+            _moonMrs[i] = mr;
+
+            // Stage 82: translucent sky-blue orbital atmosphere halo revealed as the moon is terraformed!
+            var halo = new GameObject("OrbitalAtmoHalo82_" + i);
+            halo.transform.SetParent(go.transform, false);
+            halo.AddComponent<MeshFilter>().sharedMesh = PlanetBuilder.BuildSphere(16, mrR * 1.07f, "MoonAtmoHalo" + i);
+            var hmr = halo.AddComponent<MeshRenderer>();
+            hmr.sharedMaterial = MaterialFactory.NewGlow(new Color(0.32f, 0.72f, 1.0f, 0.24f), 0.75f, true, false, 0)
+                                 ?? MaterialFactory.Get(new Color(0.32f, 0.72f, 1.0f));
+            hmr.shadowCastingMode = ShadowCastingMode.Off;
+            hmr.receiveShadows = false;
+            halo.SetActive(false);
+            _atmoHalos82[i] = halo;
 
             // Stage 74 (report 004100): miniature visible Lunar Dome Colony + glowing lights on the orbital Moon surface!
             var marker = new GameObject("OrbitalColonyMarker_" + i);
@@ -83,6 +99,20 @@ namespace VillageLife.World
                 {
                     bool hasCol = i < colonized;
                     if (_colonyMarkers[i].activeSelf != hasCol) _colonyMarkers[i].SetActive(hasCol);
+                }
+                // Stage 82: smoothly greenify orbital moon & enable atmosphere halo as Terraforming progresses
+                var lp = VillageLife.Rocketry.LunarProgram82.Instance;
+                float terra = lp != null ? lp.GetTerraforming01(i) : 0f;
+                if (Mathf.Abs(terra - _lastTerra82[i]) > 0.015f && _moonMrs[i] != null)
+                {
+                    _lastTerra82[i] = terra;
+                    Color c = lp != null ? lp.GetMoonGroundColor(i, Colors[i]) : Colors[i];
+                    _moonMrs[i].sharedMaterial = MaterialFactory.GetLit(c, terra > 0.2f ? 0.14f : 0.05f, 0f);
+                }
+                if (_atmoHalos82[i] != null)
+                {
+                    bool showHalo = terra >= 0.20f;
+                    if (_atmoHalos82[i].activeSelf != showHalo) _atmoHalos82[i].SetActive(showHalo);
                 }
                 float a = (float)(minutes / (Days[i] * 1440.0) * 360.0 % 360.0) + i * 137f;
                 Vector3 p = Quaternion.Euler(Tilt[i], 0f, 0f) * (Quaternion.Euler(0f, a, 0f) * Vector3.forward) * (R * Orbit[i]);

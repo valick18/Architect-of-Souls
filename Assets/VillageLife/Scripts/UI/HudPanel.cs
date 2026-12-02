@@ -232,6 +232,7 @@ namespace VillageLife.UI
 
         readonly List<SettlementData> _shownSettlements = new List<SettlementData>();
         Vector2 _settlementScroll51;   // Stage 51: scrollable settlement list so ALL settlements are visible
+        Vector2 _resScroll81;          // Stage 81: scrollable resource list when many era resources exist
         bool _resExpanded49 = true;    // Stage 49: collapsible neatly-aligned column list of resources
         bool _prioExpanded54 = false;  // Stage 54: collapsible work priorities so left panel stays compact
 
@@ -240,7 +241,7 @@ namespace VillageLife.UI
             _shownSettlements.Clear();
             foreach (var s0 in _settlements.Settlements) if (!s0.Erased) _shownSettlements.Add(s0);   // Stage 14
             var list = _shownSettlements;
-            int visibleRows = Mathf.Clamp(list.Count, 1, 7);
+            int visibleRows = Mathf.Clamp(list.Count, 1, 6);
             float listBoxH = visibleRows * 30f + 4f;
             int resRows = 0;
             if (focus != null && _resExpanded49)
@@ -254,23 +255,32 @@ namespace VillageLife.UI
                 if (st0.Glass >= 0.5f) resRows++;
                 if (st0.Steel >= 0.5f) resRows++;
                 if (st0.Concrete >= 0.5f) resRows++;
+                if (st0.Copper >= 0.5f) resRows++;
+                if (st0.Iron >= 0.5f) resRows++;
+                if (st0.Silver >= 0.5f) resRows++;
+                if (st0.Gold >= 0.5f) resRows++;
+                if (st0.Nails >= 0.5f) resRows++;
+                if (st0.Oil >= 0.5f) resRows++;
+                if (st0.Fuel >= 0.5f) resRows++;
+                if (st0.Batteries >= 0.5f) resRows++;
             }
-            float resHeight = _resExpanded49 ? (26f + resRows * 20f + 4f) : 26f;
-            float prioHeight = _prioExpanded54 ? 148f : 26f;   // Stage 54: collapsible priorities height
-            float detail = focus != null ? (220f + resHeight + prioHeight) : 0f;   // Stage 71: +44px for ConscriptionPolicy row
-            _list = new Rect(10f, 56f, 300f, 44f + listBoxH + detail);
+            float resListH = Mathf.Min(resRows * 20f + 4f, 168f);
+            float resHeight = _resExpanded49 ? (26f + resListH + 4f) : 26f;
+            float prioHeight = _prioExpanded54 ? 128f : 26f;   // Stage 81: 4 clean strategic priority rows
+            float detail = focus != null ? (216f + resHeight + prioHeight) : 0f;
+            _list = new Rect(10f, 56f, 304f, 44f + listBoxH + detail);
             GUI.Box(_list, GUIContent.none, UiStyles.Panel);
-            GUI.Label(new Rect(22f, 62f, 115f, 24f), Loc.Tr("Поселення") + " (" + list.Count + ")", UiStyles.Header);
-            // Stage 50: unified Kingdom & Diplomacy quick button (Diplomacy is also accessible right inside Kingdom panel)
+            GUI.Label(new Rect(22f, 62f, 118f, 24f), Loc.Tr("Поселення") + " (" + list.Count + ")", UiStyles.Header);
+            // Stage 50: unified Kingdom & Diplomacy quick button
             bool stateOpen = (MonarchyPanel.Instance != null && MonarchyPanel.Instance.Visible) || (DiplomacyPanel.Instance != null && DiplomacyPanel.Instance.Visible);
-            if (GUI.Button(new Rect(140f, 60f, 138f, 24f), Loc.Tr("Держава (K/L)"), stateOpen ? UiStyles.ButtonActive : UiStyles.Button) &&
+            if (GUI.Button(new Rect(142f, 60f, 138f, 24f), Loc.Tr("Держава (K/L)"), stateOpen ? UiStyles.ButtonActive : UiStyles.Button) &&
                 MonarchyPanel.Instance != null) MonarchyPanel.Instance.Toggle();
             if (list.Count == 0)
                 GUI.Label(new Rect(22f, 90f, 280f, 24f), Loc.T("Немає. Створіть першу людину", "None. Create the first person"), UiStyles.Small);
             else
             {
-                GUILayout.BeginArea(new Rect(18f, 88f, 286f, listBoxH));
-                _settlementScroll51 = GUILayout.BeginScrollView(_settlementScroll51, GUILayout.Width(286f), GUILayout.Height(listBoxH));
+                GUILayout.BeginArea(new Rect(18f, 88f, 288f, listBoxH));
+                _settlementScroll51 = GUILayout.BeginScrollView(_settlementScroll51, GUILayout.Width(288f), GUILayout.Height(listBoxH));
                 for (int i = 0; i < list.Count; i++)
                 {
                     var s = list[i];
@@ -288,7 +298,7 @@ namespace VillageLife.UI
             }
             if (focus == null) return;
             float y = 94f + listBoxH;
-            GUILayout.BeginArea(new Rect(20f, y, 280f, detail - 10f));
+            GUILayout.BeginArea(new Rect(20f, y, 284f, detail - 10f));
             GUILayout.Label(Loc.Tr("«" + focus.Name + "»"), UiStyles.Header);
             var mon43 = _settlements.EnsureMonarchy42(focus);
             var ruler43 = mon43 != null ? _settlements.GetVillager(mon43.RulerId) : null;
@@ -301,28 +311,42 @@ namespace VillageLife.UI
                     : MonarchyNames42.RulerTitle(mon43.Government, ruler43.Gender == Villagers.Gender.Female, Technologies.TechTree.Has(focus, Technologies.TechId.Modernism));
                 GUILayout.Label(Loc.Tr(rTitle + ": " + ruler43.FullName + " (" + MonarchyNames42.Style(mon43.RuleStyle) + ") · Невдов. " + Mathf.RoundToInt(mon43.Unrest) + "%"), UiStyles.Small);
             }
+            // Stage 81: Era & active Research summary (previously missing from settlement overview!)
+            string eraTxt = CivInfo.Era((CivEra)focus.Era);
+            var rDef = focus.Researching >= 0 ? Technologies.TechTree.Get((Technologies.TechId)focus.Researching) : null;
+            string resTxt = rDef != null
+                ? Loc.Tr(rDef.Name) + " (" +
+                  Mathf.Clamp(Mathf.RoundToInt(focus.ResearchPoints / Mathf.Max(1f, rDef.Cost) * 100f), 0, 99) + "%)"
+                : Loc.T("усі відкрито / вільна", "idle / complete");
+            GUILayout.Label(Loc.T("Епоха: ", "Era: ") + Loc.Tr(eraTxt) + "  ·  " + Loc.T("Наука: ", "Tech: ") + resTxt, UiStyles.Small);
+
             var st = focus.Stock;
-            // Stage 49: collapsible, neatly aligned vertical column list of resources
-            if (GUILayout.Button((_resExpanded49 ? "▼ " : "► ") + Loc.Tr("Ресурси"), UiStyles.Button, GUILayout.Height(22f)))
+            // Stage 49 + 81: collapsible scrollable resource list with proper Coins & modern resource icons
+            if (GUILayout.Button((_resExpanded49 ? "▼ " : "► ") + Loc.Tr("Ресурси") + " (" + resRows + ")", UiStyles.Button, GUILayout.Height(22f)))
                 _resExpanded49 = !_resExpanded49;
             if (_resExpanded49)
             {
+                _resScroll81 = GUILayout.BeginScrollView(_resScroll81, GUILayout.Width(280f), GUILayout.Height(resListH));
                 DrawResRow49("food", "Їжа", st.Food.ToString("0"));
                 DrawResRow49("wood", "Деревина", st.Wood.ToString("0"));
                 DrawResRow49("res_stone", "Камінь", st.Stone.ToString("0"));
                 if (VillageLife.Technologies.TechTree.Has(focus, VillageLife.Technologies.TechId.Currency))
-                    DrawResRow49("inspire", "Монети", st.Money.ToString("0"));
+                    DrawResRow49("res_coins", "Монети", st.Money.ToString("0"));
                 if (st.Clay >= 0.5f) DrawResRow49("clay", "Глина", st.Clay.ToString("0"));
                 if (st.Brick >= 0.5f) DrawResRow49("brick", "Цегла", st.Brick.ToString("0"));
                 if (st.Sand >= 0.5f) DrawResRow49("sand", "Пісок", st.Sand.ToString("0"));
                 if (st.Glass >= 0.5f) DrawResRow49("glass", "Скло", st.Glass.ToString("0"));
-                if (st.Steel >= 0.5f) DrawResRow49("steel", "Сталь", st.Steel.ToString("0"));
-                if (st.Concrete >= 0.5f) DrawResRow49("concrete", "Бетон", st.Concrete.ToString("0"));
                 if (st.Copper >= 0.5f) DrawResRow49("copper", "Мідь", st.Copper.ToString("0"));
                 if (st.Iron >= 0.5f) DrawResRow49("iron", "Залізо", st.Iron.ToString("0"));
                 if (st.Silver >= 0.5f) DrawResRow49("silver", "Срібло", st.Silver.ToString("0"));
                 if (st.Gold >= 0.5f) DrawResRow49("gold", "Золото", st.Gold.ToString("0"));
                 if (st.Nails >= 0.5f) DrawResRow49("nails", "Цвяхи", st.Nails.ToString("0"));
+                if (st.Steel >= 0.5f) DrawResRow49("steel", "Сталь", st.Steel.ToString("0"));
+                if (st.Concrete >= 0.5f) DrawResRow49("concrete", "Бетон", st.Concrete.ToString("0"));
+                if (st.Oil >= 0.5f) DrawResRow49("res_oil", "Нафта", st.Oil.ToString("0"));
+                if (st.Fuel >= 0.5f) DrawResRow49("res_fuel", "Паливо", st.Fuel.ToString("0"));
+                if (st.Batteries >= 0.5f) DrawResRow49("res_battery", "Акумулятори", st.Batteries.ToString("0"));
+                GUILayout.EndScrollView();
                 GUILayout.Space(4f);
             }
             int building = 0, done = 0;
@@ -331,27 +355,25 @@ namespace VillageLife.UI
             GUILayout.Label(Loc.Tr("Населення: " + focus.Population + "/" + fCap + "   Ліжок: " + focus.Beds + "   Будівель: " + done + (building > 0 ? " (+" + building + " будується)" : "")), UiStyles.Small);
             GUILayout.Label(Loc.Tr("Народилося: " + focus.Births + "   Сімей: " + focus.Marriages + "   Померло: " + focus.Deaths), UiStyles.Small);
             GUILayout.Space(4f);
+            // Stage 81: 4 meaningful macro priorities (Food/Farming, Extraction = Wood+Stone+Mines, Construction, Industry/Crafts)
             if (GUILayout.Button((_prioExpanded54 ? "▼ " : "► ") + Loc.Tr("Пріоритети роботи"), UiStyles.Button, GUILayout.Height(22f)))
                 _prioExpanded54 = !_prioExpanded54;
             if (_prioExpanded54)
             {
-                focus.FoodPriority = PriorityButton("Їжа", focus.FoodPriority);
-                focus.WoodPriority = PriorityButton("Деревина", focus.WoodPriority);
-                focus.BuildPriority = PriorityButton("Будівництво", focus.BuildPriority);
-                focus.StonePriority51 = PriorityButton("Камінь", focus.StonePriority51);
-                focus.CraftPriority51 = PriorityButton("Ремесла", focus.CraftPriority51);
+                focus.FoodPriority = PriorityButton(Loc.T("Їжа та ферми", "Food & Farming"), focus.FoodPriority);
+                var extract = PriorityButton(Loc.T("Видобуток (ліс/руда)", "Extraction (Wood/Ore)"), focus.WoodPriority);
+                focus.WoodPriority = extract;
+                focus.StonePriority51 = extract;
+                focus.BuildPriority = PriorityButton(Loc.T("Будівництво", "Construction"), focus.BuildPriority);
+                focus.CraftPriority51 = PriorityButton(Loc.T("Ремесла й заводи", "Crafts & Industry"), focus.CraftPriority51);
             }
-            // Stage 71 (report 152214): Conscription policy selector (who serves as warriors in this settlement)
-            GUILayout.Space(4f);
-            GUILayout.Label(Loc.Tr("Воїни поселення:"), UiStyles.Small);
+            // Stage 81: Quick access to Technologies & Diplomacy (removed duplicate Settlement Warriors row)
+            GUILayout.Space(6f);
             GUILayout.BeginHorizontal();
-            string[] conLabels = { "Ч та Ж", "Чоловіки", "Жінки", "Усі" };
-            for (int ci = 0; ci < 4; ci++)
-            {
-                var conStyle = focus.ConscriptionPolicy71 == ci ? UiStyles.ButtonActive : UiStyles.Button;
-                if (GUILayout.Button(Loc.Tr(conLabels[ci]), conStyle, GUILayout.Height(20f)))
-                    focus.ConscriptionPolicy71 = ci;
-            }
+            if (GUILayout.Button(Loc.T("Технології", "Technologies"), UiStyles.Button, GUILayout.Height(24f)) && TechPanel.Instance != null)
+                TechPanel.Instance.Visible = !TechPanel.Instance.Visible;
+            if (GUILayout.Button(Loc.T("Дипломатія", "Diplomacy"), UiStyles.Button, GUILayout.Height(24f)) && DiplomacyPanel.Instance != null)
+                DiplomacyPanel.Instance.Toggle();
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
@@ -359,7 +381,7 @@ namespace VillageLife.UI
         static TaskPriority PriorityButton(string label, TaskPriority p)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Loc.Tr(label), UiStyles.Small, GUILayout.Width(110f));
+            GUILayout.Label(label, UiStyles.Small, GUILayout.Width(148f));
             var style = p >= TaskPriority.High ? UiStyles.ButtonActive : UiStyles.Button;
             if (GUILayout.Button(Loc.Tr(PriorityInfo.GetName(p)), style, GUILayout.Height(22f))) p = (TaskPriority)(((int)p + 1) % 4);
             GUILayout.EndHorizontal();
@@ -369,10 +391,10 @@ namespace VillageLife.UI
         static void DrawResRow49(string iconKey, string label, string val)
         {
             var tex = Icons.Get(iconKey);
-            Rect r = GUILayoutUtility.GetRect(272f, 20f, GUILayout.Height(20f));
+            Rect r = GUILayoutUtility.GetRect(256f, 20f, GUILayout.Height(20f));
             if (tex != null) GUI.DrawTexture(new Rect(r.x + 2f, r.y + 2f, 16f, 16f), tex, ScaleMode.ScaleToFit);
-            GUI.Label(new Rect(r.x + 24f, r.y, 150f, 20f), Loc.Tr(label), UiStyles.Small);
-            GUI.Label(new Rect(r.x + 174f, r.y, r.width - 180f, 20f), val, UiStyles.SmallRight);
+            GUI.Label(new Rect(r.x + 24f, r.y, 146f, 20f), Loc.Tr(label), UiStyles.Small);
+            GUI.Label(new Rect(r.x + 170f, r.y, r.width - 176f, 20f), val, UiStyles.SmallRight);
         }
 
         void DrawMarkers()

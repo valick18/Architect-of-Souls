@@ -208,18 +208,17 @@ namespace VillageLife.Settlements
             float R = pd.Radius;
             float len = SphericalMath.ArcDistance(a, b, R);
             if (len < 1f) return;
-            // Stage 71 + 73 + 74 (reports 231903, 001811, 001937): smooth continuous wooden plank ramp that tilts flush along the shore slope!
+            // Stage 71 + 73 + 74 + 81: smooth continuous wooden plank ramp whose side beams & stilts follow the exact same slope (never detached!)
             var plankAlt = MaterialFactory.Get(new Color(0.50f, 0.35f, 0.21f));
-            float endH = pd.IsWaterRaw(b.normalized) ? h : pd.ElevationAt(b.normalized) + 0.04f;
+            float endH = pd.IsWaterRaw(b.normalized) ? h : pd.ElevationAt(b.normalized) + 0.02f;
             int plankCount = Mathf.Clamp(Mathf.CeilToInt(len / 0.38f), 5, 80);
             float SampleDeckH(float tt)
             {
                 tt = Mathf.Clamp01(tt);
                 Vector3 dd = Vector3.Slerp(a.normalized, b.normalized, tt).normalized;
                 float gH = pd.IsWaterRaw(dd) ? h : pd.ElevationAt(dd);
-                // Stage 74 (report 011517): one continuous smooth ramp from stilt deck height h to shore endH (zero abrupt step/break!)
                 float rH = Mathf.Lerp(h, endH, tt);
-                return pd.IsWaterRaw(dd) ? Mathf.Max(h, rH) : Mathf.Max(rH, gH + 0.04f);
+                return pd.IsWaterRaw(dd) ? Mathf.Max(h, rH) : Mathf.Max(rH, gH + 0.02f);
             }
             for (int i = 0; i < plankCount; i++)
             {
@@ -242,35 +241,44 @@ namespace VillageLife.Settlements
                     new Vector3(width, 0.12f, segL), (i & 1) == 0 ? plank : plankAlt);
                 slat.transform.SetPositionAndRotation(_planet.Center + d * (R + y - 0.04f), rot);
             }
-            // Side stringer rails along both edges of the plank bridge
-            int segs = Mathf.Max(1, Mathf.CeilToInt(len / 2.4f));
+            // Side stringer beams hugging the exact underside of the sloped planks (zero floating gap!)
+            int segs = Mathf.Max(1, Mathf.CeilToInt(len / 2.2f));
             for (int i = 0; i < segs; i++)
             {
-                Vector3 da = Vector3.Slerp(a.normalized, b.normalized, i / (float)segs).normalized;
-                Vector3 db = Vector3.Slerp(a.normalized, b.normalized, (i + 1) / (float)segs).normalized;
+                float t0 = i / (float)segs;
+                float tm = (i + 0.5f) / segs;
+                float t1 = (i + 1) / (float)segs;
+                Vector3 da = Vector3.Slerp(a.normalized, b.normalized, t0).normalized;
+                Vector3 db = Vector3.Slerp(a.normalized, b.normalized, t1).normalized;
                 Vector3 mid = (da + db).normalized;
                 if (!pd.IsWaterRaw(da) && !pd.IsWaterRaw(db) && !pd.IsWaterRaw(mid)) continue;
-                float segLen = SphericalMath.ArcDistance(da, db, R);
-                Vector3 fwd = SphericalMath.ProjectTangent(db - da, mid, Vector3.forward);
-                if (fwd.sqrMagnitude < 1e-6f) continue;
-                Vector3 side = Vector3.Cross(mid, fwd.normalized).normalized;
-                Quaternion rot = Quaternion.LookRotation(fwd.normalized, mid);
+                float ya = SampleDeckH(t0) - 0.10f;
+                float ym = SampleDeckH(tm) - 0.10f;
+                float yb = SampleDeckH(t1) - 0.10f;
+                Vector3 pa = _planet.Center + da * (R + ya);
+                Vector3 pb = _planet.Center + db * (R + yb);
+                Vector3 span = pb - pa;
+                if (span.sqrMagnitude < 1e-5f) continue;
+                Vector3 side = Vector3.Cross(mid, span.normalized).normalized;
+                Quaternion rot = Quaternion.LookRotation(span.normalized, mid);
                 for (int sgn = -1; sgn <= 1; sgn += 2)
                 {
-                    Vector3 railD = SphericalMath.Rotate(mid, side * sgn, width * 0.46f / R);
+                    Vector3 railD = SphericalMath.Rotate(mid, side * sgn, width * 0.44f / R);
                     var rail = PrimitiveFactory.Create("PierRail", PrimitiveType.Cube, parent, Vector3.zero,
-                        new Vector3(0.14f, 0.12f, segLen + 0.06f), post);
-                    rail.transform.SetPositionAndRotation(_planet.Center + railD * (R + h - 0.02f), rot);
+                        new Vector3(0.14f, 0.12f, span.magnitude + 0.08f), post);
+                    rail.transform.SetPositionAndRotation(_planet.Center + railD * (R + ym), rot);
                 }
             }
-            int steps = Mathf.Max(1, Mathf.FloorToInt(len / 2.6f));
+            int steps = Mathf.Max(1, Mathf.FloorToInt(len / 2.4f));
             for (int i = 0; i <= steps; i++)
             {
-                Vector3 d = Vector3.Slerp(a.normalized, b.normalized, i / (float)steps).normalized;
-                if (!pd.IsWaterRaw(d)) continue;
+                float ti = i / (float)steps;
+                Vector3 d = Vector3.Slerp(a.normalized, b.normalized, ti).normalized;
+                float topH = SampleDeckH(ti) - 0.06f;
+                if (!pd.IsWaterRaw(d) && topH <= pd.ElevationAt(d) + 0.12f) continue;
                 Vector3 side = Vector3.Cross(d, SphericalMath.ProjectTangent(b - a, d, Vector3.forward)).normalized;
-                Stilt(parent, SphericalMath.Rotate(d, side, width * 0.44f / R), h, post);
-                Stilt(parent, SphericalMath.Rotate(d, -side, width * 0.44f / R), h, post);
+                Stilt(parent, SphericalMath.Rotate(d, side, width * 0.44f / R), topH, post);
+                Stilt(parent, SphericalMath.Rotate(d, -side, width * 0.44f / R), topH, post);
             }
         }
 
