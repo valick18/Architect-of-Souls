@@ -20,12 +20,17 @@ namespace VillageLife.Audio
             // Stage 74 (report 004651): real crackling firework explosion boom
             Firework,
             // Stage 82: crisp firearm gunshot (replaces reused Firework sound)
-            Gunshot }
+            Gunshot,
+            // Stage 88: Era musical instruments (Flute, Drum, Lute, Violin)
+            MusicFlute, MusicDrum, MusicLute, MusicViolin }
 
         public static AudioManager Instance { get; private set; }
 
         const string VolumeKey = "VL_Volume";
         const string MusicKey = "VL_Music";
+        const string MusicVolKey = "VL_MusicVol";
+        const string SfxVolKey = "VL_SfxVol";
+        const string AmbienceVolKey = "VL_AmbienceVol";
         const int Seed = 91373;
         const int PoolSize3D = 16;
         const int PoolSize2D = 4;
@@ -36,8 +41,8 @@ namespace VillageLife.Audio
         const float WorkSoundsPerSecond = 6f;
         const float AmbientSharpness = 1.5f;
 
-        static readonly float[] SfxGain = { 0.8f, 0.7f, 0.5f, 0.65f, 0.9f, 1f, 0.7f, 0.6f, 0.5f, 0.75f, 0.7f, 0.8f, 0.65f, 0.95f, 0.88f };
-        static readonly float[] SfxMinInterval = { 0.05f, 0.05f, 0.08f, 0.2f, 0.08f, 0.15f, 0.15f, 0.15f, 0.03f, 0.25f, 0.12f, 0.5f, 0.3f, 0.12f, 0.05f };
+        static readonly float[] SfxGain = { 0.8f, 0.7f, 0.5f, 0.65f, 0.9f, 1f, 0.7f, 0.6f, 0.5f, 0.75f, 0.7f, 0.8f, 0.65f, 0.95f, 0.88f, 0.52f, 0.50f, 0.55f, 0.50f };
+        static readonly float[] SfxMinInterval = { 0.05f, 0.05f, 0.08f, 0.2f, 0.08f, 0.15f, 0.15f, 0.15f, 0.03f, 0.25f, 0.12f, 0.5f, 0.3f, 0.12f, 0.05f, 1.8f, 1.6f, 1.8f, 1.8f };
 
         PlanetCamera _camera;
         Transform _camTransform;
@@ -73,6 +78,9 @@ namespace VillageLife.Audio
         bool _ready;
 
         float _master = 0.8f;
+        float _musicVol = 1f;
+        float _sfxVol = 1f;
+        float _ambienceVol = 1f;
         bool _musicOn = true;
 
         /// <summary>Global volume 0..1 (drives AudioListener.volume). Persisted in PlayerPrefs "VL_Volume".</summary>
@@ -84,6 +92,39 @@ namespace VillageLife.Audio
                 _master = Mathf.Clamp01(value);
                 AudioListener.volume = _master;
                 PlayerPrefs.SetFloat(VolumeKey, _master);
+            }
+        }
+
+        /// <summary>Music volume 0..1. Persisted in PlayerPrefs "VL_MusicVol".</summary>
+        public float MusicVolume
+        {
+            get => _musicVol;
+            set
+            {
+                _musicVol = Mathf.Clamp01(value);
+                PlayerPrefs.SetFloat(MusicVolKey, _musicVol);
+            }
+        }
+
+        /// <summary>SFX &amp; UI volume 0..1. Persisted in PlayerPrefs "VL_SfxVol".</summary>
+        public float SfxVolume
+        {
+            get => _sfxVol;
+            set
+            {
+                _sfxVol = Mathf.Clamp01(value);
+                PlayerPrefs.SetFloat(SfxVolKey, _sfxVol);
+            }
+        }
+
+        /// <summary>Ambient environment volume 0..1 (wind, birds, rain, fire). Persisted in PlayerPrefs "VL_AmbienceVol".</summary>
+        public float AmbienceVolume
+        {
+            get => _ambienceVol;
+            set
+            {
+                _ambienceVol = Mathf.Clamp01(value);
+                PlayerPrefs.SetFloat(AmbienceVolKey, _ambienceVol);
             }
         }
 
@@ -118,6 +159,9 @@ namespace VillageLife.Audio
 
             EnsureListener();
             _master = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 0.8f));
+            _musicVol = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolKey, 1f));
+            _sfxVol = Mathf.Clamp01(PlayerPrefs.GetFloat(SfxVolKey, 1f));
+            _ambienceVol = Mathf.Clamp01(PlayerPrefs.GetFloat(AmbienceVolKey, 1f));
             _musicOn = PlayerPrefs.GetInt(MusicKey, 1) == 1;
             AudioListener.volume = _master;
 
@@ -137,6 +181,10 @@ namespace VillageLife.Audio
             _sfx[(int)Sfx.Crackle] = ProceduralAudio.Crackle(Seed + 13);
             _sfx[(int)Sfx.Firework] = ProceduralAudio.Firework(Seed + 14);
             _sfx[(int)Sfx.Gunshot] = ProceduralAudio.Gunshot(Seed + 15);
+            _sfx[(int)Sfx.MusicFlute] = ProceduralAudio.MusicFlute88(Seed + 881);
+            _sfx[(int)Sfx.MusicDrum] = ProceduralAudio.MusicDrum88(Seed + 882);
+            _sfx[(int)Sfx.MusicLute] = ProceduralAudio.MusicLute88(Seed + 883);
+            _sfx[(int)Sfx.MusicViolin] = ProceduralAudio.MusicViolin88(Seed + 884);
 
             _ambient[0] = ProceduralAudio.Wind(Seed + 20);
             _ambient[1] = ProceduralAudio.Birds(Seed + 21);
@@ -172,7 +220,7 @@ namespace VillageLife.Audio
             _workTokenTime = Time.unscaledTime;
             _ready = true;
             Debug.Log("[VillageLife] Procedural audio synthesized in " + ((Time.realtimeSinceStartup - t0) * 1000f).ToString("0") + " ms");
-            StartCoroutine(BuildMusic());
+            if (!_hasCustomBgm70) StartCoroutine(BuildMusic());
         }
 
         /// <summary>Chord pads are heavier to synthesize: one per frame so startup does not hitch.</summary>
@@ -275,7 +323,7 @@ namespace VillageLife.Audio
             src.clip = clip;
             src.pitch = Random.Range(0.92f, 1.08f);
             float gain = (idx >= 0 && idx < SfxGain.Length) ? SfxGain[idx] : 0.7f;
-            src.volume = Mathf.Clamp01(volume * gain);
+            src.volume = Mathf.Clamp01(volume * gain * _sfxVol);
             src.Play();
         }
 
@@ -353,7 +401,7 @@ namespace VillageLife.Audio
                 Mix(_crickets, ref _vCrickets, 0f, k);
                 Mix(_rain, ref _vRain, 0f, k);
                 Mix(_fire, ref _vFire, 0f, MathUtil.Damp(4f, dt));
-                Mix(_cosmic54, ref _vCosmic54, _hasCustomBgm70 ? (_musicOn ? 0.07f : 0.05f) : (_musicOn ? 0.38f : 0.14f), k);
+                Mix(_cosmic54, ref _vCosmic54, (_hasCustomBgm70 ? (_musicOn ? 0.07f : 0.05f) : (_musicOn ? 0.38f : 0.14f)) * _ambienceVol, k);
                 if (_hasCustomBgm70) UpdateCustomMusic70(dt);
                 else
                 {
@@ -363,11 +411,11 @@ namespace VillageLife.Audio
                 return;
             }
             Mix(_cosmic54, ref _vCosmic54, 0f, k);
-            Mix(_wind, ref _vWind, Mathf.Lerp(0.10f, 0.42f, high) + 0.08f * rain * nature, k);
-            Mix(_birds, ref _vBirds, 0.22f * nature * day * (1f - 0.75f * rain), k);
-            Mix(_crickets, ref _vCrickets, 0.16f * nature * night * (1f - 0.8f * rain), k);
-            Mix(_rain, ref _vRain, 0.45f * rain * nature, k);
-            Mix(_fire, ref _vFire, 0.5f * _fireProximity * (1f - 0.4f * rain), MathUtil.Damp(4f, dt));
+            Mix(_wind, ref _vWind, (Mathf.Lerp(0.10f, 0.42f, high) + 0.08f * rain * nature) * _ambienceVol, k);
+            Mix(_birds, ref _vBirds, 0.22f * nature * day * (1f - 0.75f * rain) * _ambienceVol, k);
+            Mix(_crickets, ref _vCrickets, 0.16f * nature * night * (1f - 0.8f * rain) * _ambienceVol, k);
+            Mix(_rain, ref _vRain, 0.45f * rain * nature * _ambienceVol, k);
+            Mix(_fire, ref _vFire, 0.5f * _fireProximity * (1f - 0.4f * rain) * _ambienceVol, MathUtil.Damp(4f, dt));
 
             if (_hasCustomBgm70) UpdateCustomMusic70(dt);
             else UpdateMusic(dt, elev);
@@ -398,7 +446,7 @@ namespace VillageLife.Audio
 
         void UpdateMusic(float dt, float elev)
         {
-            _vMusic = Mathf.Lerp(_vMusic, _musicOn ? MusicLevel : 0f, MathUtil.Damp(0.8f, dt));
+            _vMusic = Mathf.Lerp(_vMusic, _musicOn ? MusicLevel * _musicVol : 0f, MathUtil.Damp(0.8f, dt));
             _musicA.volume = _vMusic;
             _musicB.volume = _vMusic;
             if (!_musicOn)
@@ -445,7 +493,7 @@ namespace VillageLife.Audio
 
         void LoadCustomMusic70()
         {
-            _bgmPlanet70 = LoadClipList70("Music/planet_1", "Music/planet_2");
+            _bgmPlanet70 = LoadClipList70("Music/planet_1", "Music/planet_2", "Music/planet_3");
             _bgmHeaven70 = LoadClipList70("Music/paradise_1");
             _bgmHell70 = LoadClipList70("Music/hell_1", "Music/hell_2");
             _hasCustomBgm70 = (_bgmPlanet70.Length + _bgmHeaven70.Length + _bgmHell70.Length) > 0;
@@ -469,7 +517,7 @@ namespace VillageLife.Audio
             if (am != null && am.ViewingRealm == 1 && _bgmHeaven70 != null && _bgmHeaven70.Length > 0) wantRealm = 1;
             else if (am != null && am.ViewingRealm == 2 && _bgmHell70 != null && _bgmHell70.Length > 0) wantRealm = 2;
 
-            float targetLevel = _musicOn ? CustomMusicLevel70 : 0f;
+            float targetLevel = _musicOn ? CustomMusicLevel70 * _musicVol : 0f;
             float fadeRate = MathUtil.Damp(0.95f, dt);
 
             if (!_musicOn)

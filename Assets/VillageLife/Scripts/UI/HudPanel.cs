@@ -26,8 +26,18 @@ namespace VillageLife.UI
         static readonly string[] LevelLabels = { "Планета", "Регіон", "Поселення" };
         static readonly string[] SeasonNames = { "Весна", "Літо", "Осінь", "Зима" };
 
+        static HudPanel _inst90;
+        public static bool IsTutorialOpen90 => _inst90 != null && (_inst90._tutorialOpen73 || _inst90._tutLesson84 >= 0);
+        public static void CloseTutorial90()
+        {
+            if (_inst90 == null) return;
+            _inst90._tutorialOpen73 = false;
+            _inst90._tutLesson84 = -1;
+        }
+
         public void Init(SimulationClock clock, SettlementManager settlements, PlanetCamera camera, InteractionController interaction)
         {
+            _inst90 = this;
             _clock = clock;
             _settlements = settlements;
             _camera = camera;
@@ -37,13 +47,17 @@ namespace VillageLife.UI
         void OnEnable() => UiBlocker.Register(this);
         void OnDisable() => UiBlocker.Unregister(this);
 
+        bool _ignoringMarkersForToasts91;
+
         public bool ContainsPointer(Vector2 p)
         {
             if (_top.Contains(p) || _list.Contains(p) || _speedStrip.Contains(p)) return true;
             if (_tutorialOpen73 && _tutorialRect73.Contains(p)) return true;
+            if (_tutLesson84 >= 0 && _tutCoachRect84.Contains(p)) return true;
             if (_windowsOpen && _windowsRect.Contains(p)) return true;
             for (int i = 0; i < _toastRects.Count; i++) if (_toastRects[i].Contains(p)) return true;
-            for (int i = 0; i < _markerRects.Count; i++) if (_markerRects[i].Contains(p)) return true;
+            if (!_ignoringMarkersForToasts91)
+                for (int i = 0; i < _markerRects.Count; i++) if (_markerRects[i].Contains(p)) return true;
             return false;
         }
 
@@ -53,17 +67,23 @@ namespace VillageLife.UI
             float dt = Mathf.Max(Time.unscaledDeltaTime, 1e-4f);
             _fps = Mathf.Lerp(_fps, 1f / dt, 0.05f);
             if (Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame) ToggleTutorial73();
+            if ((_tutorialOpen73 || _tutLesson84 >= 0) && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                _tutorialOpen73 = false;
+                _tutLesson84 = -1;
+            }
         }
 
         void OnGUI()
         {
             if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
+            if (VillageLife.UI.SaveMenuPanel.Instance != null && VillageLife.UI.SaveMenuPanel.Instance.IsOpen) return; // Stage 90: never draw tutorial behind Pause Menu overlay
             if (VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife) return;   // Stage 56: full unobstructed 3D Heaven/Hell view
             if (VillageLife.Rocketry.SpaceProgram74.IsViewingMoon) return;        // Stage 74: full unobstructed 3D Lunar Colony view
             if (_clock == null) return;
             UiStyles.Ensure();
             UiScale.Apply();
-            GUI.depth = _windowsOpen ? -20 : 0;   // Stage 31: the open «Вікна» menu is above the other IMGUI panels
+            GUI.depth = (_windowsOpen || _tutorialOpen73) ? -25 : 0;   // Stage 31/90: «Вікна» and Tutorial sit above other IMGUI panels
             float w = UiScale.VirtualWidth, h = UiScale.VirtualHeight;
             var focus = _settlements.NearestSettlement(_camera.FocusDirection, 150f);
             DrawTopBar(w, focus);
@@ -79,7 +99,10 @@ namespace VillageLife.UI
             else _list = Rect.zero;
             if (!body) DrawMarkers(); else _markerRects.Clear();
             _toastRects.Clear();
+            // Stage 84: Never dim world notifications with GUI.enabled=false when «Вікна» or other windows are open!
+            GUI.enabled = prevEnabled;
             if (!UiPanels.IsHidden("toasts")) DrawToasts(h);
+            if (_windowsOpen) GUI.enabled = false;
             DrawHover();
             if (!body) DrawFirstSteps(w, h);
             GUI.enabled = prevEnabled;
@@ -122,41 +145,70 @@ namespace VillageLife.UI
             float x = w - 10f;
             float lifeW = compact ? 112f : 160f;
             x -= lifeW;
+            _tutRectCreateTribe84 = new Rect(x, 8f, lifeW, 30f);
             var lifeStyle = _interaction.Mode == InteractionMode.CreateLife ? UiStyles.ButtonActive : UiStyles.Button;
-            if (GUI.Button(new Rect(x, 8f, lifeW, 30f), Loc.Tr(compact ? "Плем'я (C)" : "Створити плем'я (C)"), lifeStyle))
+            if (GUI.Button(_tutRectCreateTribe84, Loc.Tr(compact ? "Плем'я (C)" : "Створити плем'я (C)"), lifeStyle))
             {
                 if (_interaction.Mode == InteractionMode.CreateLife) _interaction.CancelCreateLife(); else _interaction.BeginCreateLife();
             }
             x -= 12f + SpeedGroupWidth;
+            _tutRectSpeed84 = new Rect(x, 8f, SpeedGroupWidth, 30f);
             DrawSpeedControls(x, w, t);
-            float lvW = compact ? 82f : 92f;
-            x -= 12f + 3f * (lvW + 2f) - 2f;
+            float lvW = compact ? 70f : 80f;
+            float zoomGroupW = 3f * (lvW + 2f) - 2f;
+            x -= 10f + zoomGroupW;
+            _tutRectZoom84 = new Rect(x, 8f, zoomGroupW, 30f);
             for (int i = 0; i < LevelLabels.Length; i++)
                 if (GUI.Button(new Rect(x + i * (lvW + 2f), 8f, lvW, 30f), Loc.Tr(LevelLabels[i]), (int)_camera.Level == i ? UiStyles.ButtonActive : UiStyles.Button))
                     _camera.SetLevel((ZoomLevel)i);
 
-            float barW = compact ? 70f : 130f;
-            x -= 14f + 42f + barW + 6f + faithValueW;
+            float barW = compact ? 58f : 86f;
+            float faithGroupW = 50f + barW + 6f + faithValueW;
+            x -= 10f + faithGroupW;
+            _tutRectFaith84 = new Rect(x, 8f, faithGroupW, 30f);
             GUI.Label(new Rect(x, 11f, 48f, 24f), Loc.T("Віра", "Faith"), UiStyles.Header);
-            UiStyles.Bar(new Rect(x + 42f, 17f, barW, 12f), god.Faith / Mathf.Max(1f, god.MaxFaith), new Color(1f, 0.85f, 0.35f));
-            GUI.Label(new Rect(x + 42f + barW + 6f, 11f, faithValueW, 24f), faithText, UiStyles.TopInfoSmall);
+            UiStyles.Bar(new Rect(x + 50f, 17f, barW, 12f), god.Faith / Mathf.Max(1f, god.MaxFaith), new Color(1f, 0.85f, 0.35f));
+            GUI.Label(new Rect(x + 50f + barW + 6f, 11f, faithValueW, 24f), faithText, UiStyles.TopInfoSmall);
 
             // Stage 49: unified Menu (F10) button + Stage 73 (report 173442): Tutorial / Guide button (F1)
-            float menuW = compact ? 76f : 112f;
-            x -= 12f + menuW;
-            if (GUI.Button(new Rect(x, 8f, menuW, 30f), Loc.Tr(compact ? "Меню" : "Меню (F10)"), UiStyles.Button) && SaveMenuPanel.Instance != null) SaveMenuPanel.Instance.Toggle();
+            float menuW = compact ? 68f : 88f;
+            x -= 8f + menuW;
+            if (GUI.Button(new Rect(x, 8f, menuW, 30f), Loc.Tr(compact ? "Меню" : "Меню (Esc)"), UiStyles.Button) && SaveMenuPanel.Instance != null) SaveMenuPanel.Instance.Toggle();
 
-            float tutW = compact ? 82f : 108f;
-            x -= 6f + tutW;
+            float tutW = compact ? 70f : 88f;
+            x -= 5f + tutW;
             if (GUI.Button(new Rect(x, 8f, tutW, 30f), Loc.T(compact ? "? Гід" : "? Навчання", compact ? "? Help" : "? Tutorial"), _tutorialOpen73 ? UiStyles.ButtonActive : UiStyles.Button))
                 ToggleTutorial73();
+
+            // Stage 90: Planetary Map unlocks ONLY after first trip to a moon AND researching InterplanetaryFlight!
+            var mp90 = VillageLife.Rocketry.MultiPlanetManager90.Instance;
+            if (mp90 != null && mp90.IsPlanetaryMapUnlocked90())
+            {
+                float plW = compact ? 110f : 132f;
+                x -= 5f + plW;
+                string plLbl = Loc.T("Планетарна карта", "Planetary Map");
+                if (GUI.Button(new Rect(x, 8f, plW, 30f), plLbl, !mp90.IsOnHomePlanet ? UiStyles.ButtonActive : UiStyles.Button))
+                    UniversePanel.Instance?.OpenInGamePlanetaryMap90();
+            }
+
+            // Stage 90 (report 132853): when on a non-home planet, show planet & terraforming % right in the top info bar + compact Home button (zero floating center bar overlapping Heaven/Hell!)
+            if (mp90 != null && !mp90.IsOnHomePlanet)
+            {
+                float homeW = compact ? 86f : 108f;
+                x -= 5f + homeW;
+                if (GUI.Button(new Rect(x, 8f, homeW, 30f), Loc.T("← Додому", "← Home"), UiStyles.ButtonActive))
+                    mp90.SwitchToHomePlanet();
+                var pRec = mp90.GetRecord(mp90.CurrentPlanetIndex);
+                int pct = pRec != null ? Mathf.RoundToInt(pRec.Terraforming01 * 100f) : 0;
+                people += $"  ·  {mp90.CurrentPlanetName()} ({pct}%)";
+            }
 
             // Stage 74 (report 223323): Moon Colony switcher button (appears once Rocketry is unlocked or Lunar Colony exists!)
             var sp74 = VillageLife.Rocketry.SpaceProgram74.Instance;
             if (sp74 != null && sp74.HasAnySpaceportOrColony())
             {
-                float moonW = compact ? 96f : 138f;
-                x -= 6f + moonW;
+                float moonW = compact ? 88f : 112f;
+                x -= 5f + moonW;
                 string moonLbl = sp74.ColonyFounded
                     ? Loc.T("На Місяць (" + sp74.ColonistCount + ")", "Visit Moon (" + sp74.ColonistCount + ")")
                     : Loc.T("Ракета " + Mathf.RoundToInt(sp74.LoadProgress01 * 100f) + "%", "Rocket " + Mathf.RoundToInt(sp74.LoadProgress01 * 100f) + "%");
@@ -408,7 +460,7 @@ namespace VillageLife.UI
             Vector3 camPos = _camera.transform.position;
             foreach (var s in _settlements.Settlements)
             {
-                if (s.Erased) continue;   // Stage 14
+                if (s.Erased || s.Population <= 0) continue;   // Stage 14 + 90 (report_111250): hide abandoned settlement labels!
                 Vector3 anchor = s.SurfacePoint + s.Center * 3f;
                 if (Vector3.Dot(camPos - s.SurfacePoint, s.Center) <= 0f) continue; // beyond the horizon
                 Vector3 sp = _camera.Cam.WorldToScreenPoint(anchor);
@@ -444,26 +496,35 @@ namespace VillageLife.UI
             float w = UiScale.VirtualWidth;
             var pc = VillageLife.Possession.PossessionController.Instance;
             bool body = pc != null && pc.HudActive;
-            // Stage 13: in a human body the news go to the top centre, never over the prompt, the needs card or the
-            // action windows; in god mode they stay above the bottom panels. A line never covers a window or another line.
+            // Stage 13 + Stage 83: in a human body the news go to the top centre; in god mode they hug the bottom edge
+            // whenever GodPanel is closed (and never collide with the bottom-left WorldMapOverlay at x <= 364), stepping
+            // upward automatically only when an open bottom panel or window actually occupies that space.
             int maxRows = body ? 3 : 5;
-            float tw = body ? Mathf.Clamp(w - 760f, 360f, 720f) : 760f;
-            float x = body ? (w - tw) * 0.5f : 320f;
-            float y = body ? pc.TopHudBottom + 4f : h - 150f;
-            float step = body ? 30f : -30f;
+            float tw = body ? Mathf.Clamp(w - 760f, 360f, 720f) : Mathf.Clamp(w - 820f, 440f, 680f);
+            float x = body ? (w - tw) * 0.5f : Mathf.Max(376f, (w - tw) * 0.5f);
+            float bottomPad = UiPanels.IsHidden("hints") ? 10f : 34f;
+            float cursorY = body ? pc.TopHudBottom + 4f : h - bottomPad;
+            float nudge = body ? 24f : -24f;
             int row = 0;
             for (int i = all.Count - 1; i >= 0 && row < maxRows; i--)
             {
                 if (Time.unscaledTime - all[i].RealTime > (body ? 7f : 10f)) break;
                 var e = all[i];
-                var r = new Rect(x, y, tw, 26f);
+                string toastTxt = Loc.Tr((e.HasWhere ? "● " : "") + "День " + e.Day + ": " + e.Text);
+                // Stage 89: dynamically measure wrapped height so 2–3 line toasts never clip or touch box borders!
+                float th = Mathf.Max(28f, Mathf.Ceil(UiStyles.Toast.CalcHeight(new GUIContent(toastTxt), tw)) + 8f);
+                float ry = body ? cursorY : (cursorY - th);
+                var r = new Rect(x, ry, tw, th);
                 int guard = 0;
-                while (UiBlocker.OverlapsUi(r) && guard++ < 14) r.y += step;
-                if (guard > 14 || r.y < 48f || r.yMax > h - 4f) break;   // no free line left
+                _ignoringMarkersForToasts91 = true;
+                while (UiBlocker.OverlapsUi(r) && guard++ < 22) r.y += nudge;
+                _ignoringMarkersForToasts91 = false;
+                if (guard > 22 || r.y < 48f || r.yMax > h - 4f) break;   // no free line left
                 _toastRects.Add(r);
-                // Stage 12: a click flies the camera to the event
-                if (GUI.Button(r, Loc.Tr((e.HasWhere ? "● " : "") + "День " + e.Day + ": " + e.Text), UiStyles.Toast)) UiPanels.FocusOn(e);
-                y = r.y + step;
+                // Stage 12 + Stage 84: click flies camera to event; when «Вікна» dropdown is open draw as solid Label so it never turns translucent
+                if (_windowsOpen) GUI.Label(r, toastTxt, UiStyles.Toast);
+                else if (GUI.Button(r, toastTxt, UiStyles.Toast)) UiPanels.FocusOn(e);
+                cursorY = body ? (r.yMax + 4f) : (r.y - 4f);
                 row++;
             }
         }
@@ -475,7 +536,9 @@ namespace VillageLife.UI
             text = Loc.Tr(text);
             Vector2 g = UiScale.ScreenToGui(InputService.PointerPosition);
             var size = UiStyles.Measure(UiStyles.Toast, text);
-            GUI.Label(new Rect(g.x + 18f, g.y + 18f, Mathf.Min(size.x + 4f, 620f), 26f), text, UiStyles.Toast);
+            float hw = Mathf.Min(size.x + 12f, 620f);
+            float hh = Mathf.Max(28f, Mathf.Ceil(UiStyles.Toast.CalcHeight(new GUIContent(text), hw)) + 8f);
+            GUI.Label(new Rect(g.x + 18f, g.y + 18f, hw, hh), text, UiStyles.Toast);
         }
 
         // ---------------------------------------------------------------- Stage 12: the "Вікна" menu
@@ -513,55 +576,105 @@ namespace VillageLife.UI
             AddWindow31("Королівство і влада (K)", monarchy != null && monarchy.Visible, () => { if (monarchy != null) monarchy.Toggle(); });
             var diplomacy = DiplomacyPanel.Instance;
             AddWindow31("Дипломатія (L)", diplomacy != null && diplomacy.Visible, () => { if (diplomacy != null) diplomacy.Toggle(); });
+            AddWindow31(Loc.T("Заповіді Божі (O)", "Divine Commandments (O)"), CommandmentsPanel90.IsOpen90, () => CommandmentsPanel90.Instance?.Toggle());
             AddWindow31("Добро, зло та молитви (P / " + InputService.KeyName(GameAction.Karma) + ")", KarmaPanel.Open, () => KarmaPanel.Open = !KarmaPanel.Open);
             var time = TimeControlPanel.Instance;
             AddWindow31("Час і перемотка", time != null && time.Visible, () => { if (time != null) time.Toggle(); });
             AddWindow31("Народи світу (творення рас)", RacePanel.IsOpen, RacePanel.Toggle);
         }
 
+        static readonly string[] WinMenuIcons85 = { "enlighten", "history", "castle", "reconcile", "shrine", "explore", "man" };
+        GUIStyle _winLeftBtn85, _winLeftBtnOff85, _winRightBtn85, _winRightBtnOn85;
+
+        void EnsureWinMenuStyles85()
+        {
+            if (_winLeftBtn85 != null) return;
+            _winLeftBtn85 = new GUIStyle(UiStyles.Button)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(22, 6, 2, 2)
+            };
+            _winLeftBtnOff85 = new GUIStyle(_winLeftBtn85);
+            _winLeftBtnOff85.normal.textColor = new Color(0.68f, 0.74f, 0.84f, 0.85f);
+
+            _winRightBtn85 = new GUIStyle(UiStyles.Button)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(28, 6, 2, 2)
+            };
+            _winRightBtnOn85 = new GUIStyle(UiStyles.ButtonActive)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(28, 6, 2, 2)
+            };
+        }
+
         void DrawWindowsMenu()
         {
             if (!_windowsOpen) { _windowsRect = Rect.zero; return; }
+            EnsureWinMenuStyles85();
             var items = UiPanels.Managed;
             CollectWindows31();
-            const float colW = 272f, rowH = 28f, gap = 12f;
+            const float colW = 228f, rowH = 26f, gap = 12f;
             int rows = Mathf.Max(items.Length, _winEntries31.Count);
-            _windowsRect = new Rect(10f, 48f, colW * 2f + gap + 24f, 44f + rows * rowH + 42f);
+            float totalW = colW * 2f + gap + 24f;
+            float totalH = 42f + rows * rowH + 40f;
+            _windowsRect = new Rect(10f, 48f, totalW, totalH);
             var ev = Event.current;
             if (ev != null && ev.type == EventType.KeyDown && ev.keyCode == KeyCode.Escape) { _windowsOpen = false; ev.Use(); _windowsRect = Rect.zero; return; }
             if (ev != null && ev.type == EventType.MouseDown && !_windowsRect.Contains(ev.mousePosition) && !WindowsButtonRect31.Contains(ev.mousePosition))
             {
-                _windowsOpen = false;   // a click outside closes the menu (the click itself is not eaten)
+                _windowsOpen = false;
                 _windowsRect = Rect.zero;
                 return;
             }
             GUI.Box(_windowsRect, GUIContent.none, UiStyles.Panel);
-            float x0 = _windowsRect.x + 12f, x1 = x0 + colW + gap, top = _windowsRect.y + 8f;
-            GUI.Label(new Rect(x0, top, colW, 24f), Loc.Tr("На екрані"), UiStyles.Header);
-            GUI.Label(new Rect(x1, top, colW - 30f, 24f), Loc.Tr("Вікна"), UiStyles.Header);
-            if (GUI.Button(new Rect(_windowsRect.xMax - 34f, top, 24f, 22f), "×", UiStyles.Button)) { _windowsOpen = false; return; }
-            float y = top + 32f;
+            // Sleek header band + gold rule
+            UiStyles.Swatch(new Rect(_windowsRect.x + 2f, _windowsRect.y + 2f, totalW - 4f, 30f), new Color(0.09f, 0.13f, 0.23f, 0.98f));
+            UiStyles.Swatch(new Rect(_windowsRect.x + 2f, _windowsRect.y + 32f, totalW - 4f, 1.5f), new Color(0.88f, 0.70f, 0.28f, 0.75f));
+
+            float x0 = _windowsRect.x + 12f, x1 = x0 + colW + gap, top = _windowsRect.y + 6f;
+            GUI.Label(new Rect(x0, top, colW, 22f), Loc.Tr("На екрані"), UiStyles.Header);
+            GUI.Label(new Rect(x1, top, colW - 26f, 22f), Loc.Tr("Вікна"), UiStyles.Header);
+            if (GUI.Button(new Rect(_windowsRect.xMax - 30f, top, 22f, 20f), "×", UiStyles.Button)) { _windowsOpen = false; return; }
+
+            // Subtle vertical column divider
+            UiStyles.Swatch(new Rect(x0 + colW + gap * 0.5f, _windowsRect.y + 38f, 1f, rows * rowH + 34f), new Color(0.78f, 0.64f, 0.34f, 0.22f));
+
+            float y = _windowsRect.y + 39f;
             foreach (var it in items)
             {
                 bool on = !UiPanels.IsHidden(it.Key);
-                if (GUI.Button(new Rect(x0, y, colW, 26f), (on ? "[+] " : "[ ] ") + Loc.Tr(it.Label), on ? UiStyles.Button : UiStyles.PowerButton)) UiPanels.Toggle(it.Key);
+                Rect r = new Rect(x0, y, colW, 23f);
+                if (GUI.Button(r, Loc.Tr(it.Label), on ? _winLeftBtn85 : _winLeftBtnOff85)) UiPanels.Toggle(it.Key);
+                // Crisp glowing status dot (green-gold ON vs dim slate OFF)
+                Color dotCol = on ? new Color(0.42f, 0.90f, 0.52f, 1f) : new Color(0.38f, 0.44f, 0.54f, 0.65f);
+                UiStyles.Swatch(new Rect(r.x + 7f, r.y + 7f, 8f, 8f), dotCol);
                 y += rowH;
             }
-            y = top + 32f;
+
+            y = _windowsRect.y + 39f;
             bool close = false;
             for (int i = 0; i < _winEntries31.Count; i++)
             {
                 var e = _winEntries31[i];
-                if (GUI.Button(new Rect(x1, y, colW, 26f), (e.Open ? "● " : "") + Loc.Tr(e.Label), e.Open ? UiStyles.ButtonActive : UiStyles.Button))
+                Rect r = new Rect(x1, y, colW, 23f);
+                if (GUI.Button(r, Loc.Tr(e.Label), e.Open ? _winRightBtnOn85 : _winRightBtn85))
                 {
                     e.Toggle();
-                    if (!e.Open) close = true;   // a window was opened: the menu steps aside so the window is not covered
+                    if (!e.Open) close = true;
                 }
+                string ik = i < WinMenuIcons85.Length ? WinMenuIcons85[i] : "enlighten";
+                Icons.Draw(new Rect(r.x + 6f, r.y + 3f, 17f, 17f), ik);
                 y += rowH;
             }
-            float by = _windowsRect.y + 44f + rows * rowH + 4f;
-            if (GUI.Button(new Rect(x0, by, colW, 28f), Loc.Tr("Показати все на екрані"), UiStyles.ButtonActive)) foreach (var it in items) UiPanels.Show(it.Key);
-            if (GUI.Button(new Rect(x1, by, colW, 28f), Loc.Tr("Закрити всі вікна"), UiStyles.Button))
+
+            float by = _windowsRect.y + 42f + rows * rowH + 6f;
+            if (GUI.Button(new Rect(x0, by, colW, 25f), Loc.Tr("Показати все на екрані"), UiStyles.ButtonActive)) foreach (var it in items) UiPanels.Show(it.Key);
+            if (GUI.Button(new Rect(x1, by, colW, 25f), Loc.Tr("Закрити всі вікна"), UiStyles.Button))
                 for (int i = 0; i < _winEntries31.Count; i++) if (_winEntries31[i].Open) _winEntries31[i].Toggle();
             if (close) _windowsOpen = false;
         }

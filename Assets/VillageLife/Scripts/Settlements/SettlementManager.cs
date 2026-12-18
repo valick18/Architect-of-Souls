@@ -353,23 +353,32 @@ namespace VillageLife.Settlements
                 rt.Regenerate(minutes, time.Season);
                 float step = VillagerStepMinutes(rt.Data, minutes);
                 if (step > 0f)
-                    for (int i = 0; i < rt.Residents.Count; i++)
+                {
+                    const float maxSlice = 15f;
+                    int slices = step > maxSlice ? Mathf.Min(6, Mathf.CeilToInt(step / maxSlice)) : 1;
+                    float sliceStep = Mathf.Min(step / slices, 20f);
+                    for (int sl = 0; sl < slices; sl++)
                     {
-                        var who = rt.Residents[i];
-                        if (who.CaravanId30 != 0) continue;   // Stage 30: away with a caravan (walks with the carts)
-                        if (who.CampaignId != 0)              // Stage 68 (report 225716): TickCampaigns owns PreviousPosition/Position for warband warriors!
+                        for (int i = 0; i < rt.Residents.Count; i++)
                         {
-                            var sp = SpeciesRegistry.Get(who.SpeciesId);
-                            float ageYears = sp.AgeDeltaYears(who.AgeYears, step);
-                            float adultYears = step / sp.MinutesPerYear;
-                            who.AgeYears += ageYears;
-                            if (who.Pregnant) who.PregnancyYears += adultYears;
-                            if (who.BirthCooldownYears > 0f) who.BirthCooldownYears -= adultYears;
-                            NeedsModel.Update(who, rt, sp, step, _planet.Data.Radius);
-                            continue;
+                            var who = rt.Residents[i];
+                            if (who.CaravanId30 != 0) continue;   // Stage 30: away with a caravan (walks with the carts)
+                            if (who.InAirVehicle91) continue;     // Stage 91 (report 124750): aboard a Helicopter or Flying Car!
+                            if (who.CampaignId != 0)              // Stage 68 (report 225716): TickCampaigns owns PreviousPosition/Position for warband warriors!
+                            {
+                                var sp = SpeciesRegistry.Get(who.SpeciesId);
+                                float ageYears = sp.AgeDeltaYears(who.AgeYears, sliceStep);
+                                float adultYears = sliceStep / sp.MinutesPerYear;
+                                who.AgeYears += ageYears;
+                                if (who.Pregnant) who.PregnancyYears += adultYears;
+                                if (who.BirthCooldownYears > 0f) who.BirthCooldownYears -= adultYears;
+                                NeedsModel.Update(who, rt, sp, sliceStep, _planet.Data.Radius);
+                                continue;
+                            }
+                            _brain.Tick(who, rt, SpeciesRegistry.Get(who.SpeciesId), sliceStep);
                         }
-                        _brain.Tick(who, rt, SpeciesRegistry.Get(who.SpeciesId), step);
                     }
+                }
                 CheckBirths(rt);
             }
             ProcessDeaths();
@@ -469,7 +478,7 @@ namespace VillageLife.Settlements
             if (s.Detail == SimulationDetail.Full)
             {
                 if (s.LodPendingMinutes <= 0f) return minutes;
-                float flush = minutes + s.LodPendingMinutes;
+                float flush = Mathf.Min(minutes + s.LodPendingMinutes, 30f);
                 s.LodPendingMinutes = 0f;
                 return flush;
             }
@@ -524,12 +533,47 @@ namespace VillageLife.Settlements
             _pendingDeaths.Clear();
         }
 
+        /// <summary>Stage 90: cleanly removes a living villager who boarded an interplanetary colonist rocket (no death/corpse).</summary>
+        public void RemoveDepartedColonist90(VillagerData v)
+        {
+            if (v == null) return;
+            var rt = GetRuntime(v.SettlementId);
+            if (rt != null) rt.RemoveResident(v);
+            _villagers.Remove(v.Id);
+            _villagerList.Remove(v);
+            if (_views.TryGetValue(v.Id, out var view)) { if (view != null) Destroy(view.gameObject); _views.Remove(v.Id); }
+            VillagerRemoved?.Invoke(v);
+        }
+
         void CheckWarnings(SettlementRuntime rt, int day)
         {
             var s = rt.Data;
             if (rt.Population == 0)
             {
                 if (!s.ExtinctReported && (s.Deaths > 0 || s.Births > 0)) { s.ExtinctReported = true; Notifications.Post("Поселення «" + s.Name + "» вимерло"); }
+                // Stage 90 (report_20261210_111250): abandoned settlements gradually crumble over time (one building per 2 days)
+                // unless new settlers move in; once empty ruins remain, the settlement is archived.
+                if (!s.Erased && s.LastHungerWarningDay != day)
+                {
+                    s.LastHungerWarningDay = day;
+                    if (day % 2 == 0)
+                    {
+                        BuildingData toCollapse = null;
+                        for (int bi = s.Buildings.Count - 1; bi >= 0; bi--)
+                        {
+                            var bb = s.Buildings[bi];
+                            if (bb != null && !bb.Burned) { toCollapse = bb; break; }
+                        }
+                        if (toCollapse != null)
+                        {
+                            GodDemolish(toCollapse, out _);
+                        }
+                        else if (s.Buildings.Count == 0 && (s.Deaths > 0 || s.Births > 0))
+                        {
+                            s.Erased = true;
+                        }
+                    }
+                }
                 return;
             }
             if (rt.Stock.Food < rt.Population && rt.AverageNeed(NeedType.Food) < 40f && s.LastHungerWarningDay != day)

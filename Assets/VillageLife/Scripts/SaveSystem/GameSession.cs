@@ -63,6 +63,8 @@ namespace VillageLife.Saving
                     VillageLife.Rocketry.LunarProgram82.Instance?.SaveToSlot82(slot);
                     VillageLife.World.RoadAndCars76.Instance?.SaveToSlot76(slot);
                     VillageLife.World.Bridges80.Instance?.SaveToSlot80(slot);
+                    VillageLife.Rocketry.MultiPlanetManager90.Instance?.SaveToSlot90(slot);
+                    VillageLife.God.CommandmentsSystem90.Instance?.SaveToSlot90(slot);
                 }
                 PerfProbe.LastSaveMs = sw.Elapsed.TotalMilliseconds;
                 VillageLife.UI.DiagnosticsRecorder.Event("ЗБЕРЕЖЕННЯ", "слот " + slot + (ok ? " записано" : " НЕ записано") + " за " + Mathf.RoundToInt((float)PerfProbe.LastSaveMs) + " мс, людей " + save.Villagers.Count + ", поселень " + save.Settlements.Count);
@@ -94,6 +96,8 @@ namespace VillageLife.Saving
                 VillageLife.Rocketry.LunarProgram82.Instance?.LoadFromSlot82(slot);
                 VillageLife.World.RoadAndCars76.Instance?.LoadFromSlot76(slot);
                 VillageLife.World.Bridges80.Instance?.LoadFromSlot80(slot);
+                VillageLife.Rocketry.MultiPlanetManager90.Instance?.LoadFromSlot90(slot);
+                VillageLife.God.CommandmentsSystem90.Instance?.LoadFromSlot90(slot);
                 VillageLife.Combat.ModernWeapons76.Instance?.ResetForNewWorld76();
                 VillageLife.God.GuardianAndDemon80.Instance?.ResetForNewWorld80();
                 VillageLife.World.PowerGrid78.Instance?.ResetForNewWorld78();
@@ -168,6 +172,8 @@ namespace VillageLife.Saving
             VillageLife.Rocketry.LunarProgram82.Instance?.ResetForNewWorld82();        // Stage 82: clean lunar training, He-3/Ti & terraforming
             VillageLife.World.RoadAndCars76.Instance?.ResetForNewWorld76();            // Stage 76: clean roads & cars on new world
             VillageLife.World.Bridges80.Instance?.ResetForNewWorld80();                // Stage 80: clean bridges on new world
+            VillageLife.Rocketry.MultiPlanetManager90.Instance?.ResetForNewWorld90();     // Stage 90: clean multi-planet state on new world
+            VillageLife.God.CommandmentsSystem90.Instance?.ResetForNewWorld90();         // Stage 90: clean divine commandments on new world
             VillageLife.God.GuardianAndDemon80.Instance?.ResetForNewWorld80();         // Stage 80: clean angels & demons on new world
             VillageLife.Combat.ModernWeapons76.Instance?.ResetForNewWorld76();         // Stage 76: clean nuclear silos & radiation on new world
             VillageLife.World.PowerGrid78.Instance?.ResetForNewWorld78();              // Stage 78: clean power plants & night lights
@@ -179,9 +185,48 @@ namespace VillageLife.Saving
             root.Powers.ResetFaithCap();   // Stage 30
             VillageLife.World.WildNature.Instance?.RestoreClearings(null);
             root.Powers.SetFaith(NewGameFaith);
-            if (root.CameraRig != null) root.CameraRig.SetLevel(ZoomLevel.Planet);
-            Notifications.Post("Нова гра. Планета чекає на життя. Створіть чоловіка й жінку (панель внизу, клавіші M і N).");
+            if (root.CameraRig != null)
+            {
+                // Stage 83: Focus New Game on a bright, sunlit, lush green land spot at comfortable Region altitude!
+                Vector3 sunnyLand = FindSunnyGreenSpot83(root);
+                if (sunnyLand.sqrMagnitude > 0.5f)
+                    root.CameraRig.FocusOn(sunnyLand, root.CameraRig.RegionAltitude * 0.72f);
+                else
+                    root.CameraRig.SetLevel(ZoomLevel.Planet);
+            }
+            VillageLife.UI.WorldMapOverlay.ShowLinks48 = false;
+            Notifications.Post(Loc.T(
+                "Нова гра! Натисніть «Людина → Авто (пари)» внизу й клікніть двічі по зеленій землі, щоб створити першу пару.",
+                "New World! Click «Person → Auto (pairs)» below and click twice on green land to create your first couple."));
             RaiseChanged();
+        }
+
+        static Vector3 FindSunnyGreenSpot83(GameRoot root)
+        {
+            if (root == null || root.World == null || root.World.Data == null) return Vector3.zero;
+            var pd = root.World.Data;
+            float sunLon = (12f - root.Clock.State.HourOfDay) * 15f;
+            Vector3 sunDir = VillageLife.World.SphericalMath.FromLatLon(8f, sunLon);
+            Vector3 best = Vector3.zero;
+            float bestScore = -999f;
+            var rng = new System.Random(pd.Settings != null ? pd.Settings.Seed ^ 8383 : 8383);
+            for (int i = 0; i < 180; i++)
+            {
+                float lat = (float)(rng.NextDouble() * 80.0 - 40.0);
+                float lon = sunLon + (float)(rng.NextDouble() * 90.0 - 45.0);
+                Vector3 d = VillageLife.World.SphericalMath.FromLatLon(lat, lon);
+                if (pd.IsWater(d)) continue;
+                float sunDot = Vector3.Dot(d, sunDir);
+                if (sunDot < 0.28f) continue;
+                var sp = pd.Sample(d);
+                float score = sunDot * 2f;
+                if (sp.Biome == VillageLife.World.Biome.Grassland || sp.Biome == VillageLife.World.Biome.Forest) score += 3.0f;
+                else if (sp.Biome == VillageLife.World.Biome.Beach) score += 1.2f;
+                else continue;
+                if (sp.Elevation > 0.4f && sp.Elevation < 6f) score += 1.0f;
+                if (score > bestScore) { bestScore = score; best = d; }
+            }
+            return best;
         }
 
         /// <summary>Stage 31 (bug report «при створенні нової гри переноситься інформація за попередні ігри»): state that

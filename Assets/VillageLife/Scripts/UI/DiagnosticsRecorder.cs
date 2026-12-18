@@ -358,7 +358,7 @@ namespace VillageLife.UI
         {
             if (!_dialog) return;
             if (_area == null) _area = new GUIStyle(GUI.skin.textArea) { fontSize = 15, wordWrap = true };
-            GUI.depth = -900;
+            GUI.depth = -1500;
             float w = Mathf.Min(620f, Screen.width - 40f), h = 330f;
             var r = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
             GUI.Box(r, Loc.Tr("Звіт про помилку (F8)"));
@@ -379,38 +379,37 @@ namespace VillageLife.UI
             string folder = null;
             try
             {
-                // Stage 40 (owner: «щоб баг репорти зберігались в одній папці і не архівувались»): every report is a folder inside
-                // ONE folder «BugReports» next to the game (VillageLife.exe; the project folder in the editor). No zip: the
-                // owner packs the whole folder himself. If that place cannot be written, the old place is used.
-                folder = Path.Combine(ReportsRoot40(), "report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", Inv));
-                Directory.CreateDirectory(folder);
+                // Stage 89: save all bug reports directly in ONE flat «BugReports» folder (no nested subfolders per report!)
+                folder = ReportsRoot40();
+                string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", Inv);
+                string prefix = "report_" + stamp;
                 try
                 {
                     var tex = ScreenCapture.CaptureScreenshotAsTexture();
-                    File.WriteAllBytes(Path.Combine(folder, "screenshot.png"), tex.EncodeToPNG());
+                    File.WriteAllBytes(Path.Combine(folder, prefix + ".png"), tex.EncodeToPNG());
                     Destroy(tex);
                 }
                 catch (Exception e) { Write("ПОМИЛКА", "screenshot: " + e.Message); }
                 Write("ЗВІТ", "звіт про помилку: " + (string.IsNullOrEmpty(note) ? "(без опису)" : note));
-                File.WriteAllText(Path.Combine(folder, "report.txt"), ReportText(note), new UTF8Encoding(true));
-                File.WriteAllText(Path.Combine(folder, "villagers.csv"), VillagersCsv(), new UTF8Encoding(true));
+                File.WriteAllText(Path.Combine(folder, prefix + ".txt"), ReportText(note), new UTF8Encoding(true));
+                File.WriteAllText(Path.Combine(folder, prefix + "_villagers.csv"), VillagersCsv(), new UTF8Encoding(true));
                 try
                 {
                     var save = GameSession.Capture();
-                    if (save != null) File.WriteAllText(Path.Combine(folder, "save.json"), JsonUtility.ToJson(save), new UTF8Encoding(false));
+                    if (save != null) File.WriteAllText(Path.Combine(folder, prefix + "_save.json"), JsonUtility.ToJson(save), new UTF8Encoding(false));
                 }
                 catch (Exception e) { Write("ПОМИЛКА", "save.json: " + e.Message); }
                 lock (_lock) { try { _log?.Flush(); } catch (Exception) { } }
-                try { if (_logPath != null) File.Copy(_logPath, Path.Combine(folder, "session.log"), true); } catch (Exception) { }
+                try { if (_logPath != null) File.Copy(_logPath, Path.Combine(folder, "session_latest.log"), true); } catch (Exception) { }
                 int count = 0;
-                try { count = Directory.GetDirectories(Path.GetDirectoryName(folder) ?? folder, "report_*").Length; } catch (Exception) { }
+                try { count = Directory.GetFiles(folder, "report_*.txt").Length; } catch (Exception) { }
                 Notifications.Post(Loc.IsEn
-                    ? "Bug report saved (" + count + " in folder): " + folder
-                    : "Звіт про помилку збережено (" + count + " у папці): " + folder);
+                    ? "Bug report saved (" + count + " in BugReports): " + prefix
+                    : "Звіт про помилку збережено (" + count + " у BugReports): " + prefix);
                 if (!_folderOpened40)   // Stage 40: the folder opens once per session, not after every report
                 {
                     _folderOpened40 = true;
-                    Application.OpenURL("file:///" + (Path.GetDirectoryName(folder) ?? folder).Replace("\\", "/"));
+                    Application.OpenURL("file:///" + folder.Replace("\\", "/"));
                 }
             }
             catch (Exception e) { Debug.LogError("[VillageLife] Bug report failed: " + e); }

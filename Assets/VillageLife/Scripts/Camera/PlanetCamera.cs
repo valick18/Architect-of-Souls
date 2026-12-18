@@ -276,7 +276,8 @@ namespace VillageLife.CameraSystem
             if (look.sqrMagnitude > 1e-6f) transform.rotation = Quaternion.LookRotation(look.normalized, up);
             // Stage 44: stronger dynamic nearClipPlane eliminates depth-buffer z-fighting on water shallows & roofs
             _cam.nearClipPlane = Mathf.Clamp(alt * 0.045f, 0.28f, 35f);
-            _cam.farClipPlane = alt + r * 2.2f;
+            // Stage 90 (report 133102): keep farClipPlane >= 4500 so orbiting moons & sky planets NEVER clip out when rotating!
+            _cam.farClipPlane = Mathf.Max(alt + r * 2.2f, 4500f);
         }
     }
 }

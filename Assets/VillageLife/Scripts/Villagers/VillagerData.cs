@@ -144,6 +144,17 @@ namespace VillageLife.Villagers
         /// <summary>True while the god's hand holds this villager (simulation pauses its actions).</summary>
         [NonSerialized] public bool Carried;
 
+        /// <summary>Stage 91 (report 124750): true while this villager is physically flying inside a Helicopter or Flying Car.</summary>
+        [NonSerialized] public bool InAirVehicle91;
+        /// <summary>Stage 92: Living workplace assignment, God pin, physical production chain stage &amp; visible carried cargo.</summary>
+        public int AssignedBuildingId92 = -1;
+        public bool PinnedByGod92;
+        [NonSerialized] public int WorkStage92;      // 0 = FetchInput, 1 = ProcessAtStation, 2 = DeliverOutput
+        [NonSerialized] public int VisualCargo92;    // 0=none, 1=grain/flour sack, 2=bread/food basket, 3=lumber, 4=stone/ore/brick, 5=barrel, 6=fuel/battery, 7=water bucket
+        [NonSerialized] public string WorkActivity92;
+        [NonSerialized] public float FireBucketUntil92;
+        [NonSerialized] public bool WorkplaceControlled92;
+
         /// <summary>True while the god is inside this villager's body (Possession.PossessionController drives it,
         /// the brain only updates its needs).</summary>
         [NonSerialized] public bool Possessed;
@@ -229,41 +240,56 @@ namespace VillageLife.Villagers
         public int SkillLevel(SkillType s) => SkillInfo.LevelOf(SkillXp[(int)s]);
         public void AddXp(SkillType s, float xp) => SkillXp[(int)s] += xp * (0.6f + 0.8f * Traits.LearningAptitude);
 
-        /// <summary>Stage 61: walking speed multiplier from leg injuries and leg prosthetics.</summary>
+        /// <summary>Stage 61 + 90: walking speed multiplier from leg injuries and leg prosthetics (bionic/mechanical can exceed 1.0x).</summary>
         public float WalkSpeedFactor61()
         {
             float f = 1f;
+            bool missingLeg = false;
             if (Injuries61 != null)
             {
                 for (int i = 0; i < Injuries61.Count; i++)
                 {
                     var inj = Injuries61[i];
                     if (inj == null) continue;
-                    if (inj.Kind == (int)InjuryKind61.MissingLeg) f = Mathf.Min(f, HasProsthetic61(ProstheticSlot61.Leg, out var tier) ? ProstheticWalkBonus(tier) : 0.56f);
+                    if (inj.Kind == (int)InjuryKind61.MissingLeg)
+                    {
+                        missingLeg = true;
+                        f *= HasProsthetic61(ProstheticSlot61.Leg, out var tier) ? ProstheticWalkBonus(tier) : 0.56f;
+                    }
                     else if (inj.Kind == (int)InjuryKind61.LegWound) f *= 0.78f;
                     else if (inj.Kind == (int)InjuryKind61.DeepWound) f *= 0.88f;
                 }
             }
-            else if (HasProsthetic61(ProstheticSlot61.Leg, out var t2)) f = Mathf.Max(f, ProstheticWalkBonus(t2));
-            return Mathf.Clamp(f, 0.45f, 1.15f);
+            if (!missingLeg && HasProsthetic61(ProstheticSlot61.Leg, out var t2)) f = Mathf.Max(f, ProstheticWalkBonus(t2));
+            return Mathf.Clamp(f, 0.45f, 1.20f);
         }
 
-        /// <summary>Stage 61: work efficiency multiplier from arm/eye injuries and prosthetics.</summary>
+        /// <summary>Stage 61 + 90: work efficiency multiplier from arm/eye injuries and prosthetics.</summary>
         public float WorkSpeedFactor61()
         {
             float f = 1f;
+            bool missingArm = false;
             if (Injuries61 != null)
             {
                 for (int i = 0; i < Injuries61.Count; i++)
                 {
                     var inj = Injuries61[i];
                     if (inj == null) continue;
-                    if (inj.Kind == (int)InjuryKind61.MissingArm) f = Mathf.Min(f, HasProsthetic61(ProstheticSlot61.Arm, out var tier) ? ProstheticWorkBonus(tier) : 0.58f);
+                    if (inj.Kind == (int)InjuryKind61.MissingArm)
+                    {
+                        missingArm = true;
+                        f *= HasProsthetic61(ProstheticSlot61.Arm, out var tier) ? ProstheticWorkBonus(tier) : 0.58f;
+                    }
                     else if (inj.Kind == (int)InjuryKind61.ArmWound) f *= 0.80f;
                     else if (inj.Kind == (int)InjuryKind61.EyeInjury) f *= HasProsthetic61(ProstheticSlot61.Eye, out var et) ? ProstheticWorkBonus(et) : 0.86f;
                 }
             }
-            return Mathf.Clamp(f, 0.45f, 1.15f);
+            if (!missingArm && HasProsthetic61(ProstheticSlot61.Arm, out var t2)) f = Mathf.Max(f, ProstheticWorkBonus(t2));
+            if (VillageLife.God.CommandmentsSystem90.Instance != null)
+                f *= VillageLife.God.CommandmentsSystem90.Instance.WorkSpeedMultiplier(SpeciesId);
+            if (VillageLife.Rocketry.MultiPlanetManager90.Instance != null && VillageLife.Rocketry.MultiPlanetManager90.Instance.UpgradeTitanium90)
+                f *= 1.35f;
+            return Mathf.Clamp(f, 0.45f, 1.75f);
         }
 
         public bool HasInjury61(InjuryKind61 kind)

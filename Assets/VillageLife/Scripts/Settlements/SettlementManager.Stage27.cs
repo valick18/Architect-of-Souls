@@ -250,6 +250,8 @@ namespace VillageLife.Settlements
         public StatueRecord ErectStatue(SettlementRuntime rt, VillagerData v, int kind, string deed)
         {
             if (rt == null || v == null || !v.Alive || v.IsCaptive || string.IsNullOrEmpty(deed)) return null;
+            // Stage 92 (report 125254): never erect self-statues in tiny 1-11 person hamlets!
+            if (rt.Population < 12) return null;
             var s = rt.Data;
             EnsureStage27(s);
             foreach (var old in s.Statues)

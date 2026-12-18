@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using VillageLife.Audio;
 using VillageLife.CameraSystem;
@@ -40,6 +41,13 @@ namespace VillageLife.Core
         {
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
+            Application.runInBackground = true;
+        }
+
+        void Start()
+        {
+            if (Instance != this) return;
+
             gameObject.AddComponent<DiagnosticsRecorder>();   // Stage 30: the black box first, so the start is logged too
 
             var settings = ScriptableObject.CreateInstance<PlanetSettings>();
@@ -74,6 +82,7 @@ namespace VillageLife.Core
             gameObject.AddComponent<WildNature>().Init(World, CameraRig, SettlementSystem);   // Stage 30: nature over the whole planet
             new GameObject("Moons").AddComponent<MoonBodies30>().Init(World, Clock);           // Stage 30: the moons as real bodies
             gameObject.AddComponent<PerfOverlay>();   // Stage 30: F3 performance overlay, F4 CSV log
+
             gameObject.AddComponent<AudioManager>().Init(CameraRig, DayNight, SettlementSystem);
 
             gameObject.AddComponent<HudPanel>().Init(Clock, SettlementSystem, CameraRig, Interaction);
@@ -114,10 +123,9 @@ namespace VillageLife.Core
             gameObject.AddComponent<VillageLife.Rocketry.SpaceProgram74>().Init(World, SettlementSystem, CameraRig, Clock);   // Stage 42: Monarchy & Kingdom panel (K)
             gameObject.AddComponent<PlateauPanel>();   // Stage 28: the window and the brush rings of «Розширити плато»
 
-            // Stage 67: calm overview on new game startup (no abrupt jarring zoom-in)
             var rng = new System.Random(settings.Seed);
             Vector3 site = SiteEvaluator.FindGoodSite(World.Data, human, rng, 300, out var report);
-            CameraRig.Teleport(site, CameraRig.RegionAltitude);
+            CameraRig.Teleport(site, CameraRig.MaxAltitude * 0.78f);
             Notifications.Post("Планета чекає на життя. Створіть чоловіка й жінку (панель внизу, клавіші M і N).");
             Debug.Log("[VillageLife] Suggested first site score " + report.Score.ToString("0") + " (" + BiomeInfo.GetName(report.Center.Biome) + ")");
         }

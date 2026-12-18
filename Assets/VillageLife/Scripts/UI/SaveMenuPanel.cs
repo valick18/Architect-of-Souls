@@ -178,7 +178,29 @@ namespace VillageLife.UI
             if (!ToolkitTextFocused())
             {
                 if (InputService.Pressed(GameAction.OpenMenu)) Toggle();
-                else if (_open && InputService.Pressed(GameAction.Cancel)) Close(true);
+                else if (InputService.Pressed(GameAction.Cancel))
+                {
+                    if (_open) Close(true);
+                    else
+                    {
+                        bool hasInteraction = _root.Interaction != null && (
+                            _root.Interaction.Mode != VillageLife.Interaction.InteractionMode.Normal ||
+                            _root.Interaction.Selected != null ||
+                            _root.Interaction.SelectedBuilding != null ||
+                            _root.Interaction.SelectedAnimal != null);
+                        bool inPoss = VillageLife.Possession.PossessionController.Instance != null && VillageLife.Possession.PossessionController.Instance.IsActive;
+                        bool anyModal = MainMenuPanel.IsBlocking || UniversePanel.Active ||
+                            HudPanel.IsTutorialOpen90 ||
+                            CommandmentsPanel90.IsOpen90 ||
+                            (SettingsPanel.Instance != null && SettingsPanel.Instance.Visible) ||
+                            (TechPanel.Instance != null && TechPanel.Instance.Visible) ||
+                            (JournalPanel.Instance != null && JournalPanel.Instance.Visible) ||
+                            (MonarchyPanel.Instance != null && MonarchyPanel.Instance.Visible) ||
+                            (DiplomacyPanel.Instance != null && DiplomacyPanel.Instance.Visible) ||
+                            (TimeControlPanel.Instance != null && TimeControlPanel.Instance.Visible);
+                        if (!hasInteraction && !inPoss && !anyModal) Open(false);
+                    }
+                }
 
                 if (InputService.Pressed(GameAction.QuickSave)) QuickSave();
                 if (InputService.Pressed(GameAction.QuickLoad)) QuickLoad();
@@ -236,8 +258,8 @@ namespace VillageLife.UI
         void QuickSave()
         {
             bool ok = GameSession.SaveTo(SaveSystem.QuickSaveSlot, SpeedForSave);
-            Notifications.Post(ok ? "Гру збережено (слот " + SaveSystem.QuickSaveSlot + ")" : "Не вдалося зберегти гру");
-            if (_open) { RefreshInfos(); _status = ok ? "Збережено у слот " + SaveSystem.QuickSaveSlot : "Помилка збереження"; }
+            Notifications.Post(ok ? "Швидке збереження виконано (F5)" : "Не вдалося зберегти гру");
+            if (_open) { RefreshInfos(); _status = ok ? "Швидке збереження оновлено (F5)" : "Помилка збереження"; }
         }
 
         void QuickLoad()
@@ -467,7 +489,7 @@ namespace VillageLife.UI
             _paneSave53.Add(_saveNameField53);
 
             float saveLblW = paneW - ButtonWidth - 12f;
-            for (int i = 1; i < SaveSystem.SlotCount; i++)
+            for (int i = 1; i < SaveSystem.QuickSaveSlot; i++)
             {
                 int slot = i;
                 var row = FixedRow(paneW, RowHeight);
@@ -501,7 +523,7 @@ namespace VillageLife.UI
             _statusLabel.style.flexShrink = 0;
             _win.Add(_statusLabel);
 
-            var hint = Text("F5 — швидке збереження (слот 1) · F9 — завантажити останнє · F10 / Esc — закрити меню", Inner, 12, SmallColor);
+            var hint = Text("F5 — швидке збереження · F9 — завантажити останнє · Esc / F10 — меню", Inner, 12, SmallColor);
             hint.style.width = Length.Percent(100);
             hint.style.whiteSpace = WhiteSpace.Normal;
             hint.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -612,6 +634,7 @@ namespace VillageLife.UI
         static string SlotName(int slot)
         {
             if (slot == SaveSystem.AutoSaveSlot) return "Автозбереження";
+            if (slot == SaveSystem.QuickSaveSlot) return "Швидке збереження (F5)";
             string custom = PlayerPrefs.GetString("VL_SaveName53_" + slot, "");
             return string.IsNullOrEmpty(custom) ? "Слот " + slot : custom;
         }

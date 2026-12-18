@@ -8,12 +8,18 @@ using VillageLife.World;
 
 namespace VillageLife.God
 {
-    /// <summary>What people ask the god for. Stored as int in SettlementData.PrayerType (0 = no prayer).</summary>
-    public enum PrayerType { None, Food, Rain, Healing, Child, Protection, Knowledge, Home }
+    /// <summary>What people ask the god for. Stored as int in SettlementData.PrayerType (0 = no prayer).
+    /// Stage 90: expanded to 18 rich, diverse prayer types (indices 0..7 preserved for save compatibility).</summary>
+    public enum PrayerType
+    {
+        None = 0, Food = 1, Rain = 2, Healing = 3, Child = 4, Protection = 5, Knowledge = 6, Home = 7,
+        Festival = 8, Matchmake = 9, Forest = 10, Materials = 11, FertileSoil = 12,
+        Resurrection = 13, Peace = 14, SmiteEnemy = 15, Warmth = 16, CoolBreeze = 17, NewLand = 18
+    }
 
     public static class PrayerInfo
     {
-        public const int Count = 8;
+        public const int Count = 19;
 
         public static PrayerType Of(SettlementData s) =>
             s == null || s.PrayerType <= 0 || s.PrayerType >= Count ? PrayerType.None : (PrayerType)s.PrayerType;
@@ -26,9 +32,20 @@ namespace VillageLife.God
                 case PrayerType.Rain: return "про дощ";
                 case PrayerType.Healing: return "про зцілення";
                 case PrayerType.Child: return "про дитину";
-                case PrayerType.Protection: return "про захист від вовків";
+                case PrayerType.Protection: return "про захист від звірів";
                 case PrayerType.Knowledge: return "про мудрість";
                 case PrayerType.Home: return "про домівку";
+                case PrayerType.Festival: return "про свято";
+                case PrayerType.Matchmake: return "про кохання і шлюб";
+                case PrayerType.Forest: return "про новий ліс";
+                case PrayerType.Materials: return "про камінь і дерево";
+                case PrayerType.FertileSoil: return "про щедрий врожай";
+                case PrayerType.Resurrection: return "про воскресіння";
+                case PrayerType.Peace: return "про захист у війні";
+                case PrayerType.SmiteEnemy: return "про кару ворогам";
+                case PrayerType.Warmth: return "про тепло взимку";
+                case PrayerType.CoolBreeze: return "про прохолоду в спеку";
+                case PrayerType.NewLand: return "про нову землю";
                 default: return "";
             }
         }
@@ -42,9 +59,20 @@ namespace VillageLife.God
                 case PrayerType.Rain: return "Земля спрагла, джерела мілішають. Пошли дощ!";
                 case PrayerType.Healing: return "Наші рідні хворіють. Зціли їх!";
                 case PrayerType.Child: return "Подружжя давно чекає на дитину. Благослови їх!";
-                case PrayerType.Protection: return "Вовки нападають на нас. Захисти!";
-                case PrayerType.Knowledge: return "Ми не знаємо, як жити далі. Дай нам мудрості!";
-                case PrayerType.Home: return "Нам ніде спати. Допоможи звести домівку!";
+                case PrayerType.Protection: return "Хижаки підступають до села. Захисти нас!";
+                case PrayerType.Knowledge: return "Народ прагне відкриттів. Дай нам мудрості!";
+                case PrayerType.Home: return "Нам бракує даху над головою. Допоможи звести дім!";
+                case PrayerType.Festival: return "Люди втомилися від буднів. Подаруй нам свято!";
+                case PrayerType.Matchmake: return "Самотні серця шукають пару. Зведи їх разом!";
+                case PrayerType.Forest: return "Навколо вирубано дерева. Посади новий ліс!";
+                case PrayerType.Materials: return "Будівництво стоїть без запасів. Пошли дерево чи камінь!";
+                case PrayerType.FertileSoil: return "Ниви виснажені. Зроби землю родючою й пошли врожай!";
+                case PrayerType.Resurrection: return "Ми оплакуємо померлих. Поверни душу до життя!";
+                case PrayerType.Peace: return "Над містом нависла війна. Благослови й надихни наш народ!";
+                case PrayerType.SmiteEnemy: return "Вороги кривдять нас! Пошли гнів — блискавку чи вогонь!";
+                case PrayerType.Warmth: return "Лютий холод сковує землю. Зігрій наш край!";
+                case PrayerType.CoolBreeze: return "Нестерпна спека палить усе навколо. Пошли прохолоду!";
+                case PrayerType.NewLand: return "Місту тісно! Вирівняй або розшир землю поруч!";
                 default: return "";
             }
         }
@@ -58,20 +86,42 @@ namespace VillageLife.God
                 case PrayerType.Rain: return "Молюся про дощ...";
                 case PrayerType.Healing: return "Молюся за хворих...";
                 case PrayerType.Child: return "Молюся про дитину...";
-                case PrayerType.Protection: return "Захисти нас від вовків...";
+                case PrayerType.Protection: return "Захисти нас від звірів...";
                 case PrayerType.Knowledge: return "Молюся про мудрість...";
                 case PrayerType.Home: return "Молюся про домівку...";
+                case PrayerType.Festival: return "Пошли нам свято...";
+                case PrayerType.Matchmake: return "Благослови на кохання...";
+                case PrayerType.Forest: return "Посади нам ліс...";
+                case PrayerType.Materials: return "Пошли нам матеріали...";
+                case PrayerType.FertileSoil: return "Благослови врожай...";
+                case PrayerType.Resurrection: return "Воскреси наших рідних...";
+                case PrayerType.Peace: return "Збережи нас у війні...";
+                case PrayerType.SmiteEnemy: return "Покарай наших ворогів!";
+                case PrayerType.Warmth: return "Зігрій нас у мороз...";
+                case PrayerType.CoolBreeze: return "Пошли прохолоду...";
+                case PrayerType.NewLand: return "Даруй нам нову землю...";
                 default: return "Молюся...";
             }
         }
 
-        static readonly GodPower[] FoodAnswers = { GodPower.FoodGift, GodPower.Harvest };
+        static readonly GodPower[] FoodAnswers = { GodPower.FoodGift, GodPower.Harvest, GodPower.Gift30 };
         static readonly GodPower[] RainAnswers = { GodPower.Rain };
         static readonly GodPower[] HealAnswers = { GodPower.Heal };
         static readonly GodPower[] ChildAnswers = { GodPower.Fertility };
-        static readonly GodPower[] ProtectAnswers = { GodPower.Lightning };
-        static readonly GodPower[] KnowledgeAnswers = { GodPower.Enlighten };
-        static readonly GodPower[] HomeAnswers = { GodPower.BuildHut, GodPower.WoodGift };
+        static readonly GodPower[] ProtectAnswers = { GodPower.Lightning, GodPower.Cull34, GodPower.GuardianAngel };
+        static readonly GodPower[] KnowledgeAnswers = { GodPower.Enlighten, GodPower.Inspire };
+        static readonly GodPower[] HomeAnswers = { GodPower.BuildHut, GodPower.WoodGift, GodPower.Gift30 };
+        static readonly GodPower[] FestivalAnswers = { GodPower.Festival, GodPower.Inspire };
+        static readonly GodPower[] MatchmakeAnswers = { GodPower.Matchmaker, GodPower.BlessMarriage };
+        static readonly GodPower[] ForestAnswers = { GodPower.Forest };
+        static readonly GodPower[] MaterialsAnswers = { GodPower.WoodGift, GodPower.StoneGift, GodPower.Gift30 };
+        static readonly GodPower[] FertileAnswers = { GodPower.Fertile, GodPower.Harvest };
+        static readonly GodPower[] ResurrectAnswers = { GodPower.Resurrect };
+        static readonly GodPower[] PeaceAnswers = { GodPower.Inspire, GodPower.GuardianAngel, GodPower.Festival };
+        static readonly GodPower[] SmiteAnswers = { GodPower.Lightning, GodPower.Fire, GodPower.MeteorStrike, GodPower.SendWolves };
+        static readonly GodPower[] WarmthAnswers = { GodPower.Warm };
+        static readonly GodPower[] CoolAnswers = { GodPower.Cool, GodPower.Rain };
+        static readonly GodPower[] NewLandAnswers = { GodPower.RaiseLand, GodPower.Flatten, GodPower.Plateau };
         static readonly GodPower[] NoAnswers = { };
 
         /// <summary>Powers that answer the prayer when used in (or, for lightning, near) the praying settlement.</summary>
@@ -86,6 +136,17 @@ namespace VillageLife.God
                 case PrayerType.Protection: return ProtectAnswers;
                 case PrayerType.Knowledge: return KnowledgeAnswers;
                 case PrayerType.Home: return HomeAnswers;
+                case PrayerType.Festival: return FestivalAnswers;
+                case PrayerType.Matchmake: return MatchmakeAnswers;
+                case PrayerType.Forest: return ForestAnswers;
+                case PrayerType.Materials: return MaterialsAnswers;
+                case PrayerType.FertileSoil: return FertileAnswers;
+                case PrayerType.Resurrection: return ResurrectAnswers;
+                case PrayerType.Peace: return PeaceAnswers;
+                case PrayerType.SmiteEnemy: return SmiteAnswers;
+                case PrayerType.Warmth: return WarmthAnswers;
+                case PrayerType.CoolBreeze: return CoolAnswers;
+                case PrayerType.NewLand: return NewLandAnswers;
                 default: return NoAnswers;
             }
         }
@@ -118,7 +179,7 @@ namespace VillageLife.God
     {
         /// <summary>A prayer waits one game day for the answer.</summary>
         public const double PrayerMinutes = SimulationTime.MinutesPerDay;
-        const double CooldownAnswered = 8 * 60, CooldownIgnored = 6 * 60, CooldownResolved = 4 * 60;
+        const double CooldownAnswered = 3 * 60, CooldownIgnored = 3 * 60, CooldownResolved = 2 * 60;
         const float MatchDistance = 200f, LightningMatchDistance = 260f;
 
         public static PrayerSystem Instance { get; private set; }
@@ -197,7 +258,7 @@ namespace VillageLife.God
                 }
                 if (now < s.PrayerCooldownUntil || rt.Population < 2) continue;
                 var need = PickNeed(s, rt, day);
-                if (need == PrayerType.None || _rng.NextDouble() > 0.4) continue;
+                if (need == PrayerType.None || _rng.NextDouble() > 0.78) continue;
                 Raise(s, need, now);
             }
         }
@@ -222,12 +283,41 @@ namespace VillageLife.God
         }
 
         static readonly PrayerType[] Order =
-            { PrayerType.Healing, PrayerType.Food, PrayerType.Rain, PrayerType.Protection, PrayerType.Home, PrayerType.Child, PrayerType.Knowledge };
+        {
+            PrayerType.Healing, PrayerType.Food, PrayerType.Protection, PrayerType.Rain, PrayerType.Resurrection,
+            PrayerType.Peace, PrayerType.SmiteEnemy, PrayerType.Warmth, PrayerType.CoolBreeze, PrayerType.Home,
+            PrayerType.Matchmake, PrayerType.Child, PrayerType.FertileSoil, PrayerType.Materials, PrayerType.Forest,
+            PrayerType.Festival, PrayerType.NewLand, PrayerType.Knowledge
+        };
+
+        bool IsTypeOpenElsewhere90(PrayerType t, int skipSettlementId)
+        {
+            var list = _settlements.Settlements;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] != null && list[i].Id != skipSettlementId && PrayerInfo.Of(list[i]) == t)
+                    return true;
+            return false;
+        }
 
         PrayerType PickNeed(SettlementData s, SettlementRuntime rt, int day)
         {
-            for (int i = 0; i < Order.Length; i++) if (Applies(Order[i], s, rt, day)) return Order[i];
-            return PrayerType.None;
+            // Stage 90: collect ALL applicable prayer types & strictly avoid duplicates across settlements!
+            var unique = new List<PrayerType>();
+            var fallback = new List<PrayerType>();
+            for (int i = 0; i < Order.Length; i++)
+            {
+                var pt = Order[i];
+                if (!Applies(pt, s, rt, day)) continue;
+                if (!IsTypeOpenElsewhere90(pt, s.Id)) unique.Add(pt);
+                else fallback.Add(pt);
+            }
+            if (unique.Count > 0)
+            {
+                // Prefer urgent needs (first 3) when present, otherwise pick randomly among diverse living prayers!
+                int pickRange = Mathf.Min(unique.Count, unique[0] <= PrayerType.Protection ? 2 : unique.Count);
+                return unique[_rng.Next(pickRange)];
+            }
+            return fallback.Count > 0 ? fallback[_rng.Next(fallback.Count)] : PrayerType.None;
         }
 
         bool Applies(PrayerType t, SettlementData s, SettlementRuntime rt, int day)
@@ -239,15 +329,15 @@ namespace VillageLife.God
                     foreach (var v in rt.Residents) if (v.Alive && v.Sick) return true;
                     return false;
                 case PrayerType.Food:
-                    return rt.Stock.Food < pop * 1.5f && rt.AverageNeed(NeedType.Food) < 60f;
+                    return rt.Stock.Food < pop * 2.2f && rt.AverageNeed(NeedType.Food) < 68f;
                 case PrayerType.Rain:
-                    if (!s.HasWater && rt.AverageNeed(NeedType.Water) < 60f) return true;
-                    if (s.IsRaining || _clock.State.Season != Season.Summer || day - s.LastRainDay < 3) return false;
+                    if (!s.HasWater && rt.AverageNeed(NeedType.Water) < 65f) return true;
+                    if (s.IsRaining || _clock.State.Season != Season.Summer || day - s.LastRainDay < 2) return false;
                     var data = _settlements.World.Data;
-                    return data.TemperatureAt(s.Center, data.ElevationAt(s.Center)) > 22f;
+                    return data.TemperatureAt(s.Center, data.ElevationAt(s.Center)) > 20f;
                 case PrayerType.Protection:
                     if (s.Dangers.Count == 0) return false;
-                    foreach (var v in rt.Residents) if (v.Alive && v.Need(NeedType.Safety) < 20f) return true;
+                    foreach (var v in rt.Residents) if (v.Alive && v.Need(NeedType.Safety) < 30f) return true;
                     return false;
                 case PrayerType.Home:
                     return pop >= 4 && s.Beds < pop;
@@ -255,6 +345,38 @@ namespace VillageLife.God
                     return s.ChildlessSinceDay >= 0 && day - s.ChildlessSinceDay >= 2;
                 case PrayerType.Knowledge:
                     return pop >= 3 && TechTree.Cheapest(s) != null && day - s.PrayerTechDay >= 3;
+                case PrayerType.Festival:
+                {
+                    if (pop < 4 || s.FestivalMinutesLeft > 0f) return false;
+                    float sumH = 0f; int cntH = 0;
+                    foreach (var v in rt.Residents) if (v.Alive) { sumH += v.Happiness; cntH++; }
+                    return cntH > 0 && (sumH / cntH) < 78f;
+                }
+                case PrayerType.Matchmake:
+                {
+                    int singles = 0;
+                    foreach (var v in rt.Residents)
+                        if (v.Alive && !v.IsMarried && v.AgeYears >= 16f && v.AgeYears <= 45f) singles++;
+                    return singles >= 2;
+                }
+                case PrayerType.Forest:
+                    return pop >= 3 && rt.Stock.Wood < 45f;
+                case PrayerType.Materials:
+                    return pop >= 4 && (rt.Stock.Wood < 30f || rt.Stock.Stone < 18f);
+                case PrayerType.FertileSoil:
+                    return pop >= 4 && rt.Stock.Food < pop * 6f;
+                case PrayerType.Resurrection:
+                    return s.Corpses != null && s.Corpses.Count > 0;
+                case PrayerType.Peace:
+                    return s.Wars != null && s.Wars.Count > 0;
+                case PrayerType.SmiteEnemy:
+                    return s.Wars != null && s.Wars.Count > 0;
+                case PrayerType.Warmth:
+                    return _clock.State.Season == Season.Winter && pop >= 3;
+                case PrayerType.CoolBreeze:
+                    return _clock.State.Season == Season.Summer && pop >= 3;
+                case PrayerType.NewLand:
+                    return pop >= 6 && s.Buildings != null && s.Buildings.Count >= 5;
                 default:
                     return false;
             }
@@ -273,22 +395,35 @@ namespace VillageLife.God
         void Answer(SettlementData s, PrayerType t)
         {
             var rt = _settlements.GetRuntime(s.Id);
-            float reward = 20f + _rng.Next(21);
+            float reward = 25f + _rng.Next(26);
             _god.AddFaith(reward);
-            if (rt != null) foreach (var v in rt.Residents) v.Happiness = Mathf.Min(100f, v.Happiness + 12f);
+            // Stage 90: tangible blessing — +15 happiness + 2-day Divine Inspiration buff for the whole settlement!
+            double blessUntil = _clock.State.TotalMinutes + 2.0 * SimulationTime.MinutesPerDay;
+            if (rt != null)
+            {
+                foreach (var v in rt.Residents)
+                {
+                    if (!v.Alive) continue;
+                    v.Happiness = Mathf.Min(100f, v.Happiness + 15f);
+                    v.InspiredUntil = System.Math.Max(v.InspiredUntil, blessUntil);
+                }
+            }
             s.PrayersAnswered++;
             s.PrayerType = 0;
             s.PrayerCooldownUntil = _clock.State.TotalMinutes + CooldownAnswered;
-            Notifications.Post("«" + s.Name + "»: Творець почув молитву " + PrayerInfo.Title(t) + "! Люди радіють і славлять бога (+" + reward.ToString("0") + " віри)");
+            Notifications.Post("«" + s.Name + "»: Творець почув молитву " + PrayerInfo.Title(t) + "! Місто отримало благословення на 2 дні (+" + reward.ToString("0") + " віри)");
         }
 
         void Ignore(SettlementData s, SettlementRuntime rt, PrayerType t, double now)
         {
-            foreach (var v in rt.Residents) v.Happiness = Mathf.Max(0f, v.Happiness - 6f);
+            // Stage 90: tangible consequence — loss of happiness, morale & Faith penalty for ignoring prayers!
+            foreach (var v in rt.Residents) if (v.Alive) v.Happiness = Mathf.Max(0f, v.Happiness - 10f);
+            s.Morale = Mathf.Max(0f, s.Morale - 8f);
+            if (_god != null) _god.SetFaith(Mathf.Max(0f, _god.Faith - 10f));
             s.PrayersIgnored++;
             s.PrayerType = 0;
             s.PrayerCooldownUntil = now + CooldownIgnored;
-            Notifications.Post("«" + s.Name + "»: молитва " + PrayerInfo.Title(t) + " лишилася без відповіді. Люди засмучені.");
+            Notifications.Post("«" + s.Name + "»: молитва " + PrayerInfo.Title(t) + " проігнорована! У місті росте зневіра (-10 віри, -10 щастя).");
         }
 
         void Resolved(SettlementData s, PrayerType t, double now)

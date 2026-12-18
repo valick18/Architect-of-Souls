@@ -452,6 +452,15 @@ namespace VillageLife.Interaction
                 ok = _settlements.AssignBuild(data, site.Data, out reason);
                 if (ok) Notifications.Post(data.FirstName + " будує: " + site.Data.Name);
             }
+            else if (site != null && site.Data != null && site.Data.Usable && !site.Data.Burned
+                && VillageLife.Settlements.WorkplaceSystem92.Instance != null
+                && VillageLife.Settlements.WorkplaceSystem92.TryGetSpec(site.Data.Type, out _))
+            {
+                PlaceNear(data, site.Data.Position);
+                var rt = _settlements.GetRuntime(site.Data.SettlementId);
+                ok = VillageLife.Settlements.WorkplaceSystem92.Instance.AssignVillagerByGod92(rt, data, site.Data, out reason);
+                if (ok && !string.IsNullOrEmpty(reason)) Notifications.Post(reason);
+            }
             else if (node != null && node.Node != null)
             {
                 PlaceNear(data, node.Node.Position);

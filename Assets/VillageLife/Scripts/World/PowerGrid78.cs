@@ -69,6 +69,13 @@ namespace VillageLife.World
             bool isNight = root.Clock.State.HourOfDay < 6.0f || root.Clock.State.HourOfDay >= 19.8f;
             bool paused = root.Clock.State.IsPaused;
 
+            // Always keep night-lights synced with day/night even while paused!
+            foreach (var kv in _entries)
+            {
+                if (kv.Value.NightLightsGo != null && kv.Value.NightLightsGo.activeSelf != isNight)
+                    kv.Value.NightLightsGo.SetActive(isNight);
+            }
+
             // Rotate wind turbine blades smoothly (frozen on Pause; Stage 82 Helium-3 supercharges speed!)
             if (!paused)
             {
@@ -78,8 +85,6 @@ namespace VillageLife.World
                 {
                     float he3Mult = (lp != null && lp.HasHelium3Boost(kv.Key)) ? 1.8f : 1.0f;
                     if (kv.Value.Rotor != null) kv.Value.Rotor.Rotate(0f, 0f, baseSpin * he3Mult, Space.Self);
-                    if (kv.Value.NightLightsGo != null && kv.Value.NightLightsGo.activeSelf != isNight)
-                        kv.Value.NightLightsGo.SetActive(isNight);
                 }
             }
 
@@ -98,9 +103,9 @@ namespace VillageLife.World
 
                 active.Add(s.Id);
                 int bSig = s.Buildings != null ? s.Buildings.Count : 0;
-                if (_entries.TryGetValue(s.Id, out var e) && e.Tier == tier && e.BuildingSig == bSig && e.PlantGo != null)
+                if (_entries.TryGetValue(s.Id, out var e) && e.Tier == tier && e.BuildingSig == bSig && e.NightLightsGo != null)
                 {
-                    if (e.NightLightsGo != null) e.NightLightsGo.SetActive(isNight);
+                    e.NightLightsGo.SetActive(isNight);
                     continue;
                 }
                 BuildOrUpgradeGrid(root.World, s, tier, bSig, isNight);
@@ -128,24 +133,11 @@ namespace VillageLife.World
                 if (old.NightLightsMesh != null) Destroy(old.NightLightsMesh);
             }
 
+            // Stage 90 (report_20261209_200722): NEVER auto-spawn a floating PowerPlant mesh on top of farms/buildings!
+            // Power plants are now real villager-constructed buildings; PowerGrid78 only manages night streetlamp lighting.
             Vector3 center = s.Center.normalized;
-            Vector3 right = Vector3.Cross(center, Mathf.Abs(center.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-            Vector3 fwd = Vector3.Cross(right, center).normalized;
-            Vector3 plantDir = (center + (right * 0.7f - fwd * 0.7f) * (15.5f / planet.Data.Radius)).normalized;
-            if (planet.Data.IsWater(plantDir))
-                plantDir = (center - (right * 0.7f - fwd * 0.7f) * (15.5f / planet.Data.Radius)).normalized;
-
-            Vector3 pos = planet.ApproxSurfacePoint(plantDir) + plantDir * 0.08f;
-            Quaternion rot = Quaternion.FromToRotation(Vector3.up, plantDir) * Quaternion.Euler(0f, (s.Id * 41) % 360, 0f);
-            var plantMesh = tier >= 2 ? GetSolarNuclearMesh() : GetThermalPlantMesh();
-            var plantGo = plantMesh.Spawn("PowerPlant78_" + s.Id, transform, pos, rot, Vector3.one, false);
-
+            GameObject plantGo = null;
             Transform rotor = null;
-            if (tier == 1)
-            {
-                var bladeGo = GetTurbineBladesMesh().Spawn("WindRotor", plantGo.transform, new Vector3(1.55f, 3.05f, 0.16f), Quaternion.identity, Vector3.one, false);
-                rotor = bladeGo.transform;
-            }
 
             // Build ONE batched night-lights mesh (streetlamps + warm glowing window accents on buildings)
             var mb = new MeshBuilder();
@@ -167,14 +159,8 @@ namespace VillageLife.World
                     Vector3 bRight = Vector3.Cross(bUp, Mathf.Abs(bUp.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
                     Vector3 bSurf = planet.ApproxSurfacePoint(bDir) - origin;
 
-                    // Streetlamp near every 2nd building
-                    if ((i & 1) == 0)
-                    {
-                        Vector3 lp = bSurf + bRight * 1.45f;
-                        mb.SetTRS(lp, Quaternion.FromToRotation(Vector3.up, bUp), Vector3.one);
-                        mb.Cylinder(new Vector3(0f, 0.72f, 0f), 0.04f, 0.03f, 1.44f, 5, poleCol);
-                        mb.Ellipsoid(new Vector3(0f, 1.48f, 0f), new Vector3(0.14f, 0.11f, 0.14f), 4, 6, bulbCol);
-                    }
+                    // Stage 90 (report_20261209_205724): random per-building streetlamps removed (they floated over flattened plateaus);
+                    // villages already have grounded plaza lampposts. Keep warm glowing window accents at night only.
 
                     // Warm glowing window lantern dots on residential/public buildings at night
                     if (b.Type == BuildingType.Hut || b.Type == BuildingType.Hospital || b.Type == BuildingType.School || b.Type == BuildingType.Library || b.Type == BuildingType.Castle)
@@ -204,7 +190,7 @@ namespace VillageLife.World
             };
 
             if (isNew)
-                Notifications.Post("«" + s.Name + "»: запущено " + (tier >= 2 ? "Сонячно-атомну електростанцію!" : "Електростанцію! Вночі місто сяє вогнями."), plantDir);
+                Notifications.Post("«" + s.Name + "»: ввімкнено вуличне освітлення! Вночі місто сяє вогнями.", center);
         }
 
         static AssetMesh GetThermalPlantMesh()

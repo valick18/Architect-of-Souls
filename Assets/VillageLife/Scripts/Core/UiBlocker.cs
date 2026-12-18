@@ -9,10 +9,30 @@ namespace VillageLife.Core
         bool ContainsPointer(Vector2 guiPosition);
     }
 
-    /// <summary>Global UI scale for IMGUI (designed for 1080p).</summary>
+    /// <summary>Global UI scale for IMGUI (designed for 1080p) with user-configurable multiplier (80%..135%).</summary>
     public static class UiScale
     {
-        public static float Factor => Mathf.Max(0.75f, Screen.height / 1080f);
+        const string PrefKey = "VL_UiScaleUser";
+        static float _userScale = -1f;
+
+        public static float UserScale
+        {
+            get
+            {
+                if (_userScale < 0f) _userScale = Mathf.Clamp(PlayerPrefs.GetFloat(PrefKey, 1f), 0.8f, 1.35f);
+                return _userScale;
+            }
+            set
+            {
+                float c = Mathf.Clamp(value, 0.8f, 1.35f);
+                if (Mathf.Approximately(c, _userScale)) return;
+                _userScale = c;
+                PlayerPrefs.SetFloat(PrefKey, c);
+                PlayerPrefs.Save();
+            }
+        }
+
+        public static float Factor => Mathf.Max(0.6f, (Screen.height / 1080f) * UserScale);
         public static float VirtualWidth => Screen.width / Factor;
         public static float VirtualHeight => Screen.height / Factor;
         public static Vector2 ScreenToGui(Vector2 screen) => new Vector2(screen.x, Screen.height - screen.y) / Factor;

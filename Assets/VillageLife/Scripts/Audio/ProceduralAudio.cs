@@ -842,5 +842,116 @@ namespace VillageLife.Audio
             FadeEdges(buf, rate, 0.0005f, 0.035f);
             return ToClip("VL_Gunshot82", buf, rate);
         }
+
+        /// <summary>Stage 88: Warm wooden folk flute (сопілка) pentatonic phrase.</summary>
+        public static AudioClip MusicFlute88(int seed)
+        {
+            const int rate = 22050;
+            float[] notes = { 587.33f, 659.25f, 783.99f, 880f, 783.99f, 659.25f }; // D5 E5 G5 A5 G5 E5
+            int n = (int)(2.1f * rate);
+            var buf = new float[n];
+            var rng = new System.Random(seed);
+            float noteDur = 0.34f;
+            for (int k = 0; k < notes.Length; k++)
+            {
+                int s0 = (int)(k * noteDur * rate);
+                int len = (int)(noteDur * 0.96f * rate);
+                float f = notes[k];
+                for (int j = 0; j < len && s0 + j < n; j++)
+                {
+                    float t = j / (float)rate;
+                    float env = Smooth01(t / 0.045f) * Smooth01((len - j) / (0.07f * rate));
+                    float vib = 1f + 0.008f * Mathf.Sin(TwoPi * 5.2f * t);
+                    float tone = Mathf.Sin(TwoPi * f * vib * t) * 0.72f + Mathf.Sin(TwoPi * f * 2f * vib * t) * 0.20f + Noise(rng) * 0.035f;
+                    buf[s0 + j] += tone * env * 0.55f;
+                }
+            }
+            Normalize(buf, 0.65f);
+            FadeEdges(buf, rate, 0.02f, 0.12f);
+            return ToClip("VL_MusicFlute88", buf, rate);
+        }
+
+        /// <summary>Stage 88: Hand frame-drum (бубен/барабан) folk rhythm phrase.</summary>
+        public static AudioClip MusicDrum88(int seed)
+        {
+            const int rate = 22050;
+            float[] beats = { 0f, 0.35f, 0.55f, 0.90f, 1.25f, 1.45f };
+            float[] accents = { 1.0f, 0.6f, 0.85f, 0.95f, 0.6f, 0.8f };
+            int n = (int)(1.85f * rate);
+            var buf = new float[n];
+            var rng = new System.Random(seed);
+            for (int k = 0; k < beats.Length; k++)
+            {
+                int s0 = (int)(beats[k] * rate);
+                int len = (int)(0.28f * rate);
+                float baseF = (k % 3 == 0) ? 112f : 165f;
+                for (int j = 0; j < len && s0 + j < n; j++)
+                {
+                    float t = j / (float)rate;
+                    float env = Smooth01(t / 0.003f) * Mathf.Exp(-t * 14f);
+                    float freq = baseF * (1f + 0.45f * Mathf.Exp(-t * 35f));
+                    float skin = Mathf.Sin(TwoPi * freq * t) + 0.25f * Mathf.Sin(TwoPi * freq * 1.58f * t) + Noise(rng) * 0.12f * Mathf.Exp(-t * 40f);
+                    buf[s0 + j] += skin * env * accents[k] * 0.65f;
+                }
+            }
+            Normalize(buf, 0.68f);
+            FadeEdges(buf, rate, 0.003f, 0.08f);
+            return ToClip("VL_MusicDrum88", buf, rate);
+        }
+
+        /// <summary>Stage 88: Plucked lute / kobza (лютня/кобза) arpeggio phrase.</summary>
+        public static AudioClip MusicLute88(int seed)
+        {
+            const int rate = 22050;
+            float[] notes = { 293.66f, 349.23f, 440f, 523.25f, 440f, 349.23f, 587.33f }; // D4 F4 A4 C5 A4 F4 D5
+            int n = (int)(2.2f * rate);
+            var buf = new float[n];
+            float step = 0.26f;
+            for (int k = 0; k < notes.Length; k++)
+            {
+                int s0 = (int)(k * step * rate);
+                int len = (int)(0.75f * rate);
+                float f = notes[k];
+                for (int j = 0; j < len && s0 + j < n; j++)
+                {
+                    float t = j / (float)rate;
+                    float env = Smooth01(t / 0.004f) * Mathf.Exp(-t * 4.8f);
+                    float pluck = Mathf.Sin(TwoPi * f * t) * 0.65f + Mathf.Sin(TwoPi * f * 2f * t) * 0.26f * Mathf.Exp(-t * 3f) + Mathf.Sin(TwoPi * f * 3f * t) * 0.12f * Mathf.Exp(-t * 7f);
+                    buf[s0 + j] += pluck * env * 0.55f;
+                }
+            }
+            Normalize(buf, 0.66f);
+            FadeEdges(buf, rate, 0.004f, 0.12f);
+            return ToClip("VL_MusicLute88", buf, rate);
+        }
+
+        /// <summary>Stage 88: Expressive folk violin (скрипка) bowed melody phrase.</summary>
+        public static AudioClip MusicViolin88(int seed)
+        {
+            const int rate = 22050;
+            float[] notes = { 440f, 493.88f, 587.33f, 659.25f, 587.33f }; // A4 B4 D5 E5 D5
+            int n = (int)(2.25f * rate);
+            var buf = new float[n];
+            float noteDur = 0.42f;
+            for (int k = 0; k < notes.Length; k++)
+            {
+                int s0 = (int)(k * noteDur * rate);
+                int len = (int)(noteDur * 0.98f * rate);
+                float f = notes[k];
+                for (int j = 0; j < len && s0 + j < n; j++)
+                {
+                    float t = j / (float)rate;
+                    float env = Smooth01(t / 0.065f) * Smooth01((len - j) / (0.08f * rate));
+                    float vib = 1f + 0.011f * Mathf.Sin(TwoPi * 5.8f * t);
+                    float bow = Mathf.Sin(TwoPi * f * vib * t) * 0.58f
+                              + Mathf.Sin(TwoPi * f * 2f * vib * t) * 0.28f
+                              + Mathf.Sin(TwoPi * f * 3f * vib * t) * 0.14f;
+                    buf[s0 + j] += bow * env * 0.48f;
+                }
+            }
+            Normalize(buf, 0.62f);
+            FadeEdges(buf, rate, 0.02f, 0.14f);
+            return ToClip("VL_MusicViolin88", buf, rate);
+        }
     }
 }

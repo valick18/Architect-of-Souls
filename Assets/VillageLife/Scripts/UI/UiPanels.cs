@@ -34,6 +34,14 @@ namespace VillageLife.UI
         {
             if (_loaded) return;
             _loaded = true;
+            if (!PlayerPrefs.HasKey(PrefsKey))
+            {
+                // Clean default HUD on fresh start: Settlement List & World Map Legend stay in Windows menu until needed.
+                Hidden.Add("settlements");
+                Hidden.Add("map");
+                Save();
+                return;
+            }
             string s = PlayerPrefs.GetString(PrefsKey, "");
             foreach (var k in s.Split(',')) if (!string.IsNullOrEmpty(k)) Hidden.Add(k);
         }
@@ -55,16 +63,33 @@ namespace VillageLife.UI
             Save();
         }
 
+        /// <summary>Unified styled × close button for IMGUI windows and cards.</summary>
+        public static bool DrawCloseButton(Rect rect, string tooltip = null)
+        {
+            UiStyles.Ensure();
+            if (_close == null)
+            {
+                _close = new GUIStyle(UiStyles.Button)
+                {
+                    fontSize = 14,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    padding = new RectOffset(0, 0, 0, 1)
+                };
+                var col = new Color(1f, 0.86f, 0.82f);
+                _close.normal.textColor = col;
+                _close.hover.textColor = Color.white;
+                _close.active.textColor = Color.white;
+            }
+            var content = string.IsNullOrEmpty(tooltip) ? new GUIContent("×") : new GUIContent("×", tooltip);
+            return GUI.Button(rect, content, _close);
+        }
+
         /// <summary>A small × in the top-right corner of a window. True when it was clicked (the window hides next frame).</summary>
         public static bool CloseButton(Rect panel, string key)
         {
             if (panel.width < 30f || panel.height < 20f) return false;
-            if (_close == null)
-            {
-                _close = new GUIStyle(GUI.skin.button) { fontSize = 13, alignment = TextAnchor.MiddleCenter, padding = new RectOffset(0, 0, 0, 1) };
-                _close.normal.textColor = new Color(1f, 0.85f, 0.8f);
-            }
-            if (GUI.Button(new Rect(panel.xMax - 24f, panel.y + 3f, 21f, 19f), new GUIContent("×", Loc.Tr("Закрити (відкрити знову: «Вікна» вгорі)")), _close))
+            if (DrawCloseButton(new Rect(panel.xMax - 26f, panel.y + 4f, 22f, 22f), Loc.Tr("Закрити (відкрити знову: «Вікна» вгорі)")))
             {
                 Hide(key);
                 return true;

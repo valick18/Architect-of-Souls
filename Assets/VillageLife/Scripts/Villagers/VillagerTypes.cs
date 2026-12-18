@@ -6,7 +6,7 @@ namespace VillageLife.Villagers
 {
     public enum Gender { Male, Female }
     public enum LifeStage { Child, Teen, Adult, Elder }
-    public enum ActionType { Idle, Wander, Eat, Drink, Sleep, Rest, Socialize, Work, MoveOrder, Flee, Build, Play, Study, Explore, Heal, Celebrate, Tame, Hunt, Herd, Fight, Pray }
+    public enum ActionType { Idle, Wander, Eat, Drink, Sleep, Rest, Socialize, Work, MoveOrder, Flee, Build, Play, Study, Explore, Heal, Celebrate, Tame, Hunt, Herd, Fight, Pray, PlayMusic }
     public enum ActionPhase { Moving, Performing }
 
     public static class ActionInfo
@@ -15,7 +15,7 @@ namespace VillageLife.Villagers
         {
             "вільний час", "прогулюється", "їсть", "п'є воду", "спить", "відпочиває",
             "спілкується", "працює", "виконує наказ (йде до точки)", "тікає від небезпеки", "будує", "грається", "вивчає світ біля вогнища", "досліджує околиці", "лікує хворого", "святкує",
-            "приручає тварину", "полює", "пасе худобу", "б'ється з хижаком", "молиться"
+            "приручає тварину", "полює", "пасе худобу", "б'ється з хижаком", "молиться", "грає на музичному інструменті"
         };
         public static string GetName(ActionType a) => Names[(int)a];
 

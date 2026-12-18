@@ -37,8 +37,9 @@ namespace VillageLife.Buildings
             }
             return best;
         }
-        GameObject _site, _model, _plinth;
+        GameObject _site, _model, _plinth, _cosmicAccent89;
         int _shownLevel = -1;
+        int _shownCosmic89;
         float _timer;
         Planet _planet;
         Vector3 _up;
@@ -350,6 +351,11 @@ namespace VillageLife.Buildings
                 case BuildingType.IronMine:
                 case BuildingType.GoldSilverMine:
                 case BuildingType.Glassworks:
+                case BuildingType.AtmosphereGenerator:
+                case BuildingType.OxygenGenerator:
+                case BuildingType.WaterGenerator:
+                case BuildingType.SolarStation:
+                case BuildingType.ExoticMine:
                     return true;
                 case BuildingType.Castle:
                     return IsModernSettlement74();
@@ -485,6 +491,11 @@ namespace VillageLife.Buildings
                 case BuildingType.IronMine: return AssetLibrary.IronMine69();
                 case BuildingType.GoldSilverMine: return AssetLibrary.GoldSilverMine69();
                 case BuildingType.Mint: return AssetLibrary.Mint69();
+                case BuildingType.AtmosphereGenerator: return AssetLibrary.AtmosphereGenerator90();
+                case BuildingType.OxygenGenerator: return AssetLibrary.OxygenGenerator90();
+                case BuildingType.WaterGenerator: return AssetLibrary.WaterGenerator90();
+                case BuildingType.SolarStation: return AssetLibrary.SolarStation90();
+                case BuildingType.ExoticMine: return AssetLibrary.ExoticMine90();
             }
             // Stage 13 + 41 + 45: residential architecture tiers 1..21
             int v = Mathf.Abs(Data.Id * 7 + 3) % AssetLibrary.HouseVariants;
@@ -508,6 +519,113 @@ namespace VillageLife.Buildings
             UpdatePeek();   // «Зазирнути всередину»: roof and upper walls cut away (BuildingView.Peek, HousePeek)
             NoteWell33();   // Stage 33: villagers drinking here draw water with the windlass
             UpdateWatchGuard41();
+            if (_spaceportRocket90 != null && Data != null)
+            {
+                var sp = VillageLife.Rocketry.SpaceProgram74.Instance;
+                var cs = VillageLife.Rocketry.ColonyStructures90.Instance;
+                bool padEmpty = (sp != null && (sp.IsRocketInFlight90 || (sp.RocketsLaunched > 0 && sp.LoadProgress01 < 0.45f)))
+                             || (cs != null && cs.IsPadLaunchingOrEmpty91(Data.Position));
+                if (_spaceportRocket90.activeSelf == padEmpty) _spaceportRocket90.SetActive(!padEmpty);
+            }
+            UpdateActiveWorkFx92();
+        }
+
+        float _workFxTimer92;
+
+        void UpdateActiveWorkFx92()
+        {
+            if (Data == null || !Data.Usable || Data.UnderConstruction || Data.Burned || !Data.IsActivelyWorked92) return;
+            _workFxTimer92 -= Time.deltaTime;
+            if (_workFxTimer92 > 0f) return;
+            _workFxTimer92 = UnityEngine.Random.Range(1.1f, 1.8f);
+
+            Vector3 up = transform.up;
+            Vector3 top = transform.position + up * 2.4f;
+            switch (Data.Type)
+            {
+                case BuildingType.Smithy:
+                case BuildingType.SteelMill:
+                case BuildingType.Workshop:
+                case BuildingType.Mint:
+                    // Warm golden-orange forge sparks when blacksmith/steelworker is actively working!
+                    GestureFx.Sparkles(transform.position + up * 1.3f, up, new Color(1.0f, 0.66f, 0.16f), 5, 0.9f, 0f);
+                    break;
+                case BuildingType.Bakery:
+                case BuildingType.Brickworks:
+                case BuildingType.Glassworks:
+                case BuildingType.Smokehouse:
+                case BuildingType.Refinery:
+                case BuildingType.BatteryFactory:
+                case BuildingType.ConcretePlant:
+                    // Rising chimney smoke puffs ONLY when a real worker is operating the building!
+                    GestureFx.Sparkles(top, up, new Color(0.76f, 0.78f, 0.82f), 3, 0.7f, 0f);
+                    break;
+                case BuildingType.Spaceport:
+                case BuildingType.OilRig:
+                    GestureFx.Sparkles(transform.position + up * 1.8f, up, new Color(0.55f, 0.88f, 1.0f), 4, 1.0f, 0f);
+                    break;
+            }
+        }
+
+        GameObject _spaceportRocket90;
+
+        void RefreshCosmicAccent89()
+        {
+            // Stage 90 (report_20261210_105804): removed floating glowing orbs on sticks above upgraded buildings!
+            if (_cosmicAccent89 != null) { Destroy(_cosmicAccent89); _cosmicAccent89 = null; }
+            _shownCosmic89 = 0;
+            return;
+        }
+
+        void UnusedOldRefreshCosmicAccent89()
+        {
+            int clv = (Data != null && Data.Usable && !Data.UnderConstruction && !Data.Burned) ? Data.CosmicLevel89 : 0;
+            if (clv == _shownCosmic89 && (_cosmicAccent89 != null || clv <= 0)) return;
+            _shownCosmic89 = clv;
+            if (_cosmicAccent89 != null) { Destroy(_cosmicAccent89); _cosmicAccent89 = null; }
+            if (clv <= 0 || _model == null) return;
+
+            // Compute top of model bounds in local space
+            float topY = 3.2f;
+            var mrs = _model.GetComponentsInChildren<MeshRenderer>();
+            if (mrs != null && mrs.Length > 0)
+            {
+                float maxLocalY = 0f;
+                for (int i = 0; i < mrs.Length; i++)
+                {
+                    if (mrs[i] == null) continue;
+                    Vector3 topWorld = mrs[i].bounds.center + _up * mrs[i].bounds.extents.magnitude * 0.72f;
+                    float ly = Vector3.Dot(topWorld - transform.position, _up);
+                    if (ly > maxLocalY) maxLocalY = ly;
+                }
+                if (maxLocalY > 0.8f) topY = Mathf.Min(maxLocalY + 0.35f, 14f);
+            }
+
+            _cosmicAccent89 = new GameObject("CosmicUpgradeAccent89");
+            _cosmicAccent89.transform.SetParent(transform, false);
+            _cosmicAccent89.transform.localPosition = new Vector3(0f, topY, 0f);
+
+            Color glowCol = clv >= 3 ? new Color(0.86f, 0.42f, 1.0f)
+                          : clv == 2 ? new Color(1.0f, 0.82f, 0.28f)
+                                     : new Color(0.28f, 0.90f, 1.0f);
+            var metalMat = VillageLife.Core.MaterialFactory.GetLit(new Color(0.74f, 0.80f, 0.88f), 0.7f, 0f);
+            var coreMat = VillageLife.Core.MaterialFactory.GetLit(glowCol, 0.25f, 2.2f);
+
+            VillageLife.Core.PrimitiveFactory.Create("Spire", PrimitiveType.Cylinder, _cosmicAccent89.transform,
+                new Vector3(0f, 0.35f, 0f), new Vector3(0.14f, 0.35f, 0.14f), metalMat);
+            VillageLife.Core.PrimitiveFactory.Create("Orb", PrimitiveType.Sphere, _cosmicAccent89.transform,
+                new Vector3(0f, 0.82f, 0f), Vector3.one * (0.34f + clv * 0.08f), coreMat);
+            if (clv >= 2)
+            {
+                for (int k = 0; k < clv + 1; k++)
+                {
+                    float a = k * Mathf.PI * 2f / (clv + 1);
+                    VillageLife.Core.PrimitiveFactory.Create("Sat" + k, PrimitiveType.Sphere, _cosmicAccent89.transform,
+                        new Vector3(Mathf.Cos(a) * 0.65f, 0.82f, Mathf.Sin(a) * 0.65f), Vector3.one * 0.14f, coreMat);
+                }
+            }
+            foreach (var r in _cosmicAccent89.GetComponentsInChildren<MeshRenderer>())
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         void Refresh()
@@ -516,6 +634,7 @@ namespace VillageLife.Buildings
             int level = Data.UnderConstruction ? Data.TargetLevel : Data.Level;
             if (_refit) { _refit = false; Fit(); }
             if (RefreshFire()) return;   // Stage 12: charring while it burns, a charred frame afterwards
+            RefreshCosmicAccent89();
             if (level != _shownLevel)
             {
                 bool first = _shownLevel < 0;
@@ -523,7 +642,10 @@ namespace VillageLife.Buildings
                 if (_model != null) Destroy(_model);
                 // Stage 72 + 74: Blender 5.3 high-detail FBX models with seamless procedural fallback!
             if (Data.Type == BuildingType.Spaceport)
-                _model = BlenderModelLoader72.TrySpawn("Models/Spaceport74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            {
+                _model = AssetLibrary.Spaceport88().Spawn("Model", transform);
+                _spaceportRocket90 = AssetLibrary.SpaceportRocket90().Spawn("PadRocket90", _model.transform);
+            }
             else if (Data.Type == BuildingType.OilRig)
                 _model = BlenderModelLoader72.TrySpawn("Models/OilRig74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
             else if (Data.Type == BuildingType.Refinery)
@@ -531,21 +653,70 @@ namespace VillageLife.Buildings
             else if (Data.Type == BuildingType.BatteryFactory)
                 _model = BlenderModelLoader72.TrySpawn("Models/BatteryFactory74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
             else if (Data.Type == BuildingType.LandingPad)
+            {
                 _model = BlenderModelLoader72.TrySpawn("Models/LandingPad74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+                // Stage 92 (report 132506): hide the blue control-tower booth on the helipad so the pad is clean & open!
+                if (_model != null)
+                {
+                    foreach (var mf in _model.GetComponentsInChildren<MeshFilter>())
+                    {
+                        if (mf == null || mf.sharedMesh == null) continue;
+                        var bnd = mf.sharedMesh.bounds;
+                        if (bnd.max.y > 0.75f && bnd.size.x < 2.2f && bnd.size.z < 2.2f)
+                            mf.gameObject.SetActive(false);
+                    }
+                }
+            }
             else if (Data.Type == BuildingType.CarPad)
                 _model = BlenderModelLoader72.TrySpawn("Models/CarPad74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
             else if (Data.Type == BuildingType.Castle && IsModernSettlement74())
+            {
                 _model = BlenderModelLoader72.TrySpawn("Models/Parliament74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+                // Stage 92 (report 125808): tint the Parliament dome flag to the settlement's own banner colors!
+                var parlSett = VillageLife.Core.GameRoot.Instance != null && VillageLife.Core.GameRoot.Instance.SettlementSystem != null
+                    ? VillageLife.Core.GameRoot.Instance.SettlementSystem.GetSettlement(Data.SettlementId) : null;
+                if (_model != null && parlSett != null)
+                {
+                    Color c1 = parlSett.Banner.a > 0.01f ? parlSett.Banner : Color.HSVToRGB((parlSett.Id * 0.237f) % 1f, 0.65f, 0.78f);
+                    Color c2 = Color.Lerp(c1, new Color(0.95f, 0.92f, 0.82f), 0.55f);
+                    foreach (var mr in _model.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        var mats = mr.sharedMaterials;
+                        bool changed = false;
+                        for (int mi = 0; mi < mats.Length; mi++)
+                        {
+                            var m = mats[mi];
+                            if (m == null || !m.HasProperty("_BaseColor")) continue;
+                            Color bc = m.GetColor("_BaseColor");
+                            bool isFlagBlue = bc.b > 0.55f && bc.r < 0.28f && bc.g < 0.52f;
+                            bool isFlagYellow = bc.r > 0.78f && bc.g > 0.65f && bc.b < 0.28f;
+                            if (isFlagBlue) { mats[mi] = VillageLife.Core.MaterialFactory.GetLit(c1, 0.15f, 0f); changed = true; }
+                            else if (isFlagYellow) { mats[mi] = VillageLife.Core.MaterialFactory.GetLit(c2, 0.15f, 0f); changed = true; }
+                        }
+                        if (changed) mr.sharedMaterials = mats;
+                    }
+                }
+            }
             else if (Data.Type == BuildingType.Hospital && level >= 4)
                 _model = BlenderModelLoader72.TrySpawn("Models/ModernHospital74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
-            else if (Data.Type == BuildingType.CopperMine)
-                _model = BlenderModelLoader72.TrySpawn("Models/MineCopper74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
-            else if (Data.Type == BuildingType.IronMine)
-                _model = BlenderModelLoader72.TrySpawn("Models/MineIron74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
-            else if (Data.Type == BuildingType.GoldSilverMine)
-                _model = BlenderModelLoader72.TrySpawn("Models/MineGold74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.CopperMine || Data.Type == BuildingType.IronMine || Data.Type == BuildingType.GoldSilverMine)
+            {
+                string res = Data.Type == BuildingType.CopperMine ? "Models/MineCopper74" : Data.Type == BuildingType.IronMine ? "Models/MineIron74" : "Models/MineGold74";
+                _model = BlenderModelLoader72.TrySpawn(res, "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+                // Stage 88 R4: orient portal straight to +Z (0°) and settle wide & grounded into the earth (no floating boulder!)
+                if (_model != null)
+                {
+                    _model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                    _model.transform.localScale = new Vector3(1.26f, 0.86f, 1.24f);
+                    _model.transform.localPosition = new Vector3(0f, -0.26f, 0f);
+                }
+            }
             else if (Data.Type == BuildingType.Shipyard)
+            {
                 _model = BlenderModelLoader72.TrySpawn("Models/ShipyardDock74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+                // Stage 90 (report 133225): rotate ShipyardDock74 by 180° so the wooden pier extends OUT into the water, not onto the beach!
+                if (_model != null) _model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            }
             else if (Data.Type == BuildingType.Glassworks)
                 _model = BlenderModelLoader72.TrySpawn("Models/Glassworks74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
             else if (Data.Type == BuildingType.School && level >= 2)
@@ -555,11 +726,21 @@ namespace VillageLife.Buildings
                 if (_model != null) _model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             }
             else if (Data.Type == BuildingType.Workshop && level >= 4)
-                _model = BlenderModelLoader72.TrySpawn("Models/ModernWorkshop74", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+                _model = ModelFor(level).Spawn("Model", transform);
             else if (Data.Type == BuildingType.Library && level <= 1)
                 _model = BlenderModelLoader72.TrySpawn("Models/LibraryClassic", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
             else if (Data.Type == BuildingType.Watchtower && level >= 2)
                 _model = BlenderModelLoader72.TrySpawn("Models/StoneWatchtower82", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.AtmosphereGenerator)
+                _model = BlenderModelLoader72.TrySpawn("Models/AtmosphereGenerator91", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.OxygenGenerator)
+                _model = BlenderModelLoader72.TrySpawn("Models/OxygenGenerator91", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.WaterGenerator)
+                _model = BlenderModelLoader72.TrySpawn("Models/WaterGenerator91", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.SolarStation)
+                _model = BlenderModelLoader72.TrySpawn("Models/SolarStation91", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
+            else if (Data.Type == BuildingType.ExoticMine)
+                _model = BlenderModelLoader72.TrySpawn("Models/ExoticMine91", "Model", transform) ?? ModelFor(level).Spawn("Model", transform);
             else
                 _model = ModelFor(level).Spawn("Model", transform);
                 // Stage 81: keep ShipyardDock74 clean & harmonious — do not stack overlapping procedural awnings/cranes/lamps on top of the pier!
@@ -579,7 +760,8 @@ namespace VillageLife.Buildings
                 if (dockedTr == null && showShip)
                 {
                     var docked = BlenderModelLoader72.TrySpawn("Models/ShipDetailed74", "MooredShip74", _model.transform, 0.85f);
-                    if (docked != null) { docked.transform.localPosition = new Vector3(2.45f, -0.18f, 4.15f); docked.transform.localRotation = Quaternion.Euler(0f, 12f, 0f); }
+                    // Stage 90 (report_20261210_112521): place moored ship further out in the water & lower hull to waterline so it never clips the boathouse or floats!
+                    if (docked != null) { docked.transform.localPosition = new Vector3(2.85f, -0.72f, 5.10f); docked.transform.localRotation = Quaternion.Euler(0f, 18f, 0f); }
                 }
                 else if (dockedTr != null && dockedTr.gameObject.activeSelf != showShip)
                 {
@@ -796,6 +978,8 @@ namespace VillageLife.Buildings
         {
             if (Data == null) return "";
             string s = (Data.Type == BuildingType.Castle && IsModernSettlement74()) ? VillageLife.Core.Loc.T("Парламент", "Parliament") : Data.Name;
+            if (Data.CosmicLevel89 > 0)
+                s += $" [★+{Data.CosmicLevel89}]";
             if (Data.UnderConstruction)
             {
                 string eraMat = BuildingCatalog.EraMaterialSummary46(Data.Type, Data.TargetLevel);

@@ -469,8 +469,8 @@ namespace VillageLife.Settlements
             if (smp.IsWater) return;
             var biome = smp.Biome == Biome.Desert || smp.Biome == Biome.Beach ? Biome.Grassland : smp.Biome;
             var node = CreateNode(rt, ResourceType.Wood, d, 20f, 1f);
-            node.Felled = true;      // a sapling: grows into a full tree in about a week (ResourceNode growth)
-            node.Growth = 0.16f;   // Stage 40: a sapling is seen at once (from 0.15), not after a day of nothing
+            node.Felled = true;      // Stage 90: planted as a seed/sprout (0.04) so it NEVER pops into a growing tree while the villager is still swinging a shovel!
+            node.Growth = 0.04f;
             node.Amount = 0f;
             WorldDecorator.SpawnTree(NatureOf30(rt), _planet, d, new System.Random(node.Id * 31 + 7), node, biome);
         }

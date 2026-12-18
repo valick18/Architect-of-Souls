@@ -49,7 +49,13 @@ namespace VillageLife.Technologies
         // Stage 76: Regular Automobiles & 2-lane highways + Modern Firearms & Nuclear Weapons
         Automobiles, Revolvers, Grenades, Pistols, AssaultRifles, NuclearWeapons,
         // Stage 78: City Electricity (Wind/Thermal -> Solar/Nuclear) & Night Street/Window Lighting
-        Electricity, SolarNuclearPower
+        Electricity, SolarNuclearPower,
+        // Stage 88: Music & Era Musical Instruments (Flute/Drum -> Lute -> Violin)
+        Music,
+        // Stage 88: Interplanetary Colonization & 4-Stage Terraforming of Solar System Planets
+        InterplanetaryFlight, AtmosphericEngineering, HydrosphereTerraforming, BiosphereGenesis,
+        // Stage 89: Planetary Life-Support & Terraforming Generators (Oxygen, Water, Magnetosphere, Climate, Soil, Deep Drilling)
+        OxygenGenerator, WaterGenerator, MagnetosphereShield, ClimateRegulator, SoilBioengineering, DeepCoreExtractor
     }
 
     public sealed class TechDef
@@ -94,6 +100,7 @@ namespace VillageLife.Technologies
             Add(TechId.Taming, "Приручення тварин", "Терпіння й годування з руки.", "Можна приручати диких тварин. Відкриває загін для худоби.", 45f, TechId.Hunting);
             Add(TechId.Pottery, "Гончарство", "Глиняні горщики, глеки й печі для випалу.", "Їжа псується вдвічі повільніше. Відкриває майстерню та комору.", 50f, TechId.Cooking);
             Add(TechId.Ceramics, "Кераміка", "Випалений глиняний посуд, черепиця та міцні амфори.", "Їжа псується ще на 20% повільніше, швидкість будівництва +8%.", 58f, TechId.Pottery);
+            Add(TechId.Music, "Музика та інструменти", "Сопілки, бубни, кобзи-лютні та скрипки — живі мелодії біля вогнища й корчми.", "Мешканці грають на музичних інструментах своєї епохи й влаштовують концерти. Щастя +6 щодня.", 55f, TechId.Pottery);
             Add(TechId.Wells, "Колодязі", "Копання криниць до ґрунтових вод.", "Відкриває колодязь: вода просто в селі.", 55f, TechId.Construction);
             Add(TechId.Medicine, "Цілительство", "Системні ліки, перев'язки й догляд за хворими.", "Хвороби ще рідші й легші, життя +10 років.", 60f, TechId.Herbalism);
             Add(TechId.Smoking, "Копчення", "Дим вільхи й солоний розсіл.", "Відкриває коптильню: м'ясо й риба зберігаються всю зиму.", 55f, TechId.Cooking, TechId.Hunting);
@@ -191,6 +198,16 @@ namespace VillageLife.Technologies
             Add(TechId.FlyingCars, "Літаючі машини", "Антигравітаційні літаючі авто з вертикальним зльотом.", "Мешканці перелітають між майданчиками поселень на сучасних літаючих машинах!", 640f, TechId.Helicopters, TechId.Skyscrapers, TechId.Batteries);
             Add(TechId.NuclearWeapons, "Ядерна зброя", "Розщеплення атомного ядра й стратегічні балістичні ракети.", "Відкриває Ядерну шахту: стратегічне стримування, запуск ядерної ракети у крайній війні або за волею Бога!", 665f, TechId.Physics, TechId.Chemistry, TechId.Modernism);
             Add(TechId.Rocketry, "Ракетобудівництво", "Космічні ракети, космодроми та колонізація супутників.", "Відкриває Космодром: люди завантажують паливо, акумулятори й ресурси у ракету та засновують колонію на супутнику!", 680f, TechId.Skyscrapers, TechId.Batteries, TechId.Chemistry);
+            Add(TechId.InterplanetaryFlight, "Міжпланетні перельоти", "Важкі міжпланетні кораблі та кріогенні модулі для далеких світів.", "Відкриває колонізацію інших планет твоєї Сонячної системи (кнопка «Планети» вгорі).", 740f, TechId.Rocketry);
+            Add(TechId.OxygenGenerator, "Генератор кисню", "Фотосинтетичні реактори й електроліз для купольних баз на інших планетах.", "Збільшує ліміт колоністів (+20) та прискорює ріст колоній, відкриває Генератор атмосфери й Генератор води.", 780f, TechId.InterplanetaryFlight);
+            Add(TechId.DeepCoreExtractor, "Глибинне буріння", "Плазмові бурові комплекси для видобутку рідкісних позаземних мінералів.", "Прискорює видобуток Титану, Гелію-3, Кріо-кристалів та Іридію на колоніях на +50%!", 800f, TechId.InterplanetaryFlight, TechId.Steelmaking);
+            Add(TechId.AtmosphericEngineering, "Генератор атмосфери", "Планетарні процесори кисню, азоту та захисного озонового шару.", "Дозволяє тераформувати атмосферу й хмари на колонізованих планетах (до 50%).", 830f, TechId.OxygenGenerator);
+            Add(TechId.WaterGenerator, "Генератор води", "Атмосферні конденсатори, переробка льоду та синтез питної води для колоній.", "Прискорює тераформинг на +30% і відкриває Гідросферний тераформинг (озера й річки).", 850f, TechId.OxygenGenerator);
+            Add(TechId.MagnetosphereShield, "Магнітний щит планети", "Орбітальні електромагнітні кільця захищають колонії від космічної радіації.", "Захист колоній: +25% до видобутку ресурсів та +20 макс. колоністів.", 880f, TechId.AtmosphericEngineering, TechId.SolarNuclearPower);
+            Add(TechId.ClimateRegulator, "Кліматичний стабілізатор", "Орбітальні дзеркала й теплові станції вирівнюють спеку та лютий мороз.", "Прискорює тераформинг на +40% та підвищує видобуток на вулканічних і льодових планетах (+25%).", 910f, TechId.AtmosphericEngineering, TechId.WaterGenerator);
+            Add(TechId.HydrosphereTerraforming, "Гідросферний тераформинг", "Танення льодовиків, доставка кометної води та зародження морів.", "Дозволяє створювати озера, річки та траву на колонізованих планетах (до 80%).", 930f, TechId.WaterGenerator, TechId.AtmosphericEngineering);
+            Add(TechId.SoilBioengineering, "Біоінженерія ґрунтів", "Мікробні культури й гумус перетворюють пустельний реголіт на родючий чорнозем.", "Прискорює фінальний тераформинг на +30% і відкриває Біосферне заселення.", 960f, TechId.HydrosphereTerraforming);
+            Add(TechId.BiosphereGenesis, "Біосферне заселення", "Висадка лісів, екосистем і відкритих міст без захисних куполів.", "Повний тераформинг планет до 100%: квітучий світ, ліси й постійний приріст Віри.", 1020f, TechId.SoilBioengineering);
 
             foreach (var d in All) d.Tier = TierOf(d, 0);
         }
@@ -374,6 +391,7 @@ namespace VillageLife.Technologies
             if (Has(s, TechId.Astronomy)) k *= 1.15f;
             if (Has(s, TechId.Philosophy)) k *= 1.1f;
             if (Has(s, TechId.Glassware)) k *= 1.1f;
+            if (Has(s, TechId.Physics)) k *= 1.15f;   // Stage 90: advertised +15% research bonus
             if (s != null && s.Path == (int)CivPath.Science) k *= 1.2f;
             // Stage 80: Technology diffusion / catch-up (+40% research when another settlement is 6+ techs ahead!)
             var sm = VillageLife.Core.GameRoot.Instance != null ? VillageLife.Core.GameRoot.Instance.SettlementSystem : null;
@@ -405,9 +423,9 @@ namespace VillageLife.Technologies
         /// <summary>Multiplier for building wood cost (wheel: -20%).</summary>
         public static float BuildCostFactor(SettlementData s) => Has(s, TechId.Wheel) ? 0.8f : 1f;
 
-        /// <summary>Multiplier for farm field yield / regrowth (irrigation: x1.5, fertilizer: x1.3).</summary>
+        /// <summary>Multiplier for farm field yield / regrowth (irrigation: x1.5, fertilizer: x1.3, chemistry: x1.15).</summary>
         public static float FarmYieldFactor(SettlementData s) =>
-            (Has(s, TechId.Irrigation) ? 1.5f : 1f) * (Has(s, TechId.Fertilizer) ? 1.3f : 1f) * (s != null && s.Path == (int)CivPath.Agrarian ? 1.15f : 1f);
+            (Has(s, TechId.Irrigation) ? 1.5f : 1f) * (Has(s, TechId.Fertilizer) ? 1.3f : 1f) * (Has(s, TechId.Chemistry) ? 1.15f : 1f) * (s != null && s.Path == (int)CivPath.Agrarian ? 1.15f : 1f);
 
         // ---------- Stage 8: war, society and diplomacy factors ----------
 
@@ -466,9 +484,10 @@ namespace VillageLife.Technologies
 
         public static bool CanAlly(SettlementData s) => Has(s, TechId.Diplomacy);
 
-        /// <summary>Daily happiness bonus from clothes (weaving), cultural fountains, and fireworks.</summary>
+        /// <summary>Daily happiness bonus from clothes (weaving), music, cultural fountains, and fireworks.</summary>
         public static float ClothingHappiness(SettlementData s, bool hasWool) =>
             (!Has(s, TechId.Weaving) ? 0f : hasWool ? 6f : 2f) +
+            (Has(s, TechId.Music) ? 6f : 0f) +
             (Has(s, TechId.Fountains) ? 4f : 0f) +
             (Has(s, TechId.Fireworks) ? 6f : 0f);
 

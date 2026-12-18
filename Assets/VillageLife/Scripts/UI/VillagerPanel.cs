@@ -743,7 +743,8 @@ namespace VillageLife.UI
                     if (wb != null && wb.Usable && wb.WorkerId == v.Id) { nowDesc = "працює: " + wb.Name; break; }
                 }
             }
-            SetLine(_now, "Зараз: " + nowDesc + (v.CarryAmount > 0f ? " (несе " + Economy.ResourceInfo.GetName(v.CarryType).ToLower() + ")" : ""));
+            string liveAct92 = !string.IsNullOrEmpty(v.WorkActivity92) ? v.WorkActivity92 : nowDesc;
+            SetLine(_now, "Зараз: " + liveAct92 + (v.CarryAmount > 0f ? " (несе " + Economy.ResourceInfo.GetName(v.CarryType).ToLower() + ")" : ""));
             SetLine(_captive, _settlements.CaptiveStatus(v));   // prisoner of war
             Show(_captiveRow, v.IsCaptive);
             SetLine(_task, v.Task.Active ? "Завдання від бога · пріоритет " + PriorityInfo.GetName(v.Task.Priority) : null);

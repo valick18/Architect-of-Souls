@@ -21,6 +21,8 @@ namespace VillageLife.World
         public float MountainFrequency = 3f;
         public float EquatorTemperature = 31f;
         public float PoleTemperature = -20f;
+        [Tooltip("Global moisture shift (-0.45 arid desert .. +0.40 lush jungle).")]
+        public float MoistureBias = 0f;
         [Tooltip("Degrees C lost per unit of elevation (heights are exaggerated for readability).")]
         public float LapseRatePerUnit = 0.5f;
         public float SeasonalAmplitude = 12f;

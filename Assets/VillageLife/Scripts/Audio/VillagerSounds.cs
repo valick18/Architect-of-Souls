@@ -18,7 +18,7 @@ namespace VillageLife.Audio
         const float ArmLag = 0.08f;   // VillagerView slerps arms with Damp(12): ~80 ms behind the target pose
         const float TwoPi = Mathf.PI * 2f;
 
-        enum Mode { None, Chop, Hammer, Gather, Fish }
+        enum Mode { None, Chop, Hammer, Gather, Fish, Music }
 
         VillagerView _view;
         Mode _mode = Mode.None;
@@ -41,6 +41,7 @@ namespace VillageLife.Audio
             if (!d.Carried && d.Phase == ActionPhase.Performing)
             {
                 if (d.Action == ActionType.Build) { mode = Mode.Hammer; freq = 6f; }
+                else if (d.Action == ActionType.PlayMusic) { mode = Mode.Music; freq = 2.4f; }
                 else if (d.Action == ActionType.Work)
                 {
                     switch (d.WorkType)
@@ -79,6 +80,16 @@ namespace VillageLife.Audio
                 case Mode.Hammer: AudioManager.PlayAt(AudioManager.Sfx.Hammer, pos, 0.75f); break;
                 case Mode.Gather: if (Random.value < 0.4f) AudioManager.PlayAt(AudioManager.Sfx.Gather, pos, 0.55f); break;
                 case Mode.Fish: if (Random.value < 0.3f) AudioManager.PlayAt(AudioManager.Sfx.Splash, pos, 0.5f); break;
+                case Mode.Music:
+                {
+                    int inst = _view.MusicInstrument88();
+                    var sfx = inst == 1 ? AudioManager.Sfx.MusicDrum
+                            : inst == 2 ? AudioManager.Sfx.MusicLute
+                            : inst == 3 ? AudioManager.Sfx.MusicViolin
+                            : AudioManager.Sfx.MusicFlute;
+                    AudioManager.PlayAt(sfx, pos, 0.72f);
+                    break;
+                }
             }
         }
     }

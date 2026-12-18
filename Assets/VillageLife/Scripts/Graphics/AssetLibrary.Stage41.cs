@@ -77,73 +77,107 @@ namespace VillageLife.Graphics
         {
             if (_castle41 != null && _castle41.Mesh != null) return _castle41;
             var b = new MeshBuilder { TwoSided = true };
-            int stone = b.Col(new Color(0.66f, 0.64f, 0.60f));
-            int stoneDark = b.Col(new Color(0.48f, 0.46f, 0.44f));
-            int stoneTrim = b.Col(new Color(0.76f, 0.73f, 0.68f));
-            int roof = b.Col(new Color(0.22f, 0.30f, 0.44f), 0.18f);
-            int banner = b.Col(new Color(0.76f, 0.14f, 0.14f));
-            int gold = b.Col(new Color(0.92f, 0.76f, 0.22f), 0.55f);
-            int wood = b.Col(new Color(0.36f, 0.24f, 0.15f));
-            int iron = b.Col(new Color(0.18f, 0.19f, 0.22f), 0.4f);
-            int glow = b.Col(new Color(1.0f, 0.82f, 0.42f), 0.2f, 1.6f);
+            int stone = b.Col(new Color(0.74f, 0.70f, 0.63f));
+            int stoneDark = b.Col(new Color(0.46f, 0.44f, 0.41f));
+            int stoneTrim = b.Col(new Color(0.84f, 0.80f, 0.72f));
+            int roof = b.Col(new Color(0.18f, 0.30f, 0.52f), 0.24f);
+            int roofGold = b.Col(new Color(0.68f, 0.22f, 0.18f), 0.18f);
+            int banner = b.Col(new Color(0.80f, 0.14f, 0.16f));
+            int gold = b.Col(new Color(0.95f, 0.78f, 0.22f), 0.60f);
+            int wood = b.Col(new Color(0.36f, 0.24f, 0.14f));
+            int iron = b.Col(new Color(0.18f, 0.19f, 0.22f), 0.45f);
+            int glow = b.Col(new Color(1.0f, 0.84f, 0.44f), 0.2f, 1.7f);
 
-            // Stone courtyard plinth
-            b.Box(new Vector3(0f, 0.22f, 0f), new Vector3(8.2f, 0.44f, 8.2f), stoneDark, stone);
+            // Grand tiered stone fortress mound & inner bailey courtyard
+            b.Box(new Vector3(0f, 0.24f, 0f), new Vector3(8.8f, 0.52f, 8.8f), stoneDark, stone);
+            b.Box(new Vector3(0f, 0.92f, -0.45f), new Vector3(5.6f, 0.88f, 5.2f), stoneDark, stoneTrim);
 
-            // Outer curtain walls (back, left, right, front flanking gatehouse)
-            b.Box(new Vector3(0f, 1.65f, -3.55f), new Vector3(7.2f, 2.5f, 0.65f), stone, stoneTrim);
-            b.Box(new Vector3(-3.55f, 1.65f, 0f), new Vector3(0.65f, 2.5f, 7.2f), stone, stoneTrim);
-            b.Box(new Vector3(3.55f, 1.65f, 0f), new Vector3(0.65f, 2.5f, 7.2f), stone, stoneTrim);
-            b.Box(new Vector3(-2.15f, 1.65f, 3.55f), new Vector3(2.8f, 2.5f, 0.65f), stone, stoneTrim);
-            b.Box(new Vector3(2.15f, 1.65f, 3.55f), new Vector3(2.8f, 2.5f, 0.65f), stone, stoneTrim);
+            // Thick outer curtain walls with stone buttresses & crenellations
+            b.Box(new Vector3(0f, 1.75f, -3.85f), new Vector3(7.6f, 2.75f, 0.72f), stone, stoneTrim);
+            b.Box(new Vector3(-3.85f, 1.75f, 0f), new Vector3(0.72f, 2.75f, 7.6f), stone, stoneTrim);
+            b.Box(new Vector3(3.85f, 1.75f, 0f), new Vector3(0.72f, 2.75f, 7.6f), stone, stoneTrim);
+            b.Box(new Vector3(-2.35f, 1.75f, 3.85f), new Vector3(2.9f, 2.75f, 0.72f), stone, stoneTrim);
+            b.Box(new Vector3(2.35f, 1.75f, 3.85f), new Vector3(2.9f, 2.75f, 0.72f), stone, stoneTrim);
 
-            // Crenellations (merlons) along curtain walls
             for (int k = -3; k <= 3; k++)
             {
-                b.Box(new Vector3(k * 0.95f, 3.08f, -3.55f), new Vector3(0.45f, 0.42f, 0.68f), stoneTrim);
-                b.Box(new Vector3(-3.55f, 3.08f, k * 0.95f), new Vector3(0.68f, 0.42f, 0.45f), stoneTrim);
-                b.Box(new Vector3(3.55f, 3.08f, k * 0.95f), new Vector3(0.68f, 0.42f, 0.45f), stoneTrim);
+                b.Box(new Vector3(k * 0.98f, 3.30f, -3.85f), new Vector3(0.46f, 0.44f, 0.76f), stoneTrim);
+                b.Box(new Vector3(-3.85f, 3.30f, k * 0.98f), new Vector3(0.76f, 0.44f, 0.46f), stoneTrim);
+                b.Box(new Vector3(3.85f, 3.30f, k * 0.98f), new Vector3(0.76f, 0.44f, 0.46f), stoneTrim);
             }
 
-            // 4 corner round towers with conical slate roofs and gold finials
+            // 4 tall corner drum towers with sloped stone bases, machicolations, royal blue spires & crimson pennants
             for (int sx = -1; sx <= 1; sx += 2)
                 for (int sz = -1; sz <= 1; sz += 2)
                 {
-                    Vector3 tc = new Vector3(sx * 3.65f, 0.4f, sz * 3.65f);
-                    b.Cylinder(tc, 1.05f, 0.98f, 4.2f, 10, stone, stoneTrim);
-                    b.Cylinder(tc + Vector3.up * 4.15f, 1.15f, 1.15f, 0.32f, 10, stoneDark, stoneTrim);
-                    b.Cylinder(tc + Vector3.up * 4.45f, 1.25f, 0.0f, 2.15f, 10, roof);
-                    b.Cylinder(tc + Vector3.up * 6.55f, 0.04f, 0.03f, 0.65f, 5, gold);
-                    b.Box(tc + new Vector3(0.28f, 6.95f, 0f), new Vector3(0.55f, 0.28f, 0.04f), banner);
+                    Vector3 tc = new Vector3(sx * 3.92f, 0.45f, sz * 3.92f);
+                    b.Cylinder(tc, 1.38f, 1.12f, 1.15f, 12, stoneDark);
+                    b.Cylinder(tc + Vector3.up * 0.95f, 1.14f, 1.06f, 4.10f, 12, stone, stoneTrim);
+                    b.Cylinder(tc + Vector3.up * 4.95f, 1.28f, 1.28f, 0.42f, 12, stoneDark, stoneTrim);
+                    b.Box(tc + new Vector3(0f, 3.15f, sz * 1.10f), new Vector3(0.24f, 0.76f, 0.12f), glow);
+                    b.Box(tc + new Vector3(sx * 1.10f, 3.15f, 0f), new Vector3(0.12f, 0.76f, 0.24f), glow);
+                    b.Cylinder(tc + Vector3.up * 5.34f, 1.38f, 0.0f, 2.55f, 12, roof);
+                    b.Cylinder(tc + Vector3.up * 7.85f, 0.05f, 0.03f, 0.75f, 6, gold);
+                    b.Box(tc + new Vector3(0.35f, 8.32f, 0f), new Vector3(0.68f, 0.32f, 0.04f), banner);
                 }
 
-            // Front Gatehouse with arched portcullis
-            b.Box(new Vector3(0f, 2.35f, 3.65f), new Vector3(2.4f, 3.9f, 1.35f), stone, stoneTrim);
-            b.Box(new Vector3(0f, 1.35f, 4.25f), new Vector3(1.45f, 1.95f, 0.22f), wood);
-            // Iron portcullis bars
+            // Monumental Twin-Tower Barbican Gatehouse + recessed stone archway + heavy double oak doors + iron portcullis
+            b.Box(new Vector3(0f, 2.75f, 3.95f), new Vector3(2.85f, 4.55f, 1.65f), stone, stoneTrim);
+            for (int gx = -1; gx <= 1; gx += 2)
+            {
+                b.Cylinder(new Vector3(gx * 1.42f, 0.45f, 4.25f), 0.62f, 0.56f, 5.2f, 10, stoneTrim);
+                b.Cylinder(new Vector3(gx * 1.42f, 5.62f, 4.25f), 0.72f, 0.0f, 1.65f, 10, roof);
+            }
+            // Stone gatehouse frame & heavy oak double doors cleanly proud of the front wall (z = 4.775)
+            b.Box(new Vector3(-0.88f, 1.46f, 4.82f), new Vector3(0.26f, 2.26f, 0.18f), stoneDark);
+            b.Box(new Vector3(0.88f, 1.46f, 4.82f), new Vector3(0.26f, 2.26f, 0.18f), stoneDark);
+            b.Box(new Vector3(0f, 2.62f, 4.84f), new Vector3(2.06f, 0.30f, 0.22f), stoneDark);
+            b.Box(new Vector3(0f, 1.44f, 4.80f), new Vector3(1.56f, 2.12f, 0.12f), wood);
+            // Clean iron door bands, center seam & raised portcullis grate
+            b.Box(new Vector3(0f, 1.44f, 4.87f), new Vector3(0.05f, 2.10f, 0.04f), iron);
+            b.Box(new Vector3(0f, 0.88f, 4.87f), new Vector3(1.54f, 0.09f, 0.04f), iron);
+            b.Box(new Vector3(0f, 1.92f, 4.87f), new Vector3(1.54f, 0.09f, 0.04f), iron);
+            b.Box(new Vector3(-0.24f, 1.38f, 4.89f), new Vector3(0.11f, 0.11f, 0.05f), gold);
+            b.Box(new Vector3(0.24f, 1.38f, 4.89f), new Vector3(0.11f, 0.11f, 0.05f), gold);
             for (int bx = -2; bx <= 2; bx++)
-                b.Box(new Vector3(bx * 0.28f, 1.35f, 4.38f), new Vector3(0.06f, 1.85f, 0.06f), iron);
-            b.Box(new Vector3(0f, 3.2f, 4.36f), new Vector3(0.75f, 1.15f, 0.06f), banner);
-            b.Box(new Vector3(0f, 3.25f, 4.40f), new Vector3(0.32f, 0.38f, 0.04f), gold);
+                b.Box(new Vector3(bx * 0.28f, 2.26f, 4.88f), new Vector3(0.05f, 0.56f, 0.05f), iron);
+            b.Box(new Vector3(0f, 3.65f, 4.80f), new Vector3(0.95f, 1.38f, 0.06f), banner);
+            b.Box(new Vector3(0f, 3.70f, 4.84f), new Vector3(0.42f, 0.48f, 0.04f), gold);
 
-            // Tall Central Keep (Citadel)
-            b.Box(new Vector3(0f, 3.25f, -0.35f), new Vector3(3.6f, 5.7f, 3.6f), stone, stoneTrim);
-            b.Box(new Vector3(0f, 6.25f, -0.35f), new Vector3(3.9f, 0.40f, 3.9f), stoneDark, stoneTrim);
-            // Keep roof & tall royal spire
-            b.Cylinder(new Vector3(0f, 6.45f, -0.35f), 2.35f, 0.0f, 2.6f, 4, roof);
-            b.Cylinder(new Vector3(0f, 8.95f, -0.35f), 0.06f, 0.04f, 1.2f, 6, gold);
-            b.Box(new Vector3(0.50f, 9.75f, -0.35f), new Vector3(0.95f, 0.45f, 0.05f), banner);
-            b.Box(new Vector3(0.45f, 9.75f, -0.35f), new Vector3(0.35f, 0.20f, 0.07f), gold);
+            // Grand Palatial Great Hall + Tall Royal Donjon Spire (distinct asymmetrical fairytale/medieval palace silhouette!)
+            b.Box(new Vector3(-0.35f, 3.75f, -0.55f), new Vector3(4.4f, 5.8f, 3.8f), stone, stoneTrim);
+            b.Box(new Vector3(-0.35f, 6.72f, -0.55f), new Vector3(4.65f, 0.36f, 4.05f), stoneDark, stoneTrim);
+            // Pitched royal-blue slate roof over the Great Hall (matching all tower spires!)
+            Vector3 kIn = new Vector3(-0.35f, 7.2f, -0.55f);
+            b.Quad(new Vector3(-2.75f, 6.88f, -2.65f), new Vector3(2.05f, 6.88f, -2.65f), new Vector3(2.05f, 8.75f, -0.55f), new Vector3(-2.75f, 8.75f, -0.55f), roof, kIn);
+            b.Quad(new Vector3(-2.75f, 6.88f, 1.55f), new Vector3(2.05f, 6.88f, 1.55f), new Vector3(2.05f, 8.75f, -0.55f), new Vector3(-2.75f, 8.75f, -0.55f), roof, kIn);
+            b.Tri(new Vector3(-2.55f, 6.90f, -2.45f), new Vector3(-2.55f, 6.90f, 1.35f), new Vector3(-2.55f, 8.70f, -0.55f), stoneTrim, kIn);
+            b.Tri(new Vector3(1.85f, 6.90f, -2.45f), new Vector3(1.85f, 6.90f, 1.35f), new Vector3(1.85f, 8.70f, -0.55f), stoneTrim, kIn);
 
-            // Warm glowing arched windows with stone frames on the keep
+            // Soaring Cylindrical Royal Keep Tower on the right-rear of the Great Hall (so the castle towers majestically!)
+            b.Cylinder(new Vector3(1.55f, 1.25f, -1.15f), 1.42f, 1.32f, 8.4f, 14, stoneTrim, stone);
+            b.Cylinder(new Vector3(1.55f, 9.55f, -1.15f), 1.54f, 1.54f, 0.45f, 14, stoneDark, gold);
+            b.Cylinder(new Vector3(1.55f, 9.95f, -1.15f), 1.62f, 0.0f, 3.25f, 14, roof);
+            b.Cylinder(new Vector3(1.55f, 13.15f, -1.15f), 0.08f, 0.03f, 1.35f, 6, gold);
+            b.Box(new Vector3(2.15f, 14.05f, -1.15f), new Vector3(1.15f, 0.52f, 0.05f), banner);
+            b.Box(new Vector3(2.05f, 14.05f, -1.15f), new Vector3(0.42f, 0.24f, 0.07f), gold);
+
+            // Golden rose window on front of Great Hall (centered cleanly above & between flanking windows — zero overlap!)
+            b.SetTRS(new Vector3(-0.35f, 5.55f, 1.40f), Quaternion.Euler(90f, 0f, 0f), Vector3.one);
+            b.Cylinder(new Vector3(0f, -0.04f, 0f), 0.56f, 0.56f, 0.08f, 12, gold);
+            b.Cylinder(new Vector3(0f, -0.02f, 0f), 0.42f, 0.42f, 0.09f, 12, glow);
+            b.ResetTransform();
+
+            // Warm glowing arched windows with stone frames symmetrically placed on the Great Hall (center x = -0.35f)
             for (int s = -1; s <= 1; s += 2)
             {
-                b.Box(new Vector3(s * 0.95f, 4.6f, 1.46f), new Vector3(0.56f, 0.96f, 0.08f), stoneTrim);
-                b.Box(new Vector3(s * 0.95f, 4.6f, 1.50f), new Vector3(0.42f, 0.82f, 0.06f), glow);
-                b.Box(new Vector3(s * 0.95f, 2.6f, 1.46f), new Vector3(0.56f, 0.86f, 0.08f), stoneTrim);
-                b.Box(new Vector3(s * 0.95f, 2.6f, 1.50f), new Vector3(0.42f, 0.72f, 0.06f), glow);
+                float wx = -0.35f + s * 1.42f;
+                b.Box(new Vector3(wx, 4.55f, 1.46f), new Vector3(0.52f, 0.92f, 0.08f), stoneTrim);
+                b.Box(new Vector3(wx, 4.55f, 1.50f), new Vector3(0.38f, 0.78f, 0.06f), glow);
+                b.Box(new Vector3(wx, 2.65f, 1.46f), new Vector3(0.52f, 0.84f, 0.08f), stoneTrim);
+                b.Box(new Vector3(wx, 2.65f, 1.50f), new Vector3(0.38f, 0.70f, 0.06f), glow);
                 b.Box(new Vector3(s * 1.82f, 4.6f, -0.35f), new Vector3(0.08f, 0.85f, 0.45f), glow);
-                b.Box(new Vector3(s * 0.95f, 4.6f, -2.18f), new Vector3(0.45f, 0.85f, 0.08f), glow);
+                b.Box(new Vector3(wx, 4.6f, -2.18f), new Vector3(0.45f, 0.85f, 0.08f), glow);
             }
             // Gold trim band & arched stone gatehouse portal
             b.Box(new Vector3(0f, 3.55f, 3.62f), new Vector3(2.35f, 0.14f, 0.72f), gold);

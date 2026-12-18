@@ -442,7 +442,7 @@ namespace VillageLife.Possession
             return true;
         }
 
-        /// <summary>Stage 28: babies carried by the possessed person stay with her at every step.</summary>
+        /// <summary>Stage 28 + 89: only real infants stay with the possessed carrier; grown children immediately detach.</summary>
         void CarryBabies28(VillagerData carrier, Vector3 at)
         {
             var all = _settlements.Villagers;
@@ -450,6 +450,12 @@ namespace VillageLife.Possession
             {
                 var b = all[i];
                 if (b == null || b == carrier || !b.Alive || b.CarrierId != carrier.Id) continue;
+                var bsp = SpeciesRegistry.Get(b.SpeciesId);
+                if (bsp == null || !bsp.IsInfant(b.AgeYears))
+                {
+                    b.CarrierId = -1;
+                    continue;
+                }
                 b.Position = b.PreviousPosition = b.Destination = at;
             }
         }
@@ -959,10 +965,10 @@ namespace VillageLife.Possession
                         }
                         else if (_animal.Info.Tameable)
                         {
-                            // Stage 67: hand-tame wild tameable animal just like a villager tamer!
+                            // Stage 67 + 90: hand-tame wild tameable animal using unified 0..1 TameProgress scale!
                             Perform(ActionType.Tame);
-                            _animal.TameProgress += dt * 36f;
-                            if (_animal.TameProgress >= 100f)
+                            _animal.TameProgress = Mathf.Clamp01(_animal.TameProgress + dt * 0.36f);
+                            if (_animal.TameProgress >= 1f)
                             {
                                 var am = VillageLife.Animals.AnimalManager.Instance;
                                 if (am != null && am.Tame(_animal, v.SettlementId))
@@ -971,7 +977,7 @@ namespace VillageLife.Possession
                                     Flash("Ви приручили " + _animal.Info.Accusative + "! Тепер тварина належить поселенню");
                                 }
                             }
-                            else if (pressed) Flash("Ви приручаєте " + _animal.Info.Accusative + "... (" + Mathf.RoundToInt(_animal.TameProgress) + "%)");
+                            else if (pressed) Flash("Ви приручаєте " + _animal.Info.Accusative + "... (" + Mathf.RoundToInt(_animal.TameProgress * 100f) + "%)");
                         }
                         else if (pressed) Flash("Дика тварина не підпускає. " + InputService.KeyName(GameAction.Attack) + ": напасти");
                     }

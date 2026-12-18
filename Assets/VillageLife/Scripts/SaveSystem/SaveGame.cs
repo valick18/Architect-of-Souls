@@ -39,6 +39,11 @@ namespace VillageLife.Saving
         public List<WarbandRecord30> Warbands30;
         /// <summary>Stage 30: the star (Universe30.Stars) and the number of moons; -1 in older saves (yellow dwarf, one moon).</summary>
         public int Star30 = -1, Moons30 = -1;
+        /// <summary>Stage 86: Solar System seed, chosen planet index, and optional custom planet settings.</summary>
+        public int SystemSeed86;
+        public int PlanetIndex86 = -1;
+        public bool CustomPlanet86;
+        public float SeaLevelBias86 = 0.08f, ContinentFreq86 = 1.5f, LandHeight86 = 22f, TempOffset86 = 0f, MoistureBias86 = 0f, SeasonalAmp86 = 12f;
 
         // Id counters
         public int NextSettlementId = 1;

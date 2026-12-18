@@ -74,6 +74,12 @@ namespace VillageLife.World
             return (v[ia] + (v[ib] - v[ia]) * (i / (float)n) + (v[ic] - v[ia]) * (j / (float)n)).normalized;
         }
 
+        // Stage 90 (reports 203708 & 203733): unique alien surface palette per non-home planet
+        public static bool AlienPaletteActive90;
+        public static Color AlienMain90 = new Color(0.68f, 0.36f, 0.24f);
+        public static Color AlienAccent90 = new Color(0.42f, 0.24f, 0.20f);
+        public static float AlienTerra01_90;
+
         /// <summary>Stylized face colour: biome base, 3 quantised shades from noise, cliffs, depth-tinted seabed.</summary>
         static Color FaceColor(PlanetData data, Vector3 dir, Vector3 normal)
         {
@@ -86,6 +92,33 @@ namespace VillageLife.World
                 float depth = Mathf.Clamp01(-s.Elevation / data.Settings.OceanDepth);
                 depth = Mathf.Round(depth * 4f) / 4f;
                 c = Color.Lerp(BiomeInfo.GetColor(Biome.Seabed), DeepSea, depth);
+                if (AlienPaletteActive90)
+                    c = Color.Lerp(c, Color.Lerp(AlienAccent90, new Color(0.10f, 0.34f, 0.56f), 0.65f), 0.32f);
+            }
+            else if (AlienPaletteActive90)
+            {
+                // Unique alien terrain palette driven by this planet's own ColorMain & ColorAccent,
+                // elevation strata, craters/ridges, and latitude — gradually blending with terraforming!
+                float elev01 = Mathf.Clamp01(s.Elevation / Mathf.Max(1f, data.Settings.LandHeight));
+                float steep = 1f - Mathf.Clamp01(Vector3.Dot(normal, dir));
+                float macro = Noise3D.Value(dir * 8f, data.Settings.Seed + 31);
+                Color low = Color.Lerp(AlienAccent90, AlienMain90, 0.35f) * 0.85f;
+                Color mid = AlienMain90;
+                Color high = Color.Lerp(AlienMain90, AlienAccent90, 0.68f) * 1.12f;
+                c = elev01 < 0.45f ? Color.Lerp(low, mid, elev01 / 0.45f) : Color.Lerp(mid, high, (elev01 - 0.45f) / 0.55f);
+                c = Color.Lerp(c, AlienAccent90 * 0.72f, Mathf.Clamp01(steep * 2.4f));
+                c = Color.Lerp(c, AlienMain90 * 1.16f, (macro - 0.5f) * 0.28f);
+                if (Mathf.Abs(dir.y) > 0.82f)
+                    c = Color.Lerp(c, Color.Lerp(AlienAccent90, new Color(0.88f, 0.92f, 0.96f), 0.62f), Mathf.InverseLerp(0.82f, 0.96f, Mathf.Abs(dir.y)));
+
+                // Only after 70% terraforming (Biosphere stage) do living biomes emerge — while keeping ~42% of the planet's unique alien tint!
+                if (AlienTerra01_90 >= 0.70f && steep <= 0.22f)
+                {
+                    float bio01 = Mathf.InverseLerp(0.70f, 1.0f, AlienTerra01_90);
+                    Color bio = BiomeInfo.GetColor(s.Biome);
+                    Color uniqueBio = Color.Lerp(bio, Color.Lerp(AlienMain90, bio, 0.52f), 0.42f);
+                    c = Color.Lerp(c, uniqueBio, bio01 * 0.78f);
+                }
             }
             else
             {
@@ -148,7 +181,16 @@ namespace VillageLife.World
 
             if (chunk.Renderer == null) chunk.Renderer = go.GetComponent<MeshRenderer>();
             if (chunk.Renderer == null) chunk.Renderer = go.AddComponent<MeshRenderer>();
-            chunk.Renderer.sharedMaterials = asset.Materials;
+            // Stage 91: upgrade flat untextured planet submesh materials to our seamless painterly procedural terrain shader!
+            var terrainMats = new Material[asset.Materials.Length];
+            for (int mi = 0; mi < asset.Materials.Length; mi++)
+            {
+                var srcMat = asset.Materials[mi];
+                Color c = (srcMat != null && srcMat.HasProperty("_BaseColor")) ? srcMat.GetColor("_BaseColor") : Color.gray;
+                float sm = (srcMat != null && srcMat.HasProperty("_Smoothness")) ? srcMat.GetFloat("_Smoothness") : 0.08f;
+                terrainMats[mi] = MaterialFactory.GetTerrain91(c, sm);
+            }
+            chunk.Renderer.sharedMaterials = terrainMats;
             // Stage 67: apply current seasonal tint synchronously right now so rebuilt chunks NEVER flash white or raw-colored!
             if (SeasonSystem.Instance != null) SeasonSystem.Instance.ApplyChunkImmediate67(chunk);
 
@@ -239,6 +281,20 @@ namespace VillageLife.World
             var chunks = planet.Chunks;
             for (int k = 0; k < chunks.Count; k++)
                 if (chunks[k] != null) FillChunk(chunks[k], planet.Data);
+            planet.RaiseTerrainChanged(Vector3.up, float.PositiveInfinity);
+        }
+
+        /// <summary>Stage 90: async frame-spread rebuild (1 chunk per frame) so Warp Tunnel animates at 60 FPS with ZERO freeze!</summary>
+        public static System.Collections.IEnumerator RebuildAllAsync90(Planet planet)
+        {
+            if (planet == null || planet.Data == null) yield break;
+            planet.Data.CommitEdits();
+            var chunks = planet.Chunks;
+            for (int k = 0; k < chunks.Count; k++)
+            {
+                if (chunks[k] != null) FillChunk(chunks[k], planet.Data);
+                yield return null;
+            }
             planet.RaiseTerrainChanged(Vector3.up, float.PositiveInfinity);
         }
 

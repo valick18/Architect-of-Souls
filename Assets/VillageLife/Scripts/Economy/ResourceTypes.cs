@@ -94,6 +94,8 @@ namespace VillageLife.Economy
         public float Copper, Iron, Silver, Gold, Nails;
         /// <summary>Stage 74: crude oil pumped by Oil Derricks, refined Rocket Fuel, Batteries, Tobacco/Cigarettes &amp; Alcohol.</summary>
         public float Oil, Fuel, Batteries, Tobacco, Cigarettes, Alcohol;
+        /// <summary>Stage 89: exotic planetary resources mined on colonized planets and delivered to the home planet for cosmic building upgrades.</summary>
+        public float Titanium, Helium3, CryoCrystals, Iridium;
         /// <summary>Animal goods (Stage 7): meat from hunting, milk / eggs / wool from tame animals.</summary>
         public float Meat, Milk, Eggs, Wool;
 

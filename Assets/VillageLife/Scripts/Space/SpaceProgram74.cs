@@ -25,6 +25,7 @@ namespace VillageLife.Rocketry
     {
         public static SpaceProgram74 Instance { get; private set; }
         public static bool IsViewingMoon => Instance != null && Instance._viewingMoon;
+        public bool IsRocketInFlight90 => _launchingRocket != null;
 
         Planet _planet;
         SettlementManager _settlements;
@@ -82,19 +83,32 @@ namespace VillageLife.Rocketry
         float _possessYaw = 0f, _possessPitch = 14f;
         readonly HashSet<int> _fruitSeeded74 = new HashSet<int>();
 
-        // Stage 74 (report 142301): Inter-settlement Helicopters & Flying Cars with real visible passengers!
+        // Stage 74 + Stage 91 (report 124750): Inter-settlement Helicopters & Flying Cars transporting REAL villagers who disembark, do errands & fly home!
         sealed class AirVehicle74
         {
             public GameObject Go, PassengerGo;
             public Transform Rotor1, Rotor2;
             public bool IsFlyingCar;
+            public bool IsReturnTrip;
             public int OriginPadId, DestPadId, Lane;
+            public int OriginSettlementId, DestSettlementId;
+            public string OriginName, DestName;
+            public VillagerData PassengerData;
             public Vector3 FromDir, ToDir;
-            public float T; // 0..0.15 takeoff, 0.15..0.85 cruise, 0.85..1.0 land, 1.0..1.35 passenger exits & walks off
+            public float T; // 0..0.14 takeoff, 0.14..0.86 cruise, 0.86..1.0 land, 1.0..1.08 disembark
             public float Dur;
             public bool Exited;
         }
+        sealed class AirVisitor91
+        {
+            public VillagerData Villager;
+            public int HomeSettlementId, VisitedSettlementId;
+            public int HomePadId, VisitPadId;
+            public bool IsFlyingCar;
+            public float ReturnAtTime;
+        }
         readonly List<AirVehicle74> _airVehicles74 = new List<AirVehicle74>();
+        readonly List<AirVisitor91> _airVisitors91 = new List<AirVisitor91>();
         float _camYaw = 35f, _camPitch = 30f, _camDist = 34f;
         float _targetYaw = 35f, _targetPitch = 30f, _targetDist = 34f;
         Vector3 _camPan = Vector3.zero, _targetPan = Vector3.zero;
@@ -134,6 +148,9 @@ namespace VillageLife.Rocketry
 
         void OnDestroy()
         {
+            for (int i = 0; i < _airVehicles74.Count; i++)
+                if (_airVehicles74[i].PassengerData != null) _airVehicles74[i].PassengerData.InAirVehicle91 = false;
+            _airVisitors91.Clear();
             if (_clock != null) _clock.Tick -= OnSimTick;
             if (Instance == this) Instance = null;
         }
@@ -286,7 +303,7 @@ namespace VillageLife.Rocketry
             public int ColonizedMoons;
             public int ActiveMoonIndex;
             public int RocketsLaunched;
-            public float LoadedFood, LoadedWood, LoadedStone, LoadedFuel;
+            public float LoadedFood, LoadedWood, LoadedStone, LoadedFuel, LoadedBatteries;
             public float MoonFood = 60f, MoonOxygen = 100f;
             public List<ColonistSave74> Colonists = new List<ColonistSave74>();
         }
@@ -307,6 +324,7 @@ namespace VillageLife.Rocketry
                     LoadedWood = LoadedWood,
                     LoadedStone = LoadedStone,
                     LoadedFuel = LoadedFuel,
+                    LoadedBatteries = LoadedBatteries,
                     MoonFood = MoonFood,
                     MoonOxygen = MoonOxygen
                 };
@@ -340,6 +358,7 @@ namespace VillageLife.Rocketry
                 LoadedWood = data.LoadedWood;
                 LoadedStone = data.LoadedStone;
                 LoadedFuel = data.LoadedFuel;
+                LoadedBatteries = data.LoadedBatteries;
                 MoonFood = data.MoonFood;
                 MoonOxygen = data.MoonOxygen;
                 if (ColonyFounded)
@@ -373,12 +392,22 @@ namespace VillageLife.Rocketry
             _lastHolidayYear = -1;
             _fruitSeeded74.Clear();
             _possessedIdx = -1;
+            // Stage 92 (report 132118): clear all active Earth helicopters & flying cars when switching planets/worlds!
+            for (int i = 0; i < _airVehicles74.Count; i++)
+            {
+                if (_airVehicles74[i].PassengerData != null) _airVehicles74[i].PassengerData.InAirVehicle91 = false;
+                if (_airVehicles74[i].Go != null) Destroy(_airVehicles74[i].Go);
+            }
+            _airVehicles74.Clear();
+            _airVisitors91.Clear();
         }
 
         public void ToggleMoonView()
         {
+            // Stage 90 (report_20261210_105553): Moon is now a REAL full-scale navigable & terraformable 3D Planet
+            // managed by MultiPlanetManager90 (no more plastic sphere diorama or broken camera/tabs!).
             if (_viewingMoon) ExitMoonView();
-            else EnterMoonView();
+            MultiPlanetManager90.Instance?.ToggleMoonPlanet90();
         }
 
         void OnSimTick(float minutes)
@@ -608,46 +637,48 @@ namespace VillageLife.Rocketry
             for (int bi = 0; bi < s.Buildings.Count; bi++)
                 if (s.Buildings[bi] != null && s.Buildings[bi].Type == BuildingType.Farm && s.Buildings[bi].Usable && !s.Buildings[bi].Burned) { hasFarm = true; break; }
 
-            if (hasTobacco && hasFarm)
+            if (hasTobacco)
             {
-                s.Stock.Tobacco = Mathf.Min(200f, s.Stock.Tobacco + 0.6f);
-                if (s.Stock.Tobacco >= 1f) { s.Stock.Tobacco -= 0.5f; s.Stock.Cigarettes = Mathf.Min(200f, s.Stock.Cigarettes + 0.5f); }
+                float tobRate = hasFarm ? 0.8f : 0.35f;
+                s.Stock.Tobacco = Mathf.Min(200f, s.Stock.Tobacco + tobRate);
+                if (s.Stock.Tobacco >= 1f) { s.Stock.Tobacco -= 0.5f; s.Stock.Cigarettes = Mathf.Min(200f, s.Stock.Cigarettes + 0.6f); }
             }
             if (hasAlcohol)
             {
-                float rate = TechTree.Has(s, TechId.Distillation) ? 1.1f : 0.6f;
+                float rate = TechTree.Has(s, TechId.Distillation) ? 1.2f : 0.75f;
                 s.Stock.Alcohol = Mathf.Min(250f, s.Stock.Alcohol + rate);
             }
 
-            // Rare, realistic smoking & drinking habits among adult villagers (can start or quit; affects health & rare accidents)
+            // Stage 89: clearly visible, realistic smoking & drinking habits (~15-22% adults once techs are unlocked)
             var res = rt.Residents;
             for (int i = 0; i < res.Count; i++)
             {
                 var v = res[i];
                 if (v == null || !v.Alive || v.AgeYears < 18f) continue;
 
-                // Smoking habit (~8% prevalence cap via low start rate + steady quit chance)
+                bool prohibited = VillageLife.God.CommandmentsSystem90.Instance != null && VillageLife.God.CommandmentsSystem90.Instance.IsProhibitionActive(v);
+                // Smoking habit (~18% prevalence; blocked under Strict Sobriety except secret heretics!)
                 if (hasTobacco && s.Stock.Cigarettes > 1f)
                 {
-                    if (!v.Smokes74 && UnityEngine.Random.value < 0.00045f) v.Smokes74 = true;
+                    if (!v.Smokes74 && !prohibited && UnityEngine.Random.value < 0.009f) v.Smokes74 = true;
                     else if (v.Smokes74)
                     {
-                        if (UnityEngine.Random.value < 0.0045f) v.Smokes74 = false; // quit smoking!
+                        if (UnityEngine.Random.value < (prohibited ? 0.06f : 0.0020f)) v.Smokes74 = false; // quit smoking!
                         else
                         {
                             s.Stock.Cigarettes = Mathf.Max(0f, s.Stock.Cigarettes - 0.02f);
-                            v.Health = Mathf.Max(20f, v.Health - 0.06f);
+                            v.Health = Mathf.Max(20f, v.Health - 0.05f);
                         }
                     }
                 }
 
-                // Drinking habit (Beer / Wine / Vodka): affects health & very rare accidental intoxication mishaps
+                // Drinking habit (Beer / Wine / Vodka ~20% prevalence; blocked under Strict Sobriety!)
                 if (hasAlcohol && s.Stock.Alcohol > 1f)
                 {
-                    if (!v.Drinks74 && UnityEngine.Random.value < 0.00055f) v.Drinks74 = true;
+                    if (!v.Drinks74 && !prohibited && UnityEngine.Random.value < 0.012f) v.Drinks74 = true;
                     else if (v.Drinks74)
                     {
-                        if (UnityEngine.Random.value < 0.0040f) v.Drinks74 = false; // quit drinking!
+                        if (UnityEngine.Random.value < (prohibited ? 0.06f : 0.0020f)) v.Drinks74 = false; // quit drinking!
                         else
                         {
                             s.Stock.Alcohol = Mathf.Max(0f, s.Stock.Alcohol - 0.03f);
@@ -810,9 +841,25 @@ namespace VillageLife.Rocketry
             return _airVehicles74.Count % 4;
         }
 
+        bool IsVillagerBookedAir91(int villagerId)
+        {
+            for (int i = 0; i < _airVehicles74.Count; i++)
+                if (_airVehicles74[i].PassengerData != null && _airVehicles74[i].PassengerData.Id == villagerId) return true;
+            for (int i = 0; i < _airVisitors91.Count; i++)
+                if (_airVisitors91[i].Villager != null && _airVisitors91[i].Villager.Id == villagerId) return true;
+            return false;
+        }
+
         void TryLaunchAirVehicle74(SettlementRuntime originRt, BuildingData originPad, bool flyingCar, IReadOnlyList<SettlementData> all)
         {
             if (originRt == null || originPad == null || _planet == null) return;
+            // Stage 92 (report 132118): NEVER fly helicopters/flying cars on un-terraformed moons/planets!
+            var mp92 = MultiPlanetManager90.Instance;
+            if (mp92 != null && !mp92.IsOnHomePlanet)
+            {
+                var curRec = mp92.GetRecord(mp92.CurrentPlanetIndex);
+                if (curRec == null || curRec.Terraforming01 < 0.80f) return;
+            }
             // Stage 74 (report 174457): NEVER launch from a pad that already has an active takeoff or incoming landing!
             if (IsPadReserved74(originPad.Id)) return;
             BuildingType needPad = flyingCar ? BuildingType.CarPad : BuildingType.LandingPad;
@@ -858,38 +905,55 @@ namespace VillageLife.Rocketry
             }
             if (dest == null || destPad == null) return;
 
-            // Stage 74 (reports 172750, 173305, 173335): sleek modern procedural Helicopter & futuristic Flying Car with proper rotor pivots & seated pilot!
+            // Stage 91 (report 124750): Pick a REAL free living adult villager to physically board, fly, visit & later fly home!
+            VillagerData pax = null;
+            int startIdx = originRt.Residents.Count > 0 ? UnityEngine.Random.Range(0, originRt.Residents.Count) : 0;
+            for (int k = 0; k < originRt.Residents.Count; k++)
+            {
+                var candV = originRt.Residents[(startIdx + k) % originRt.Residents.Count];
+                if (candV == null || !candV.Alive || candV.AgeYears < 18f) continue;
+                if (candV.Possessed || candV.Carried || candV.InAirVehicle91 || candV.CampaignId != 0 || candV.CaravanId30 != 0 || candV.IsCaptive || candV.InArms || candV.Sick) continue;
+                if (IsVillagerBookedAir91(candV.Id)) continue;
+                pax = candV;
+                break;
+            }
+            if (pax == null) return;
+
+            LaunchAirFlight91(pax, originRt.Data, originPad, dest, destPad, flyingCar, false);
+        }
+
+        void LaunchAirFlight91(VillagerData pax, SettlementData origin, BuildingData originPad, SettlementData dest, BuildingData destPad, bool flyingCar, bool isReturn)
+        {
+            if (pax == null || origin == null || originPad == null || dest == null || destPad == null || _planet == null) return;
             var go = flyingCar ? BuildModernFlyingCar74() : BuildModernHelicopter74();
             if (go == null) return;
 
-            // Seat a REAL villager from the origin settlement visibly SITTING inside the cockpit!
-            VillagerData pax = null;
-            for (int i = 0; i < originRt.Residents.Count; i++)
-                if (originRt.Residents[i] != null && originRt.Residents[i].Alive && originRt.Residents[i].AgeYears >= 18f) { pax = originRt.Residents[i]; break; }
-            GameObject paxGo = null;
-            if (pax != null)
-            {
-                paxGo = new GameObject("AirPassenger74");
-                paxGo.transform.SetParent(go.transform, false);
-                paxGo.transform.localPosition = flyingCar ? new Vector3(0f, 0.24f, 0.08f) : new Vector3(0f, 0.42f, 0.48f);
-                paxGo.transform.localScale = Vector3.one * 0.68f;
-                try
-                {
-                    var rig = CharacterBuilder.Build(paxGo.transform, pax, LifeStage.Adult, SpeciesRegistry.Get(pax.SpeciesId));
-                    if (rig != null)
-                    {
-                        if (rig.Joints[CharacterRig.JHips] != null) rig.Joints[CharacterRig.JHips].localPosition += new Vector3(0f, -0.22f, 0f);
-                        if (rig.Joints[CharacterRig.JUpperLegL] != null) rig.Joints[CharacterRig.JUpperLegL].localRotation *= Quaternion.Euler(-86f, 0f, -6f);
-                        if (rig.Joints[CharacterRig.JUpperLegR] != null) rig.Joints[CharacterRig.JUpperLegR].localRotation *= Quaternion.Euler(-86f, 0f, 6f);
-                        if (rig.Joints[CharacterRig.JLowerLegL] != null) rig.Joints[CharacterRig.JLowerLegL].localRotation *= Quaternion.Euler(84f, 0f, 0f);
-                        if (rig.Joints[CharacterRig.JLowerLegR] != null) rig.Joints[CharacterRig.JLowerLegR].localRotation *= Quaternion.Euler(84f, 0f, 0f);
-                        if (rig.Joints[CharacterRig.JUpperArmL] != null) rig.Joints[CharacterRig.JUpperArmL].localRotation *= Quaternion.Euler(-52f, 0f, 10f);
-                        if (rig.Joints[CharacterRig.JUpperArmR] != null) rig.Joints[CharacterRig.JUpperArmR].localRotation *= Quaternion.Euler(-52f, 0f, -10f);
-                    }
-                }
-                catch { }
-            }
+            // Board the real villager into the vehicle!
+            pax.InAirVehicle91 = true;
+            pax.Position = originPad.Position.normalized;
+            pax.PreviousPosition = pax.Position;
 
+            GameObject paxGo = new GameObject("AirPassenger74");
+            paxGo.transform.SetParent(go.transform, false);
+            paxGo.transform.localPosition = flyingCar ? new Vector3(0f, 0.14f, -0.18f) : new Vector3(0f, 0.42f, 0.48f);
+            paxGo.transform.localScale = Vector3.one * 0.68f;
+            try
+            {
+                var rig = CharacterBuilder.Build(paxGo.transform, pax, LifeStage.Adult, SpeciesRegistry.Get(pax.SpeciesId));
+                if (rig != null)
+                {
+                    if (rig.Joints[CharacterRig.JHips] != null) rig.Joints[CharacterRig.JHips].localPosition += new Vector3(0f, -0.22f, 0f);
+                    if (rig.Joints[CharacterRig.JUpperLegL] != null) rig.Joints[CharacterRig.JUpperLegL].localRotation *= Quaternion.Euler(-86f, 0f, -6f);
+                    if (rig.Joints[CharacterRig.JUpperLegR] != null) rig.Joints[CharacterRig.JUpperLegR].localRotation *= Quaternion.Euler(-86f, 0f, 6f);
+                    if (rig.Joints[CharacterRig.JLowerLegL] != null) rig.Joints[CharacterRig.JLowerLegL].localRotation *= Quaternion.Euler(84f, 0f, 0f);
+                    if (rig.Joints[CharacterRig.JLowerLegR] != null) rig.Joints[CharacterRig.JLowerLegR].localRotation *= Quaternion.Euler(84f, 0f, 0f);
+                    if (rig.Joints[CharacterRig.JUpperArmL] != null) rig.Joints[CharacterRig.JUpperArmL].localRotation *= Quaternion.Euler(-52f, 0f, 10f);
+                    if (rig.Joints[CharacterRig.JUpperArmR] != null) rig.Joints[CharacterRig.JUpperArmR].localRotation *= Quaternion.Euler(-52f, 0f, -10f);
+                }
+            }
+            catch { }
+
+            Vector3 destDir = destPad.Position.normalized;
             float dist = SphericalMath.ArcDistance(originPad.Position, destDir, _planet.Data.Radius);
             var av = new AirVehicle74
             {
@@ -898,11 +962,17 @@ namespace VillageLife.Rocketry
                 Rotor1 = go.transform.Find("MainRotorHub74"),
                 Rotor2 = go.transform.Find("TailRotorHub74"),
                 IsFlyingCar = flyingCar,
+                IsReturnTrip = isReturn,
                 OriginPadId = originPad.Id,
                 DestPadId = destPad.Id,
+                OriginSettlementId = origin.Id,
+                DestSettlementId = dest.Id,
+                OriginName = origin.Name,
+                DestName = dest.Name,
+                PassengerData = pax,
                 Lane = PickFreeAirLane74(),
                 FromDir = originPad.Position.normalized,
-                ToDir = destDir.normalized,
+                ToDir = destDir,
                 T = 0f,
                 Dur = Mathf.Clamp(dist * 0.14f + 8f, 12f, 34f)
             };
@@ -971,57 +1041,74 @@ namespace VillageLife.Rocketry
             return root;
         }
 
-        /// <summary>Stage 74 (report 173335): sleek futuristic luxury hover-coupe / modern flying car with glowing VTOL rings &amp; LED lightbars.</summary>
+        static AssetMesh _flyingCarMesh90;
+
+        /// <summary>Stage 90 (report_20261210_111605): clean, recognizable futuristic sports hover-car with proper car proportions, open/low cockpit where the driver sits cleanly inside, and 4 glowing grav-wheel arches.</summary>
         static GameObject BuildModernFlyingCar74()
         {
-            var root = new GameObject("ModernFlyingCar74");
-            var bodySilver = MaterialFactory.Get(new Color(0.88f, 0.92f, 0.97f), 0.82f);
-            var accentBlue = MaterialFactory.Get(new Color(0.10f, 0.48f, 0.88f), 0.78f);
-            var darkCarbon = MaterialFactory.Get(new Color(0.12f, 0.14f, 0.18f), 0.55f);
-            var glassTint = MaterialFactory.Get(new Color(0.08f, 0.20f, 0.34f), 0.94f);
-            var cyanGlow = MaterialFactory.NewGlow(new Color(0.16f, 0.88f, 1.0f), 2.8f, false);
-            var headGlow = MaterialFactory.NewGlow(new Color(1.0f, 0.98f, 0.84f), 2.6f, false);
-            var tailGlow = MaterialFactory.NewGlow(new Color(1.0f, 0.14f, 0.14f), 2.6f, false);
-
-            // Sleek low-slung sculpted aerodynamic coupe body
-            PrimitiveFactory.Create("Chassis", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.32f, 0f), new Vector3(1.56f, 0.36f, 3.35f), bodySilver);
-            PrimitiveFactory.Create("HoodSlope", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.44f, 1.18f), new Vector3(1.44f, 0.22f, 1.25f), bodySilver).transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
-            PrimitiveFactory.Create("RearDeck", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.50f, -1.08f), new Vector3(1.48f, 0.28f, 1.18f), bodySilver).transform.localRotation = Quaternion.Euler(-8f, 0f, 0f);
-            PrimitiveFactory.Create("BlueTrimL", PrimitiveType.Cube, root.transform, new Vector3(-0.80f, 0.34f, 0f), new Vector3(0.08f, 0.14f, 3.15f), accentBlue);
-            PrimitiveFactory.Create("BlueTrimR", PrimitiveType.Cube, root.transform, new Vector3(0.80f, 0.34f, 0f), new Vector3(0.08f, 0.14f, 3.15f), accentBlue);
-            PrimitiveFactory.Create("UnderTray", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.12f, 0f), new Vector3(1.42f, 0.10f, 3.10f), darkCarbon);
-
-            // Futuristic panoramic windshield angled smoothly back over the cockpit, roll-bar & sport seat
-            PrimitiveFactory.Create("Windshield", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.76f, 0.74f), new Vector3(1.24f, 0.56f, 0.07f), glassTint).transform.localRotation = Quaternion.Euler(-46f, 0f, 0f);
-            PrimitiveFactory.Create("SeatBack", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.68f, -0.26f), new Vector3(0.68f, 0.64f, 0.12f), darkCarbon);
-            PrimitiveFactory.Create("RollBar", PrimitiveType.Cube, root.transform, new Vector3(0f, 1.06f, -0.58f), new Vector3(1.28f, 0.09f, 0.16f), accentBlue);
-            PrimitiveFactory.Create("AeroSpoiler", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.76f, -1.62f), new Vector3(1.62f, 0.07f, 0.32f), darkCarbon);
-
-            // Sleek integrated VTOL hover-turbine wheel pods with glowing cyan plasma rings
-            float[] tx = { -0.94f, 0.94f, -0.94f, 0.94f };
-            float[] tz = { 1.02f, 1.02f, -1.02f, -1.02f };
-            for (int i = 0; i < 4; i++)
+            if (_flyingCarMesh90 == null || _flyingCarMesh90.Mesh == null)
             {
-                PrimitiveFactory.Create("HoverPod" + i, PrimitiveType.Cylinder, root.transform, new Vector3(tx[i], 0.24f, tz[i]), new Vector3(0.62f, 0.14f, 0.62f), darkCarbon);
-                PrimitiveFactory.Create("HoverRing" + i, PrimitiveType.Cylinder, root.transform, new Vector3(tx[i], 0.14f, tz[i]), new Vector3(0.50f, 0.05f, 0.50f), cyanGlow);
+                var b = new MeshBuilder();
+                int body = b.Col(new Color(0.90f, 0.92f, 0.96f), 0.78f);
+                int accent = b.Col(new Color(0.14f, 0.42f, 0.84f), 0.72f);
+                int dark = b.Col(new Color(0.14f, 0.16f, 0.20f), 0.45f);
+                int glass = b.Col(new Color(0.14f, 0.30f, 0.48f), 0.92f, 0.18f);
+                int cyan = b.Col(new Color(0.20f, 0.90f, 1.0f), 0.2f, 2.6f);
+                int head = b.Col(new Color(1.0f, 0.98f, 0.85f), 0.2f, 2.4f);
+                int tail = b.Col(new Color(1.0f, 0.16f, 0.16f), 0.2f, 2.4f);
+
+                // Clean low-slung car body (compact 1.25 x 2.65 footprint, NOT a giant flying saucer!)
+                b.Box(new Vector3(0f, 0.28f, 0f), new Vector3(1.18f, 0.28f, 2.52f), body, body);
+                b.Box(new Vector3(0f, 0.16f, 0f), new Vector3(1.10f, 0.10f, 2.38f), dark);
+                // Sloped front hood & rear trunk deck
+                b.SetTRS(new Vector3(0f, 0.42f, 0.86f), Quaternion.Euler(9f, 0f, 0f), Vector3.one);
+                b.Box(Vector3.zero, new Vector3(1.10f, 0.16f, 0.86f), body);
+                b.ResetTransform();
+                b.SetTRS(new Vector3(0f, 0.44f, -0.84f), Quaternion.Euler(-7f, 0f, 0f), Vector3.one);
+                b.Box(Vector3.zero, new Vector3(1.12f, 0.20f, 0.82f), body);
+                b.ResetTransform();
+                // Racing side stripes & fenders
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    b.Box(new Vector3(s * 0.61f, 0.30f, 0f), new Vector3(0.06f, 0.14f, 2.30f), accent);
+                    // Front & rear recessed grav-wheel pods tucked cleanly under fenders
+                    for (int f = -1; f <= 1; f += 2)
+                    {
+                        b.Cylinder(new Vector3(s * 0.62f, 0.18f, f * 0.78f), 0.22f, 0.22f, 0.10f, 10, dark);
+                        b.Cylinder(new Vector3(s * 0.62f, 0.11f, f * 0.78f), 0.16f, 0.16f, 0.05f, 10, cyan);
+                    }
+                }
+                // Sloped wrap-around windshield pushed cleanly forward (z=0.68) so seated driver at z=-0.14 never clips glass!
+                b.SetTRS(new Vector3(0f, 0.62f, 0.68f), Quaternion.Euler(-40f, 0f, 0f), Vector3.one);
+                b.Box(Vector3.zero, new Vector3(1.02f, 0.42f, 0.06f), glass);
+                b.ResetTransform();
+                b.Box(new Vector3(0f, 0.56f, -0.52f), new Vector3(0.96f, 0.34f, 0.10f), dark); // seat back
+                // Subtle rear spoiler + crisp LED headlights & taillights
+                b.Box(new Vector3(0f, 0.60f, -1.24f), new Vector3(1.16f, 0.05f, 0.20f), dark);
+                b.Box(new Vector3(0f, 0.34f, 1.28f), new Vector3(0.98f, 0.08f, 0.06f), head);
+                b.Box(new Vector3(0f, 0.38f, -1.27f), new Vector3(1.02f, 0.08f, 0.06f), tail);
+
+                _flyingCarMesh90 = b.Build("ModernFlyingCar90");
             }
-
-            // Full-width modern LED headlight bar & crimson taillight bar
-            PrimitiveFactory.Create("FrontLED", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.38f, 1.72f), new Vector3(1.36f, 0.09f, 0.08f), headGlow);
-            PrimitiveFactory.Create("RearLED", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.46f, -1.68f), new Vector3(1.42f, 0.10f, 0.08f), tailGlow);
-
-            foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            return root;
+            return _flyingCarMesh90.Spawn("ModernFlyingCar74", null, Vector3.zero, Quaternion.identity, Vector3.one, false);
         }
 
         void UpdateAirTraffic74(float dt)
         {
-            if (_planet == null || _airVehicles74.Count == 0) return;
+            if (_planet == null) return;
+            UpdateAirVisitors91();
+            if (_airVehicles74.Count == 0) return;
             float airBoost = LunarProgram82.Instance != null ? LunarProgram82.Instance.GetAirSpeedFactor82() : 1f;
+            float R = _planet.Data != null ? _planet.Data.Radius : 220f;
             for (int i = _airVehicles74.Count - 1; i >= 0; i--)
             {
                 var av = _airVehicles74[i];
-                if (av.Go == null) { _airVehicles74.RemoveAt(i); continue; }
+                if (av.Go == null)
+                {
+                    if (av.PassengerData != null) av.PassengerData.InAirVehicle91 = false;
+                    _airVehicles74.RemoveAt(i);
+                    continue;
+                }
                 av.T += (dt / av.Dur) * (av.IsFlyingCar ? airBoost : 1f);
                 if (av.Rotor1 != null) av.Rotor1.Rotate(Vector3.up, dt * 1080f, Space.Self);
                 if (av.Rotor2 != null) av.Rotor2.Rotate(Vector3.right, dt * 1440f, Space.Self);
@@ -1050,6 +1137,13 @@ namespace VillageLife.Rocketry
                     alt = Mathf.SmoothStep(cruiseAlt, 0.88f, (flightT - 0.86f) / 0.14f);
                 }
 
+                // Keep real villager's planet coordinates synced live during flight!
+                if (av.PassengerData != null && !av.Exited)
+                {
+                    av.PassengerData.Position = dir;
+                    av.PassengerData.PreviousPosition = dir;
+                }
+
                 Vector3 ground = _planet.ApproxSurfacePoint(dir);
                 if (_planet.TryGetGround(dir, out var gp, out _)) ground = gp;
                 Vector3 up = dir.normalized;
@@ -1058,13 +1152,126 @@ namespace VillageLife.Rocketry
                 Vector3 right = Vector3.Cross(up, fwd.normalized).normalized;
                 av.Go.transform.SetPositionAndRotation(ground + up * alt + right * lateralOffset, Quaternion.LookRotation(fwd.normalized, up));
 
-                // Stage 74 (report 180059): stay cleanly parked ON TOP of the pad briefly, then despawn cleanly (no floating seated driver!)
+                // Stage 91 (report 124750): As soon as the craft touches down, disembark the REAL villager so they walk into the city & do real business!
+                if (av.T >= 1.0f && !av.Exited)
+                {
+                    av.Exited = true;
+                    if (av.PassengerGo != null) av.PassengerGo.SetActive(false);
+                    DisembarkAirPassenger91(av, R);
+                }
+
                 if (av.T >= 1.08f)
                 {
                     if (av.Go != null) Destroy(av.Go);
                     _airVehicles74.RemoveAt(i);
                 }
             }
+        }
+
+        void DisembarkAirPassenger91(AirVehicle74 av, float R)
+        {
+            var pax = av.PassengerData;
+            if (pax == null) return;
+            pax.InAirVehicle91 = false;
+            if (!pax.Alive) return;
+
+            Vector3 stepOff = av.ToDir;
+            SphericalMath.TangentBasis(av.ToDir, out var t1, out var t2);
+            Vector3 beside = SphericalMath.Rotate(av.ToDir, t1, 2.2f / R);
+            if (_planet.Data != null && !_planet.Data.IsWater(beside)) stepOff = beside;
+            pax.Position = stepOff;
+            pax.PreviousPosition = stepOff;
+
+            var destS = _settlements != null ? _settlements.GetSettlement(av.DestSettlementId) : null;
+            var origS = _settlements != null ? _settlements.GetSettlement(av.OriginSettlementId) : null;
+
+            if (!av.IsReturnTrip)
+            {
+                // Real visit & business errand in the destination city!
+                Vector3 walkTarget = destS != null ? destS.Center.normalized : stepOff;
+                pax.Destination = walkTarget;
+                pax.Action = ActionType.Socialize;
+                pax.Phase = ActionPhase.Moving;
+                pax.Happiness = Mathf.Min(100f, pax.Happiness + 8f);
+                if (pax.History != null && pax.History.Count < 48)
+                    pax.History.Add(Loc.T($"Прилетів у справах до «{av.DestName}»", $"Flew on business to «{av.DestName}»"));
+                if (destS != null && destS.Stock != null) destS.Stock.Money += 8f;
+                if (origS != null && origS.Stock != null) origS.Stock.Money += 8f;
+
+                _airVisitors91.Add(new AirVisitor91
+                {
+                    Villager = pax,
+                    HomeSettlementId = av.OriginSettlementId,
+                    VisitedSettlementId = av.DestSettlementId,
+                    HomePadId = av.OriginPadId,
+                    VisitPadId = av.DestPadId,
+                    IsFlyingCar = av.IsFlyingCar,
+                    ReturnAtTime = Time.time + UnityEngine.Random.Range(16f, 26f)
+                });
+            }
+            else
+            {
+                // Safely returned home!
+                if (destS != null) pax.Destination = destS.Center.normalized;
+                pax.Action = ActionType.Socialize;
+                pax.Phase = ActionPhase.Moving;
+                pax.Happiness = Mathf.Min(100f, pax.Happiness + 6f);
+                if (pax.History != null && pax.History.Count < 48)
+                    pax.History.Add(Loc.T($"Повернувся додому з «{av.OriginName}»", $"Returned home from «{av.OriginName}»"));
+            }
+        }
+
+        void UpdateAirVisitors91()
+        {
+            if (_airVisitors91.Count == 0 || _settlements == null) return;
+            float now = Time.time;
+            for (int i = _airVisitors91.Count - 1; i >= 0; i--)
+            {
+                var vis = _airVisitors91[i];
+                var v = vis.Villager;
+                if (v == null || !v.Alive) { _airVisitors91.RemoveAt(i); continue; }
+                if (now < vis.ReturnAtTime) continue;
+                if (v.Carried || v.Possessed || v.InAirVehicle91) continue;
+
+                var visitS = _settlements.GetSettlement(vis.VisitedSettlementId);
+                var homeS = _settlements.GetSettlement(vis.HomeSettlementId);
+                BuildingData fromPad = FindPadById91(visitS, vis.VisitPadId);
+                BuildingData toPad = FindPadById91(homeS, vis.HomePadId);
+
+                if (visitS != null && homeS != null && fromPad != null && toPad != null)
+                {
+                    if (_airVehicles74.Count < 6 && !IsPadReserved74(fromPad.Id) && !IsPadReserved74(toPad.Id))
+                    {
+                        _airVisitors91.RemoveAt(i);
+                        LaunchAirFlight91(v, visitS, fromPad, homeS, toPad, vis.IsFlyingCar, true);
+                    }
+                }
+                else
+                {
+                    // Fallback if a pad was demolished: safely walk/return home
+                    if (homeS != null)
+                    {
+                        v.Position = homeS.Center.normalized;
+                        v.PreviousPosition = v.Position;
+                        v.Destination = v.Position;
+                    }
+                    _airVisitors91.RemoveAt(i);
+                }
+            }
+        }
+
+        static BuildingData FindPadById91(SettlementData s, int padId)
+        {
+            if (s == null || s.Erased || s.Buildings == null) return null;
+            BuildingData fallback = null;
+            for (int i = 0; i < s.Buildings.Count; i++)
+            {
+                var b = s.Buildings[i];
+                if (b == null || !b.Usable || b.Burned) continue;
+                if (b.Id == padId) return b;
+                if (b.Type == BuildingType.LandingPad || b.Type == BuildingType.CarPad) fallback = b;
+            }
+            return fallback;
         }
 
         void LaunchRocketFrom(SettlementData s, BuildingData pad)
@@ -1099,6 +1306,7 @@ namespace VillageLife.Rocketry
 
             _launchT = 0f;
             RocketsLaunched++;
+            ColonyStructures90.Instance?.MarkPadLaunched91(pad.Position, 40f);
             Notifications.Post("ЗАПУСК РАКЕТИ! «" + s.Name + "» відправило 4 колоністів на супутник для заснування купольної колонії!", pad.Position);
         }
 

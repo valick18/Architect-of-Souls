@@ -251,8 +251,10 @@ namespace VillageLife.UI
         {
             if (VillageLife.Afterlife.AfterlifeManager55.IsInAfterlife) { _legend = Rect.zero; return; }
             if (VillageLife.UI.MainMenuPanel.IsBlocking) return;   // Stage 13: nothing but the main menu
+            DrawBattleMarkers89();
             _legendShown = false;
-            if (!Visible || _settlements == null || !MapLevel || UiPanels.IsHidden("map")) return;
+            // Stage 84: Show the World Map Legend at ALL zoom levels (not only when zoomed far out), as long as enabled in Windows.
+            if (!Visible || _settlements == null || UiPanels.IsHidden("map")) return;
             _legendList40.Clear();
             foreach (var st in _settlements.Settlements) if (st != null && !st.Erased) _legendList40.Add(st);   // Stage 40: erased villages are gone
             var list = _legendList40;
@@ -267,50 +269,100 @@ namespace VillageLife.UI
 
             int rows = Mathf.Min(list.Count, MaxLegendRows);
             bool more = list.Count > rows;
-            float height = 56f + rows * 22f + (more ? 20f : 0f) + 26f;
+            float height = 60f + rows * 22f + (more ? 20f : 0f) + 28f;
             float h = UiScale.VirtualHeight;
-            _legend = new Rect(10f, h - 40f - height, 300f, height);
+            _legend = new Rect(12f, h - 44f - height, 352f, height);
             _legendShown = true;
             GUI.Box(_legend, GUIContent.none, UiStyles.Panel);
             if (UiPanels.CloseButton(_legend, "map")) return;
-            float x = _legend.x + 10f, y = _legend.y + 6f;
+            float x = _legend.x + 12f, y = _legend.y + 8f;
             GUI.Label(new Rect(x, y, 160f, 24f), Loc.Tr("Карта світу"), UiStyles.Header);
-            if (GUI.Button(new Rect(x + 150f, y, 114f, 22f), Loc.Tr(ShowLinks48 ? "Зв'язки: є" : "Зв'язки: ні"), ShowLinks48 ? UiStyles.ButtonActive : UiStyles.Button))
+            if (GUI.Button(new Rect(x + 172f, y, 124f, 22f), Loc.Tr(ShowLinks48 ? "Зв'язки: є" : "Зв'язки: ні"), ShowLinks48 ? UiStyles.ButtonActive : UiStyles.Button))
             {
                 ShowLinks48 = !ShowLinks48;
                 _rebuildTimer = 0f;
             }
-            y += 26f;
-            GUI.Label(new Rect(x, y, 120f, 20f), Loc.Tr("Поселення"), _cell);
-            GUI.Label(new Rect(x + 126f, y, 38f, 20f), Loc.Tr("Люди"), _cell);
-            GUI.Label(new Rect(x + 164f, y, 38f, 20f), Loc.Tr("Техн."), _cell);
-            GUI.Label(new Rect(x + 202f, y, 38f, 20f), Loc.Tr("Конт."), _cell);
-            GUI.Label(new Rect(x + 240f, y, 40f, 20f), Loc.Tr("Торг."), _cell);
+            y += 28f;
+            GUI.Label(new Rect(x, y, 130f, 20f), Loc.Tr("Поселення"), _cell);
+            GUI.Label(new Rect(x + 136f, y, 48f, 20f), Loc.Tr("Люди"), _cell);
+            GUI.Label(new Rect(x + 186f, y, 46f, 20f), Loc.Tr("Техн."), _cell);
+            GUI.Label(new Rect(x + 234f, y, 48f, 20f), Loc.Tr("Конт."), _cell);
+            GUI.Label(new Rect(x + 284f, y, 46f, 20f), Loc.Tr("Торг."), _cell);
             y += 24f;
             for (int i = 0; i < rows; i++)
             {
                 var s = list[i];
                 if (s == null) continue;
                 UiStyles.Swatch(new Rect(x, y + 4f, 6f, 12f), s.Banner);
-                GUI.Label(new Rect(x + 10f, y, 114f, 20f), Loc.Tr(s.Name), _cell);
-                GUI.Label(new Rect(x + 126f, y, 38f, 20f), s.Population.ToString(), _cell);
-                GUI.Label(new Rect(x + 164f, y, 38f, 20f), (s.Techs != null ? s.Techs.Count : 0).ToString(), _cell);
-                GUI.Label(new Rect(x + 202f, y, 38f, 20f), _settlements.ContactCount(s).ToString(), _cell);
-                GUI.Label(new Rect(x + 240f, y, 40f, 20f), s.TradesDone.ToString(), _cell);
+                if (GUI.Button(new Rect(x + 10f, y, 122f, 20f), Loc.Tr(s.Name), _cell) && _camera != null)
+                    _camera.FocusOn(s.Center, _camera.SettlementAltitude);
+                GUI.Label(new Rect(x + 136f, y, 48f, 20f), s.Population.ToString(), _cell);
+                GUI.Label(new Rect(x + 186f, y, 46f, 20f), (s.Techs != null ? s.Techs.Count : 0).ToString(), _cell);
+                GUI.Label(new Rect(x + 234f, y, 48f, 20f), _settlements.ContactCount(s).ToString(), _cell);
+                GUI.Label(new Rect(x + 284f, y, 46f, 20f), s.TradesDone.ToString(), _cell);
                 y += 22f;
             }
             if (more)
             {
-                GUI.Label(new Rect(x, y, 280f, 20f), Loc.Tr("… і ще " + (list.Count - rows) + " поселень"), _cell);
+                GUI.Label(new Rect(x, y, 324f, 20f), Loc.Tr("… і ще " + (list.Count - rows) + " поселень"), _cell);
                 y += 20f;
             }
             y += 4f;
             UiStyles.Swatch(new Rect(x, y + 6f, 14f, 4f), GoodColor);
-            GUI.Label(new Rect(x + 18f, y, 70f, 20f), Loc.Tr("дружба"), _cell);
-            UiStyles.Swatch(new Rect(x + 86f, y + 6f, 14f, 4f), NeutralColor);
-            GUI.Label(new Rect(x + 104f, y, 90f, 20f), Loc.Tr("нейтрально"), _cell);
-            UiStyles.Swatch(new Rect(x + 192f, y + 6f, 14f, 4f), BadColor);
-            GUI.Label(new Rect(x + 210f, y, 70f, 20f), Loc.Tr("ворожнеча"), _cell);
+            GUI.Label(new Rect(x + 18f, y, 80f, 20f), Loc.Tr("дружба"), _cell);
+            UiStyles.Swatch(new Rect(x + 104f, y + 6f, 14f, 4f), NeutralColor);
+            GUI.Label(new Rect(x + 122f, y, 96f, 20f), Loc.Tr("нейтрально"), _cell);
+            UiStyles.Swatch(new Rect(x + 224f, y + 6f, 14f, 4f), BadColor);
+            GUI.Label(new Rect(x + 242f, y, 84f, 20f), Loc.Tr("ворожнеча"), _cell);
+        }
+
+        GUIStyle _battleBadge89;
+        void DrawBattleMarkers89()
+        {
+            if (!Visible || _settlements == null || _camera == null || _camera.Cam == null) return;
+            var cam = _camera.Cam;
+            var planet = _settlements.World;
+            if (planet == null || planet.Data == null) return;
+            UiStyles.Ensure();
+            if (_battleBadge89 == null)
+            {
+                _battleBadge89 = new GUIStyle(UiStyles.Small)
+                {
+                    fontSize = 12,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                _battleBadge89.normal.textColor = new Color(1f, 0.92f, 0.72f);
+            }
+
+            float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 6f);
+            var list = _settlements.Settlements;
+            float sf = UiScale.Factor;
+            // Stage 90 (report 133502): ONLY show battle badge where an active Warband is actually fighting (Phase == 1), never permanently during peacetime/waiting!
+            var bands = _settlements.Warbands;
+            if (bands == null || bands.Count == 0) return;
+            for (int i = 0; i < bands.Count; i++)
+            {
+                var wb = bands[i];
+                if (wb == null || wb.Phase != 1 || wb.Members.Count == 0) continue;
+                Vector3 midDir = wb.Position.normalized;
+                if (midDir.sqrMagnitude < 0.01f) continue;
+                Vector3 worldPt = planet.Center + midDir * (planet.Data.SurfaceRadius(midDir) + 8f);
+                if (Vector3.Dot(midDir, (cam.transform.position - planet.Center).normalized) < 0.05f) continue;
+                Vector3 sp = cam.WorldToScreenPoint(worldPt);
+                if (sp.z <= 0f) continue;
+
+                UiScale.Apply();
+                float vx = sp.x / sf;
+                float vy = (Screen.height - sp.y) / sf;
+                float bw = 136f * pulse, bh = 24f;
+                var r = new Rect(vx - bw * 0.5f, vy - bh * 0.5f, bw, bh);
+                Color prev = GUI.color;
+                GUI.color = new Color(0.85f, 0.12f, 0.16f, 0.92f);
+                GUI.Box(r, GUIContent.none, UiStyles.Panel);
+                GUI.color = prev;
+                GUI.Label(r, Loc.T("[!] БИТВА", "[!] BATTLE"), _battleBadge89);
+            }
         }
     }
 }

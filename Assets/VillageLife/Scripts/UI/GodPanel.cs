@@ -19,15 +19,15 @@ namespace VillageLife.UI
     /// measures to its buttons (at least as wide as the tabs), so every button stays inside it with its padding.</summary>
     public sealed class GodPanel : MonoBehaviour
     {
-        const float Bw = 90f, Bh = 66f, Gap = 4f;      // Stage 17: icon + name + cost
+        const float Bw = 84f, Bh = 78f, Gap = 3f;      // Stage 84: crisp 40px vivid icon + name + cost, fits 9 buttons on 1 row
         const float Tw = 118f, Th = 26f, TGap = 4f;
         const float TipWidth = 330f;
-        const float NamePad = 7f, NameMaxWidth = 150f;   // Fix pack 4: padding of a power button, longest name before …
+        const float NamePad = 5f, NameMaxWidth = 140f;
 
-        static readonly Color PowerBg = new Color(0.16f, 0.20f, 0.28f, 0.95f);
-        static readonly Color PowerHover = new Color(0.26f, 0.32f, 0.45f, 1f);
-        static readonly Color PowerActive = new Color(0.85f, 0.55f, 0.15f, 1f);
-        static readonly Color PowerText = new Color(1f, 0.93f, 0.8f);
+        static readonly Color PowerBg = new Color(0.10f, 0.14f, 0.24f, 0.94f);
+        static readonly Color PowerHover = new Color(0.18f, 0.25f, 0.40f, 0.98f);
+        static readonly Color PowerActive = new Color(0.80f, 0.52f, 0.14f, 1f);
+        static readonly Color PowerText = new Color(1f, 0.94f, 0.80f);
 
         sealed class PowerCell
         {
@@ -51,7 +51,32 @@ namespace VillageLife.UI
         GodPower _hovered = GodPower.None;
         readonly List<PowerCell> _cells = new List<PowerCell>();
 
-        public void Init(InteractionController interaction) => _interaction = interaction;
+        static GodPanel _instance84;
+
+        /// <summary>Stage 84: Exact live bounding rect of the bottom God Powers bar in virtual UI coordinates.</summary>
+        public static Rect LastPanelRect84
+        {
+            get
+            {
+                if (_instance84 == null || _instance84._host == null || _instance84._host.style.display == DisplayStyle.None)
+                    return Rect.zero;
+                var tb = _instance84._tabsBox != null ? _instance84._tabsBox.worldBound : Rect.zero;
+                var br = _instance84._bar != null ? _instance84._bar.worldBound : Rect.zero;
+                if (br.width <= 1f || float.IsNaN(br.x)) return Rect.zero;
+                if (tb.width <= 1f || float.IsNaN(tb.x)) return br;
+                float xMin = Mathf.Min(tb.xMin, br.xMin);
+                float yMin = Mathf.Min(tb.yMin, br.yMin);
+                float xMax = Mathf.Max(tb.xMax, br.xMax);
+                float yMax = Mathf.Max(tb.yMax, br.yMax);
+                return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+            }
+        }
+
+        public void Init(InteractionController interaction)
+        {
+            _instance84 = this;
+            _interaction = interaction;
+        }
 
         /// <summary>Index into GodPowerInfo.Tabs of the shown tab.</summary>
         public int SelectedTab
@@ -70,9 +95,15 @@ namespace VillageLife.UI
             Loc.Changed -= OnLanguageChanged68;
         }
 
+        Label _personTitleLbl87, _autoPairsLbl87, _manLbl87, _womanLbl87;
+
         void OnLanguageChanged68()
         {
             _builtTab = -1;
+            if (_personTitleLbl87 != null) _personTitleLbl87.text = Loc.T("Створити людину:", "Create person:");
+            if (_autoPairsLbl87 != null) _autoPairsLbl87.text = Loc.T("Авто (пари) (", "Auto (pairs) (") + GodPowerInfo.Cost(GodPower.CreateMan).ToString("0") + ")";
+            if (_manLbl87 != null) _manLbl87.text = Loc.T("Чоловік", "Man") + " (" + GodPowerInfo.Cost(GodPower.CreateMan).ToString("0") + ")";
+            if (_womanLbl87 != null) _womanLbl87.text = Loc.T("Жінка", "Woman") + " (" + GodPowerInfo.Cost(GodPower.CreateWoman).ToString("0") + ")";
         }
 
         void OnDestroy()
@@ -168,15 +199,17 @@ namespace VillageLife.UI
             tabsRow.style.marginLeft = 24;
             _host.Add(tabsRow);
 
-            // the power buttons of the selected tab (Stage 67: wraps neatly into 2 rows for large merged tabs like Будівництво)
+            // the power buttons of the selected tab (Stage 67 + 84: auto-height so multi-row tabs never clip!)
             _bar = Box();
-            _bar.style.minHeight = Bh + 12f;
-            _bar.style.maxWidth = 1480f;
+            _bar.style.minHeight = Bh + 10f;
+            _bar.style.height = StyleKeyword.Auto;
+            _bar.style.maxWidth = 1720f;
             _bar.style.flexDirection = FlexDirection.Row;
             _bar.style.flexWrap = Wrap.Wrap;
             _bar.style.alignItems = Align.Center;
+            _bar.style.alignContent = Align.FlexStart;
             _bar.style.justifyContent = Justify.Center;
-            _bar.style.paddingLeft = _bar.style.paddingRight = 10;
+            _bar.style.paddingLeft = _bar.style.paddingRight = 8;
             _bar.style.paddingTop = _bar.style.paddingBottom = 4;
             _host.Add(_bar);
 
@@ -263,7 +296,7 @@ namespace VillageLife.UI
             b.RegisterCallback<MouseEnterEvent>(_ => { _hovered = p; c.State = -1; });
             b.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == p) _hovered = GodPower.None; c.State = -1; });
 
-            c.Icon = UiToolkitRoot.Icon(PowerLocks.IconOf(p), 28);
+            c.Icon = UiToolkitRoot.Icon(PowerLocks.IconOf(p), 40);
             c.Icon.style.marginTop = 4;
             c.Icon.style.flexShrink = 0;
             b.Add(c.Icon);
@@ -310,15 +343,46 @@ namespace VillageLife.UI
 
         void BuildGifts30()
         {
-            // Stage 67: unified «Створити людину» gender picker (Чоловік / Жінка)
+            // Stage 67 + 83: unified «Створити людину» gender picker (Авто [пари] / Чоловік / Жінка)
             _personBar67 = Box();
             _personBar67.style.flexDirection = FlexDirection.Row;
             _personBar67.style.alignItems = Align.Center;
             _personBar67.style.marginBottom = 4;
-            _personBar67.style.paddingLeft = _personBar67.style.paddingRight = 8;
-            _personBar67.style.paddingTop = _personBar67.style.paddingBottom = 4;
+            _personBar67.style.paddingLeft = _personBar67.style.paddingRight = 10;
+            _personBar67.style.paddingTop = _personBar67.style.paddingBottom = 5;
             _personBar67.style.display = DisplayStyle.None;
-            _personBar67.Add(UiToolkitRoot.Label("Створити людину:", 13, PowerText, true));
+            _personTitleLbl87 = UiToolkitRoot.Label(Loc.T("Створити людину:", "Create person:"), 13, PowerText, true);
+            _personBar67.Add(_personTitleLbl87);
+            {
+                // Stage 83: Auto alternating pairs button (Man -> Woman -> Man -> Woman)
+                var ab = new Button(() =>
+                {
+                    CloseAllSubBars67();
+                    AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                    GodPowers.AutoSpawnPairs83 = true;
+                    GodPowers.ResetAutoPairOrder83();
+                    if (_interaction != null && _interaction.ActivePower != GodPower.CreateMan)
+                        _interaction.TogglePower(GodPower.CreateMan);
+                });
+                ab.style.flexDirection = FlexDirection.Row;
+                ab.style.alignItems = Align.Center;
+                ab.style.marginLeft = 8;
+                ab.style.paddingLeft = 10; ab.style.paddingRight = 12;
+                ab.style.height = 36;
+                ab.style.backgroundColor = new Color(0.58f, 0.39f, 0.12f, 0.96f);
+                ab.style.borderTopWidth = ab.style.borderBottomWidth = ab.style.borderLeftWidth = ab.style.borderRightWidth = 1;
+                ab.style.borderTopColor = ab.style.borderBottomColor = ab.style.borderLeftColor = ab.style.borderRightColor = new Color(1.00f, 0.84f, 0.44f, 0.90f);
+                ab.style.borderTopLeftRadius = ab.style.borderTopRightRadius = ab.style.borderBottomLeftRadius = ab.style.borderBottomRightRadius = 7;
+                var aIc = UiToolkitRoot.Icon(PowerLocks.IconOf(GodPower.Fertility), 20);
+                aIc.style.marginRight = 6; aIc.pickingMode = PickingMode.Ignore;
+                ab.Add(aIc);
+                _autoPairsLbl87 = UiToolkitRoot.Label(Loc.T("Авто (пари) (", "Auto (pairs) (") + GodPowerInfo.Cost(GodPower.CreateMan).ToString("0") + ")", 13, Color.white, true);
+                _autoPairsLbl87.pickingMode = PickingMode.Ignore;
+                ab.Add(_autoPairsLbl87);
+                ab.RegisterCallback<MouseEnterEvent>(_ => { _hovered = GodPower.CreateMan; _hoveredGiftLock67 = null; });
+                ab.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == GodPower.CreateMan) _hovered = GodPower.None; });
+                _personBar67.Add(ab);
+            }
             foreach (var gp in new[] { GodPower.CreateMan, GodPower.CreateWoman })
             {
                 var pGender = gp;
@@ -326,6 +390,7 @@ namespace VillageLife.UI
                 {
                     CloseAllSubBars67();
                     AudioManager.Play2D(AudioManager.Sfx.UiClick);
+                    GodPowers.AutoSpawnPairs83 = false;
                     if (_interaction != null) _interaction.TogglePower(pGender);
                 });
                 gb.style.flexDirection = FlexDirection.Row;
@@ -333,15 +398,16 @@ namespace VillageLife.UI
                 gb.style.marginLeft = 8;
                 gb.style.paddingLeft = 10; gb.style.paddingRight = 12;
                 gb.style.height = 36;
-                gb.style.backgroundColor = new Color(0.14f, 0.19f, 0.28f, 0.96f);
+                gb.style.backgroundColor = new Color(0.11f, 0.16f, 0.26f, 0.96f);
                 gb.style.borderTopWidth = gb.style.borderBottomWidth = gb.style.borderLeftWidth = gb.style.borderRightWidth = 1;
-                gb.style.borderTopColor = gb.style.borderBottomColor = gb.style.borderLeftColor = gb.style.borderRightColor = new Color(0.75f, 0.62f, 0.34f, 0.72f);
-                gb.style.borderTopLeftRadius = gb.style.borderTopRightRadius = gb.style.borderBottomLeftRadius = gb.style.borderBottomRightRadius = 6;
+                gb.style.borderTopColor = gb.style.borderBottomColor = gb.style.borderLeftColor = gb.style.borderRightColor = new Color(0.84f, 0.68f, 0.34f, 0.72f);
+                gb.style.borderTopLeftRadius = gb.style.borderTopRightRadius = gb.style.borderBottomLeftRadius = gb.style.borderBottomRightRadius = 7;
                 var ic = UiToolkitRoot.Icon(PowerLocks.IconOf(pGender), 22);
                 ic.style.marginRight = 6; ic.pickingMode = PickingMode.Ignore;
                 gb.Add(ic);
-                var lb = UiToolkitRoot.Label(GodPowerInfo.Name(pGender) + " (" + GodPowerInfo.Cost(pGender).ToString("0") + ")", 13, PowerText, true);
+                var lb = UiToolkitRoot.Label(Loc.Tr(GodPowerInfo.Name(pGender)) + " (" + GodPowerInfo.Cost(pGender).ToString("0") + ")", 13, PowerText, true);
                 lb.pickingMode = PickingMode.Ignore;
+                if (pGender == GodPower.CreateMan) _manLbl87 = lb; else _womanLbl87 = lb;
                 gb.Add(lb);
                 gb.RegisterCallback<MouseEnterEvent>(_ => { _hovered = pGender; _hoveredGiftLock67 = null; });
                 gb.RegisterCallback<MouseLeaveEvent>(_ => { if (_hovered == pGender) _hovered = GodPower.None; });
@@ -585,12 +651,24 @@ namespace VillageLife.UI
         void OnPower(GodPower p)
         {
             if (_interaction == null) return;
-            // Stage 68: unified "Людина" button ALWAYS toggles gender picker (Чоловік / Жінка), even after choosing a gender!
+            // Stage 68 + 86: clicking "Person" immediately activates Auto-Pairs (Man -> Woman) AND shows the gender picker!
             if (p == GodPower.CreateMan && _personBar67 != null)
             {
+                bool alreadyActive = _interaction.Mode == InteractionMode.GodPower &&
+                    (_interaction.ActivePower == GodPower.CreateMan || _interaction.ActivePower == GodPower.CreateWoman);
                 bool open = _personBar67.style.display == DisplayStyle.None;
                 CloseAllSubBars67();
-                if (open) _personBar67.style.display = DisplayStyle.Flex;
+                if (alreadyActive && !open)
+                {
+                    _interaction.TogglePower(_interaction.ActivePower);
+                }
+                else
+                {
+                    OnLanguageChanged68();
+                    _personBar67.style.display = DisplayStyle.Flex;
+                    GodPowers.AutoSpawnPairs83 = true;
+                    if (!alreadyActive) _interaction.TogglePower(GodPower.CreateMan);
+                }
                 AudioManager.Play2D(AudioManager.Sfx.UiClick);
                 return;
             }
@@ -604,9 +682,20 @@ namespace VillageLife.UI
             }
             if (p == GodPower.Forest)
             {
+                // Stage 84: Immediately activate Plant Grove with Auto (or last-chosen tree species) AND open the species picker!
+                bool alreadyActive = _interaction.Mode == InteractionMode.GodPower && _interaction.ActivePower == GodPower.Forest;
                 bool open = _forestBar81 != null && _forestBar81.style.display == DisplayStyle.None;
                 CloseAllSubBars67();
-                if (_forestBar81 != null && open) _forestBar81.style.display = DisplayStyle.Flex;
+                if (alreadyActive && !open)
+                {
+                    _interaction.TogglePower(GodPower.Forest);
+                }
+                else
+                {
+                    if (_forestBar81 != null) _forestBar81.style.display = DisplayStyle.Flex;
+                    if (!alreadyActive && _interaction.God != null && _interaction.God.CanAfford(GodPower.Forest))
+                        _interaction.TogglePower(GodPower.Forest);
+                }
                 AudioManager.Play2D(AudioManager.Sfx.UiClick);
                 return;
             }
@@ -714,7 +803,7 @@ namespace VillageLife.UI
                 c.Icon.tintColor = dim ? new Color(0.55f, 0.55f, 0.6f, 0.55f) : Color.white;
                 c.Lock.style.display = locked != null ? DisplayStyle.Flex : DisplayStyle.None;
                 c.Name.style.color = dim ? new Color(PowerText.r, PowerText.g, PowerText.b, 0.55f) : PowerText;
-                c.Cost.text = locked != null ? "заблоковано" : GodPowerInfo.Cost(p).ToString("0") + " віри";
+                c.Cost.text = Loc.Tr(locked != null ? "заблоковано" : GodPowerInfo.Cost(p).ToString("0") + " віри");
                 c.Cost.style.color = locked != null ? new Color(1f, 0.6f, 0.45f, 0.9f) : afford ? new Color(1f, 0.9f, 0.55f) : new Color(1f, 0.6f, 0.5f, 0.8f);
             }
 
@@ -722,9 +811,9 @@ namespace VillageLife.UI
             var hovered = _hovered;
             string effectiveLock = hoveredLock ?? _hoveredGiftLock67;
             string tip = null;
-            if (hovered != GodPower.None && effectiveLock != null) tip = GodPowerInfo.Name(hovered) + "\n" + effectiveLock;
+            if (hovered != GodPower.None && effectiveLock != null) tip = Loc.Tr(GodPowerInfo.Name(hovered) + "\n" + effectiveLock);
             else if (hovered != GodPower.None && god != null && !god.CanAfford(hovered) && !(powerMode && _interaction.ActivePower == hovered))
-                tip = GodPowerInfo.Name(hovered) + ": бракує віри (потрібно " + GodPowerInfo.Cost(hovered).ToString("0") + ", зараз " + god.Faith.ToString("0") + "). Віра зростає з часом і з кількістю людей.";
+                tip = Loc.Tr(GodPowerInfo.Name(hovered) + ": бракує віри (потрібно " + GodPowerInfo.Cost(hovered).ToString("0") + ", зараз " + god.Faith.ToString("0") + "). Віра зростає з часом і з кількістю людей.");
             ShowTooltip(tip);
 
             // description of the hovered / active power with the aiming hint
@@ -744,6 +833,7 @@ namespace VillageLife.UI
                 string pending = god != null ? god.PendingHint : null;   // Fix pack 6: the first of two clicks
                 if (pending != null) text += "  " + pending;
             }
+            text = Loc.Tr(text);
             if (_info.text != text) _info.text = text;
             _info.style.width = Mathf.Max(BarWidth(), 620f);   // Fix pack 4: the measured bar
             if (_info.style.display != DisplayStyle.Flex) _info.style.display = DisplayStyle.Flex;

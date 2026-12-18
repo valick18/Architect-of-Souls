@@ -54,6 +54,15 @@ namespace VillageLife.World
             RaiseTerrainChanged(Vector3.up, float.PositiveInfinity);
         }
 
+        /// <summary>Stage 90: non-blocking async reseed that yields across frames so the Warp Tunnel never freezes!</summary>
+        public System.Collections.IEnumerator Reseed30Async90(int seed)
+        {
+            if (Data == null) yield break;
+            Data.Reseed30(seed);
+            Data.LoadEdits(null, null, 0);
+            yield return PlanetBuilder.RebuildAllAsync90(this);
+        }
+
         /// <summary>Stage 30: the climate changed (another star): the biome colours are drawn again.</summary>
         public void Recolor30()
         {

@@ -24,13 +24,16 @@ namespace VillageLife.UI
     {
         public static FamilyTreePanel Instance { get; private set; }
         const int MaxCards = 600;
-        const float BaseCardW = 150f, BaseCardH = 196f, BaseGapX = 30f, BaseGapY = 96f, BaseUnitGap = 56f, Pad = 40f;   // Stage 33: more room
+        const float BaseCardW = 162f, BaseCardH = 206f, BaseGapX = 32f, BaseGapY = 98f, BaseUnitGap = 58f, Pad = 44f;   // Stage 89: richer readable cards
         static readonly Color[] UnionColors =
         {
-            new Color(0.95f, 0.72f, 0.35f), new Color(0.40f, 0.80f, 0.85f), new Color(0.90f, 0.50f, 0.70f),
-            new Color(0.65f, 0.60f, 0.95f), new Color(0.60f, 0.85f, 0.45f)
+            new Color(0.96f, 0.74f, 0.34f), new Color(0.36f, 0.84f, 0.90f), new Color(0.92f, 0.50f, 0.72f),
+            new Color(0.68f, 0.62f, 0.98f), new Color(0.56f, 0.88f, 0.48f)
         };
-        static readonly Color ParentLine = new Color(0.85f, 0.85f, 0.85f, 0.7f);
+        static readonly Color ParentLine = new Color(0.76f, 0.82f, 0.92f, 0.78f);
+        static readonly Color MaleAccent89 = new Color(0.38f, 0.68f, 0.98f, 0.95f);
+        static readonly Color FemaleAccent89 = new Color(0.92f, 0.52f, 0.70f, 0.95f);
+        static readonly Color DeadAccent89 = new Color(0.52f, 0.54f, 0.60f, 0.85f);
 
         int _focus = -1, _selected = -1, _up = 3, _down = 3, _suppressFrame = -10;
         float _zoom = 1f;
@@ -137,8 +140,10 @@ namespace VillageLife.UI
             _view.style.flexGrow = 1;
             _view.style.flexShrink = 1;
             _view.style.overflow = Overflow.Hidden;
-            _view.style.backgroundColor = new Color(0f, 0f, 0f, 0.18f);
-            _view.style.borderTopLeftRadius = _view.style.borderTopRightRadius = _view.style.borderBottomLeftRadius = _view.style.borderBottomRightRadius = 6;
+            _view.style.backgroundColor = new Color(0.04f, 0.06f, 0.11f, 0.82f);
+            _view.style.borderTopWidth = _view.style.borderBottomWidth = _view.style.borderLeftWidth = _view.style.borderRightWidth = 1;
+            _view.style.borderTopColor = _view.style.borderBottomColor = _view.style.borderLeftColor = _view.style.borderRightColor = new Color(0.85f, 0.70f, 0.36f, 0.32f);
+            _view.style.borderTopLeftRadius = _view.style.borderTopRightRadius = _view.style.borderBottomLeftRadius = _view.style.borderBottomRightRadius = 8;
             _canvas = new VisualElement();
             _canvas.style.position = Position.Absolute;
             _canvas.pickingMode = PickingMode.Ignore;
@@ -580,14 +585,16 @@ namespace VillageLife.UI
             _canvas.style.height = maxY - minY + Pad * 2f;
             foreach (var s in _segs)
             {
+                float sw = Mathf.Max(2.5f, s.W * 1.25f);
                 var line = new VisualElement();
                 line.pickingMode = PickingMode.Ignore;
                 line.style.position = Position.Absolute;
-                line.style.left = s.X0 + ox - (s.X0 == s.X1 ? s.W * 0.5f : 0f);
-                line.style.top = s.Y0 + oy - (s.Y0 == s.Y1 ? s.W * 0.5f : 0f);
-                line.style.width = Mathf.Max(s.W, s.X1 - s.X0);
-                line.style.height = Mathf.Max(s.W, s.Y1 - s.Y0);
+                line.style.left = s.X0 + ox - (s.X0 == s.X1 ? sw * 0.5f : 0f);
+                line.style.top = s.Y0 + oy - (s.Y0 == s.Y1 ? sw * 0.5f : 0f);
+                line.style.width = Mathf.Max(sw, s.X1 - s.X0);
+                line.style.height = Mathf.Max(sw, s.Y1 - s.Y0);
                 line.style.backgroundColor = s.Color;
+                line.style.borderTopLeftRadius = line.style.borderTopRightRadius = line.style.borderBottomLeftRadius = line.style.borderBottomRightRadius = 2;
                 _canvas.Add(line);
             }
             foreach (var c in _cards)
@@ -623,21 +630,44 @@ namespace VillageLife.UI
             var live = sm != null ? sm.GetVillager(id) : null;
             if (live != null && !live.Alive) live = null;
             if (live != null && p != null) { p.FirstName = live.FirstName ?? p.FirstName; p.FamilyName = live.FamilyName ?? ""; }   // Stage 33: the name of today (a wife's married name)
-            float w = CW, ph = 64f;
+            float w = CW, ph = 68f;
             var card = new VisualElement();
             card.style.width = w;
             card.style.height = CH;
             card.style.overflow = Overflow.Hidden;
-            card.style.paddingTop = card.style.paddingBottom = 4;
-            card.style.paddingLeft = card.style.paddingRight = 4;
+            card.style.paddingTop = 8;
+            card.style.paddingBottom = 4;
+            card.style.paddingLeft = card.style.paddingRight = 5;
             card.style.alignItems = Align.Center;
             bool focus = id == _focus, sel = id == _selected;
-            Color bg = focus ? new Color(0.45f, 0.3f, 0.1f, 0.95f) : sel ? new Color(0.25f, 0.3f, 0.4f, 0.95f) : new Color(0.12f, 0.13f, 0.17f, 0.95f);
+            Color bg = focus ? new Color(0.28f, 0.20f, 0.08f, 0.97f) : sel ? new Color(0.14f, 0.22f, 0.34f, 0.97f) : new Color(0.08f, 0.11f, 0.17f, 0.96f);
             card.style.backgroundColor = bg;
-            card.style.borderTopLeftRadius = card.style.borderTopRightRadius = card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 6;
+            card.style.borderTopLeftRadius = card.style.borderTopRightRadius = card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 9;
             card.style.borderTopWidth = card.style.borderBottomWidth = card.style.borderLeftWidth = card.style.borderRightWidth = focus || sel ? 2 : 1;
-            Color border = focus ? UiToolkitRoot.Accent : sel ? new Color(0.6f, 0.75f, 1f) : new Color(1f, 1f, 1f, 0.15f);
+            Color border = focus ? UiToolkitRoot.Accent : sel ? new Color(0.45f, 0.78f, 1f) : new Color(0.75f, 0.80f, 0.92f, 0.22f);
             card.style.borderTopColor = card.style.borderBottomColor = card.style.borderLeftColor = card.style.borderRightColor = border;
+
+            // Top gender/status color ribbon
+            var ribbon = new VisualElement();
+            ribbon.pickingMode = PickingMode.Ignore;
+            ribbon.style.position = Position.Absolute;
+            ribbon.style.left = 0; ribbon.style.right = 0; ribbon.style.top = 0;
+            ribbon.style.height = 4;
+            ribbon.style.backgroundColor = p == null ? DeadAccent89 : (!p.Alive ? DeadAccent89 : (p.Female ? FemaleAccent89 : MaleAccent89));
+            card.Add(ribbon);
+
+            var imgFrame = new VisualElement();
+            imgFrame.pickingMode = PickingMode.Ignore;
+            imgFrame.style.width = ph + 4; imgFrame.style.height = ph + 4;
+            imgFrame.style.borderTopLeftRadius = imgFrame.style.borderTopRightRadius = imgFrame.style.borderBottomLeftRadius = imgFrame.style.borderBottomRightRadius = 8;
+            imgFrame.style.overflow = Overflow.Hidden;
+            imgFrame.style.alignItems = Align.Center;
+            imgFrame.style.justifyContent = Justify.Center;
+            imgFrame.style.marginBottom = 3;
+            imgFrame.style.borderTopWidth = imgFrame.style.borderBottomWidth = imgFrame.style.borderLeftWidth = imgFrame.style.borderRightWidth = 1;
+            Color frameCol = focus ? UiToolkitRoot.Accent : (p != null && p.Alive ? (p.Female ? FemaleAccent89 : MaleAccent89) : DeadAccent89);
+            imgFrame.style.borderTopColor = imgFrame.style.borderBottomColor = imgFrame.style.borderLeftColor = imgFrame.style.borderRightColor = frameCol;
+            imgFrame.style.backgroundColor = new Color(0.05f, 0.07f, 0.12f, 1f);
 
             var img = new Image { scaleMode = ScaleMode.ScaleToFit };
             img.style.width = ph; img.style.height = ph;
@@ -670,7 +700,8 @@ namespace VillageLife.UI
                 _live.Add(new KeyValuePair<Image, VillagerData>(img, photoTarget));
             }
             if (p != null && !p.Alive) img.tintColor = new Color(0.75f, 0.75f, 0.78f);
-            card.Add(img);
+            imgFrame.Add(img);
+            card.Add(imgFrame);
 
             int fs = 12;
             string name = p != null && !string.IsNullOrEmpty(p.FirstName) ? p.FullName : Loc.T("Невідом" + (p != null && p.Female ? "а" : "ий"), "Unknown");
@@ -703,13 +734,24 @@ namespace VillageLife.UI
                 card.Add(fold);
             }
             int chosen = id;
+            card.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                if (chosen != _focus && chosen != _selected)
+                    card.style.borderTopColor = card.style.borderBottomColor = card.style.borderLeftColor = card.style.borderRightColor = new Color(0.95f, 0.80f, 0.45f, 0.85f);
+            });
+            card.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                if (chosen != _focus && chosen != _selected)
+                    card.style.borderTopColor = card.style.borderBottomColor = card.style.borderLeftColor = card.style.borderRightColor = new Color(0.75f, 0.80f, 0.92f, 0.22f);
+            });
             card.RegisterCallback<ClickEvent>(e =>
             {
                 if (Time.frameCount - _suppressFrame <= 1) return;   // the end of a drag is not a click
-                if (e.clickCount >= 2) { OpenProfile(chosen); return; }
+                // Stage 89: Double-click refocuses the tree on this villager to immediately see ALL their relatives!
+                if (e.clickCount >= 2) { Refocus(chosen); return; }
                 if (_selected == chosen) return;
                 _selected = chosen;
-                RestyleCards33();   // Stage 33: no rebuild on a click
+                RestyleCards33();
                 FillSide();
             });
             return card;
@@ -735,25 +777,78 @@ namespace VillageLife.UI
             if (p != null)
             {
                 int id = p.Id;
-                _side.Add(UiToolkitRoot.Label(p.FullName, 16, UiToolkitRoot.Accent, true));
-                _side.Add(Line(id == _focus ? Loc.T("у центрі дерева", "tree focus") : GenealogyBook.RelationName(_focus, id), UiToolkitRoot.TextDim));
+                _side.Add(UiToolkitRoot.Label(p.FullName, 17, UiToolkitRoot.Accent, true));
+                _side.Add(Line(id == _focus ? Loc.T("★ У центрі дерева", "★ Tree focus") : GenealogyBook.RelationName(_focus, id), UiToolkitRoot.TextDim));
                 if (!string.IsNullOrEmpty(p.SettlementName)) _side.Add(Line("\u00ab" + p.SettlementName + "\u00bb", UiToolkitRoot.TextDim));
-                if (!p.Alive && !string.IsNullOrEmpty(p.DeathCause)) _side.Add(Line(Loc.T("Причина смерті: ", "Cause of death: ") + Loc.Tr(p.DeathCause), UiToolkitRoot.TextDim));
+                if (!p.Alive && !string.IsNullOrEmpty(p.DeathCause)) _side.Add(Line(Loc.T("Причина смерті: ", "Cause of death: ") + Loc.Tr(p.DeathCause), UiToolkitRoot.Warn));
+
                 var acts = UiToolkitRoot.Row();
                 acts.style.flexWrap = Wrap.Wrap;
-                acts.style.marginTop = 4;
-                acts.Add(Btn(Loc.T("Відкрити профіль", "Open Profile"), () => OpenProfile(id)));
-                if (id != _focus) acts.Add(Btn(Loc.T("У центр дерева", "Center on Person"), () => Refocus(id)));
-                acts.Add(Btn(Loc.T("На мапі", "Show on Map"), () => ShowOnMap(id)));
+                acts.style.marginTop = 6;
+                acts.style.marginBottom = 6;
+                if (id != _focus)
+                {
+                    var btnCenter = Btn(Loc.T("Показати рідню", "Show Relatives"), () => Refocus(id));
+                    UiToolkitRoot.SetOn(btnCenter, true);
+                    acts.Add(btnCenter);
+                }
+                acts.Add(Btn(Loc.T("Профіль", "Profile"), () => { _open = false; OpenProfile(id); }));
+                acts.Add(Btn(Loc.T("На мапі", "On Map"), () => { _open = false; ShowOnMap(id); }));
                 _side.Add(acts);
+
+                // Stage 89: Interactive clickable Relatives Explorer for the SELECTED villager!
+                AddRelativesGroup89(Loc.T("Батьки", "Parents"), new List<int> { p.MotherId, p.FatherId });
+                var partners = new List<int>();
+                foreach (var u in GenealogyBook.Unions(id))
+                    if (u != null && u.PartnerId >= 0 && !partners.Contains(u.PartnerId)) partners.Add(u.PartnerId);
+                AddRelativesGroup89(Loc.T("Пара / Партнери", "Partners"), partners);
+                AddRelativesGroup89(Loc.T("Брати й сестри", "Siblings"), GenealogyBook.Siblings(id));
+                AddRelativesGroup89(Loc.T("Діти", "Children"), GenealogyBook.Children(id));
             }
+
             var legend = UiToolkitRoot.Label(Loc.T(
-                "Кожен союз має свій колір: лінія пари й лінії до її дітей. Товста лінія — шлюб, сіра — союз завершився. Тягніть схему мишкою, колесо — масштаб, подвійний клік — профіль.",
-                "Each union has its own color: partner line and lines to its children. Thick line = marriage, gray = ended union. Drag to pan, wheel to zoom, double-click to open profile."), 12, UiToolkitRoot.TextDim);
-            legend.style.marginTop = 8;
+                "Клік по картці — список родичів праворуч. Подвійний клік — показати дерево цієї людини. Колесо — масштаб, перетягування — рух.",
+                "Click a card to inspect relatives on the right. Double-click to center the tree on that person. Wheel = zoom, drag = pan."), 12, UiToolkitRoot.TextDim);
+            legend.style.marginTop = 10;
             _side.Add(legend);
-            var me = GenealogyBook.Get(_focus);
-            if (me != null) Families(me);
+            // Show family history of the SELECTED person (not stuck on _focus!)
+            if (p != null) Families(p);
+        }
+
+        void AddRelativesGroup89(string title, List<int> ids)
+        {
+            var valid = new List<PersonRecord>();
+            if (ids != null)
+            {
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (ids[i] < 0) continue;
+                    var pr = GenealogyBook.Get(ids[i]);
+                    if (pr != null) valid.Add(pr);
+                }
+            }
+            var h = UiToolkitRoot.Label(title + " (" + valid.Count + ")", 13, UiToolkitRoot.Accent, true);
+            h.style.marginTop = 6;
+            _side.Add(h);
+            if (valid.Count == 0)
+            {
+                _side.Add(Line(Loc.T("Немає записів", "None"), UiToolkitRoot.TextDim));
+                return;
+            }
+            var wrap = UiToolkitRoot.Row();
+            wrap.style.flexWrap = Wrap.Wrap;
+            for (int i = 0; i < valid.Count; i++)
+            {
+                var rel = valid[i];
+                int rid = rel.Id;
+                string label = (rel.Female ? "♀ " : "♂ ") + rel.FirstName + (rel.Alive ? "" : " †");
+                var b = Btn(label, () => Refocus(rid));
+                b.style.marginTop = 2;
+                b.style.marginBottom = 2;
+                b.style.marginRight = 4;
+                wrap.Add(b);
+            }
+            _side.Add(wrap);
         }
 
         // ---------------------------------------------------------------- the history of the families

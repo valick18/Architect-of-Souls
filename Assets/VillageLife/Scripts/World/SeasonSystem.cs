@@ -14,7 +14,9 @@ namespace VillageLife.World
     /// </summary>
     public sealed class SeasonSystem : MonoBehaviour
     {
-        const int StepsPerYear = 32;
+        // Stage 90 (report_20261210_110108): 192 micro-steps per year + wide 65% smooth blend window so season
+        // colors glide seamlessly with zero visible sudden jumps!
+        const int StepsPerYear = 192;
 
         SimulationClock _clock;
         Planet _planet;
@@ -73,12 +75,15 @@ namespace VillageLife.World
                 _lastSeason = t.Season;
                 if (_settlements != null && _settlements.TotalPopulation > 0) Notifications.Post(SeasonGreeting[(int)t.Season]);
             }
-            UpdateSnow(t);
+            // Stage 90: EnvironmentFx owns winter snowfall (6-pointed crystals); skip duplicate SeasonSystem snow emitter!
+            if (_snow != null && _snow.isPlaying) _snow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             _timer -= Time.unscaledDeltaTime;
             int step = Mathf.FloorToInt(t.YearProgress * StepsPerYear) % StepsPerYear;
+            bool fast = SimulationClock.FastMode;
+            // Stage 91 (report 113924): ALWAYS apply seasonal terrain snow/autumn/spring when step advances, even on 8x!
             bool force = step != _step;
             if (!force && _timer > 0f) return;
-            _timer = 3.5f;
+            _timer = fast ? 0.85f : 0.45f;
             _step = step;
             float year = (step + 0.5f) / StepsPerYear;
             ApplyTerrain(year, force);
@@ -87,7 +92,7 @@ namespace VillageLife.World
 
         // ---------------------------------------------------------------- colour keys
 
-        /// <summary>Stage 44: sharp seasonal plateau so spring/summer/autumn/winter look unmistakable from day 1 of each season.</summary>
+        /// <summary>Stage 90: ultra-smooth continuous seasonal transition (blends gradually across 65% of each season, no sudden jump!).</summary>
         static void Weights(float year, out float spring, out float summer, out float autumn, out float winter)
         {
             spring = summer = autumn = winter = 0f;
@@ -95,9 +100,9 @@ namespace VillageLife.World
             int cur = Mathf.FloorToInt(x) % 4;
             float frac = x - Mathf.Floor(x);
             int next = (cur + 1) % 4;
-            // Stay 100% in the current season for the first 75% of the season, then smoothly transition over the last 25%.
-            // Stage 74 (report 180120): NEVER blend Autumn into Winter snow while the season is still Autumn!
-            float blend = (cur != 2 && frac > 0.75f) ? Mathf.SmoothStep(0f, 1f, (frac - 0.75f) / 0.25f) : 0f;
+            // Stage 91 (report 121155): keep each season (especially crisp white Winter snow!) pure for 78% of its duration,
+            // blending smoothly into the next season only in the final 22% so Winter grass is unmistakably white!
+            float blend = frac > 0.78f ? Mathf.SmoothStep(0f, 1f, (frac - 0.78f) / 0.22f) : 0f;
             Set(cur, 1f - blend, ref spring, ref summer, ref autumn, ref winter);
             Set(next, blend, ref spring, ref summer, ref autumn, ref winter);
         }
@@ -117,7 +122,7 @@ namespace VillageLife.World
             if (om == null || !om.HasProperty("_BaseColor")) return om;
             Color c = om.GetColor("_BaseColor");
             if (!IsGreen(c)) return om;
-            float smooth = om.HasProperty("_Smoothness") ? om.GetFloat("_Smoothness") : 0.1f;
+            float smooth = foliage ? 0.03f : (om.HasProperty("_Smoothness") ? om.GetFloat("_Smoothness") : 0.1f);
             return MaterialFactory.GetLit(Tint(c, year, foliage, cold, hash), smooth, 0f);
         }
 
@@ -126,38 +131,54 @@ namespace VillageLife.World
         static bool IsLocalizedFrost67(Color c) => c.b > 0.86f && c.b - c.r > 0.09f;
         static bool IsLocalizedWarm67(Color c) => c.r > 0.68f && c.g > 0.58f && c.b < 0.42f && c.r > c.g;
         static bool IsSnowTerrain49(Color c) => c.r > 0.86f && c.g > 0.88f && c.b > 0.90f && !IsLocalizedFrost67(c);
-        static bool IsSeasonableTerrain(Color c) => !IsLocalizedFrost67(c) && !IsLocalizedWarm67(c) && ((c.g > 0.14f && c.g > c.b * 1.04f && c.r < 0.86f) || IsSnowTerrain49(c));
+        static bool IsSeasonableTerrain(Color c) => !IsLocalizedFrost67(c) && !IsLocalizedWarm67(c)
+            && !PlanetBuilder.AlienPaletteActive90
+            && (IsSnowTerrain49(c) || (c.g > 0.14f && c.b < c.g * 0.98f && c.b < 0.72f));
 
-        /// <summary>Stage 43 + 49: vivid seasonal palette; polar snow melts into tundra/grass in warm summer.</summary>
+        /// <summary>Stage 43 + 49 + 90: vivid hemisphere seasonal palette; zero snow at Equator, crisp visible white snow in temperate/polar winter.</summary>
         static Color Tint(Color c, float year, bool foliage, float coldness, int hash)
         {
             Weights(year, out float sp, out float su, out float au, out float wi);
             Color baseC = (!foliage && IsSnowTerrain49(c)) ? new Color(0.46f, 0.56f, 0.36f) : c;
             // Spring: fresh bright blossom-green
-            Color spring = Color.Lerp(baseC, foliage ? new Color(0.42f, 0.82f, 0.30f) : new Color(0.44f, 0.76f, 0.32f), foliage ? 0.42f : 0.34f);
+            Color spring = Color.Lerp(baseC, foliage ? new Color(0.42f, 0.82f, 0.30f) : new Color(0.44f, 0.76f, 0.32f), (foliage ? 0.42f : 0.32f) * Mathf.Lerp(0.25f, 1f, coldness));
             // Summer: rich deep warm green (no snow lying on summer ground!)
             Color summer = Color.Lerp(baseC, foliage ? new Color(0.18f, 0.56f, 0.16f) : new Color(0.26f, 0.58f, 0.20f), 0.28f);
-            // Autumn: golden amber, crimson & russet foliage + dry golden grass
+            // Autumn: golden amber, crimson & russet foliage + dry golden grass (only outside hot equator)
             Color autumn;
             if (foliage)
             {
                 int k = Mathf.Abs(hash) % 3;
                 Color leaf = k == 0 ? new Color(0.92f, 0.50f, 0.10f) : k == 1 ? new Color(0.82f, 0.20f, 0.10f) : new Color(0.92f, 0.78f, 0.18f);
-                autumn = Color.Lerp(c, leaf, 0.88f * Mathf.Lerp(0.65f, 1f, coldness));
+                autumn = Color.Lerp(c, leaf, 0.88f * coldness);
             }
-            else autumn = Color.Lerp(c, new Color(0.72f, 0.56f, 0.24f), 0.68f * Mathf.Lerp(0.65f, 1f, coldness));
-            // Winter: crisp white snow blanket on ground & frosted snow-laden trees
-            Color snow = new Color(0.93f, 0.95f, 0.98f);
-            Color winter = Color.Lerp(Color.Lerp(c, new Color(0.60f, 0.62f, 0.64f), 0.35f), snow, (foliage ? 0.78f : 0.88f) * Mathf.Lerp(0.55f, 1f, coldness));
+            else autumn = Color.Lerp(c, new Color(0.72f, 0.56f, 0.24f), 0.65f * coldness);
+            // Winter: Stage 91 (report 122508): full-planet crisp white snow blanket on ground & snow-laden trees (zero muddy green dilution!)
+            Color snow = new Color(0.95f, 0.97f, 1.00f);
+            Color winter = Color.Lerp(baseC, snow, (foliage ? 0.86f : 0.95f) * coldness);
             Color r = spring * sp + summer * su + autumn * au + winter * wi;
             // quantize: keeps the material cache small
             return new Color(Mathf.Round(r.r * 48f) / 48f, Mathf.Round(r.g * 48f) / 48f, Mathf.Round(r.b * 48f) / 48f, 1f);
         }
 
+        /// <summary>Stage 90 (report 105527): sync seasonal calendar across the planet so Winter visibly snows in temperate/mid-latitude zones too!</summary>
+        public static float LocalYear90(float year, Vector3 dir) => year;
+
+        /// <summary>Stage 90: true when the given planet surface direction is currently experiencing winter.</summary>
+        public static bool IsLocalWinter90(Vector3 dir)
+        {
+            if (Instance == null || Instance._clock == null) return false;
+            float cold = Coldness(dir);
+            if (cold < 0.12f) return false;
+            float ly = LocalYear90(Instance._clock.State.YearProgress, dir);
+            Weights(ly, out _, out _, out _, out float wi);
+            return wi > 0.30f;
+        }
+
         static float Coldness(Vector3 dir)
         {
-            float lat = Mathf.Abs(dir.normalized.y);   // 0 equator, 1 pole
-            return Mathf.Clamp01(0.38f + lat * 0.85f);
+            // Stage 91 (report 122508): uniform planet-wide Winter snow (user requested removing latitude dilution so non-desert terrain turns cleanly white everywhere in Winter!)
+            return 1.0f;
         }
 
         // ---------------------------------------------------------------- applying
@@ -168,10 +189,12 @@ namespace VillageLife.World
             if (ch == null || ch.Renderer == null || _planet == null || _clock == null) return;
             int step = _step >= 0 ? _step : (Mathf.FloorToInt(_clock.State.YearProgress * StepsPerYear) % StepsPerYear);
             float year = (step + 0.5f) / StepsPerYear;
-            float cold = Coldness(ch.Renderer.bounds.center - _planet.Center);
+            Vector3 dir = (ch.Renderer.bounds.center - _planet.Center).normalized;
+            float cold = Coldness(dir);
+            float localYear = LocalYear90(year, dir);
             _orig.Remove(ch.Renderer);
             _applied.Remove(ch.Renderer);
-            Apply(ch.Renderer, year, false, cold, true);
+            Apply(ch.Renderer, localYear, false, cold, true);
         }
 
         void ApplyTerrain(float year, bool force)
@@ -181,8 +204,9 @@ namespace VillageLife.World
             {
                 var ch = chunks[i];
                 if (ch == null || ch.Renderer == null) continue;
-                float cold = Coldness(ch.Renderer.bounds.center - _planet.Center);
-                Apply(ch.Renderer, year, false, cold, force);
+                Vector3 dir = (ch.Renderer.bounds.center - _planet.Center).normalized;
+                float cold = Coldness(dir);
+                Apply(ch.Renderer, LocalYear90(year, dir), false, cold, force);
             }
         }
 
@@ -192,10 +216,12 @@ namespace VillageLife.World
             foreach (var root in _settlements.NatureRoots)
             {
                 if (root == null || !root.gameObject.activeInHierarchy) continue;
-                float cold = Coldness(root.position - _planet.Center);
+                Vector3 dir = (root.position - _planet.Center).normalized;
+                float cold = Coldness(dir);
+                float ly = LocalYear90(year, dir);
                 _scratch.Clear();
                 root.GetComponentsInChildren(true, _scratch);
-                for (int i = 0; i < _scratch.Count; i++) Apply(_scratch[i], year, true, cold, force);
+                for (int i = 0; i < _scratch.Count; i++) Apply(_scratch[i], ly, true, cold, force);
             }
             // Stage 50: iterate cached GroundDetails.All directly (zero FindFirstObjectByType cost, tints every settlement)
             var allGd = GroundDetails.All;
@@ -209,7 +235,8 @@ namespace VillageLife.World
                 {
                     var r = _scratch[i];
                     if (r == null) continue;
-                    Apply(r, year, true, Coldness(r.bounds.center - _planet.Center), force);
+                    Vector3 dir = (r.bounds.center - _planet.Center).normalized;
+                    Apply(r, LocalYear90(year, dir), true, Coldness(dir), force);
                 }
             }
         }
@@ -232,8 +259,9 @@ namespace VillageLife.World
                 if (om == null || !om.HasProperty("_BaseColor")) { mats[m] = om; continue; }
                 Color c = om.GetColor("_BaseColor");
                 if (foliage ? !IsGreen(c) : !IsSeasonableTerrain(c)) { mats[m] = om; continue; }
-                float smooth = om.HasProperty("_Smoothness") ? om.GetFloat("_Smoothness") : 0.1f;
-                mats[m] = MaterialFactory.GetLit(Tint(c, year, foliage, cold, hash + m * 7), smooth, 0f);
+                float smooth = foliage ? 0.03f : (om.HasProperty("_Smoothness") ? om.GetFloat("_Smoothness") : 0.1f);
+                Color tinted = Tint(c, year, foliage, cold, hash + m * 7);
+                mats[m] = foliage ? MaterialFactory.GetLit(tinted, smooth, 0f) : MaterialFactory.GetTerrain91(tinted, smooth);
                 any = true;
             }
             if (!any) { _applied[r] = cur; return; }

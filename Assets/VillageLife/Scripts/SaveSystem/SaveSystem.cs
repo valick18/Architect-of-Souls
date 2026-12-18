@@ -17,8 +17,8 @@ namespace VillageLife.Saving
     public static class SaveSystem
     {
         public const int AutoSaveSlot = 0;
-        public const int QuickSaveSlot = 1;
-        public const int SlotCount = 6;          // 0 = autosave, 1..5 = player slots
+        public const int QuickSaveSlot = 6;
+        public const int SlotCount = 7;          // 0 = autosave, 1..5 = player slots, 6 = quick save (F5)
 
         static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
 
@@ -33,8 +33,8 @@ namespace VillageLife.Saving
 #endif
 
         /// <summary>
-        /// Stage 75: On WebGL, flushes Emscripten MEMFS -> browser IndexedDB (IDBFS) AND stores an optional
-        /// synchronous localStorage mirror so saves never vanish on reload or itch.io build updates.
+        /// Stage 75 + 82: On WebGL, flushes Emscripten MEMFS -> browser IndexedDB (IDBFS) AND stores synchronous
+        /// localStorage + PlayerPrefs mirrors so saves survive itch.io updates AND CrazyGames Automatic Progress Save.
         /// </summary>
         public static void FlushWebGLPersistence75(string mirrorKey = null, string mirrorJson = null)
         {
@@ -43,8 +43,17 @@ namespace VillageLife.Saving
             {
                 if (!string.IsNullOrEmpty(mirrorKey))
                 {
-                    if (mirrorJson != null) VL_WebGLMirrorSet75(mirrorKey, mirrorJson);
-                    else VL_WebGLMirrorDelete75(mirrorKey);
+                    string ppKey = "AOS_PP_" + mirrorKey;
+                    if (mirrorJson != null)
+                    {
+                        VL_WebGLMirrorSet75(mirrorKey, mirrorJson);
+                        PlayerPrefs.SetString(ppKey, mirrorJson);
+                    }
+                    else
+                    {
+                        VL_WebGLMirrorDelete75(mirrorKey);
+                        PlayerPrefs.DeleteKey(ppKey);
+                    }
                 }
                 VL_WebGLSyncFS75();
                 PlayerPrefs.Save();
@@ -56,7 +65,12 @@ namespace VillageLife.Saving
         public static bool HasMirror75(string mirrorKey)
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            try { return !string.IsNullOrEmpty(mirrorKey) && VL_WebGLMirrorHas75(mirrorKey) != 0; }
+            try
+            {
+                if (string.IsNullOrEmpty(mirrorKey)) return false;
+                if (VL_WebGLMirrorHas75(mirrorKey) != 0) return true;
+                return PlayerPrefs.HasKey("AOS_PP_" + mirrorKey);
+            }
             catch { return false; }
 #else
             return false;
@@ -70,7 +84,9 @@ namespace VillageLife.Saving
             {
                 if (string.IsNullOrEmpty(mirrorKey)) return null;
                 string s = VL_WebGLMirrorGet75(mirrorKey);
-                return string.IsNullOrEmpty(s) ? null : s;
+                if (!string.IsNullOrEmpty(s)) return s;
+                string pp = PlayerPrefs.GetString("AOS_PP_" + mirrorKey, null);
+                return string.IsNullOrEmpty(pp) ? null : pp;
             }
             catch { return null; }
 #else
@@ -259,6 +275,14 @@ namespace VillageLife.Saving
                 FlushWebGLPersistence75("slot" + slot, null);
                 FlushWebGLPersistence75("afterlife_slot" + slot, null);
                 FlushWebGLPersistence75("space74_slot" + slot, null);
+                FlushWebGLPersistence75("lunar82_slot" + slot, null);
+                FlushWebGLPersistence75("bridges80_slot" + slot, null);
+                string[] sidecars = { "afterlife_slot", "space74_slot", "lunar82_slot", "bridges80_slot" };
+                for (int si = 0; si < sidecars.Length; si++)
+                {
+                    string sp = Path.Combine(Application.persistentDataPath, sidecars[si] + slot + ".json");
+                    if (File.Exists(sp)) File.Delete(sp);
+                }
                 return true;
             }
             catch (Exception e)

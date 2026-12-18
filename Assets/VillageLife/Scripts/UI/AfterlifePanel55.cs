@@ -113,6 +113,8 @@ namespace VillageLife.UI
             return Icons.Portrait(app, s.Female, stage, false);
         }
 
+        public static Rect LastBarRect84 { get; private set; }
+
         void DrawPlanetRealmBar(float vw)
         {
             int q = _mgr.CountIn(AfterlifeRealm55.Queue);
@@ -122,6 +124,7 @@ namespace VillageLife.UI
             if (_barHidden)
             {
                 _barRect = new Rect((vw - 44f) * 0.5f, 50f, 44f, 36f);
+                LastBarRect84 = _barRect;
                 if (IconButton(_barRect, "heaven", "", UiStyles.Button, "Показати портали Раю та Пекла"))
                     _barHidden = false;
                 return;
@@ -129,6 +132,7 @@ namespace VillageLife.UI
 
             float w = 300f;
             _barRect = new Rect((vw - w) * 0.5f, 50f, w, 44f);
+            LastBarRect84 = _barRect;
             GUI.Box(_barRect, GUIContent.none, UiStyles.Panel);
             float x = _barRect.x + 6f, y = _barRect.y + 6f;
 

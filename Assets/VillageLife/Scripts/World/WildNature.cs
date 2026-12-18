@@ -93,6 +93,8 @@ namespace VillageLife.World
         /// <summary>Stage 37: cells placed on the analytic surface (no ground colliders there yet), for the bug report.</summary>
         public int ApproxCells37 { get { int n = 0; foreach (var c in _cells.Values) if (c != null && c.Approx36) n++; return n; } }
 
+        bool _needsInstantBurst85 = true;
+
         public void Init(Planet planet, PlanetCamera camera, SettlementManager settlements)
         {
             Instance = this;
@@ -106,6 +108,7 @@ namespace VillageLife.World
             if (_planet != null) _planet.TerrainChanged += HandleTerrainChanged;
             if (_settlements != null) _settlements.SettlementFounded += OnFounded;
             GameSession.SessionChanged += InvalidateAll;
+            _needsInstantBurst85 = true;
         }
 
         void OnDestroy()
@@ -429,6 +432,7 @@ namespace VillageLife.World
             foreach (var c in _cells.Values) c.Dirty = true;
             _knownRadius.Clear();
             CanopyInvalidateAll39();   // Stage 39
+            _needsInstantBurst85 = true;   // Stage 85: regenerate all visible cells at once on load (no wave!)
         }
 
         public void InvalidateAround(Vector3 dir, float radius)
@@ -536,6 +540,12 @@ namespace VillageLife.World
         {
             _clearings.Clear();
             if (list != null) foreach (var c in list) if (c != null && c.Radius > 0f) _clearings.Add(c);
+            // Stage 90: synchronously refresh settlement exclusion zones & clear cached cells BEFORE the first frame
+            // renders after planet load — eliminates wild trees/rocks flashing inside settlements and then vanishing!
+            _knownRadius.Clear();
+            _watchTimer = 0f;
+            RefreshZones();
+            _cells.Clear();
             InvalidateAll();
         }
 
@@ -548,7 +558,9 @@ namespace VillageLife.World
             foreach (var s in _settlements.Settlements)
             {
                 if (s == null) continue;
-                float sig = s.Radius + (s.Buildings != null ? s.Buildings.Count * 1000f : 0f);
+                // Stage 91 (report 115526): only invalidate surrounding wild trees when buildings/cemeteries actually change,
+                // NOT when s.Radius drifts (RefreshZones only clears building footprints, never s.Radius!).
+                float sig = (s.Buildings != null ? s.Buildings.Count : 0) + (s.HasCemetery ? 10000f : 0f);
                 if (_knownRadius.TryGetValue(s.Id, out var r) && Mathf.Abs(r - sig) < 0.5f) continue;
                 _knownRadius[s.Id] = sig;
                 InvalidateAround(s.Center, Mathf.Max(16f, s.Radius + 10f));
@@ -557,10 +569,14 @@ namespace VillageLife.World
 
         // ------------------------------------------------------------------ drawing
 
+        /// <summary>Stage 90: suppresses wild trees/bushes/flowers on barren un-terraformed planets (&lt; 70%).</summary>
+        public static bool SuppressVegetation90;
+
         void LateUpdate()
         {
             using var perf = new VillageLife.Core.PerfScope(VillageLife.Core.PerfProbe.Nature);
             if (_planet == null || _planet.Data == null || _camera == null || _camera.Cam == null) return;
+            if (SuppressVegetation90) { DrawnInstances = 0; return; }
             if (PlanetAsh71) { DrawnInstances = 0; TickForestFires71(); return; }
             _frame++;
             var cam = _camera.Cam;
@@ -570,7 +586,7 @@ namespace VillageLife.World
             int step = SeasonSystem.CurrentStep;
             if (step != _seasonStep) { _seasonStep = step; _seasonMats.Clear(); }
             WatchSettlements();
-            RefreshZones();
+            if (_frame % 45 == 1) RefreshZones();
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             foreach (var l in _batches.Values) l.Clear();
             _queue.Clear();
@@ -591,7 +607,9 @@ namespace VillageLife.World
                 cell.LastSeen = _frame;
                 if (cell.HasBounds && !GeometryUtility.TestPlanesAABB(_planes, cell.Bounds)) continue;
                 int level = dist < NearDist + cellR * 0.5f ? 0 : dist < MidDist + cellR * 0.5f ? 1 : dist < FarDist + cellR * 0.5f ? 2 : 3;
-                AddToBatches(cell, level, dist);
+                var dnc91 = DayNightCycle.Instance;
+                bool darkOrbitSide91 = dnc91 != null && dnc91.Space01 > 0.35f && Vector3.Dot(dir, dnc91.SunDirection) < 0.06f;
+                AddToBatches(cell, level, dist, darkOrbitSide91);
             }
             GenerateQueued();
             Draw();
@@ -599,7 +617,7 @@ namespace VillageLife.World
             if (_frame % 120 == 0) Evict(camPos);
         }
 
-        void AddToBatches(Cell cell, int level, float dist = 0f)
+        void AddToBatches(Cell cell, int level, float dist = 0f, bool darkOrbitSide91 = false)
         {
             var items = cell.Items;
             var season = VillageLife.Core.GameRoot.Instance != null && VillageLife.Core.GameRoot.Instance.Clock != null
@@ -627,13 +645,15 @@ namespace VillageLife.World
                     if (season == VillageLife.Core.Season.Winter) continue;
                     if (season != VillageLife.Core.Season.Spring && items[i].Rank > 0.58f) continue;
                 }
-                bool shadows = level == 0 && !p.Small;
+                // Stage 91 (report 121104): NEVER toggle ShadowCastingMode per-cell distance (causes abrupt shadow blinking at 180m!).
+                // Always keep ShadowCastingMode.On for trees and let URP's shadow cascade distance fade smoothly dissolve distant shadows!
+                bool shadows = !p.Small && !darkOrbitSide91;
                 Matrix4x4 m = items[i].M;
                 if (p.Flower && season == VillageLife.Core.Season.Spring)
                     m = m * Matrix4x4.Scale(Vector3.one * 1.32f);
                 for (int part = 0; part < p.Parts.Length; part++)
                 {
-                    long key = ((((long)protoIdx * 4 + part) * 8 + cell.Band) << 1) | (shadows ? 1L : 0L);
+                    long key = ((((long)protoIdx * 4 + part) * 8 + cell.Band) << 2) | (shadows ? 1L : 0L) | (darkOrbitSide91 ? 2L : 0L);
                     if (!_batches.TryGetValue(key, out var list)) { list = new List<Matrix4x4>(256); _batches[key] = list; }
                     list.Add(m);
                 }
@@ -643,13 +663,16 @@ namespace VillageLife.World
 
         void GenerateQueued()
         {
-            if (_queue.Count == 0) return;
+            if (_queue.Count == 0) { _needsInstantBurst85 = false; return; }
             _queue.Sort((a, b) => a.Key.CompareTo(b.Key));
-            double budget = _queue.Count > 30 && Time.unscaledDeltaTime < 1f / 40f ? 14.0 : GenBudgetMs;
+            // Stage 85: on initial startup / Main Menu / save load, finish ALL queued visible cells in one instant burst
+            // so forests appear immediately instead of streaming across the planet in a visible wave!
+            bool instant = _needsInstantBurst85;
+            double budget = instant ? 600.0 : (VillageLife.Core.SimulationClock.FastMode ? 1.5 : (_queue.Count > 25 ? 16.0 : GenBudgetMs));
             _watch.Restart();
             for (int i = 0; i < _queue.Count; i++)
             {
-                if (i > 0 && _watch.Elapsed.TotalMilliseconds > budget) break;
+                if (!instant && i > 0 && _watch.Elapsed.TotalMilliseconds > budget) break;
                 int id = _queue[i].Value;
                 var fresh = Generate(id);
                 if (fresh == null) continue;   // ground not ready: the old objects (if any) stay until it is
@@ -657,6 +680,7 @@ namespace VillageLife.World
                 _cells[id] = fresh;
             }
             _watch.Stop();
+            _needsInstantBurst85 = false;
         }
 
         void Draw()
@@ -667,7 +691,8 @@ namespace VillageLife.World
                 if (list.Count == 0) continue;
                 long key = kv.Key;
                 bool shadows = (key & 1L) == 1L;
-                long rest = key >> 1;
+                bool darkOrbit = (key & 2L) != 0L;
+                long rest = key >> 2;
                 int band = (int)(rest % 8);
                 rest /= 8;
                 int part = (int)(rest % 4);
@@ -675,15 +700,19 @@ namespace VillageLife.World
                 var asset = _protos[proto].Parts[part];
                 if (asset == null || asset.Mesh == null) continue;
                 var mats = SeasonMaterials(proto, part, band, asset);
+                Material darkMat = darkOrbit ? VillageLife.Core.MaterialFactory.GetLit(new Color(0.003f, 0.004f, 0.008f), 0f, 0f) : null;
                 int subs = Mathf.Min(asset.Mesh.subMeshCount, mats.Length);
                 for (int start = 0; start < list.Count; start += _buffer.Length)
                 {
                     int n = Mathf.Min(_buffer.Length, list.Count - start);
                     list.CopyTo(start, _buffer, 0, n);
                     for (int sub = 0; sub < subs; sub++)
-                        if (mats[sub] != null)
-                            UnityEngine.Graphics.DrawMeshInstanced(asset.Mesh, sub, mats[sub], _buffer, n, null,
+                    {
+                        var matUse = darkOrbit ? darkMat : mats[sub];
+                        if (matUse != null)
+                            UnityEngine.Graphics.DrawMeshInstanced(asset.Mesh, sub, matUse, _buffer, n, null,
                                 shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, true, 0, null);
+                    }
                 }
             }
         }

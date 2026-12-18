@@ -62,6 +62,19 @@ namespace VillageLife.Settlements
             save.Warbands30 = CaptureWarbands30();   // Stage 30: war parties on the road / in battle
             save.Star30 = Universe30.Star;     // Stage 30: the star and the moons of this world
             save.Moons30 = Universe30.Moons;   // Stage 30: the caravans on the road (with their people)
+            save.SystemSeed86 = Universe30.SystemSeed;
+            save.PlanetIndex86 = Universe30.SelectedPlanetIndex;
+            save.CustomPlanet86 = Universe30.HasCustomProfile;
+            if (Universe30.HasCustomProfile)
+            {
+                var p = Universe30.ActiveProfile;
+                save.SeaLevelBias86 = p.SeaLevelBias;
+                save.ContinentFreq86 = p.ContinentFrequency;
+                save.LandHeight86 = p.LandHeight;
+                save.TempOffset86 = p.TempOffset;
+                save.MoistureBias86 = p.MoistureBias;
+                save.SeasonalAmp86 = p.SeasonalAmplitude;
+            }
             for (int r = 0; r < _runtimes.Count; r++)
             {
                 var nodes = _runtimes[r].Nodes;
@@ -122,9 +135,37 @@ namespace VillageLife.Settlements
         public void Restore(SaveGame save)
         {
             if (save == null) throw new ArgumentNullException("save");
-            // Stage 30: the planet and the star the save was made with (every new world has its own; older saves: as before)
-            bool climate = Universe30.Set(_planet != null ? _planet.Settings : null, save.Star30 >= 0 ? save.Star30 : 0, save.Moons30 >= 0 ? save.Moons30 : 1);
-            if (save.Seed != 0 && _planet != null && _planet.Settings != null && save.Seed != _planet.Settings.Seed) { _planet.Reseed30(save.Seed); climate = false; }
+            // Stage 30 & 86: restore the star, solar system, moons, and optional custom planet settings BEFORE reseed
+            int st = save.Star30 >= 0 ? save.Star30 : 0;
+            int mn = save.Moons30 >= 0 ? save.Moons30 : 1;
+            bool climate = Universe30.Set(_planet != null ? _planet.Settings : null, st, mn);
+            if (save.SystemSeed86 != 0)
+            {
+                Universe30.GenerateSystem(st, save.SystemSeed86);
+                if (save.PlanetIndex86 >= 0 && save.PlanetIndex86 < Universe30.SystemPlanets.Count)
+                    Universe30.SelectedPlanetIndex = save.PlanetIndex86;
+            }
+            bool customChanged = false;
+            if (save.CustomPlanet86)
+            {
+                var prof = new Universe30.PlanetProfile86
+                {
+                    SeaLevelBias = save.SeaLevelBias86,
+                    ContinentFrequency = save.ContinentFreq86,
+                    LandHeight = save.LandHeight86,
+                    TempOffset = save.TempOffset86,
+                    MoistureBias = save.MoistureBias86,
+                    SeasonalAmplitude = save.SeasonalAmp86
+                };
+                Universe30.ApplyCustomProfile(_planet != null ? _planet.Settings : null, prof, true);
+                customChanged = true;
+            }
+            else if (Universe30.HasCustomProfile)
+            {
+                Universe30.ResetCustomProfile(_planet != null ? _planet.Settings : null);
+                customChanged = true;
+            }
+            if (save.Seed != 0 && _planet != null && _planet.Settings != null && (save.Seed != _planet.Settings.Seed || customChanged)) { _planet.Reseed30(save.Seed); climate = false; }
             else if (climate && _planet != null) _planet.Recolor30();
             if (save.Seed != 0) _seed = save.Seed;
 

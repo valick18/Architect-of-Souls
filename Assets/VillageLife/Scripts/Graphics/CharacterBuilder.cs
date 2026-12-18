@@ -88,7 +88,7 @@ namespace VillageLife.Graphics
                          Lip, Blush, Iris, Linen, Accent, Stocking, Metal;
             public HairKind Hair_;
             public BeardKind Beard;
-            public bool LongSleeves, Boots, Hat, Scarf, Apron, Shawl, Vest, Mantle, RopeBelt, CombatUniform82;
+            public bool LongSleeves, Boots, Hat, Scarf, Apron, Shawl, Vest, Mantle, RopeBelt, CombatUniform82, SpaceSuit90;
         }
 
         // Stage 72: crisper stylized-realistic shading for all villagers (livelier eyes, warmer skin, richer fabric & leather sheen)
@@ -135,12 +135,12 @@ namespace VillageLife.Graphics
 
         /// <summary>Builds the full character under 'visual' (feet at its origin). The caller owns the returned rig.</summary>
         /// <summary>Same as Create; the species argument is reserved for non-human body plans.</summary>
-        public static CharacterRig Build(Transform visual, VillagerData data, LifeStage stage, SpeciesDefinition species, bool combatUniform = false) =>
-            Create(visual, data, stage, combatUniform);
+        public static CharacterRig Build(Transform visual, VillagerData data, LifeStage stage, SpeciesDefinition species, bool combatUniform = false, bool spaceSuit = false) =>
+            Create(visual, data, stage, combatUniform, spaceSuit);
 
-        public static CharacterRig Create(Transform visual, VillagerData data, LifeStage stage, bool combatUniform = false)
+        public static CharacterRig Create(Transform visual, VillagerData data, LifeStage stage, bool combatUniform = false, bool spaceSuit = false)
         {
-            var c = MakeContext(data, stage, combatUniform);
+            var c = MakeContext(data, stage, combatUniform, spaceSuit);
             var r = new CharacterRig
             {
                 Root = visual, Height = c.H, Female = c.Female,
@@ -257,7 +257,7 @@ namespace VillageLife.Graphics
 
         // ---------------------------------------------------------------- proportions, colours, variants
 
-        static Ctx MakeContext(VillagerData d, LifeStage stage, bool combatUniform = false)
+        static Ctx MakeContext(VillagerData d, LifeStage stage, bool combatUniform = false, bool spaceSuit = false)
         {
             var a = d.Appearance;
             var c = new Ctx
@@ -438,6 +438,117 @@ namespace VillageLife.Graphics
                 }
             }
 
+            // Stage 92 (reports 125615, 125648): Distinct profession uniforms & high-status Monarch/President attire!
+            if (!c.Child && !combatUniform)
+            {
+                bool isMonarch92 = d.RoyalTitle42 == 1 || d.RoyalTitle42 == 2; // Monarch / Consort
+                bool isPresident92 = s != null && s.LeaderId == d.Id && !isMonarch92 && era >= 4;
+                if (isMonarch92)
+                {
+                    // Royal Crimson-Purple Robes & Gold Embroidery
+                    c.Clothes = new Color(0.56f, 0.08f, 0.16f);
+                    c.ClothesDark = new Color(0.36f, 0.04f, 0.10f);
+                    c.Trim = new Color(0.96f, 0.80f, 0.24f);
+                    c.Accent = new Color(0.94f, 0.78f, 0.22f);
+                    c.Mantle = !c.Female;
+                    c.Shawl = c.Female;
+                    c.Boots = true;
+                    c.Apron = false;
+                }
+                else if (isPresident92)
+                {
+                    // Formal Tailored Dark Navy Suit + Gold Sash Trim
+                    c.Clothes = new Color(0.13f, 0.17f, 0.27f);
+                    c.ClothesDark = new Color(0.08f, 0.10f, 0.17f);
+                    c.Pants = new Color(0.10f, 0.12f, 0.18f);
+                    c.PantsDark = new Color(0.06f, 0.07f, 0.12f);
+                    c.Trim = new Color(0.94f, 0.80f, 0.28f);
+                    c.Vest = true;
+                    c.LongSleeves = true;
+                    c.Boots = true;
+                    c.Apron = false;
+                    c.Hat = false;
+                }
+                else
+                {
+                    switch (d.Profession)
+                    {
+                        case Profession.Farmer:
+                            c.Clothes = new Color(0.68f, 0.56f, 0.30f);
+                            c.ClothesDark = new Color(0.48f, 0.38f, 0.18f);
+                            c.Apron = true;
+                            c.Hat = !c.Scarf && c.Hair_ != HairKind.Bun;
+                            break;
+                        case Profession.Baker:
+                            c.Clothes = new Color(0.92f, 0.90f, 0.85f);
+                            c.ClothesDark = new Color(0.76f, 0.73f, 0.68f);
+                            c.Apron = true;
+                            c.Trim = new Color(0.84f, 0.68f, 0.42f);
+                            break;
+                        case Profession.Blacksmith:
+                        case Profession.Steelworker:
+                            c.Clothes = new Color(0.24f, 0.23f, 0.24f);
+                            c.ClothesDark = new Color(0.15f, 0.14f, 0.15f);
+                            c.Accent = new Color(0.42f, 0.24f, 0.12f);
+                            c.Apron = true;
+                            c.Vest = true;
+                            c.Boots = true;
+                            break;
+                        case Profession.Doctor:
+                        case Profession.Healer:
+                            c.Clothes = new Color(0.93f, 0.95f, 0.97f);
+                            c.ClothesDark = new Color(0.78f, 0.82f, 0.86f);
+                            c.Trim = new Color(0.84f, 0.18f, 0.18f);
+                            c.LongSleeves = true;
+                            c.Apron = false;
+                            break;
+                        case Profession.Guard:
+                            c.Clothes = new Color(0.18f, 0.28f, 0.48f);
+                            c.ClothesDark = new Color(0.11f, 0.18f, 0.32f);
+                            c.Trim = new Color(0.84f, 0.72f, 0.28f);
+                            c.Vest = true;
+                            c.Boots = true;
+                            c.Apron = false;
+                            break;
+                        case Profession.Priest:
+                            c.Clothes = new Color(0.86f, 0.82f, 0.72f);
+                            c.ClothesDark = new Color(0.68f, 0.62f, 0.52f);
+                            c.Trim = new Color(0.92f, 0.76f, 0.24f);
+                            c.LongSleeves = true;
+                            c.Apron = false;
+                            break;
+                        case Profession.Innkeeper:
+                            c.Clothes = new Color(0.54f, 0.20f, 0.22f);
+                            c.ClothesDark = new Color(0.36f, 0.12f, 0.14f);
+                            c.Apron = true;
+                            c.Vest = true;
+                            break;
+                        case Profession.Engineer:
+                            c.Clothes = new Color(0.86f, 0.46f, 0.14f);
+                            c.ClothesDark = new Color(0.62f, 0.30f, 0.08f);
+                            c.Pants = new Color(0.18f, 0.22f, 0.28f);
+                            c.PantsDark = new Color(0.12f, 0.15f, 0.20f);
+                            c.Vest = true;
+                            c.Boots = true;
+                            c.Apron = false;
+                            break;
+                        case Profession.Scholar:
+                            c.Clothes = new Color(0.20f, 0.22f, 0.46f);
+                            c.ClothesDark = new Color(0.12f, 0.14f, 0.32f);
+                            c.Trim = new Color(0.88f, 0.74f, 0.32f);
+                            c.LongSleeves = true;
+                            c.Apron = false;
+                            break;
+                        case Profession.Hunter:
+                            c.Clothes = new Color(0.20f, 0.38f, 0.20f);
+                            c.ClothesDark = new Color(0.12f, 0.24f, 0.12f);
+                            c.Vest = true;
+                            c.Boots = true;
+                            break;
+                    }
+                }
+            }
+
             // Stage 82: full native modern military combat uniform swap (clean tailored olive tunic, dark tactical vest,
             // camo cargo trousers & black combat boots — completely replaces civilian dress/clothes with zero overlapping boxes!)
             if (combatUniform && !c.Child)
@@ -455,6 +566,31 @@ namespace VillageLife.Graphics
                 c.LongSleeves = true;
                 c.Boots = true;
                 c.Vest = true;
+                c.Apron = false;
+                c.Shawl = false;
+                c.Mantle = false;
+                c.Scarf = false;
+                c.Hat = false;
+                c.RopeBelt = false;
+            }
+            // Stage 91: 100% clean one-piece NASA spacesuit jumpsuit — completely replaces civilian clothes/skirts,
+            // keeps natural skin on the face so the colonist's REAL face is clearly visible through the transparent helmet!
+            if (spaceSuit && !c.Child)
+            {
+                c.SpaceSuit90 = true;
+                c.CombatUniform82 = true; // forces fitted trousers & clean torso, zero female dress/skirt!
+                c.Clothes = new Color(0.93f, 0.95f, 0.98f);
+                c.ClothesDark = new Color(0.76f, 0.80f, 0.86f);
+                c.Trim = new Color(0.18f, 0.48f, 0.84f);
+                c.Pants = new Color(0.90f, 0.92f, 0.96f);
+                c.PantsDark = new Color(0.72f, 0.76f, 0.82f);
+                c.Leather = new Color(0.28f, 0.32f, 0.38f);
+                c.LeatherDark = new Color(0.16f, 0.19f, 0.24f);
+                c.Sole = new Color(0.14f, 0.16f, 0.20f);
+                c.Metal = new Color(0.78f, 0.82f, 0.86f);
+                c.LongSleeves = true;
+                c.Boots = true;
+                c.Vest = false;
                 c.Apron = false;
                 c.Shawl = false;
                 c.Mantle = false;
@@ -658,15 +794,14 @@ namespace VillageLife.Graphics
                         V(c.ChestR * 1.04f, bottom + 0.004f), V(c.ChestR * 1.1f, bottom)
                     };
                     b.Lathe(wp, Seg, wrap, Vector3.zero, new Vector2(1f, dep * 1.08f), 0f, 360f, new[] { wrapDark, -1, -1, -1, -1, -1, -1, -1, wrapDark });
-                    if (c.Mantle)
-                        b.Ellipsoid(new Vector3(0f, SL + 0.035f * w, -sx * dep * 0.9f), new Vector3(0.11f, 0.075f, 0.055f) * w, 6, 10, wrapDark);
-                    else
+                    if (!c.Mantle)
                         b.Ellipsoid(new Vector3(0f, SL - 0.04f * w, zFront + 0.03f), new Vector3(0.025f, 0.022f, 0.018f) * w, 5, 8, wrapDark);
                 }
                 Put(r, b.BuildSmooth("Chest", Weld, Crease), "Chest", chest);
             }
 
-            // tunic skirt or dress (on the Skirt node so it can flare with the stride)
+            // tunic skirt or dress (on the Skirt node so it can flare with the stride — skipped for airtight spacesuits!)
+            if (!c.SpaceSuit90)
             {
                 var b = new MeshBuilder();
                 float zs = c.Female && !c.CombatUniform82 ? 0.8f : 0.74f;
@@ -1147,9 +1282,9 @@ namespace VillageLife.Graphics
             }
             Put(r, b.BuildSmooth("LowerArm", Weld, Crease), "LowerArmMesh", r.Joints[CharacterRig.JLowerArmL + o]);
 
-            // hand: palm, fingers block (curled toward the palm), thumb on the front side
+            // hand: palm, fingers block (curled toward the palm), thumb on the front side (pressurized white gloves in spacesuit!)
             b = new MeshBuilder();
-            int skin = b.Col(c.Skin, SkinSmooth);
+            int skin = b.Col(c.SpaceSuit90 ? c.ClothesDark : c.Skin, c.SpaceSuit90 ? LeatherSmooth : SkinSmooth);
             float hk = c.HandLen / 0.178f;
             b.Ellipsoid(new Vector3(0f, -0.045f, 0.004f) * hk, new Vector3(0.021f, 0.048f, 0.038f) * hk, 4, 7, skin);
             b.SetTRS(new Vector3(-s * 0.004f, -0.1f, 0.004f) * hk, Quaternion.Euler(0f, 0f, -s * 12f), Vector3.one);

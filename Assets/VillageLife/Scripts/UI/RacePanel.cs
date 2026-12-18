@@ -20,25 +20,26 @@ namespace VillageLife.UI
     public sealed class RacePanel : MonoBehaviour
     {
         public static RacePanel Instance { get; private set; }
-        const float WinWidth = 860f;   // Stage 30: room for the full-body preview
-        const float ListWidth = 170f;
-        const float EdWidth = WinWidth - ListWidth - 28f - 30f;
+        const float WinWidth = 1060f;   // Stage 85: 3-column RPG Character Studio layout (List | 3D Studio | Inspector)
+        const float ListWidth = 186f;
+        const float StudioWidth = 304f;
+        const float EdWidth = WinWidth - ListWidth - StudioWidth - 52f;
 
         bool _open, _rebuild = true, _dirtyApply;
         float _applyTimer;
         string _selected = RaceBook.HumanId;
         bool _female;
-        VisualElement _win, _list, _editor;
+        VisualElement _win, _list, _studioCol85, _editor, _editorHead85;
         ScrollView _edScroll;
         Image _preview;
         Label _status;
         VillagerData _previewData;
         bool _suspendedByMe;
-        // Stage 30 (task part 13): categories of the editor and the 3D studio
+        // Stage 30 + Stage 85: categories of the editor and the 3D studio
         int _tab, _cat = -1, _studioVersion;
         VisualElement[] _cats;
         Button[] _tabButtons;
-        const float PreviewW = 250f, PreviewH = 340f;
+        const float PreviewW = 280f, PreviewH = 360f;
         static readonly string[] TabNames30 = { "Загальні", "Голова й обличчя", "Тіло й пропорції", "Зовнішність", "Особливості народу" };
         static readonly string[] TabTitles30 = { "Загальні параметри", "Голова та обличчя", "Тіло та пропорції", "Зовнішність", "Особливості народу" };
         VisualElement Target => _cats != null && _cat >= 0 && _cat < _cats.Length && _cats[_cat] != null ? _cats[_cat] : (VisualElement)_edScroll;
@@ -100,7 +101,7 @@ namespace VillageLife.UI
             _win.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             Keyboard(show);
             if (!show) return;
-            _win.style.height = Mathf.Min(760f, UiToolkitRoot.PanelHeight() - 100f);
+            _win.style.height = Mathf.Min(636f, UiToolkitRoot.PanelHeight() - 92f);
             if (_rebuild) { _rebuild = false; Rebuild(); }
             if (_dirtyApply)
             {
@@ -135,30 +136,68 @@ namespace VillageLife.UI
             else if (!typing && _suspendedByMe) { InputService.Suspended = false; _suspendedByMe = false; }
         }
 
+        static VisualElement MakeStudioCard85(float padX = 10f, float padY = 9f)
+        {
+            var card = new VisualElement();
+            card.style.backgroundColor = new Color(0.08f, 0.12f, 0.21f, 0.96f);
+            card.style.borderTopColor = card.style.borderBottomColor = card.style.borderLeftColor = card.style.borderRightColor = new Color(0.84f, 0.68f, 0.34f, 0.38f);
+            card.style.borderTopWidth = card.style.borderBottomWidth = card.style.borderLeftWidth = card.style.borderRightWidth = 1;
+            card.style.borderTopLeftRadius = card.style.borderTopRightRadius = card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 8;
+            card.style.paddingLeft = card.style.paddingRight = padX;
+            card.style.paddingTop = card.style.paddingBottom = padY;
+            return card;
+        }
+
         void Build()
         {
             var ui = UiToolkitRoot.Ensure(gameObject);
             if (ui == null || ui.Root == null) return;
             _win = UiToolkitRoot.Window("Народи світу", () => _open = false, WinWidth);
-            _win.style.left = 300;
+            _win.style.left = new Length(50, LengthUnit.Percent);
+            _win.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
             _win.style.top = 56;
+
             var body = UiToolkitRoot.Row();
             body.style.alignItems = Align.Stretch;
             body.style.flexGrow = 1;
             body.style.flexShrink = 1;
-            _list = new VisualElement();
+            body.style.marginTop = 4;
+
+            // Column 1: Race List Card
+            _list = MakeStudioCard85(9f, 9f);
             _list.style.width = ListWidth;
             _list.style.flexShrink = 0;
             _list.style.marginRight = 10;
             body.Add(_list);
-            _editor = new VisualElement();
-            _editor.style.width = EdWidth;
+
+            // Column 2: 3D Live Studio Card (hidden for primordial Humans)
+            _studioCol85 = MakeStudioCard85(10f, 9f);
+            _studioCol85.style.width = StudioWidth;
+            _studioCol85.style.flexShrink = 0;
+            _studioCol85.style.marginRight = 10;
+            _studioCol85.style.flexDirection = FlexDirection.Column;
+            _studioCol85.style.alignItems = Align.Center;
+            body.Add(_studioCol85);
+
+            // Column 3: Full-Height Inspector Card (pinned Race Name + Tabs on top, full scroll below)
+            _editor = MakeStudioCard85(12f, 9f);
             _editor.style.flexGrow = 1;
             _editor.style.flexShrink = 1;
+            _editor.style.flexBasis = 0;
+            _editor.style.flexDirection = FlexDirection.Column;
+
+            _editorHead85 = new VisualElement();
+            _editorHead85.style.flexShrink = 0;
+            _editor.Add(_editorHead85);
+
             _edScroll = UiToolkitRoot.Scroll(4000f);
             _edScroll.style.flexGrow = 1;
+            _edScroll.style.flexShrink = 1;
+            _edScroll.style.flexBasis = 0;
+            _edScroll.style.marginTop = 4;
             _editor.Add(_edScroll);
             body.Add(_editor);
+
             _win.Add(body);
             _status = UiToolkitRoot.Label("", 13, UiToolkitRoot.Accent);
             _status.style.marginTop = 4;
@@ -196,8 +235,8 @@ namespace VillageLife.UI
         void AddRaceButton(string id, string text)
         {
             var b = UiToolkitRoot.Button(text, null, () => { _selected = id; _rebuild = true; _status.text = ""; });
-            b.style.marginBottom = 3;
-            b.style.width = ListWidth - 4;
+            b.style.marginBottom = 4;
+            b.style.width = ListWidth - 22f;
             UiToolkitRoot.SetOn(b, _selected == id);
             _list.Add(b);
         }
@@ -208,12 +247,15 @@ namespace VillageLife.UI
         {
             float keep = _edScroll.scrollOffset.y;
             _edScroll.Clear();
+            _editorHead85.Clear();
+            _studioCol85.Clear();
             _cats = null;
             _cat = -1;
             var r = RaceBook.Get(_selected);
             if (r == null) _selected = RaceBook.HumanId;
             if (r == null)
             {
+                _studioCol85.style.display = DisplayStyle.None;
                 Header("Люди");
                 Note("Споконвічний народ планети. Їхній вигляд різноманітний. Ви можете задати, як люди ставляться до інших народів.");
                 Relations(RaceBook.HumanId);
@@ -222,30 +264,41 @@ namespace VillageLife.UI
                 return;
             }
 
-            // name and the preview of the first pair
-            var top = UiToolkitRoot.Row();
-            top.style.alignItems = Align.FlexStart;
-            top.Add(BuildPreview30());   // Stage 30: the full-body 3D preview with its camera controls
-            var col = new VisualElement();
-            col.style.flexGrow = 1;
-            col.style.flexShrink = 1;
-            col.Add(SmallLabel("Назва народу"));
-            col.Add(Field(r.Name, 24, v => r.Name = v));
-            col.Add(SmallLabel("Про цей народ"));
-            col.Add(Field(r.Description, 120, v => r.Description = v));
+            // Column 2: First Man / First Woman toggle + Live 3D Studio Pedestal
+            _studioCol85.style.display = DisplayStyle.Flex;
             var who = UiToolkitRoot.Row();
-            who.style.marginTop = 4;
+            who.style.width = PreviewW;
+            who.style.marginBottom = 6;
             var mb = UiToolkitRoot.Button("Перший чоловік", null, () => { _female = false; _rebuild = true; });
+            mb.style.flexGrow = 1; mb.style.marginRight = 3;
             var fb = UiToolkitRoot.Button("Перша жінка", null, () => { _female = true; _rebuild = true; });
+            fb.style.flexGrow = 1; fb.style.marginLeft = 3;
             UiToolkitRoot.SetOn(mb, !_female);
             UiToolkitRoot.SetOn(fb, _female);
             who.Add(mb);
             who.Add(fb);
-            col.Add(who);
-            top.Add(col);
-            _edScroll.Add(top);
+            _studioCol85.Add(who);
+            _studioCol85.Add(BuildPreview30());
+
+            // Column 3 Top (pinned above ScrollView): Race Name & Description side-by-side + 5 Category Tabs
+            var metaRow = UiToolkitRoot.Row();
+            metaRow.style.marginBottom = 6;
+            var nameBox = new VisualElement();
+            nameBox.style.width = 185;
+            nameBox.style.marginRight = 10;
+            nameBox.Add(SmallLabel("Назва народу"));
+            nameBox.Add(Field(r.Name, 24, v => r.Name = v));
+            var descBox = new VisualElement();
+            descBox.style.flexGrow = 1;
+            descBox.style.flexBasis = 0;
+            descBox.Add(SmallLabel("Про цей народ"));
+            descBox.Add(Field(r.Description, 120, v => r.Description = v));
+            metaRow.Add(nameBox);
+            metaRow.Add(descBox);
+            _editorHead85.Add(metaRow);
+
             RefreshPreview();
-            BuildTabs30();   // Stage 30 (task part 13): the settings in five categories (none removed)
+            BuildTabs30();   // Pinned tabs in _editorHead85, category content inside _edScroll!
 
             var a = _female ? r.Female : r.Male;
             _cat = 0;
@@ -421,12 +474,13 @@ namespace VillageLife.UI
         {
             var col = new VisualElement();
             col.style.flexShrink = 0;
-            col.style.marginRight = 10;
             col.style.width = PreviewW;
             var img = new Image { scaleMode = ScaleMode.ScaleToFit };
             img.style.width = PreviewW;
             img.style.height = PreviewH;
-            img.style.backgroundColor = new Color(0.16f, 0.2f, 0.27f, 1f);
+            img.style.backgroundColor = new Color(0.06f, 0.09f, 0.16f, 1f);
+            img.style.borderTopColor = img.style.borderBottomColor = img.style.borderLeftColor = img.style.borderRightColor = new Color(0.88f, 0.70f, 0.32f, 0.55f);
+            img.style.borderTopWidth = img.style.borderBottomWidth = img.style.borderLeftWidth = img.style.borderRightWidth = 1;
             img.style.borderTopLeftRadius = img.style.borderTopRightRadius = img.style.borderBottomLeftRadius = img.style.borderBottomRightRadius = 6;
             bool drag = false;
             Vector2 last = Vector2.zero;
@@ -457,30 +511,49 @@ namespace VillageLife.UI
             img.RegisterCallback<WheelEvent>(e => { RaceStudio3D.Zoom(e.delta.y < 0f ? 1.12f : 1f / 1.12f); e.StopPropagation(); });
             _preview = img;
             col.Add(img);
+
+            // Compact 2-row studio camera bar (explicit compact padding & Loc.T labels so every button fits cleanly!)
+            static Button StudioBtn85(string label, System.Action onClick, float width = 0f, float marginLeft = 0f)
+            {
+                var b = UiToolkitRoot.Button(label, null, onClick);
+                b.style.paddingLeft = b.style.paddingRight = 4;
+                b.style.paddingTop = b.style.paddingBottom = 2;
+                b.style.minWidth = 0;
+                b.style.height = 26;
+                b.style.fontSize = 12;
+                b.style.marginLeft = marginLeft;
+                b.style.marginRight = 0;
+                if (width > 0f) b.style.width = width;
+                else { b.style.flexGrow = 1; b.style.flexBasis = 0; }
+                return b;
+            }
+
             var views = UiToolkitRoot.Row();
-            views.style.marginTop = 4;
-            views.Add(UiToolkitRoot.Button("Спереду", null, () => RaceStudio3D.SetView(0f)));
-            views.Add(UiToolkitRoot.Button("Збоку", null, () => RaceStudio3D.SetView(90f)));
-            views.Add(UiToolkitRoot.Button("Ззаду", null, () => RaceStudio3D.SetView(180f)));
-            col.Add(views);
-            // Stage 31: the pedestal turns by hand, by 45° steps, or slowly by itself
-            var turn = UiToolkitRoot.Row();
-            turn.style.marginTop = 2;
-            turn.Add(UiToolkitRoot.Button("← 45°", null, () => RaceStudio3D.Turn(-45f)));
-            turn.Add(UiToolkitRoot.Button("45° →", null, () => RaceStudio3D.Turn(45f)));
+            views.style.marginTop = 6;
+            views.style.width = PreviewW;
+            views.Add(StudioBtn85(Loc.T("Спереду", "Front"), () => RaceStudio3D.SetView(0f)));
+            views.Add(StudioBtn85(Loc.T("Збоку", "Side"), () => RaceStudio3D.SetView(90f), 0f, 3f));
+            views.Add(StudioBtn85(Loc.T("Ззаду", "Back"), () => RaceStudio3D.SetView(180f), 0f, 3f));
             Button spin = null;
-            spin = UiToolkitRoot.Button("Обертати постамент", null, () => { RaceStudio3D.ToggleSpin(); UiToolkitRoot.SetOn(spin, RaceStudio3D.Spinning); });
+            spin = StudioBtn85(Loc.T("Крутити", "Spin"), () => { RaceStudio3D.ToggleSpin(); UiToolkitRoot.SetOn(spin, RaceStudio3D.Spinning); }, 64f, 3f);
             UiToolkitRoot.SetOn(spin, RaceStudio3D.Spinning);
-            turn.Add(spin);
-            col.Add(turn);
+            views.Add(spin);
+            col.Add(views);
+
             var zoom = UiToolkitRoot.Row();
-            zoom.style.marginTop = 2;
-            zoom.Add(UiToolkitRoot.Button("−", null, () => RaceStudio3D.Zoom(1f / 1.2f)));
-            zoom.Add(UiToolkitRoot.Button("+", null, () => RaceStudio3D.Zoom(1.2f)));
-            zoom.Add(UiToolkitRoot.Button("Скинути вигляд", null, RaceStudio3D.ResetView));
+            zoom.style.marginTop = 4;
+            zoom.style.width = PreviewW;
+            zoom.Add(StudioBtn85("← 45°", () => RaceStudio3D.Turn(-45f)));
+            zoom.Add(StudioBtn85("45° →", () => RaceStudio3D.Turn(45f), 0f, 3f));
+            zoom.Add(StudioBtn85("−", () => RaceStudio3D.Zoom(1f / 1.2f), 28f, 3f));
+            zoom.Add(StudioBtn85("+", () => RaceStudio3D.Zoom(1.2f), 28f, 3f));
+            zoom.Add(StudioBtn85(Loc.T("Скинути", "Reset"), RaceStudio3D.ResetView, 68f, 3f));
             col.Add(zoom);
-            var hint = UiToolkitRoot.Label("Тягніть мишкою, щоб крутити постамент; колесо — наближення", 11, UiToolkitRoot.TextDim);
+
+            var hint = UiToolkitRoot.Label(Loc.T("Тягніть мишею — обертати · Колесо — зум", "Drag mouse to rotate · Scroll to zoom"), 11, UiToolkitRoot.TextDim);
             hint.style.width = PreviewW;
+            hint.style.marginTop = 4;
+            hint.style.unityTextAlign = TextAnchor.MiddleCenter;
             col.Add(hint);
             return col;
         }
@@ -489,7 +562,10 @@ namespace VillageLife.UI
         {
             var bar = UiToolkitRoot.Row();
             bar.style.flexWrap = Wrap.Wrap;
-            bar.style.marginTop = 8;
+            bar.style.marginTop = 2;
+            bar.style.paddingBottom = 4;
+            bar.style.borderBottomColor = new Color(0.84f, 0.68f, 0.34f, 0.32f);
+            bar.style.borderBottomWidth = 1;
             _tabButtons = new Button[TabNames30.Length];
             _cats = new VisualElement[TabNames30.Length];
             for (int i = 0; i < TabNames30.Length; i++)
@@ -497,10 +573,11 @@ namespace VillageLife.UI
                 int k = i;
                 var b = UiToolkitRoot.Button(TabNames30[i], null, () => { _tab = k; ApplyTab30(); });
                 b.style.marginBottom = 3;
+                b.style.marginRight = 4;
                 _tabButtons[i] = b;
                 bar.Add(b);
             }
-            _edScroll.Add(bar);
+            _editorHead85.Add(bar);
             for (int i = 0; i < _cats.Length; i++)
             {
                 var c = new VisualElement();

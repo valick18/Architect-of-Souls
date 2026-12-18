@@ -67,7 +67,7 @@ namespace VillageLife.Villagers.AI
         bool _nearArrive32;
         static bool DoesInPlace32(ActionType a) =>
             a == ActionType.Sleep || a == ActionType.Rest || a == ActionType.Play || a == ActionType.Study || a == ActionType.Socialize ||
-            a == ActionType.Wander || a == ActionType.Idle || a == ActionType.Celebrate || a == ActionType.Flee || a == ActionType.MoveOrder;
+            a == ActionType.Wander || a == ActionType.Idle || a == ActionType.Celebrate || a == ActionType.PlayMusic || a == ActionType.Flee || a == ActionType.MoveOrder;
         readonly System.Collections.Generic.Dictionary<int, WalkWatch> _walks = new System.Collections.Generic.Dictionary<int, WalkWatch>();
         const float StuckWalk = 8f, StuckProgress = 2f;
         /// <summary>Fix pack 5 + Stage 68: from this level on the walk is given up (the villager decides again).</summary>
@@ -109,6 +109,25 @@ namespace VillageLife.Villagers.AI
                 if (!HasUrgentNeed(v)) return;
                 v.HoldUntil = 0;
                 v.DecisionCounter = DecisionInterval;   // decide right away below
+            }
+            // Stage 92: When WorkplaceSystem92 is actively driving this worker on shift (hauling/working/delivering/hunting),
+            // let them walk cleanly to their real work target and perform WITHOUT UtilityScorer overwriting them back to Wander!
+            if (v.WorkplaceControlled92)
+            {
+                if (HasUrgentNeed(v) || v.Need(NeedType.Sleep) < 18f || v.Need(NeedType.Safety) < 25f)
+                {
+                    v.WorkplaceControlled92 = false;
+                    v.VisualCargo92 = 0;
+                }
+                else
+                {
+                    if (v.Phase == ActionPhase.Moving && v.Destination.sqrMagnitude > 0.5f)
+                    {
+                        var res = Move(v, sp.WalkSpeed * 1.1f * minutes);
+                        if (res == MoveResult.Arrived) v.Phase = ActionPhase.Performing;
+                    }
+                    return;
+                }
             }
             // Stage 24: whoever finds himself in the water (a new river, a flood, dropped there) swims to the shore
             if (_planet.IsWater(v.Position) && (v.Phase != ActionPhase.Moving || _planet.IsWater(v.Destination)))
@@ -476,7 +495,28 @@ namespace VillageLife.Villagers.AI
                     v.ActionDuration = Mathf.Lerp(3f, 15f, (float)_rng.NextDouble()) * (1.6f - v.Traits.Diligence);
                     break;
                 case ActionType.Rest:
+                    // Stage 88: when the settlement has Music tech, ~28% of resting villagers pick up an instrument and play by the fire/tavern!
+                    {
+                        var st88 = VillageLife.Core.GameRoot.Instance != null && VillageLife.Core.GameRoot.Instance.SettlementSystem != null
+                            ? VillageLife.Core.GameRoot.Instance.SettlementSystem.GetSettlement(v.SettlementId) : null;
+                        if (v.AgeYears >= 12f && v.Need(NeedType.Rest) > 45f && v.Need(NeedType.Sleep) > 35f &&
+                            VillageLife.Technologies.TechTree.Has(st88, VillageLife.Technologies.TechId.Music) && _rng.NextDouble() < 0.28)
+                        {
+                            v.Action = ActionType.PlayMusic;
+                            v.Phase = ActionPhase.Moving;
+                            v.Destination = SphericalMath.MoveTowards(c.Camp, v.Position, 3.0f / _planet.Radius);
+                            v.ActionDuration = Mathf.Lerp(28f, 55f, (float)_rng.NextDouble());
+                            v.HasLookAt = true;
+                            v.LookAt = c.Camp;
+                            break;
+                        }
+                    }
                     v.Phase = ActionPhase.Performing;
+                    break;
+                case ActionType.PlayMusic:
+                    v.ActionDuration = Mathf.Lerp(28f, 55f, (float)_rng.NextDouble());
+                    v.HasLookAt = true;
+                    v.LookAt = c.Camp;
                     break;
                 case ActionType.Work:
                     var n = c.GetNode(ch.NodeId);
@@ -965,6 +1005,13 @@ namespace VillageLife.Villagers.AI
                     v.SetNeed(NeedType.Safety, v.Need(NeedType.Safety) + minutes * 0.3f);
                     if (!c.HasOpenPrayer && !c.UnderAttack) return !IsOrdered(v, c) || v.ActionMinutes > 30f;
                     return v.ActionMinutes > 45f;
+                case ActionType.PlayMusic:
+                    v.HasLookAt = true;
+                    v.LookAt = c.Camp;
+                    v.SetNeed(NeedType.Social, v.Need(NeedType.Social) + minutes * 0.55f);
+                    v.SetNeed(NeedType.Rest, v.Need(NeedType.Rest) + minutes * 0.20f);
+                    v.Happiness = Mathf.Min(100f, v.Happiness + minutes * 0.22f);
+                    return v.ActionMinutes >= v.ActionDuration || v.Need(NeedType.Sleep) < 20f;
                 default:
                     return true;
             }
@@ -1067,7 +1114,7 @@ namespace VillageLife.Villagers.AI
             job.Attempts++;
             var info = a.Info;
             float chance = 0.10f + 0.22f * v.Traits.Friendliness + 0.08f * v.Traits.Intelligence +
-                           (v.Profession == Profession.Herder ? 0.18f : v.Profession == Profession.Hunter ? 0.05f : 0f) +
+                           (v.Profession == Profession.HorseTamer ? 0.24f : v.Profession == Profession.Herder ? 0.18f : v.Profession == Profession.Hunter ? 0.05f : 0f) +
                            info.TameEase + (c.KnowsTech(TechId.Herding) ? 0.05f : 0f) + a.TameProgress * 0.3f;
             if (_rng.NextDouble() < chance)
             {
@@ -1191,6 +1238,7 @@ namespace VillageLife.Villagers.AI
             if (c.NowMinutes < v.InspiredUntil) a *= 1.8f;
             a *= VillageLife.God.WrathState.WorkFactor(c.SettlementId, c.NowMinutes);
             if (v.Sick) a *= 0.5f;
+            a *= v.WorkSpeedFactor61();   // Stage 90: wire arm/eye injuries & prosthetics into work speed
             return a * c.WorkBonus(skill);
         }
 

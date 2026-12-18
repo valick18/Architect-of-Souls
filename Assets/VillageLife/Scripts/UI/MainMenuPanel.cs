@@ -138,10 +138,11 @@ namespace VillageLife.UI
                 _orbit += Time.unscaledDeltaTime * 3.5f;
                 float R = world.Data.Radius;
                 Quaternion q = Quaternion.Euler(18f, _orbit, 0f);
-                Vector3 pos = world.Center + q * new Vector3(0f, 0f, -R * 2.9f);
+                Vector3 pos = world.Center + q * new Vector3(0f, 0f, -R * 3.12f);
                 Vector3 right = q * Vector3.right;
                 cam.transform.position = pos;
-                cam.transform.rotation = Quaternion.LookRotation(world.Center + right * R * 0.55f - pos, q * Vector3.up);
+                // Stage 85: Shift planet cleanly to the right so the title & menu sit entirely in starry cosmos with zero overlap!
+                cam.transform.rotation = Quaternion.LookRotation(world.Center - right * R * 0.56f - pos, q * Vector3.up);
             }
         }
 
@@ -171,149 +172,197 @@ namespace VillageLife.UI
             return t;
         }
 
+        Texture2D _goldLine85, _transparent85;
+        GUIStyle _eyebrow85, _saveHint85, _miniBtn85, _miniBtnOn85;
+
         void EnsureStyles()
         {
+            UiStyles.Ensure();
             UiStyles.ApplyWebFontToSkin();
-            if (_title != null && _gradient != null) return;
+            if (_title != null && _gradient != null && _goldLine85 != null) return;
             _white = Tex(Color.white);
-            _gradient = Horizontal(new Color(0.02f, 0.04f, 0.10f, 0.90f), new Color(0.02f, 0.04f, 0.10f, 0.0f), 128);
-            _btn = Vertical(new Color(0.20f, 0.26f, 0.38f, 0.92f), new Color(0.10f, 0.13f, 0.20f, 0.92f));
-            _btnHover = Vertical(new Color(0.32f, 0.40f, 0.58f, 0.98f), new Color(0.16f, 0.21f, 0.33f, 0.98f));
-            _btnMain = Vertical(new Color(0.30f, 0.48f, 0.78f, 1f), new Color(0.16f, 0.28f, 0.52f, 1f));
-            _btnMainHover = Vertical(new Color(0.40f, 0.60f, 0.90f, 1f), new Color(0.22f, 0.36f, 0.64f, 1f));
-            _title = new GUIStyle(GUI.skin.label) { fontSize = 58, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            _title.normal.textColor = new Color(0.95f, 0.97f, 1f);
+            _transparent85 = Tex(new Color(0f, 0f, 0f, 0f));
+
+            // Smooth wide cosmic vignette from left edge fading into pure transparency
+            _gradient = Horizontal(new Color(0.02f, 0.03f, 0.07f, 0.86f), new Color(0.02f, 0.03f, 0.07f, 0.0f), 128);
+            // Tapered golden hairline ornament (solid gold on left -> transparent on right)
+            _goldLine85 = Horizontal(new Color(0.96f, 0.78f, 0.36f, 0.92f), new Color(0.96f, 0.78f, 0.36f, 0.0f), 128);
+
+            // Frameless cinematic button backgrounds: completely transparent at rest, subtle soft white-silver glow on hover (no yellow outline!)
+            _btn = _transparent85;
+            _btnHover = Horizontal(new Color(1.00f, 1.00f, 1.00f, 0.14f), new Color(1.00f, 1.00f, 1.00f, 0.0f), 96);
+            _btnMain = _transparent85;
+            _btnMainHover = Horizontal(new Color(1.00f, 1.00f, 1.00f, 0.18f), new Color(1.00f, 1.00f, 1.00f, 0.0f), 96);
+
+            _eyebrow85 = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                wordWrap = false
+            };
+            _eyebrow85.normal.textColor = new Color(0.95f, 0.78f, 0.38f, 0.92f);
+
+            _title = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 42,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                wordWrap = false,
+                clipping = TextClipping.Overflow
+            };
+            _title.normal.textColor = new Color(1.00f, 0.96f, 0.86f);
             _titleShadow = new GUIStyle(_title);
-            _titleShadow.normal.textColor = new Color(0f, 0f, 0f, 0.55f);
-            _subtitle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Italic, wordWrap = true };
-            _subtitle.normal.textColor = new Color(0.85f, 0.9f, 1f, 0.92f);
-            _small = new GUIStyle(GUI.skin.label) { fontSize = 14, wordWrap = true };
-            _small.normal.textColor = new Color(0.75f, 0.8f, 0.9f, 0.85f);
-            _button = new GUIStyle(GUI.skin.button) { fontSize = 22, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(58, 12, 4, 4) };
-            _button.normal.background = _btn; _button.hover.background = _btnHover; _button.active.background = _btnHover;
-            _button.normal.textColor = new Color(0.92f, 0.95f, 1f); _button.hover.textColor = Color.white; _button.active.textColor = Color.white;
-            _buttonMain = new GUIStyle(_button) { fontStyle = FontStyle.Bold };
-            _buttonMain.normal.background = _btnMain; _buttonMain.hover.background = _btnMainHover; _buttonMain.active.background = _btnMainHover;
-            _buttonMain.normal.textColor = Color.white; _buttonMain.hover.textColor = Color.white;
+            _titleShadow.normal.textColor = new Color(0f, 0f, 0f, 0.72f);
+
+            _subtitle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 17,
+                fontStyle = FontStyle.Italic,
+                wordWrap = false,
+                clipping = TextClipping.Overflow
+            };
+            _subtitle.normal.textColor = new Color(0.84f, 0.89f, 0.97f, 0.88f);
+
+            _small = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = false };
+            _small.normal.textColor = new Color(0.68f, 0.75f, 0.86f, 0.78f);
+
+            _saveHint85 = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 12,
+                wordWrap = false,
+                clipping = TextClipping.Overflow,
+                padding = new RectOffset(0, 0, 0, 0)
+            };
+            _saveHint85.normal.textColor = new Color(0.95f, 0.82f, 0.50f, 0.88f);
+
+            _button = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 22,
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(46, 12, 4, 4),
+                wordWrap = false,
+                clipping = TextClipping.Overflow
+            };
+            _button.normal.background = _btn;
+            _button.hover.background = _btnHover;
+            _button.active.background = _btnMainHover;
+            _button.normal.textColor = new Color(0.86f, 0.90f, 0.96f, 0.92f);
+            _button.hover.textColor = new Color(1.00f, 0.95f, 0.80f, 1f);
+            _button.active.textColor = Color.white;
+
+            _buttonMain = new GUIStyle(_button) { fontSize = 24, fontStyle = FontStyle.Bold };
+            _buttonMain.normal.background = _btnMain;
+            _buttonMain.hover.background = _btnMainHover;
+            _buttonMain.active.background = _btnMainHover;
+            _buttonMain.normal.textColor = new Color(1.00f, 0.93f, 0.72f, 1f);
+            _buttonMain.hover.textColor = Color.white;
+
+            _miniBtn85 = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.MiddleCenter,
+                padding = new RectOffset(6, 6, 2, 2)
+            };
+            _miniBtn85.normal.background = _transparent85;
+            _miniBtn85.hover.background = Tex(new Color(1.00f, 1.00f, 1.00f, 0.10f));
+            _miniBtn85.active.background = Tex(new Color(1.00f, 1.00f, 1.00f, 0.16f));
+            _miniBtn85.normal.textColor = new Color(0.66f, 0.72f, 0.84f, 0.68f);
+            _miniBtn85.hover.textColor = new Color(0.95f, 0.96f, 1.00f, 0.96f);
+
+            _miniBtnOn85 = new GUIStyle(_miniBtn85) { fontStyle = FontStyle.Bold };
+            _miniBtnOn85.normal.background = Tex(new Color(1.00f, 0.94f, 0.78f, 0.10f));
+            _miniBtnOn85.hover.background = Tex(new Color(1.00f, 0.94f, 0.78f, 0.18f));
+            _miniBtnOn85.normal.textColor = new Color(0.98f, 0.90f, 0.68f, 0.95f);
+            _miniBtnOn85.hover.textColor = Color.white;
         }
 
-        static bool MenuButton68(Rect r, string iconKey, string label, GUIStyle style)
+        bool FramelessItem85(Rect r, string iconKey, string label, GUIStyle style)
         {
             bool clicked = GUI.Button(r, label, style);
-            Icons.Draw(new Rect(r.x + 14f, r.y + (r.height - 32f) * 0.5f, 32f, 32f), iconKey);
+            Icons.Draw(new Rect(r.x + 12f, r.y + (r.height - 24f) * 0.5f, 24f, 24f), iconKey);
             return clicked;
         }
 
         void OnGUI()
         {
             if (!_open) return;
-            if (SettingsPanel.Instance != null && SettingsPanel.Instance.Visible) return;   // the settings window takes the screen
-            if (SaveMenuPanel.Instance != null && SaveMenuPanel.Instance.IsOpen) return;     // Stage 70: Load Saves dialog takes the screen over the menu backdrop
+            if (SettingsPanel.Instance != null && SettingsPanel.Instance.Visible) return;
+            if (SaveMenuPanel.Instance != null && SaveMenuPanel.Instance.IsOpen) return;
             GUI.depth = -120;
             EnsureStyles();
             UiScale.Apply();
             float vw = UiScale.VirtualWidth, vh = UiScale.VirtualHeight;
-            float fade = Mathf.Clamp01((Time.unscaledTime - _openedAt) / 0.8f);
+            float fade = Mathf.Clamp01((Time.unscaledTime - _openedAt) / 0.75f);
             Color old = GUI.color;
+
+            // Soft cinematic cosmic vignette on the left (ZERO boxes, ZERO borders!)
             GUI.color = new Color(1f, 1f, 1f, fade);
-            GUI.DrawTexture(new Rect(0f, 0f, vw, vh), _gradient);
+            GUI.DrawTexture(new Rect(0f, 0f, vw * 0.54f, vh), _gradient);
+
             float tt = Time.unscaledTime;
-            GUI.color = new Color(1f, 1f, 1f, fade);
+            float x = Mathf.Clamp(vw * 0.055f, 48f, 96f);
+            float titleY = Mathf.Clamp(vh * 0.20f, 110f, 210f);
 
-            // Stage 13, 68 & 81: unified frosted glass menu panel + aligned Early-Access/Analytics card
-            int buttons = _latest >= 0 ? 5 : 4;
-            float bh = 54f, gap = 10f;
-            float titleW = _title.CalcSize(new GUIContent("Architect of Souls")).x;
-            float panelW = Mathf.Min(Mathf.Max(620f, titleW + 64f), vw - 80f);
-            float panelX = Mathf.Max(40f, vw * 0.055f);
-            float x = panelX + 28f;
-            float bw = panelW - 56f;
-
-            float buttonsH = buttons * (bh + gap) - gap;
-            float topPad = 142f;
-            float botPad = 24f;
-            float panelH = topPad + buttonsH + botPad;
-            float cardGap = 14f;
-            float noteH = 142f;
-            float totalH = panelH + cardGap + noteH;
-            float panelY = Mathf.Max(20f, (vh - totalH) * 0.5f);
-            float y = panelY + topPad;
-
-            // Sleek vertical frosted glass panel behind title & buttons
-            Rect panelR = new Rect(panelX, panelY, panelW, panelH);
-            GUI.color = new Color(0.04f, 0.07f, 0.14f, 0.78f * fade);
-            GUI.DrawTexture(panelR, _white);
-            GUI.color = new Color(0.95f, 0.80f, 0.42f, 0.90f * fade);
-            GUI.DrawTexture(new Rect(panelR.x, panelR.y, 4f, panelR.height), _white);
-            GUI.color = new Color(0.35f, 0.52f, 0.78f, 0.34f * fade);
-            GUI.DrawTexture(new Rect(panelR.x, panelR.y, panelR.width, 1f), _white);
-            GUI.DrawTexture(new Rect(panelR.x, panelR.yMax - 1f, panelR.width, 1f), _white);
-            GUI.DrawTexture(new Rect(panelR.xMax - 1f, panelR.y, 1f, panelR.height), _white);
-            GUI.color = new Color(1f, 1f, 1f, fade);
-
-            float glow = 0.5f + 0.5f * Mathf.Sin(tt * 1.3f);
-            GUI.Label(new Rect(x + 3f, panelY + 20f, bw + 12f, 74f), "Architect of Souls", _titleShadow);
+            // Clean standalone monumental Title (no eyebrow, no underline, no subtitle)
+            float glow = 0.5f + 0.5f * Mathf.Sin(tt * 1.2f);
+            GUI.Label(new Rect(x + 3f, titleY + 3f, 620f, 58f), "ARCHITECT OF SOULS", _titleShadow);
             var tc = _title.normal.textColor;
-            _title.normal.textColor = Color.Lerp(new Color(0.92f, 0.95f, 1.0f), new Color(1f, 0.94f, 0.76f), glow);
-            GUI.Label(new Rect(x, panelY + 17f, bw + 12f, 74f), "Architect of Souls", _title);
+            _title.normal.textColor = Color.Lerp(new Color(0.95f, 0.97f, 1.00f), new Color(1.00f, 0.94f, 0.76f), glow);
+            GUI.Label(new Rect(x, titleY, 620f, 58f), "ARCHITECT OF SOULS", _title);
             _title.normal.textColor = tc;
-            var subOld = _subtitle.normal.textColor;
-            _subtitle.normal.textColor = new Color(0.95f, 0.82f, 0.46f, 0.92f * fade);
-            GUI.Label(new Rect(x + 2f, panelY + 92f, bw, 34f), Loc.T("Симулятор Бога · Створи, веди та керуй світом", "God Simulator · Create, Guide & Rule Your World"), _subtitle);
-            _subtitle.normal.textColor = subOld;
+
+            // Clean uniform frameless menu items
+            float y = titleY + 86f;
+            float bw = 340f;
+            float bh = 46f;
+            float gap = 8f;
+
             if (_latest >= 0)
             {
-                if (MenuButton68(new Rect(x, y, bw, bh), "menu_continue", Loc.Tr("Продовжити"), _buttonMain)) _pending = Op.Continue;
+                if (FramelessItem85(new Rect(x, y, bw, bh), "menu_continue", Loc.Tr("Продовжити"), _buttonMain))
+                    _pending = Op.Continue;
                 y += bh + gap;
-                if (MenuButton68(new Rect(x, y, bw, bh), "menu_newworld", Loc.Tr("Новий світ"), _button)) _pending = Op.NewGame;
+                if (FramelessItem85(new Rect(x, y, bw, bh), "menu_newworld", Loc.Tr("Новий світ"), _button))
+                    _pending = Op.NewGame;
             }
-            else if (MenuButton68(new Rect(x, y, bw, bh), "menu_newworld", Loc.Tr("Новий світ"), _buttonMain)) _pending = Op.NewGame;
+            else if (FramelessItem85(new Rect(x, y, bw, bh), "menu_newworld", Loc.Tr("Новий світ"), _buttonMain))
+            {
+                _pending = Op.NewGame;
+            }
             y += bh + gap;
-            if (MenuButton68(new Rect(x, y, bw, bh), "menu_load", Loc.Tr("Завантажити"), _button)) _pending = Op.Saves;
+
+            if (FramelessItem85(new Rect(x, y, bw, bh), "menu_load", Loc.Tr("Завантажити"), _button))
+                _pending = Op.Saves;
             y += bh + gap;
-            if (MenuButton68(new Rect(x, y, bw, bh), "menu_settings", Loc.Tr("Налаштування"), _button)) _pending = Op.Settings;
+
+            if (FramelessItem85(new Rect(x, y, bw, bh), "menu_settings", Loc.Tr("Налаштування"), _button))
+                _pending = Op.Settings;
             y += bh + gap;
-            if (MenuButton68(new Rect(x, y, bw, bh), "menu_quit", Loc.Tr("Вийти"), _button)) _pending = Op.Quit;
 
-            // Stage 70 + 74 + 81: Aligned Early-Access & Anonymous Analytics card with identical width & X
-            float noteY = panelR.yMax + cardGap;
-            float noteW = panelW;
-            Color bgOld = GUI.color;
-            // Card backdrop + subtle border + matching gold left accent
-            GUI.color = new Color(0.05f, 0.08f, 0.16f, 0.86f * fade);
-            GUI.DrawTexture(new Rect(panelX, noteY, noteW, noteH), _white);
-            GUI.color = new Color(0.32f, 0.45f, 0.68f, 0.38f * fade);
-            GUI.DrawTexture(new Rect(panelX, noteY, noteW, 1f), _white);
-            GUI.DrawTexture(new Rect(panelX, noteY + noteH - 1f, noteW, 1f), _white);
-            GUI.DrawTexture(new Rect(panelX + noteW - 1f, noteY, 1f, noteH), _white);
-            GUI.color = new Color(0.95f, 0.80f, 0.42f, 0.90f * fade);
-            GUI.DrawTexture(new Rect(panelX, noteY, 4f, noteH), _white);
-            // Subtle inner horizontal divider
-            GUI.color = new Color(0.45f, 0.58f, 0.82f, 0.22f * fade);
-            GUI.DrawTexture(new Rect(panelX + 20f, noteY + 54f, noteW - 40f, 1f), _white);
-            GUI.color = bgOld;
+            if (FramelessItem85(new Rect(x, y, bw, bh), "menu_quit", Loc.Tr("Вийти"), _button))
+                _pending = Op.Quit;
 
-            string devNote = Loc.IsEn
-                ? "This game is in active development. Leave a review on itch.io — thank you for playing!"
-                : "Гра знаходиться в активній розробці. Підтримайте автора — напишіть відгук на itch.io. Дякую за гру!";
-            GUI.Label(new Rect(panelX + 20f, noteY + 12f, noteW - 40f, 38f), devNote, _small);
+            // Compact bottom-left utility strip (version + tight UA/EN + Analytics)
+            float by = vh - 40f;
+            string verLbl = Loc.T("Версія ", "Version ") + Application.version;
+            float verW = Mathf.Ceil(_small.CalcSize(new GUIContent(verLbl)).x) + 10f;
+            GUI.Label(new Rect(x, by + 4f, verW, 20f), verLbl, _small);
 
-            string anaText = Loc.IsEn
-                ? "Anonymous Analytics: the game collects anonymous data to improve your gameplay experience."
-                : "Анонімна аналітика: гра збирає анонімні дані для покращення ігрового досвіду.";
-            GUI.Label(new Rect(panelX + 20f, noteY + 66f, noteW - 224f, 60f), anaText, _small);
+            float ux = x + verW + 4f;
+            if (GUI.Button(new Rect(ux, by, 34f, 22f), "UA", !Loc.IsEn ? _miniBtnOn85 : _miniBtn85))
+                Loc.Set(GameLang.Ukrainian);
+            ux += 38f;
+            if (GUI.Button(new Rect(ux, by, 34f, 22f), "EN", Loc.IsEn ? _miniBtnOn85 : _miniBtn85))
+                Loc.Set(GameLang.English);
+            ux += 42f;
 
             bool anaOn = GameplayAnalytics74.Enabled;
-            var pillStyle = new GUIStyle(anaOn ? _buttonMain : _button)
-            {
-                fontSize = 14,
-                alignment = TextAnchor.MiddleCenter,
-                padding = new RectOffset(8, 8, 2, 2)
-            };
             string pillLbl = anaOn
                 ? Loc.T("● Аналітика: Увімк.", "● Analytics: On")
                 : Loc.T("○ Аналітика: Вимк.", "○ Analytics: Off");
-            if (GUI.Button(new Rect(panelX + noteW - 192f, noteY + 78f, 172f, 36f), pillLbl, pillStyle))
+            if (GUI.Button(new Rect(ux, by, 126f, 22f), pillLbl, anaOn ? _miniBtnOn85 : _miniBtn85))
                 GameplayAnalytics74.Enabled = !anaOn;
 
             GUI.color = old;

@@ -110,7 +110,8 @@ namespace VillageLife.Settlements
             t == BuildingType.SandQuarry || t == BuildingType.Glassworks ||
             t == BuildingType.SteelMill || t == BuildingType.ConcretePlant ||
             t == BuildingType.CopperMine || t == BuildingType.IronMine ||
-            t == BuildingType.GoldSilverMine || t == BuildingType.Smithy;
+            t == BuildingType.GoldSilverMine || t == BuildingType.Smithy ||
+            t == BuildingType.Mint;
 
         static Profession ProfessionForPlant46(BuildingType t)
         {
@@ -172,9 +173,15 @@ namespace VillageLife.Settlements
                 }
             }
 
-            float cap = Mathf.Max(40f, rt.Population * 1.6f);
+            int yardBonus = 0;
+            if (s.Buildings != null)
+                for (int yi = 0; yi < s.Buildings.Count; yi++)
+                    if (s.Buildings[yi] != null && s.Buildings[yi].Usable && !s.Buildings[yi].Burned &&
+                        (s.Buildings[yi].Type == BuildingType.MaterialYard || s.Buildings[yi].Type == BuildingType.WoodYard))
+                        yardBonus++;
+            float cap = Mathf.Max(40f, rt.Population * 1.6f) * (1f + yardBonus * 0.5f);
             float craftMul = s.CraftPriority51 == TaskPriority.Low ? 0.65f : s.CraftPriority51 == TaskPriority.High ? 1.4f : (int)s.CraftPriority51 >= 3 ? 1.75f : 1f;
-            float bonus = TechTree.GeneralWorkBonus(s) * craftMul;
+            float bonus = TechTree.GeneralWorkBonus(s) * craftMul * b.CosmicEfficiency89 * TechTree.PowerProductionBonus78(s);
             // Stage 52: StonePriority51 also boosts local stone quarrying output
             if (b.Type == BuildingType.ClayPit && s.StonePriority51 >= TaskPriority.High && st.Stone < cap)
                 st.Stone += ((int)s.StonePriority51 >= 3 ? 1.4f : 0.8f) * TechTree.GeneralWorkBonus(s);
@@ -227,6 +234,11 @@ namespace VillageLife.Settlements
                     break;
                 case BuildingType.CopperMine:
                     if (st.Copper < cap) { st.Copper = Mathf.Min(cap, st.Copper + 2.4f * bonus); b.Producing = true; }
+                    break;
+                case BuildingType.Mint:
+                    if (st.Gold >= 0.4f) { st.Gold -= 0.4f; st.Money += 24f * bonus; b.Producing = true; }
+                    else if (st.Silver >= 0.6f) { st.Silver -= 0.6f; st.Money += 15f * bonus; b.Producing = true; }
+                    else if (st.Copper >= 1.0f) { st.Copper -= 1.0f; st.Money += 8f * bonus; b.Producing = true; }
                     break;
                 case BuildingType.IronMine:
                     if (st.Iron < cap) { st.Iron = Mathf.Min(cap, st.Iron + 2.2f * bonus); b.Producing = true; }

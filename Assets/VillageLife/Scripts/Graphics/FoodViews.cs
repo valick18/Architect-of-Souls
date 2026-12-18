@@ -486,6 +486,8 @@ namespace VillageLife.Graphics
 
         void Spawn(GameRoot root)
         {
+            if (VillageLife.Rocketry.MultiPlanetManager90.Instance != null && !VillageLife.Rocketry.MultiPlanetManager90.Instance.CanSpawnBirds90())
+                return;
             var planet = root.World;
             Vector3 focus = root.CameraRig.FocusDirection;
             var near = root.SettlementSystem != null ? root.SettlementSystem.NearestSettlement(focus, 120f) : null;

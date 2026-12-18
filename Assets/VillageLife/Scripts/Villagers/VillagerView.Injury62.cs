@@ -90,11 +90,12 @@ namespace VillageLife.Villagers
             SetNativeChildActive62(jHandL, "HandMesh", !missArm);
             if (missArm && jLoArmL != null)
             {
-                float sx = Mathf.Max(0.55f, _rig.ArmRadius / 0.046f);
-                float sy = Mathf.Max(0.55f, _rig.LowerArmLength / 0.258f);
+                // Stage 92 (report 125551): keep prosthetic arm snugly anchored to elbow pivot with natural proportion scale
+                float sx = Mathf.Clamp(_rig.ArmRadius / 0.046f, 0.72f, 1.05f);
+                float sy = Mathf.Clamp(_rig.LowerArmLength / 0.28f, 0.72f, 1.05f);
                 var mesh = hasArmPros ? GetArmProstheticMesh62(armTier) : GetArmStumpMesh62();
                 _injArmObj62 = mesh.Spawn(hasArmPros ? "ProstheticArm62" : "ArmStump62",
-                    jLoArmL, Vector3.zero, Quaternion.identity, new Vector3(sx, sy, sx));
+                    jLoArmL, new Vector3(0f, 0.01f, 0f), Quaternion.identity, new Vector3(sx, sy, sx));
             }
 
             // 2) Left Leg: hide native lower leg & shoe if MissingLeg; show bandaged stump OR era prosthetic leg

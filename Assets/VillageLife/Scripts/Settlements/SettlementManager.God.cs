@@ -15,10 +15,17 @@ namespace VillageLife.Settlements
     {
         public const float JoinDistance = 120f;
 
-        public VillagerData CreateHuman(Vector3 dir, Gender gender, SpeciesDefinition sp, out string message)
+        public VillagerData CreateHuman(Vector3 dir, Gender gender, SpeciesDefinition sp, out string message, bool bypassPlanetGate = false)
         {
             dir.Normalize();
             message = null;
+            // Stage 90 (report_20261210_112122): require terraforming >= 50% on uninhabitable non-home planets before God spawns humans (bypassed for real rocket colonists!).
+            var mp90 = VillageLife.Rocketry.MultiPlanetManager90.Instance;
+            if (!bypassPlanetGate && mp90 != null && !mp90.CanSettleCurrentPlanet90(out string whyTerra))
+            {
+                message = whyTerra;
+                return null;
+            }
             var near = NearestSettlement(dir, JoinDistance);
             if (_planet.Data.IsWater(dir))
             {

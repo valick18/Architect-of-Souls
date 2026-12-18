@@ -14,8 +14,10 @@ namespace VillageLife.Core
     [DefaultExecutionOrder(-500)]
     public sealed class SimulationClock : MonoBehaviour
     {
-        public const float NormalBudgetMs = 12f;
-        public const float FastBudgetMs = 24f;
+        public const float NormalBudgetMs = 9f;
+        public const float FastBudgetMs = 14f;
+        public const float DevTurboBudgetMs = 240f;
+        public bool IsDevTurbo90 { get; private set; }
         /// <summary>The backlog never holds more than this much real time worth of ticks at the current speed.</summary>
         public const float BacklogSeconds = 0.25f;
         const int MinBacklogTicks = 4;
@@ -125,6 +127,12 @@ namespace VillageLife.Core
             Tick?.Invoke(SimulationTime.TickMinutes);
         }
 
+        void RunTurboTick90(int mult)
+        {
+            for (int i = 0; i < mult; i++) State.CommitTick();
+            Tick?.Invoke(SimulationTime.TickMinutes * mult);
+        }
+
         static long MsToTimestamp(float ms) => (long)(System.Diagnostics.Stopwatch.Frequency * (ms / 1000.0));
 
         // ---------------------------------------------------------------- skip / fast-forward
@@ -153,6 +161,15 @@ namespace VillageLife.Core
             FastMode = true;
         }
 
+        /// <summary>Stage 90: Developer-only Headless Turbo simulation (disables 3D camera rendering &amp; gives 150ms/frame to real ticks).</summary>
+        public void StartDevTurboSkip90(float gameMinutes)
+        {
+            SkipAhead(gameMinutes);
+            IsDevTurbo90 = true;
+            var cam = GameRoot.Instance != null && GameRoot.Instance.CameraRig != null ? GameRoot.Instance.CameraRig.Cam : null;
+            if (cam != null) cam.enabled = false;
+        }
+
         /// <summary>Stops the running skip (the time simulated so far stays). Safe to call from a Tick handler.</summary>
         public void CancelSkip() => RequestCancel(null);
 
@@ -168,14 +185,22 @@ namespace VillageLife.Core
         {
             if (_cancelRequested) { FinishSkip(true); return; }
             if (State.IsPaused) return; // held: Space or the game menu paused the game
-            long deadline = System.Diagnostics.Stopwatch.GetTimestamp() + MsToTimestamp(FastBudgetMs);
+            long deadline = System.Diagnostics.Stopwatch.GetTimestamp() + MsToTimestamp(IsDevTurbo90 ? DevTurboBudgetMs : FastBudgetMs);
             _inTicks = true;
             try
             {
                 while (_skipRemaining > 0 && !_cancelRequested)
                 {
-                    _skipRemaining--;
-                    RunOneTick();
+                    if (IsDevTurbo90 && _skipRemaining >= 10)
+                    {
+                        _skipRemaining -= 10;
+                        RunTurboTick90(10); // Stage 90 (report 131008): 5-min coarse tick achieves true 1500x-2500x speed!
+                    }
+                    else
+                    {
+                        _skipRemaining--;
+                        RunOneTick();
+                    }
                     if (System.Diagnostics.Stopwatch.GetTimestamp() >= deadline) break;
                 }
             }
@@ -187,6 +212,12 @@ namespace VillageLife.Core
         void FinishSkip(bool cancelled)
         {
             if (!IsSkipping) return;
+            if (IsDevTurbo90)
+            {
+                IsDevTurbo90 = false;
+                var cam = GameRoot.Instance != null && GameRoot.Instance.CameraRig != null ? GameRoot.Instance.CameraRig.Cam : null;
+                if (cam != null) cam.enabled = true;
+            }
             _skipTotal = 0;
             _skipRemaining = 0;
             _cancelRequested = false;

@@ -492,6 +492,12 @@ namespace VillageLife.Rocketry
             var rt = root.SettlementSystem.GetRuntime(_returnSettlementId);
             if (rt != null)
             {
+                // Stage 90: unify Lunar Helium-3 & Titanium directly into home settlement Stockpile for Cosmic Upgrades!
+                if (rt.Data != null && rt.Data.Stock != null)
+                {
+                    rt.Data.Stock.Helium3 += _returnHe3Payload;
+                    rt.Data.Stock.Titanium += _returnTiPayload;
+                }
                 // Hero Return Parade: fireworks, +20 morale/happiness, +18 Faith, Hero Monument!
                 root.SettlementSystem.LaunchFestivalFireworks74(rt, false);
                 int boosted = 0;
@@ -561,6 +567,12 @@ namespace VillageLife.Rocketry
 
         void SpawnAstronautTrainer(Planet planet, SettlementData s, BuildingData pad, EarthSpaceSite82 site)
         {
+            // Stage 90 (report_20261209_203912): disabled auto-spawned spinning centrifuge prop next to Spaceport.
+            return;
+        }
+
+        void UnusedOldSpawnAstronautTrainer82(Planet planet, SettlementData s, BuildingData pad, EarthSpaceSite82 site)
+        {
             Vector3 dir = FindDryOffsetNear(planet, pad.Position, 7.2f, s.Id * 37);
             Vector3 up = dir.normalized;
             Vector3 pos = planet.ApproxSurfacePoint(dir);
@@ -593,6 +605,12 @@ namespace VillageLife.Rocketry
         }
 
         void SpawnHeroMonument(Planet planet, SettlementData s, EarthSpaceSite82 site)
+        {
+            // Stage 90 (report_20261210_105954): removed ugly auto-spawned floating rocket statue on a pedestal!
+            return;
+        }
+
+        void UnusedOldSpawnHeroMonument82(Planet planet, SettlementData s, EarthSpaceSite82 site)
         {
             var pad = FindSpaceport(s);
             Vector3 anchor = pad != null ? pad.Position : s.Center;

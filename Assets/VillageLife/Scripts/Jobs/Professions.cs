@@ -13,7 +13,9 @@ namespace VillageLife.Jobs
         // Stage 68 (appended): dedicated Horse Tamer profession («Коневод»)
         HorseTamer,
         // Stage 70 (appended): dedicated Hospital Doctor profession («Лікар»)
-        Doctor }
+        Doctor,
+        // Stage 92 (appended): full living workplace & physical production chain professions
+        Farmer, Baker, Blacksmith, Innkeeper, Guard, Priest, Engineer, Hauler }
     public enum WorkCategory { Food, Wood, Build }
     public enum TaskPriority { Low, Normal, High, Critical }
     public enum SkillType { Gathering, Fishing, Woodcutting, Building }
@@ -89,7 +91,7 @@ namespace VillageLife.Jobs
     public static class ProfessionCatalog
     {
         static Dictionary<Profession, ProfessionDefinition> _all;
-        public static readonly Profession[] Order = { Profession.None, Profession.Gatherer, Profession.Fisher, Profession.Woodcutter, Profession.Builder, Profession.Scholar, Profession.Explorer, Profession.Healer, Profession.Doctor, Profession.Hunter, Profession.Herder, Profession.HorseTamer, Profession.Miner, Profession.ClayDigger, Profession.Brickmaker, Profession.Glassmaker, Profession.Steelworker, Profession.ConcreteWorker };
+        public static readonly Profession[] Order = { Profession.None, Profession.Gatherer, Profession.Farmer, Profession.Baker, Profession.Fisher, Profession.Woodcutter, Profession.Builder, Profession.Blacksmith, Profession.Scholar, Profession.Explorer, Profession.Healer, Profession.Doctor, Profession.Hunter, Profession.Herder, Profession.HorseTamer, Profession.Miner, Profession.ClayDigger, Profession.Brickmaker, Profession.Glassmaker, Profession.Steelworker, Profession.ConcreteWorker, Profession.Innkeeper, Profession.Guard, Profession.Priest, Profession.Engineer, Profession.Hauler };
 
         public static ProfessionDefinition Get(Profession p)
         {
@@ -127,6 +129,14 @@ namespace VillageLife.Jobs
             Add(Profession.ConcreteWorker, "Бетоняр", "готує бетон", false, ResourceType.Stone, WorkCategory.Build, 0f, 2);
             Add(Profession.HorseTamer, "Коневод", "приручає та об'їжджає коней", false, ResourceType.Berries, WorkCategory.Food, 0f, 0);
             Add(Profession.Doctor, "Лікар", "лікує пацієнтів у лікарні", false, ResourceType.Wood, WorkCategory.Build, 0f, 0);
+            Add(Profession.Farmer, "Фермер", "працює в полі та саду", false, ResourceType.Berries, WorkCategory.Food, 0f, 4);
+            Add(Profession.Baker, "Пекар", "пече хліб та готує їжу", false, ResourceType.Berries, WorkCategory.Food, 0f, 4);
+            Add(Profession.Blacksmith, "Коваль", "кує інструменти та зброю", false, ResourceType.Stone, WorkCategory.Build, 0f, 3);
+            Add(Profession.Innkeeper, "Трактирник", "готує напої та обслуговує гостей", false, ResourceType.Berries, WorkCategory.Food, 0f, 3);
+            Add(Profession.Guard, "Стражник", "патрулює та охороняє місто", false, ResourceType.Wood, WorkCategory.Build, 0f, 0);
+            Add(Profession.Priest, "Священник", "править службу у святині", false, ResourceType.Wood, WorkCategory.Build, 0f, 0);
+            Add(Profession.Engineer, "Інженер", "працює на заводі й космодромі", false, ResourceType.Stone, WorkCategory.Build, 0f, 3);
+            Add(Profession.Hauler, "Вантажник", "переносить вантажі між цехами", false, ResourceType.Wood, WorkCategory.Build, 0f, 5);
         }
 
         static void Add(Profession id, string name, string verb, bool harvests, ResourceType r, WorkCategory c, float minutes, int carry)

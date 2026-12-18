@@ -21,9 +21,11 @@ namespace VillageLife.World
             var root = new GameObject("Nature").transform;
             root.SetParent(parent, false);
             var scenery = new MeshBuilder();
-            float area = settlementRadius * 3f;
+            // Stage 89: keep settlement resource nodes compact around the village (1.45x) so founding a settlement
+            // does not overwrite or abruptly regenerate the surrounding wild forest!
+            float area = settlementRadius * 1.45f;
 
-            for (int i = 0; i < 1100; i++)
+            for (int i = 0; i < 340; i++)
             {
                 Vector3 d = SphericalMath.RandomNearby(center, area / data.Radius, rng);
                 float dist = SphericalMath.ArcDistance(d, center, data.Radius);
@@ -74,7 +76,7 @@ namespace VillageLife.World
             var tuftStart = new List<int>();
             var tuftEnd = new List<int>();
             var tuftHeight = new List<float>();   // Stage 29: the ground height under each tuft (GroundDetails follows it)
-            for (int i = 0; i < 3100; i++)
+            for (int i = 0; i < 1100; i++)
             {
                 Vector3 d = SphericalMath.RandomNearby(center, area * 0.85f / data.Radius, rng);
                 var s = data.Sample(d);
@@ -122,17 +124,33 @@ namespace VillageLife.World
                 }
                 tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount); tuftHeight.Add(gh);
             }
-            // Reeds & blooming water lilies along the shore
-            for (int i = 0; i < 460; i++)
+            // Stage 85: Reeds along the damp water's edge (0.02..0.32m), and blooming Water Lilies floating ON shallow water!
+            for (int i = 0; i < 340; i++)
             {
                 Vector3 d = SphericalMath.RandomNearby(center, area / data.Radius, rng);
                 float e = data.ElevationAt(d);
-                if (e < 0f || e > 0.6f) continue;
+                if (e < 0.02f || e > 0.32f || data.IsWater(d)) continue;
                 int v0 = scenery.VertexCount;
-                if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.3f, out float rh)) continue;
-                if (rng.NextDouble() < 0.28) AssetLibrary.AddWaterLily67(scenery, rng);
-                else AssetLibrary.AddReeds(scenery, rng);
+                if (!PlaceScenery(scenery, planet, d, rng, 0.8f, 1.25f, out float rh)) continue;
+                AssetLibrary.AddReeds(scenery, rng);
                 tuftDirs.Add(d.normalized); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount); tuftHeight.Add(rh);
+            }
+            for (int i = 0; i < 240; i++)
+            {
+                Vector3 d = SphericalMath.RandomNearby(center, area / data.Radius, rng);
+                var smp = data.Sample(d);
+                if (!smp.IsWater) continue;
+                // Only shallow coastal water or lakes (never deep mid-ocean!)
+                float rawE = data.ElevationAt(d);
+                if (rawE < -1.6f) continue;
+                Vector3 dn = d.normalized;
+                float waterH = data.SurfaceRadius(dn) + 0.03f;
+                int v0 = scenery.VertexCount;
+                Quaternion rot = Quaternion.FromToRotation(Vector3.up, dn) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                float sc = Mathf.Lerp(0.85f, 1.35f, (float)rng.NextDouble());
+                scenery.SetTRS(planet.Center + dn * waterH, rot, Vector3.one * sc);
+                AssetLibrary.AddWaterLily67(scenery, rng);
+                tuftDirs.Add(dn); tuftStart.Add(v0); tuftEnd.Add(scenery.VertexCount); tuftHeight.Add(waterH);
             }
             scenery.ResetTransform();
             if (scenery.VertexCount > 0)
@@ -157,18 +175,18 @@ namespace VillageLife.World
             if (node != null) SpawnStone(root, planet, d, rng, node);
         }
 
-        /// <summary>Stage 14: a stone outcrop to quarry: a big grey block with loose stones (they vanish when it is worked out).</summary>
+        /// <summary>Stage 14 + 92 (report 124701): compact natural stone outcrop (no oversized giant black boulders!).</summary>
         public static ResourceNodeView SpawnStone(Transform parent, Planet planet, Vector3 d, System.Random rng, ResourceNode node)
         {
             int v = rng.Next(AssetLibrary.Variants);
-            var t = Anchor(parent, planet, d, rng, "Quarry", 1.1f, 1.4f, 1.3f, 0.35f);
-            AssetLibrary.Rock((v + 2) % AssetLibrary.Variants, false).Spawn("Base", t, Vector3.zero, Quaternion.identity, new Vector3(1.3f, 0.5f, 1.3f));
+            var t = Anchor(parent, planet, d, rng, "Quarry", 0.42f, 0.56f, 0.65f, 0.25f);
+            AssetLibrary.Rock((v + 2) % AssetLibrary.Variants, false).Spawn("Base", t, Vector3.zero, Quaternion.identity, new Vector3(0.85f, 0.35f, 0.85f));
             var parts = new GameObject[3];
-            parts[0] = AssetLibrary.Rock(v, false).Spawn("Block", t, new Vector3(0f, 0.2f, 0f), Quaternion.identity, new Vector3(1.2f, 1.6f, 1.1f));
-            parts[1] = AssetLibrary.Rock((v + 1) % AssetLibrary.Variants, false).Spawn("Stone", t, new Vector3(0.9f, 0f, 0.6f), Quaternion.Euler(0f, 40f, 0f), Vector3.one * 0.5f);
-            parts[2] = AssetLibrary.Rock((v + 3) % AssetLibrary.Variants, false).Spawn("Stone", t, new Vector3(-0.8f, 0f, -0.5f), Quaternion.Euler(0f, 110f, 0f), Vector3.one * 0.45f);
+            parts[0] = AssetLibrary.Rock(v, false).Spawn("Block", t, new Vector3(0f, 0.08f, 0f), Quaternion.identity, new Vector3(0.75f, 0.65f, 0.70f));
+            parts[1] = AssetLibrary.Rock((v + 1) % AssetLibrary.Variants, false).Spawn("Stone", t, new Vector3(0.55f, 0f, 0.35f), Quaternion.Euler(0f, 40f, 0f), Vector3.one * 0.36f);
+            parts[2] = AssetLibrary.Rock((v + 3) % AssetLibrary.Variants, false).Spawn("Stone", t, new Vector3(-0.48f, 0f, -0.32f), Quaternion.Euler(0f, 110f, 0f), Vector3.one * 0.32f);
             var view = t.gameObject.AddComponent<ResourceNodeView>();
-            view.Bind(node, parts, null, 1.5f, 0.7f);
+            view.Bind(node, parts, null, 0.9f, 0.4f);
             return view;
         }
 

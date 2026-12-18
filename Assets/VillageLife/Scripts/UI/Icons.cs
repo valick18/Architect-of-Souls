@@ -18,6 +18,13 @@ namespace VillageLife.UI
         {
             if (string.IsNullOrEmpty(key)) key = "dot";
             if (Cache.TryGetValue(key, out var t) && t != null) return t;
+            // Stage 83: Prefer hand-painted AAA PNG icons from Resources/Icons/<key> when bundled!
+            var png = Resources.Load<Texture2D>("Icons/" + key);
+            if (png != null)
+            {
+                Cache[key] = png;
+                return png;
+            }
             var c = new Canvas();
             Paint(c, key);
             t = c.ToTexture(key);

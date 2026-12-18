@@ -380,10 +380,10 @@ namespace VillageLife.Settlements
             bool withParents = false;
             foreach (int id in b.Residents) { var o = rt.GetVillager(id); if (o != null && o.Alive && IsParentOf(o, v)) { withParents = true; break; } }
             string where = OwnsHome(rt, v, b) || (head != null && OwnsHome(rt, head, b)) ? "власна хата" : withParents ? "у батьків" : "у родичів";
-            return where + " (" + b.Residents.Count + "/" + Cap + ")" + (building ? " · будує власну хату" : "");
+            return where + " (" + b.Residents.Count + "/" + HomeCap68(b) + ")" + (building ? " · будує власну хату" : "");
         }
 
-        /// <summary>Room left in a home (under the five-person rule).</summary>
-        public static int FreeBeds(BuildingData b) => b == null || !b.Usable ? 0 : Mathf.Max(0, Cap - b.Residents.Count);
+        /// <summary>Room left in a home (supports modern multi-family housing via HomeCap68).</summary>
+        public static int FreeBeds(BuildingData b) => b == null || !b.Usable ? 0 : Mathf.Max(0, HomeCap68(b) - b.Residents.Count);
     }
 }

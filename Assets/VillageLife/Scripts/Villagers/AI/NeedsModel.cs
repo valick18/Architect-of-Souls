@@ -29,7 +29,7 @@ namespace VillageLife.Villagers.AI
             bool performing = v.Phase == ActionPhase.Performing && !v.Carried;
             bool sleeping = performing && v.Action == ActionType.Sleep;
             bool working = performing && ((v.Action == ActionType.Work && !v.Delivering) || (v.Action == ActionType.Build && v.BuildStep == 2));
-            bool socializing = performing && v.Action == ActionType.Socialize;
+            bool socializing = performing && (v.Action == ActionType.Socialize || v.Action == ActionType.PlayMusic);
             bool moving = v.Phase == ActionPhase.Moving && !v.Carried;
             bool fleeing = v.Action == ActionType.Flee;
             bool resting = performing && (v.Action == ActionType.Rest || v.Action == ActionType.Idle || socializing ||

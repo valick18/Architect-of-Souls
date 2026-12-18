@@ -28,6 +28,9 @@ namespace VillageLife.Graphics
         Material _rainMat;
         Material _snowMat;
         Texture2D _snowTex;
+        Texture2D _cloudTex90;
+        Material _cloudMat90, _stormCloudMat90;
+        Mesh _cloudPatchMesh90;
         Volume _volume;
         ColorAdjustments _colorAdj;
         UniversalAdditionalCameraData _camData;
@@ -72,7 +75,7 @@ namespace VillageLife.Graphics
 
         void ApplyClouds()
         {
-            if (_clouds != null) _clouds.gameObject.SetActive(_cloudsOn);
+            if (_clouds != null) _clouds.gameObject.SetActive(_cloudsOn && _planetHasClouds90);
         }
 
         void ApplyShadows()
@@ -83,7 +86,7 @@ namespace VillageLife.Graphics
 
         void ApplyAtmosphere()
         {
-            if (_atmosphere != null) _atmosphere.SetActive(_atmosphereOn);
+            if (_atmosphere != null) _atmosphere.SetActive(_atmosphereOn && _planetHasAtmo90);
         }
 
         public void Init(Planet planet, PlanetCamera camera, DayNightCycle dayNight, SettlementManager settlements)
@@ -242,74 +245,140 @@ namespace VillageLife.Graphics
             mr.shadowCastingMode = ShadowCastingMode.Off;
         }
 
+        static Texture2D BuildEarthCloudShellTex90()
+        {
+            // Stage 90 (report_20261210_114424): Realistic seamless spherical weather-front cloud texture (domain-warped 5-octave 3D noise!)
+            // Looks like real Earth clouds (sweeping cyclones, soft wispy fronts, translucent edges — ZERO plastic balls!)
+            const int W = 512, H = 256;
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, true)
+            {
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color32[W * H];
+            for (int y = 0; y < H; y++)
+            {
+                float v = (y + 0.5f) / H;
+                float phi = (v - 0.5f) * Mathf.PI; // -pi/2 .. +pi/2
+                float cp = Mathf.Cos(phi), sp = Mathf.Sin(phi);
+                // Trade-wind latitude bands + polar thinning
+                float latBand = 1f - Mathf.SmoothStep(0.78f, 0.98f, Mathf.Abs(sp)) * 0.45f;
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W;
+                    float th = u * Mathf.PI * 2f;
+                    // Seamless 3D unit-sphere coordinates (zero UV seam at longitude 0/360!)
+                    Vector3 d = new Vector3(cp * Mathf.Cos(th), sp, cp * Mathf.Sin(th));
+
+                    // Domain warping for authentic swirling atmospheric fronts & jet-stream curls
+                    float wx = Noise3D.Fbm(d * 2.4f + new Vector3(1.7f, 0.3f, 2.1f), 401, 3) - 0.5f;
+                    float wy = Noise3D.Fbm(d * 2.4f + new Vector3(5.3f, 2.9f, 1.1f), 409, 3) - 0.5f;
+                    float wz = Noise3D.Fbm(d * 2.4f + new Vector3(2.8f, 6.1f, 4.4f), 419, 3) - 0.5f;
+                    Vector3 q = d * 3.1f + new Vector3(wx, wy, wz) * 1.45f;
+
+                    float nMain = Noise3D.Fbm(q, 503, 5);
+                    float nWisp = Noise3D.Fbm(q * 2.8f + new Vector3(3.2f, 1.4f, 0.9f), 521, 3);
+                    float raw = (nMain * 0.72f + nWisp * 0.28f) * latBand;
+
+                    // Crisp realistic cloud coverage (~42% sky covered, soft wispy semi-transparent borders)
+                    float cov = Mathf.Clamp01((raw - 0.37f) * 3.2f);
+                    float alpha = Mathf.Pow(cov, 0.95f) * 0.92f;
+                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(alpha * 255f), 0, 255);
+                    byte shade = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(226f, 255f, cov)), 0, 255);
+                    px[y * W + x] = new Color32(shade, shade, 255, a);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            return tex;
+        }
+
+        static Mesh BuildUvCloudSphere90(float radius)
+        {
+            const int latSegs = 40, lonSegs = 80;
+            var verts = new Vector3[(latSegs + 1) * (lonSegs + 1)];
+            var uvs = new Vector2[verts.Length];
+            var tris = new int[latSegs * lonSegs * 6];
+            int vi = 0;
+            for (int iy = 0; iy <= latSegs; iy++)
+            {
+                float v = iy / (float)latSegs;
+                float phi = (v - 0.5f) * Mathf.PI;
+                float cp = Mathf.Cos(phi), sp = Mathf.Sin(phi);
+                for (int ix = 0; ix <= lonSegs; ix++)
+                {
+                    float u = ix / (float)lonSegs;
+                    float th = u * Mathf.PI * 2f;
+                    verts[vi] = new Vector3(cp * Mathf.Cos(th), sp, cp * Mathf.Sin(th)) * radius;
+                    uvs[vi] = new Vector2(u, v);
+                    vi++;
+                }
+            }
+            int ti = 0, stride = lonSegs + 1;
+            for (int iy = 0; iy < latSegs; iy++)
+                for (int ix = 0; ix < lonSegs; ix++)
+                {
+                    int a = iy * stride + ix, b = a + 1, c = a + stride, d = c + 1;
+                    tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
+                    tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
+                }
+            var m = new Mesh { name = "EarthCloudShell90" };
+            m.vertices = verts;
+            m.uv = uvs;
+            m.triangles = tris;
+            m.RecalculateNormals();
+            return m;
+        }
+
+        bool _planetHasAtmo90 = true;
+        bool _planetHasClouds90 = true;
+        readonly List<Transform> _cloudTransforms90 = new List<Transform>();
+        readonly List<Vector3> _cloudBaseScales90 = new List<Vector3>();
+
+        /// <summary>Stage 90: controls atmosphere halo and clouds per planet based on terraforming stage.</summary>
+        public void SetPlanetEnvironment90(bool hasAtmosphere, bool hasClouds)
+        {
+            _planetHasAtmo90 = hasAtmosphere;
+            _planetHasClouds90 = hasClouds;
+            if (_atmosphere != null) _atmosphere.SetActive(_atmosphereOn && _planetHasAtmo90);
+            if (_clouds != null) _clouds.gameObject.SetActive(_cloudsOn && _planetHasClouds90);
+        }
+
         void BuildClouds()
         {
             _clouds = new GameObject("Clouds").transform;
             _clouds.SetParent(_planet.transform, false);
-            var rng = new System.Random(91);
-            float baseR = _planet.Data.Radius;
-            // Stage 73 (reports 183325, 183359): sleek layered atmospheric clouds + dark storm clouds raining across the entire planet!
-            var stormTop = MaterialFactory.GetLit(new Color(0.42f, 0.46f, 0.54f), 0.05f, 0f);
-            var stormMid = MaterialFactory.GetLit(new Color(0.30f, 0.34f, 0.42f), 0.05f, 0f);
-            var stormBot = MaterialFactory.GetLit(new Color(0.19f, 0.22f, 0.30f), 0.04f, 0f);
-            var cloudRainMat = MaterialFactory.NewGlow(new Color(0.68f, 0.78f, 0.96f, 0.32f), 0.8f, false, true);
+            _cloudRenderers.Clear();
+            _cloudTransforms90.Clear();
+            _cloudBaseScales90.Clear();
 
-            for (int i = 0; i < 88; i++)
-            {
-                Vector3 d = SphericalMath.RandomDirection(rng);
-                if (Mathf.Abs(d.y) > 0.94f) continue;
-                bool isStorm = (i % 5 == 0);
-                var go = AssetLibrary.Cloud(rng.Next(AssetLibrary.Variants)).Spawn(isStorm ? "StormCloud" : "Cloud", _clouds);
-                float surf = _planet.Data.SurfaceRadius(d);
-                float cloudR = Mathf.Min(baseR * 1.078f, Mathf.Max(baseR + 28f, surf + 22f) + (float)rng.NextDouble() * 7.5f);
-                go.transform.position = d * cloudR;
-                go.transform.rotation = Quaternion.FromToRotation(Vector3.up, d) * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-                // Wider, flatter, more natural cumulus proportions (less stubby/blobby)
-                float sx = (isStorm ? 1.55f : 1.35f) + (float)rng.NextDouble() * 1.35f;
-                float sy = sx * (isStorm ? 0.38f : 0.30f + (float)rng.NextDouble() * 0.14f);
-                float sz = sx * (0.72f + (float)rng.NextDouble() * 0.28f);
-                go.transform.localScale = new Vector3(sx, sy, sz);
-                var mr = go.GetComponent<MeshRenderer>();
-                mr.shadowCastingMode = ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                if (isStorm)
-                {
-                    var mats = mr.sharedMaterials;
-                    var darkMats = new Material[mats.Length];
-                    for (int mi = 0; mi < mats.Length; mi++)
-                        darkMats[mi] = mi == 0 ? stormTop : (mi == 1 ? stormMid : stormBot);
-                    mr.sharedMaterials = darkMats;
-                    // Attach visible downward rain shafts beneath each storm cloud across the planet!
-                    if (cloudRainMat != null)
-                    {
-                        var rainGo = new GameObject("CloudRain");
-                        rainGo.transform.SetParent(go.transform, false);
-                        rainGo.transform.localPosition = new Vector3(0f, -0.5f, 0f);
-                        rainGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f); // emit straight down (-Y)
-                        var ps = rainGo.AddComponent<ParticleSystem>();
-                        var pm = ps.main;
-                        pm.loop = true;
-                        // Stage 74 (report 141520): rain shafts fall all the way down from cloud altitude to the planet surface!
-                        pm.startLifetime = 2.65f;
-                        pm.startSpeed = 28f;
-                        pm.startSize = 0.14f;
-                        pm.startColor = new Color(0.68f, 0.78f, 0.98f, 0.36f);
-                        pm.maxParticles = 95;
-                        pm.simulationSpace = ParticleSystemSimulationSpace.Local;
-                        var pe = ps.emission;
-                        pe.rateOverTime = 45f;
-                        var psh = ps.shape;
-                        psh.shapeType = ParticleSystemShapeType.Box;
-                        psh.scale = new Vector3(4.2f, 2.8f, 0.4f);
-                        var pr = rainGo.GetComponent<ParticleSystemRenderer>();
-                        pr.sharedMaterial = cloudRainMat;
-                        pr.renderMode = ParticleSystemRenderMode.Stretch;
-                        pr.velocityScale = 0.08f;
-                        pr.lengthScale = 1.6f;
-                    }
-                }
-                _cloudRenderers.Add(mr);
-            }
+            float baseR = _planet.Data.Radius;
+            _cloudTex90 = BuildEarthCloudShellTex90();
+            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
+            _cloudMat90 = new Material(sh);
+            if (_cloudMat90.HasProperty("_BaseMap")) _cloudMat90.SetTexture("_BaseMap", _cloudTex90);
+            if (_cloudMat90.HasProperty("_MainTex")) _cloudMat90.SetTexture("_MainTex", _cloudTex90);
+            if (_cloudMat90.HasProperty("_BaseColor")) _cloudMat90.SetColor("_BaseColor", new Color(1f, 1f, 1f, 0.78f));
+            if (_cloudMat90.HasProperty("_Color")) _cloudMat90.SetColor("_Color", new Color(1f, 1f, 1f, 0.78f));
+            if (_cloudMat90.HasProperty("_Surface")) _cloudMat90.SetFloat("_Surface", 1f);
+            if (_cloudMat90.HasProperty("_Blend")) _cloudMat90.SetFloat("_Blend", 0f);
+            if (_cloudMat90.HasProperty("_SrcBlend")) _cloudMat90.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (_cloudMat90.HasProperty("_DstBlend")) _cloudMat90.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (_cloudMat90.HasProperty("_ZWrite")) _cloudMat90.SetFloat("_ZWrite", 0f);
+            if (_cloudMat90.HasProperty("_Cull")) _cloudMat90.SetFloat("_Cull", 0f);
+            _cloudMat90.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            _cloudMat90.renderQueue = 3010;
+
+            var shellGo = new GameObject("EarthCloudShell90");
+            shellGo.transform.SetParent(_clouds, false);
+            // Stage 91 (report 114848): raise cloud deck cleanly above the highest mountain peaks so clouds NEVER clip through mountains!
+            shellGo.AddComponent<MeshFilter>().sharedMesh = BuildUvCloudSphere90(baseR + 34f);
+            var mr = shellGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = _cloudMat90;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            _cloudRenderers.Add(mr);
         }
 
         Texture2D BuildSnowflakeTex73()
@@ -399,26 +468,26 @@ namespace VillageLife.Graphics
             }
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.95f);
-            bloom.intensity.Override(0.55f);
-            bloom.scatter.Override(0.65f);
+            bloom.threshold.Override(0.92f);
+            bloom.intensity.Override(0.62f);
+            bloom.scatter.Override(0.68f);
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);
             _colorAdj = color;
-            color.postExposure.Override(0.25f);
-            color.contrast.Override(10f);
-            color.saturation.Override(14f);
+            color.postExposure.Override(0.26f);
+            color.contrast.Override(14f);
+            color.saturation.Override(20f);
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.22f);
-            vignette.smoothness.Override(0.45f);
+            vignette.intensity.Override(0.18f);
+            vignette.smoothness.Override(0.50f);
             var volume = new GameObject("PostProcessing").AddComponent<Volume>();
             volume.isGlobal = true;
             volume.priority = 10f;
             volume.sharedProfile = profile;
             _volume = volume;
-            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp && urp.shadowDistance < 160f)
-                urp.shadowDistance = 160f;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp && urp.shadowDistance < 260f)
+                urp.shadowDistance = 260f;
         }
 
         void LateUpdate()
@@ -446,19 +515,27 @@ namespace VillageLife.Graphics
                 _starMat.SetColor("_BaseColor", new Color(1f, 1f, 1f, starAlpha));
             }
 
-            // Stage 11 + 68 (report 225030): night * night keeps twilight transitions crisp without fiery overexposure
+            // Stage 11 + 68 + 89: gentle night exposure so foliage stays dark while village lights pop
             if (_colorAdj != null)
-                _colorAdj.postExposure.Override(0.25f + night * night * (1f - space) * 0.85f * DayNightCycle.NightBrightness);
+                _colorAdj.postExposure.Override(0.18f + night * night * (1f - space) * 0.28f * DayNightCycle.NightBrightness);
 
-            if (_clouds != null && _cloudsOn)
+            if (_clouds != null && _cloudsOn && _planetHasClouds90)
             {
-                _clouds.Rotate(Vector3.up, 0.25f * Time.deltaTime, Space.World);
-                for (int i = 0; i < _cloudRenderers.Count; i++)
+                _clouds.Rotate(Vector3.up, 0.28f * Time.deltaTime, Space.World);
+                // Smoothly fade the real-life atmospheric cloud shell: clearly visible in Region & Planet orbit,
+                // seamlessly fading out only as the camera descends close into a settlement!
+                float cloudVis = MathUtil.SmoothRange(_camera.SettlementAltitude * 0.85f, _camera.RegionAltitude * 0.65f, alt);
+                float dayLit = Mathf.Lerp(0.36f, 1.0f, 1f - night);
+                if (_cloudMat90 != null)
                 {
-                    var mr = _cloudRenderers[i];
-                    bool near = (mr.transform.position - camPos).sqrMagnitude < 24f * 24f;
-                    mr.enabled = !near;
+                    Color c = new Color(0.98f * dayLit, 0.99f * dayLit, 1.00f * dayLit, 0.88f * cloudVis);
+                    if (_cloudMat90.HasProperty("_BaseColor")) _cloudMat90.SetColor("_BaseColor", c);
+                    if (_cloudMat90.HasProperty("_Color")) _cloudMat90.SetColor("_Color", c);
                 }
+                bool anyVisible = cloudVis > 0.02f;
+                for (int i = 0; i < _cloudRenderers.Count; i++)
+                    if (_cloudRenderers[i] != null && _cloudRenderers[i].enabled != anyVisible)
+                        _cloudRenderers[i].enabled = anyVisible;
             }
 
             // Fog only close to the ground: atmosphere depth without greying the planet from orbit.
@@ -478,16 +555,17 @@ namespace VillageLife.Graphics
                 bool raining = alt < maxAlt && (acid || _settlements.IsRainingNear(_camera.FocusDirection));
                 if (raining)
                 {
-                    bool winter = GameRoot.Instance != null && GameRoot.Instance.Clock != null && GameRoot.Instance.Clock.State.Season == Season.Winter;
+                    bool winter = SeasonSystem.IsLocalWinter90(_camera.FocusDirection);
                     var rm = _rain.main;
                     var pr = _rain.GetComponent<ParticleSystemRenderer>();
                     if (winter)
                     {
-                        rm.startLifetime = 6.5f;
-                        rm.startSpeed = acid ? 5.0f : new ParticleSystem.MinMaxCurve(2.6f, 4.4f);
-                        rm.startSize = acid ? new ParticleSystem.MinMaxCurve(0.28f, 0.46f) : new ParticleSystem.MinMaxCurve(0.20f, 0.44f);
+                        // Stage 90 (reports 111627 & 111656): realistic fine soft snowflakes (0.07..0.15m, NOT 0.44m giant stars!)
+                        rm.startLifetime = 5.5f;
+                        rm.startSpeed = acid ? 5.0f : new ParticleSystem.MinMaxCurve(2.2f, 3.8f);
+                        rm.startSize = acid ? new ParticleSystem.MinMaxCurve(0.14f, 0.24f) : new ParticleSystem.MinMaxCurve(0.07f, 0.15f);
                         rm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                        rm.startColor = acid ? new Color(0.24f, 1.0f, 0.16f, 0.94f) : new Color(0.97f, 0.99f, 1f, 0.90f);
+                        rm.startColor = acid ? new Color(0.24f, 1.0f, 0.16f, 0.90f) : new Color(0.97f, 0.99f, 1f, 0.78f);
                         var rotLife = _rain.rotationOverLifetime;
                         rotLife.enabled = true;
                         rotLife.z = new ParticleSystem.MinMaxCurve(-1.4f, 1.4f);

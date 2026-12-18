@@ -76,23 +76,19 @@ namespace VillageLife.God
     }
 
     /// <summary>
-    /// Stage 12: a burning building. Flame tongues climb the walls and lick over the roof (not a hearth at the
-    /// foot of the house), embers fly up, a thick smoke column billows and spreads, the light flickers. The fire
-    /// grows during the first seconds; Stop() lets it die down. The building itself chars (BuildingView reads
-    /// WrathState.FireProgress) and becomes a burnt frame when the fire burns out.
+    /// Stage 12 / Stage 90 (report_20261209_200636): realistic volumetric ParticleSystem fire for burning buildings:
+    /// layered additive flame tongues (white-gold core -> orange -> crimson), soft translucent billowing smoke plume,
+    /// rising glowing sparks/embers, and a flickering warm point light. Zero opaque primitive spheres!
     /// </summary>
     public sealed class WrathFireFx : MonoBehaviour
     {
-        struct Tongue { public Transform T; public Vector3 Base; public float Size, Phase; }
-        struct Puff { public Transform T; public float Age, Life, Size; public Vector3 Drift; }
+        static Texture2D s_flameTex, s_smokeTex;
+        static Material s_flameMat, s_smokeMat, s_emberMat;
 
-        readonly List<Tongue> _tongues = new List<Tongue>();
-        readonly List<Puff> _smoke = new List<Puff>();
-        readonly List<Puff> _embers = new List<Puff>();
-        readonly List<Material> _owned = new List<Material>();
+        ParticleSystem _flamePs, _smokePs, _emberPs;
         Light _light;
         float _age, _maxAge, _seed, _fadeOut = -1f, _size, _height;
-        Material _smokeMat, _emberMat;
+        bool _stoppedEmission;
 
         public static WrathFireFx Spawn(Vector3 groundPoint, Vector3 up, float size, float height = 0f, float maxRealSeconds = 900f)
         {
@@ -103,112 +99,255 @@ namespace VillageLife.God
             return fx;
         }
 
+        static void EnsureAssets90()
+        {
+            if (s_flameTex == null)
+            {
+                const int S = 64;
+                s_flameTex = new Texture2D(S, S, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                s_smokeTex = new Texture2D(S, S, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                float c = (S - 1) * 0.5f;
+                for (int y = 0; y < S; y++)
+                {
+                    for (int x = 0; x < S; x++)
+                    {
+                        float dx = (x - c) / c;
+                        float dy = (y - c) / c;
+                        // Teardrop soft flame wisp
+                        float fy = (dy + 0.15f) * 0.85f;
+                        float fx = dx * (1f + Mathf.Max(0f, dy) * 0.55f);
+                        float fr = Mathf.Sqrt(fx * fx + fy * fy);
+                        float n1 = Mathf.PerlinNoise(x * 0.11f + 3.1f, y * 0.11f + 1.7f);
+                        float fa = Mathf.Clamp01(Mathf.Pow(Mathf.Clamp01(1f - fr), 1.85f) * (0.72f + 0.45f * n1));
+                        s_flameTex.SetPixel(x, y, new Color(1f, 1f, 1f, fa));
+
+                        // Soft cloudy billowing smoke puff
+                        float sr = Mathf.Sqrt(dx * dx + dy * dy);
+                        float n2 = Mathf.PerlinNoise(x * 0.08f + 11.4f, y * 0.08f + 7.2f);
+                        float n3 = Mathf.PerlinNoise(x * 0.17f + 2.3f, y * 0.17f + 5.9f);
+                        float cloud = Mathf.Clamp01(1f - sr) * (0.55f + 0.35f * n2 + 0.20f * n3);
+                        float sa = Mathf.Pow(Mathf.Clamp01(cloud), 1.75f);
+                        s_smokeTex.SetPixel(x, y, new Color(1f, 1f, 1f, sa));
+                    }
+                }
+                s_flameTex.Apply();
+                s_smokeTex.Apply();
+            }
+
+            if (s_flameMat == null)
+                s_flameMat = MakeParticleMat90(s_flameTex, additive: true);
+            if (s_smokeMat == null)
+                s_smokeMat = MakeParticleMat90(s_smokeTex, additive: false);
+            if (s_emberMat == null)
+                s_emberMat = MakeParticleMat90(s_flameTex, additive: true);
+        }
+
+        static Material MakeParticleMat90(Texture2D tex, bool additive)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
+            var m = new Material(sh);
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", additive ? 2f : 0f);
+            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+            if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            if (additive) m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.renderQueue = additive ? 3050 : 3020;
+            return m;
+        }
+
         void Build(float size, float height, float maxRealSeconds)
         {
+            EnsureAssets90();
             _size = Mathf.Max(1f, size);
             _height = Mathf.Max(1.5f, height);
             _maxAge = maxRealSeconds;
             _seed = Random.value * 100f;
-            var flameMat = MaterialFactory.NewGlow(new Color(1f, 0.42f, 0.08f, 0.9f), 3.2f, true);
-            if (flameMat == null) flameMat = MaterialFactory.GetLit(new Color(1f, 0.42f, 0.08f), 0.1f, 4f);
-            else _owned.Add(flameMat);
-            var coreMat = MaterialFactory.GetLit(new Color(1f, 0.82f, 0.3f), 0.1f, 6f);
-            float r = _size * 0.62f;
-            // tongues on the walls (three heights) and over the roof
-            for (int i = 0; i < 16; i++)
-            {
-                float a = i * 2.39996f + _seed;
-                float h = i < 12 ? _height * (0.2f + 0.3f * (i % 3)) : _height * (0.85f + 0.1f * (i - 12));
-                float rr = i < 12 ? r : r * 0.35f * (i - 11) * 0.5f;
-                Vector3 p = new Vector3(Mathf.Cos(a) * rr, h, Mathf.Sin(a) * rr);
-                float sz = _size * (i < 12 ? 0.32f : 0.42f);
-                var f = PrimitiveFactory.Create("Flame", PrimitiveType.Sphere, transform, p, Vector3.one * sz, i % 3 == 0 ? coreMat : flameMat);
-                DisableShadows(f);
-                _tongues.Add(new Tongue { T = f.transform, Base = p, Size = sz, Phase = Random.value * 10f });
-            }
-            _smokeMat = MaterialFactory.Get(new Color(0.16f, 0.15f, 0.14f));
-            for (int i = 0; i < 10; i++)
-            {
-                var sgo = PrimitiveFactory.Create("Smoke", PrimitiveType.Sphere, transform, Vector3.up * _height, Vector3.one * 0.1f, _smokeMat);
-                DisableShadows(sgo);
-                _smoke.Add(new Puff { T = sgo.transform, Age = i * 0.6f, Life = 6f, Size = _size * (0.6f + Random.value * 0.4f), Drift = new Vector3(Random.Range(-0.4f, 0.4f), 0f, Random.Range(-0.4f, 0.4f)) });
-            }
-            _emberMat = MaterialFactory.GetLit(new Color(1f, 0.6f, 0.2f), 0.1f, 6f);
-            for (int i = 0; i < 18; i++)
-            {
-                var e = PrimitiveFactory.Create("Ember", PrimitiveType.Cube, transform, Vector3.up * _height * 0.5f, Vector3.one * 0.06f, _emberMat);
-                DisableShadows(e);
-                _embers.Add(new Puff { T = e.transform, Age = Random.value * 2.5f, Life = 2.5f, Size = 0.05f + Random.value * 0.04f, Drift = new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)) });
-            }
+
+            // 1. Volumetric additive flames climbing walls & roof
+            var flameGo = new GameObject("FlamePS");
+            flameGo.transform.SetParent(transform, false);
+            flameGo.transform.localPosition = Vector3.up * (_height * 0.22f);
+            flameGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f); // emit upward (+Y of parent)
+            _flamePs = flameGo.AddComponent<ParticleSystem>();
+            var fm = _flamePs.main;
+            fm.loop = true;
+            fm.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.05f);
+            fm.startSpeed = new ParticleSystem.MinMaxCurve(_height * 0.75f, _height * 1.45f);
+            fm.startSize = new ParticleSystem.MinMaxCurve(_size * 0.55f, _size * 1.05f);
+            fm.startRotation = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
+            fm.maxParticles = 90;
+            fm.simulationSpace = ParticleSystemSimulationSpace.Local;
+            var fe = _flamePs.emission;
+            fe.rateOverTime = 46f;
+            var fsh = _flamePs.shape;
+            fsh.shapeType = ParticleSystemShapeType.Cone;
+            fsh.angle = 14f;
+            fsh.radius = _size * 0.42f;
+            var fcol = _flamePs.colorOverLifetime;
+            fcol.enabled = true;
+            var fGrad = new Gradient();
+            fGrad.SetKeys(
+                new[] {
+                    new GradientColorKey(new Color(1.00f, 0.94f, 0.62f), 0.00f),
+                    new GradientColorKey(new Color(1.00f, 0.52f, 0.10f), 0.35f),
+                    new GradientColorKey(new Color(0.86f, 0.18f, 0.04f), 0.78f),
+                    new GradientColorKey(new Color(0.35f, 0.06f, 0.02f), 1.00f)
+                },
+                new[] {
+                    new GradientAlphaKey(0.00f, 0.00f),
+                    new GradientAlphaKey(0.88f, 0.12f),
+                    new GradientAlphaKey(0.65f, 0.62f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            fcol.color = fGrad;
+            var fsz = _flamePs.sizeOverLifetime;
+            fsz.enabled = true;
+            fsz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.65f), new Keyframe(0.28f, 1.05f), new Keyframe(1f, 0.18f)));
+            var fnoise = _flamePs.noise;
+            fnoise.enabled = true;
+            fnoise.strength = 0.55f;
+            fnoise.frequency = 1.6f;
+            var fr = flameGo.GetComponent<ParticleSystemRenderer>();
+            fr.sharedMaterial = s_flameMat;
+            fr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            fr.receiveShadows = false;
+
+            // 2. Soft translucent billowing smoke column (fades smoothly, never solid black balls!)
+            var smokeGo = new GameObject("SmokePS");
+            smokeGo.transform.SetParent(transform, false);
+            smokeGo.transform.localPosition = Vector3.up * (_height * 0.75f);
+            smokeGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            _smokePs = smokeGo.AddComponent<ParticleSystem>();
+            var sm = _smokePs.main;
+            sm.loop = true;
+            sm.startLifetime = new ParticleSystem.MinMaxCurve(2.4f, 3.8f);
+            sm.startSpeed = new ParticleSystem.MinMaxCurve(_height * 0.55f, _height * 1.05f);
+            sm.startSize = new ParticleSystem.MinMaxCurve(_size * 0.65f, _size * 1.15f);
+            sm.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.283f);
+            sm.maxParticles = 60;
+            sm.simulationSpace = ParticleSystemSimulationSpace.Local;
+            var se = _smokePs.emission;
+            se.rateOverTime = 14f;
+            var ssh = _smokePs.shape;
+            ssh.shapeType = ParticleSystemShapeType.Cone;
+            ssh.angle = 18f;
+            ssh.radius = _size * 0.35f;
+            var scol = _smokePs.colorOverLifetime;
+            scol.enabled = true;
+            var sGrad = new Gradient();
+            sGrad.SetKeys(
+                new[] {
+                    new GradientColorKey(new Color(0.26f, 0.22f, 0.20f), 0.00f),
+                    new GradientColorKey(new Color(0.20f, 0.20f, 0.21f), 0.45f),
+                    new GradientColorKey(new Color(0.32f, 0.33f, 0.35f), 1.00f)
+                },
+                new[] {
+                    new GradientAlphaKey(0.00f, 0.00f),
+                    new GradientAlphaKey(0.42f, 0.18f),
+                    new GradientAlphaKey(0.28f, 0.65f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            scol.color = sGrad;
+            var ssz = _smokePs.sizeOverLifetime;
+            ssz.enabled = true;
+            ssz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.55f), new Keyframe(0.55f, 1.65f), new Keyframe(1f, 2.55f)));
+            var srot = _smokePs.rotationOverLifetime;
+            srot.enabled = true;
+            srot.z = new ParticleSystem.MinMaxCurve(-0.55f, 0.55f);
+            var snoise = _smokePs.noise;
+            snoise.enabled = true;
+            snoise.strength = 0.75f;
+            snoise.frequency = 0.55f;
+            var sr = smokeGo.GetComponent<ParticleSystemRenderer>();
+            sr.sharedMaterial = s_smokeMat;
+            sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            sr.receiveShadows = false;
+
+            // 3. Rising glowing sparks / embers
+            var emberGo = new GameObject("EmberPS");
+            emberGo.transform.SetParent(transform, false);
+            emberGo.transform.localPosition = Vector3.up * (_height * 0.45f);
+            emberGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            _emberPs = emberGo.AddComponent<ParticleSystem>();
+            var em = _emberPs.main;
+            em.loop = true;
+            em.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 2.2f);
+            em.startSpeed = new ParticleSystem.MinMaxCurve(_height * 1.1f, _height * 2.2f);
+            em.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.18f);
+            em.startColor = new Color(1.00f, 0.72f, 0.22f, 1f);
+            em.maxParticles = 50;
+            em.simulationSpace = ParticleSystemSimulationSpace.Local;
+            var ee = _emberPs.emission;
+            ee.rateOverTime = 20f;
+            var esh = _emberPs.shape;
+            esh.shapeType = ParticleSystemShapeType.Cone;
+            esh.angle = 26f;
+            esh.radius = _size * 0.42f;
+            var enoise = _emberPs.noise;
+            enoise.enabled = true;
+            enoise.strength = 1.25f;
+            enoise.frequency = 1.8f;
+            var ecol = _emberPs.colorOverLifetime;
+            ecol.enabled = true;
+            var eGrad = new Gradient();
+            eGrad.SetKeys(
+                new[] { new GradientColorKey(new Color(1f, 0.88f, 0.45f), 0f), new GradientColorKey(new Color(1f, 0.32f, 0.05f), 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.65f), new GradientAlphaKey(0f, 1f) });
+            ecol.color = eGrad;
+            var er = emberGo.GetComponent<ParticleSystemRenderer>();
+            er.sharedMaterial = s_emberMat;
+            er.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            er.receiveShadows = false;
+
+            // 4. Flickering warm firelight
             _light = new GameObject("FireLight").AddComponent<Light>();
             _light.transform.SetParent(transform, false);
-            _light.transform.localPosition = Vector3.up * (_height * 0.7f);
+            _light.transform.localPosition = Vector3.up * (_height * 0.75f);
             _light.type = LightType.Point;
-            _light.color = new Color(1f, 0.55f, 0.2f);
-            _light.range = 16f + _size * 3f;
-            _light.intensity = 4.5f;
-        }
-
-        static void DisableShadows(GameObject go)
-        {
-            var mr = go.GetComponent<MeshRenderer>();
-            if (mr != null) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _light.color = new Color(1f, 0.52f, 0.16f);
+            _light.range = 15f + _size * 3f;
+            _light.intensity = 4.2f;
         }
 
         /// <summary>Fades the fire out and destroys it.</summary>
-        public void Stop() { if (_fadeOut < 0f) _fadeOut = 0f; }
+        public void Stop()
+        {
+            if (_fadeOut < 0f) _fadeOut = 0f;
+            if (!_stoppedEmission)
+            {
+                _stoppedEmission = true;
+                if (_flamePs != null) _flamePs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                if (_smokePs != null) _smokePs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                if (_emberPs != null) _emberPs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+        }
 
         void Update()
         {
-            float dt = Time.deltaTime;
             _age += Time.unscaledDeltaTime;
-            float k = Mathf.Clamp01(0.35f + _age / 12f);   // the fire spreads over the first seconds
+            float k = Mathf.Clamp01(0.45f + _age / 8f);
             if (_fadeOut >= 0f)
             {
                 _fadeOut += Time.unscaledDeltaTime;
-                k *= 1f - Mathf.Clamp01(_fadeOut / 3f);
-                if (_fadeOut >= 3f) { Destroy(gameObject); return; }
+                k *= 1f - Mathf.Clamp01(_fadeOut / 3.2f);
+                if (_fadeOut >= 3.8f) { Destroy(gameObject); return; }
             }
             else if (_age > _maxAge) Stop();
-            float t = Time.time * 6f + _seed;
-            for (int i = 0; i < _tongues.Count; i++)
-            {
-                var tg = _tongues[i];
-                if (tg.T == null) continue;
-                float n = Mathf.PerlinNoise(t + tg.Phase, _seed + i);
-                float s = tg.Size * (0.55f + 0.6f * n) * k;
-                tg.T.localScale = new Vector3(s * 0.8f, s * (1.8f + 1.2f * n), s * 0.8f);
-                tg.T.localPosition = tg.Base + Vector3.up * (s * (0.6f + 0.5f * n));
-            }
-            for (int i = 0; i < _smoke.Count; i++)
-            {
-                var p = _smoke[i];
-                if (p.T == null) continue;
-                p.Age += dt;
-                if (p.Age > p.Life) { p.Age -= p.Life; }
-                float u = p.Age / p.Life;
-                p.T.localPosition = new Vector3(0f, _height + u * _height * 3.2f, 0f) + p.Drift * (u * _height * 1.5f);
-                p.T.localScale = Vector3.one * (p.Size * (0.6f + u * 2.4f) * k * (u > 0.8f ? (1f - u) * 5f : 1f));
-                _smoke[i] = p;
-            }
-            for (int i = 0; i < _embers.Count; i++)
-            {
-                var e = _embers[i];
-                if (e.T == null) continue;
-                e.Age += dt;
-                if (e.Age > e.Life) { e.Age = 0f; e.Drift = new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)); }
-                float u = e.Age / e.Life;
-                e.T.localPosition = new Vector3(0f, _height * (0.4f + u * 2.2f), 0f) + e.Drift * (_size * 0.5f + u * 1.5f);
-                e.T.localScale = Vector3.one * (e.Size * (1f - u) * k);
-                e.T.localRotation = Quaternion.Euler(u * 400f, u * 300f, 0f);
-                _embers[i] = e;
-            }
-            if (_light != null) _light.intensity = 4.5f * k * (0.7f + 0.5f * Mathf.PerlinNoise(_seed, t * 0.6f));
-        }
 
-        void OnDestroy()
-        {
-            for (int i = 0; i < _owned.Count; i++) if (_owned[i] != null) Destroy(_owned[i]);
+            if (_light != null)
+            {
+                float t = Time.time * 7.5f + _seed;
+                float flicker = 0.72f + 0.38f * Mathf.PerlinNoise(_seed, t * 0.7f) + 0.16f * Mathf.Sin(t * 2.3f);
+                _light.intensity = 4.2f * k * flicker;
+            }
         }
     }
 }

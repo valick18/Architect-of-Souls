@@ -186,52 +186,35 @@ namespace VillageLife.Graphics
             return b.Build("Cactus" + v);
         });
 
-        public static AssetMesh Cloud(int v) => Cached("cloud67_" + v, () =>
+        public static AssetMesh Cloud(int v) => Cached("cloud89_" + v, () =>
         {
-            // Stage 74 (report 222516): sculpted flat-bottomed Blender 5.3 volumetric cumulus clouds (3 tonal layers)!
-            var bl = BlenderModelLoader72.TryLoadAssetMesh(
-                "Models/Cloud" + (Mathf.Abs(v) % 2),
-                VillageLife.Core.MaterialFactory.GetLit(new Color(1.0f, 0.99f, 0.97f), 0.04f, 0f),
-                VillageLife.Core.MaterialFactory.GetLit(new Color(0.93f, 0.95f, 0.98f), 0.04f, 0f),
-                VillageLife.Core.MaterialFactory.GetLit(new Color(0.80f, 0.85f, 0.93f), 0.04f, 0f));
-            if (bl != null) return bl;
-            // Stage 67: sculpted multi-layered fluffy cumulus clouds (warm sunlit ivory crown, soft pearl-white body, gentle sky-blue underside)
+            // Stage 89: soft, asymmetric, multi-puff low-poly cumulus clouds (replaces flat saucer-like discs)
             var b = new MeshBuilder();
-            var rng = new System.Random(567 + v * 31);
-            int topSun = b.Col(new Color(1.0f, 0.99f, 0.96f), 0.0f, 0.14f);
-            int midWhite = b.Col(new Color(0.95f, 0.96f, 0.99f), 0.0f, 0.06f);
-            int underSoft = b.Col(new Color(0.83f, 0.87f, 0.94f), 0.0f);
+            var rng = new System.Random(589 + v * 37);
+            int topSun = b.Col(new Color(0.98f, 0.98f, 0.96f), 0.0f, 0.0f);
+            int midWhite = b.Col(new Color(0.91f, 0.94f, 0.97f), 0.0f, 0.0f);
+            int underSoft = b.Col(new Color(0.76f, 0.82f, 0.90f), 0.0f, 0.0f);
 
-            // Flat billowing base shelf
-            int basePuffs = 5 + (v % 3);
-            for (int i = 0; i < basePuffs; i++)
+            // Asymmetric organic cumulus cluster: 5 main billowing puffs + 3 side tufts
+            int mainPuffs = 5 + (v % 2);
+            for (int i = 0; i < mainPuffs; i++)
             {
-                float t = basePuffs > 1 ? (i / (float)(basePuffs - 1) - 0.5f) : 0f;
-                float x = t * (6.2f + v * 0.6f) + ((float)rng.NextDouble() - 0.5f) * 1.1f;
-                float z = ((float)rng.NextDouble() - 0.5f) * 2.6f;
-                float rx = 2.0f + (1f - Mathf.Abs(t) * 0.55f) * 1.6f;
-                float ry = 0.85f + (float)rng.NextDouble() * 0.45f;
-                float rz = 1.7f + (float)rng.NextDouble() * 1.1f;
-                b.Blob(new Vector3(x, -0.25f, z), new Vector3(rx, ry, rz), 1, 0.14f, 610 + v * 17 + i, underSoft, midWhite, 0.45f, -0.35f, midWhite);
+                float t = mainPuffs > 1 ? (i / (float)(mainPuffs - 1) - 0.5f) : 0f;
+                float x = t * (4.8f + (v % 3) * 0.5f) + ((float)rng.NextDouble() - 0.5f) * 1.0f;
+                float z = ((float)rng.NextDouble() - 0.5f) * 2.4f;
+                float r = 1.45f + (1f - Mathf.Abs(t) * 0.65f) * 1.15f + (float)rng.NextDouble() * 0.45f;
+                float y = 0.15f + (1f - Mathf.Abs(t)) * 0.75f + (float)rng.NextDouble() * 0.35f;
+                b.Blob(new Vector3(x, y, z), new Vector3(r * 1.05f, r * 0.85f, r * 0.92f), 2, 0.14f, 620 + v * 19 + i, underSoft, topSun, 0.42f, -0.35f, midWhite);
             }
-            // Rising cumulus domes in the middle
-            int crownPuffs = 3 + (v % 2);
-            for (int i = 0; i < crownPuffs; i++)
+            for (int i = 0; i < 3; i++)
             {
-                float t = crownPuffs > 1 ? (i / (float)(crownPuffs - 1) - 0.5f) : 0f;
-                float x = t * 3.8f + ((float)rng.NextDouble() - 0.5f) * 0.9f;
-                float z = ((float)rng.NextDouble() - 0.5f) * 1.4f;
-                float r = 1.8f + (1f - Mathf.Abs(t)) * 1.25f + (float)rng.NextDouble() * 0.5f;
-                float y = 0.55f + (1f - Mathf.Abs(t)) * 0.95f;
-                b.Blob(new Vector3(x, y, z), new Vector3(r * 1.05f, r * 0.78f, r * 0.95f), 2, 0.12f, 710 + v * 23 + i, midWhite, topSun, 0.55f, -0.4f, topSun);
+                float ang = i * 2.1f + v * 0.8f + (float)rng.NextDouble() * 0.6f;
+                float dist = 2.0f + (float)rng.NextDouble() * 1.6f;
+                float r = 0.95f + (float)rng.NextDouble() * 0.55f;
+                b.Blob(new Vector3(Mathf.Cos(ang) * dist, -0.05f + (float)rng.NextDouble() * 0.35f, Mathf.Sin(ang) * dist * 0.75f),
+                       new Vector3(r * 1.15f, r * 0.72f, r * 0.95f), 1, 0.16f, 820 + v * 13 + i, underSoft, midWhite, 0.35f, -0.3f, topSun);
             }
-            // Delicate trailing wisps at edges
-            for (int side = -1; side <= 1; side += 2)
-            {
-                b.Blob(new Vector3(side * (4.6f + v * 0.35f), -0.1f, ((float)rng.NextDouble() - 0.5f) * 1.8f),
-                       new Vector3(1.5f, 0.55f, 1.1f), 1, 0.16f, 810 + v * 11 + side, midWhite, underSoft, 0.4f, -0.3f, topSun);
-            }
-            return b.BuildSmooth("Cloud67_" + v, 0.02f, 95f);
+            return b.BuildSmooth("Cloud89_" + v, 0.02f, 95f);
         });
 
         // ---------- scenery (merged into one mesh per settlement) ----------

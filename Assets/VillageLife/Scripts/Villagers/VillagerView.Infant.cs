@@ -35,6 +35,7 @@ namespace VillageLife.Villagers
         {
             if (!_species.IsInfant(Data.AgeYears))
             {
+                if (Data.CarrierId >= 0) Data.CarrierId = -1;
                 if (_swaddle != null || _sling != null) DropSwaddle();
                 return false;
             }
@@ -81,7 +82,8 @@ namespace VillageLife.Villagers
                 seat = chest.position + chest.rotation * (new Vector3(-0.07f, hm * 0.55f - chestRest, 0.2f) * cs);
                 rot = Quaternion.LookRotation(-fwd, Quaternion.AngleAxis(-12f, right) * up) * Quaternion.Euler(-14f, 0f, 8f);
             }
-            transform.SetPositionAndRotation(Vector3.Lerp(transform.position, seat, MathUtil.Damp(25f, dt)), Quaternion.Slerp(transform.rotation, rot, MathUtil.Damp(20f, dt)));
+            // Stage 89: snap directly to chest seat so the baby never lags onto the mother's back during fast-forward!
+            transform.SetPositionAndRotation(seat, rot);
             _lastPos = transform.position;
 
             // the sling: from the baby's back over the mother's right shoulder

@@ -187,6 +187,9 @@ namespace VillageLife.World
                 float r = radius * (0.18f + (k / (float)count) * 0.68f);
                 Vector3 td = SphericalMath.Rotate(dir, t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a), r / R);
                 if (_planet.Data.IsWater(td)) continue;
+                // Stage 90 (report 124317): ONLY leave charred tree trunks where trees actually grow (never in bare Desert/Beach/Snow/Mountain!)
+                var bKind = _planet.Data.Sample(td).Biome;
+                if (bKind != Biome.Forest) continue;
                 Vector3 gp = _planet.ApproxSurfacePoint(td);
                 if (_planet.TryGetGround(td, out var hit, out _)) gp = hit;
                 float h = 1.4f + (k % 3) * 0.55f;

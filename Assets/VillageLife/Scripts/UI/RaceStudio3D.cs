@@ -34,7 +34,7 @@ namespace VillageLife.UI
         string _key;
         float _lastShown = -10f;
         Bounds _bounds;
-        float _yaw, _pitch = 6f, _zoom = 1f;
+        float _yaw, _pitch = 6f, _zoom = 1.18f;
 
         static RaceStudio3D Ensure()
         {
@@ -101,7 +101,7 @@ namespace VillageLife.UI
             if (s == null) return;
             s._yaw = 0f;
             s._pitch = 6f;
-            s._zoom = 1f;
+            s._zoom = 1.18f;
             s._spin = false;
         }
 
@@ -130,8 +130,8 @@ namespace VillageLife.UI
             _cam.enabled = false;
             _cam.cullingMask = 1 << Layer;
             _cam.clearFlags = CameraClearFlags.SolidColor;
-            _cam.backgroundColor = new Color(0.16f, 0.2f, 0.27f, 1f);
-            _cam.fieldOfView = 30f;
+            _cam.backgroundColor = new Color(0.06f, 0.09f, 0.16f, 1f);   // Stage 85: rich dark-navy studio matching UI
+            _cam.fieldOfView = 28f;
             _cam.nearClipPlane = 0.05f;
             _cam.farClipPlane = 40f;
             _cam.allowHDR = false;
@@ -140,9 +140,9 @@ namespace VillageLife.UI
             _cam.targetTexture = _tex;
             var main = Camera.main;
             if (main != null) main.cullingMask &= ~(1 << Layer);   // the studio never shows in the game view
-            Lamp("Key", new Vector3(1.6f, 2.8f, 2.4f), 2.4f, new Color(1f, 0.96f, 0.9f));
-            Lamp("Fill", new Vector3(-2.0f, 1.6f, 2.0f), 1.1f, new Color(0.8f, 0.86f, 1f));
-            Lamp("Rim", new Vector3(0f, 2.4f, -2.4f), 0.9f, new Color(1f, 0.9f, 0.8f));
+            Lamp("Key", new Vector3(1.5f, 2.6f, 2.3f), 3.0f, new Color(1f, 0.96f, 0.88f));
+            Lamp("Fill", new Vector3(-2.0f, 1.5f, 2.0f), 1.4f, new Color(0.76f, 0.86f, 1f));
+            Lamp("Rim", new Vector3(0f, 2.4f, -2.2f), 1.3f, new Color(1f, 0.88f, 0.65f));
         }
 
         void Lamp(string name, Vector3 at, float intensity, Color c)
@@ -194,13 +194,13 @@ namespace VillageLife.UI
                 if (!any) { _bounds = b; any = true; }
                 else _bounds.Encapsulate(b);
             }
-            // Stage 31: the pedestal is a little wider than the figure, and it is part of the frame
+            // Stage 85: compact studio pedestal & tight framing so the character fills ~75% of the viewport!
             float foot = Mathf.Max(_bounds.extents.x, _bounds.extents.z);
             if (_turn != null)
             {
-                BuildPedestal(Mathf.Clamp(foot * 1.25f, 0.45f, 1.6f));
-                float pr = Mathf.Clamp(foot * 1.25f, 0.45f, 1.6f) * 1.12f;
-                _bounds.Encapsulate(new Bounds(_stage.position + Vector3.down * 0.15f, new Vector3(pr * 2f, 0.3f, pr * 2f)));
+                float pr = Mathf.Clamp(foot * 1.08f, 0.34f, 0.95f);
+                BuildPedestal(pr);
+                _bounds.Encapsulate(new Bounds(_stage.position + Vector3.down * 0.14f, new Vector3(pr * 1.5f, 0.28f, pr * 1.5f)));
             }
             _key = key;
         }
@@ -211,13 +211,13 @@ namespace VillageLife.UI
             bool on = _model != null && Time.unscaledTime - _lastShown < 0.5f;
             if (_cam.enabled != on) _cam.enabled = on;
             if (!on) return;
-            if (_spin) _yaw = Mathf.Repeat(_yaw + 30f * Time.unscaledDeltaTime, 360f);   // Stage 31: a slow turn
-            if (_turn != null) _turn.localRotation = Quaternion.Euler(0f, -_yaw, 0f);    // Stage 31: the pedestal turns, not the camera
+            if (_spin) _yaw = Mathf.Repeat(_yaw + 30f * Time.unscaledDeltaTime, 360f);
+            if (_turn != null) _turn.localRotation = Quaternion.Euler(0f, -_yaw, 0f);
             float half = _cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
             float aspect = (float)TexW / TexH;
-            // Stage 31: the figure turns on the pedestal, so the frame is wide enough for any turn
-            float h = Mathf.Max(0.3f, _bounds.size.y), w = Mathf.Max(0.3f, Mathf.Sqrt(_bounds.size.x * _bounds.size.x + _bounds.size.z * _bounds.size.z));
-            float dist = Mathf.Max(h * 0.5f / Mathf.Tan(half), w * 0.5f / (Mathf.Tan(half) * aspect)) * 1.15f + w * 0.5f;
+            float h = Mathf.Max(0.45f, _bounds.size.y);
+            float w = Mathf.Max(0.35f, Mathf.Max(_bounds.size.x, _bounds.size.z));
+            float dist = Mathf.Max(h * 0.55f / Mathf.Tan(half), w * 0.58f / (Mathf.Tan(half) * aspect)) + w * 0.25f;
             dist /= _zoom;
             Vector3 target = _turn != null ? new Vector3(_stage.position.x, _bounds.center.y, _stage.position.z) : _bounds.center;
             if (_zoom > 1.01f)   // zooming in goes towards the face

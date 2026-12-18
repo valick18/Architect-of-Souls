@@ -182,12 +182,15 @@ namespace VillageLife.Settlements
         void ThrowWater(VillagerData v, BuildingData b)
         {
             HoldVillager(v, 3f, b.Position);
+            v.FireBucketUntil92 = Time.time + 2.8f;
             var view = GetView(v.Id);
-            if (view == null || view.CurrentGesture != Gesture.None || _rng.NextDouble() > 0.12) return;
+            if (view == null || view.CurrentGesture != Gesture.None || _rng.NextDouble() > 0.35) return;
             view.PlayGesture(Gesture.PrankSplash, 0f, 0f, -1);
             var bv = GetBuildingView(b.Id);
-            Vector3 p = bv != null ? bv.transform.position + bv.transform.up * 1.4f : WrathGround(b.Position);
-            GestureFx.Splash(p, b.Position.normalized, 0.4f);
+            Vector3 p = bv != null ? bv.transform.position + bv.transform.up * 1.6f : WrathGround(b.Position);
+            Vector3 up = b.Position.normalized;
+            GestureFx.Splash(p, up, 0.72f);
+            GestureFx.Sparkles(p, up, new Color(0.45f, 0.85f, 1.0f), 10, 1.25f, 0f);
         }
 
         void PutOutBuilding(int id, bool byGod)

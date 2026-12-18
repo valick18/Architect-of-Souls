@@ -20,11 +20,14 @@ namespace VillageLife.Villagers
         static AssetMesh _cigaretteMesh76, _mugMesh76, _smokePuffMesh76;
         static AssetMesh _revolverMesh76, _pistolMesh76, _rifleMesh76, _riotBannerMesh79;
         static AssetMesh _tacticalHelmetMesh79, _tacticalVestMesh79, _tacticalSleeveMesh81, _tacticalLegMesh81, _tacticalBootMesh81;
+        static AssetMesh _spaceHelmetMesh90, _spacePackMesh90;
 
         GameObject _carrySheaf76, _carrySack76, _carryCabbage76, _carryGrapes76;
         GameObject _cigarette76, _mug76;
         GameObject _revolver76, _pistol76, _rifle76, _riotBanner79;
         GameObject _tacticalHelmet79, _tacticalVest79;
+        GameObject _spaceHelmet90, _spacePack90;
+        bool _spaceSuitBuilt90;
         GameObject _tacticalSleeveL81, _tacticalSleeveR81, _tacticalLegL81, _tacticalLegR81, _tacticalBootL81, _tacticalBootR81;
         int _cropCarryShown76 = -1;
         int _firearmShown76 = 0;
@@ -205,6 +208,59 @@ namespace VillageLife.Villagers
             return _tacticalHelmetMesh79;
         }
 
+        public static AssetMesh BuildSpaceHelmet90()
+        {
+            if (_spaceHelmetMesh90 != null && _spaceHelmetMesh90.Mesh != null) return _spaceHelmetMesh90;
+            var b = new MeshBuilder();
+            int white = b.Col(new Color(0.94f, 0.96f, 0.99f), 0.30f);
+            int rim = b.Col(new Color(0.42f, 0.46f, 0.54f), 0.40f);
+            int dark = b.Col(new Color(0.18f, 0.21f, 0.26f), 0.24f);
+            int light = b.Col(new Color(0.95f, 0.98f, 1.0f), 0.72f);
+
+            // Sleek open-face neck locking ring + rear/top white helmet hood (leaves the front open so the colonist's REAL face shows clearly!)
+            b.Cylinder(new Vector3(0f, -0.045f, 0f), 0.165f, 0.165f, 0.042f, 14, rim);
+            b.Ellipsoid(new Vector3(0f, 0.105f, -0.055f), new Vector3(0.175f, 0.185f, 0.145f), 8, 12, white);
+            b.Ellipsoid(new Vector3(0f, 0.185f, 0.015f), new Vector3(0.160f, 0.085f, 0.155f), 6, 10, white);
+            // Side helmet floodlight pods
+            b.Box(new Vector3(-0.182f, 0.105f, 0.01f), new Vector3(0.036f, 0.052f, 0.072f), dark);
+            b.Box(new Vector3(0.182f, 0.105f, 0.01f), new Vector3(0.036f, 0.052f, 0.072f), dark);
+            b.Box(new Vector3(-0.182f, 0.105f, 0.050f), new Vector3(0.024f, 0.024f, 0.014f), light);
+            b.Box(new Vector3(0.182f, 0.105f, 0.050f), new Vector3(0.024f, 0.024f, 0.014f), light);
+            _spaceHelmetMesh90 = b.Build("SpaceHelmet90");
+            return _spaceHelmetMesh90;
+        }
+
+        /// <summary>Spawns the open-face spacesuit helmet + crystal-clear glass visor bubble so the colonist's real face is visible inside!</summary>
+        public static GameObject SpawnClearSpaceHelmet91(Transform headJoint, float scale = 1f)
+        {
+            var helm = BuildSpaceHelmet90().Spawn("SpaceHelmet90", headJoint, Vector3.zero, Quaternion.identity, Vector3.one * scale, false);
+            var bubble = PrimitiveFactory.Create("ClearVisor91", PrimitiveType.Sphere, helm.transform,
+                new Vector3(0f, 0.095f, 0.018f), new Vector3(0.36f, 0.36f, 0.36f),
+                VillageLife.Rocketry.ColonyStructures90.GetGlassDomeMat90());
+            var mr = bubble.GetComponent<MeshRenderer>();
+            if (mr != null) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return helm;
+        }
+
+        public static AssetMesh BuildSpacePack90()
+        {
+            if (_spacePackMesh90 != null && _spacePackMesh90.Mesh != null) return _spacePackMesh90;
+            var b = new MeshBuilder();
+            int white = b.Col(new Color(0.92f, 0.94f, 0.97f), 0.24f);
+            int dark = b.Col(new Color(0.24f, 0.28f, 0.34f), 0.30f);
+            int blue = b.Col(new Color(0.18f, 0.48f, 0.84f), 0.35f);
+            int cyan = b.Col(new Color(0.30f, 0.88f, 1.0f), 0.62f);
+            // PLSS Life-Support Backpack + twin pressurized O2 tanks + comm whip antenna
+            b.Box(new Vector3(0f, 0.02f, -0.05f), new Vector3(0.28f, 0.38f, 0.16f), white);
+            b.Box(new Vector3(0f, 0.14f, -0.05f), new Vector3(0.30f, 0.06f, 0.17f), blue);
+            b.Cylinder(new Vector3(-0.075f, -0.14f, -0.11f), 0.052f, 0.052f, 0.30f, 8, dark);
+            b.Cylinder(new Vector3(0.075f, -0.14f, -0.11f), 0.052f, 0.052f, 0.30f, 8, dark);
+            b.Box(new Vector3(0f, 0.04f, -0.135f), new Vector3(0.12f, 0.04f, 0.02f), cyan);
+            b.Cylinder(new Vector3(0.11f, 0.20f, -0.06f), 0.012f, 0.008f, 0.24f, 6, dark);
+            _spacePackMesh90 = b.Build("SpacePack90");
+            return _spacePackMesh90;
+        }
+
         static AssetMesh BuildTacticalVest79()
         {
             if (_tacticalVestMesh79 != null && _tacticalVestMesh79.Mesh != null) return _tacticalVestMesh79;
@@ -289,6 +345,12 @@ namespace VillageLife.Villagers
             _tacticalHelmet79 = BuildTacticalHelmet79().Spawn("TacticalHelmet79", r.Joints[CharacterRig.JHead],
                 new Vector3(0f, 0.09f * small, 0f), Quaternion.identity, Vector3.one * small, false);
             _tacticalHelmet79.SetActive(_combatUniformBuilt82);
+            // Stage 91: Open-face helmet + crystal-clear glass visor bubble so the colonist's real face is clearly visible inside!
+            _spaceHelmet90 = SpawnClearSpaceHelmet91(r.Joints[CharacterRig.JHead], small);
+            _spacePack90 = BuildSpacePack90().Spawn("SpacePack90", r.Joints[CharacterRig.JChest],
+                new Vector3(0f, 0.02f * small, -0.13f * small), Quaternion.identity, Vector3.one * (0.85f * small), false);
+            _spaceHelmet90.SetActive(_spaceSuitBuilt90);
+            _spacePack90.SetActive(_spaceSuitBuilt90);
             _tacticalVest79 = null;
             _tacticalSleeveL81 = _tacticalSleeveR81 = null;
             _tacticalLegL81 = _tacticalLegR81 = null;
@@ -393,7 +455,7 @@ namespace VillageLife.Villagers
             // 3) Smoking & Alcohol drinking habit animations (only when adult, not in combat/carrying/working)
             bool freeForHabit = _stage != LifeStage.Child && !performing && d.CampaignId == 0 && !d.Mounted67 &&
                                 d.CarryAmount <= 0f && !ArmedForFight &&
-                                (IdleLike(action) || action == ActionType.Socialize || action == ActionType.Rest);
+                                (IdleLike(action) || action == ActionType.Socialize || action == ActionType.Rest || action == ActionType.Celebrate || action == ActionType.Wander);
 
             if (!freeForHabit)
             {
@@ -405,26 +467,26 @@ namespace VillageLife.Villagers
                 _habitTimer76 -= dt;
                 if (_habitTimer76 <= 0f && _smokePhase76 <= 0f && _drinkPhase76 <= 0f)
                 {
-                    _habitTimer76 = 8f + (CharacterBuilder.Hash(d.Id, Mathf.FloorToInt(t)) % 9);
+                    _habitTimer76 = 3.5f + (CharacterBuilder.Hash(d.Id, Mathf.FloorToInt(t)) % 5);
                     if (d.Smokes74 && (!d.Drinks74 || Random.value < 0.55f))
-                        _smokePhase76 = 3.2f;
+                        _smokePhase76 = 4.2f;
                     else if (d.Drinks74)
-                        _drinkPhase76 = 2.8f;
+                        _drinkPhase76 = 3.6f;
                 }
             }
 
             if (_smokePhase76 > 0f)
             {
                 _smokePhase76 -= dt;
-                float u = 1f - Mathf.Clamp01(_smokePhase76 / 3.2f);
-                float lift = Mathf.Sin(Mathf.Clamp01(u * 1.4f) * Mathf.PI);
+                float u = 1f - Mathf.Clamp01(_smokePhase76 / 4.2f);
+                float lift = Mathf.Sin(Mathf.Clamp01(u * 1.35f) * Mathf.PI);
                 Arm(_pose, 1, Mathf.Lerp(-16f, -86f, lift), Mathf.Lerp(4f, 18f, lift), Mathf.Lerp(-20f, -92f, lift), -12f * lift, 0f);
-                if (u > 0.45f && u < 0.85f)
+                if (u > 0.35f && u < 0.90f)
                 {
                     _smokePuffCooldown76 -= dt;
                     if (_smokePuffCooldown76 <= 0f)
                     {
-                        _smokePuffCooldown76 = 0.35f;
+                        _smokePuffCooldown76 = 0.24f;
                         SpawnSmokePuff76();
                     }
                 }
@@ -433,11 +495,11 @@ namespace VillageLife.Villagers
             if (_drinkPhase76 > 0f)
             {
                 _drinkPhase76 -= dt;
-                float u = 1f - Mathf.Clamp01(_drinkPhase76 / 2.8f);
+                float u = 1f - Mathf.Clamp01(_drinkPhase76 / 3.6f);
                 float lift = Mathf.Sin(u * Mathf.PI);
                 Arm(_pose, 1, Mathf.Lerp(-18f, -94f, lift), 12f * lift, Mathf.Lerp(-22f, -96f, lift), -16f * lift, 0f);
                 Torso(_pose, -6f * lift, -10f * lift, 0f, 0f);
-                if (_drinkPhase76 <= 0f) _tipsyTimer76 = 7f;
+                if (_drinkPhase76 <= 0f) _tipsyTimer76 = 9f;
             }
 
             if (_tipsyTimer76 > 0f)
@@ -502,6 +564,27 @@ namespace VillageLife.Villagers
                     if (_rig.Shield != null) _rig.Shield.SetActive(false);
                     _armorShown41 = false;
                 }
+            }
+            // Stage 90: Live spacesuit toggle — OFF inside pressurized Colony Bio-Dome, ON when stepping outside onto un-terraformed world!
+            bool needPlanetSuit90 = VillageLife.Rocketry.MultiPlanetManager90.Instance != null && VillageLife.Rocketry.MultiPlanetManager90.Instance.NeedsSpacesuitOnCurrentPlanet90;
+            bool insideDome90 = needPlanetSuit90 && VillageLife.Rocketry.ColonyStructures90.Instance != null && VillageLife.Rocketry.ColonyStructures90.Instance.IsInsideAnyDome90(Data.Position);
+            bool needSuit90 = needPlanetSuit90 && !insideDome90;
+            if (needSuit90 != _spaceSuitBuilt90)
+            {
+                _spaceSuitBuilt90 = needSuit90;
+                BuildModel();
+                if (_revolver76 != null) _revolver76.SetActive(gun == 1);
+                if (_pistol76 != null) _pistol76.SetActive(gun == 2);
+                if (_rifle76 != null) _rifle76.SetActive(gun == 3);
+                _firearmShown76 = gun;
+            }
+            if (_spaceHelmet90 != null) _spaceHelmet90.SetActive(needSuit90);
+            if (_spacePack90 != null) _spacePack90.SetActive(needSuit90);
+            if (needSuit90 && _rig != null)
+            {
+                if (_rig.StrawHat68 != null) _rig.StrawHat68.SetActive(false);
+                if (_rig.HardHat46 != null) _rig.HardHat46.SetActive(false);
+                if (_rig.ArmorHelmet41 != null) _rig.ArmorHelmet41.SetActive(false);
             }
             // Stage 82: write combat aiming/ready stance directly to _ang (AFTER BlendPose!) so walking arm-swing
             // NEVER waves the rifle/pistol/sword around, the barrel points level straight forward,
@@ -629,8 +712,10 @@ namespace VillageLife.Villagers
                 }
             }
 
-            // 6) Stage 79: Visible Riot / Protest against rulers (red protest banner + angry raised fist pumping!)
-            bool protesting = gun == 0 && _cropCarryShown76 < 0 && VillageLife.Settlements.GovernmentEvolution79.IsProtestingVillager(d);
+            // 6) Stage 79 + 90 (report_20261209_203900): Only hold protest banner when actively idling/protesting (NEVER while chopping/gathering/working!)
+            bool protesting = !moving && (action == ActionType.Idle || action == ActionType.Socialize)
+                              && gun == 0 && _cropCarryShown76 < 0
+                              && VillageLife.Settlements.GovernmentEvolution79.IsProtestingVillager(d);
             if (protesting != _riotBannerShown79)
             {
                 _riotBannerShown79 = protesting;
@@ -708,6 +793,109 @@ namespace VillageLife.Villagers
                 _snowballPhase81 = 0f;
                 if (_handSnowball81 != null && _handSnowball81.activeSelf) _handSnowball81.SetActive(false);
             }
+
+            // 8) Stage 92 (reports 125726 + physical production chains): Visible 3D carried cargo props & firefighting water bucket!
+            UpdateCargoProp92(d);
+        }
+
+        GameObject _cargoProp92;
+        int _shownCargoKind92;
+        static readonly AssetMesh[] _cargoMeshes92 = new AssetMesh[8];
+
+        void UpdateCargoProp92(VillagerData d)
+        {
+            if (d == null || _rig == null) return;
+            int want = Time.time < d.FireBucketUntil92 ? 7 : d.VisualCargo92;
+            if (d.Carried || d.InAirVehicle91 || !d.Alive || d.Action == ActionType.Sleep) want = 0;
+
+            if (want != _shownCargoKind92)
+            {
+                _shownCargoKind92 = want;
+                if (_cargoProp92 != null) { Destroy(_cargoProp92); _cargoProp92 = null; }
+                if (want > 0 && want < _cargoMeshes92.Length)
+                {
+                    // Stage 92: attach at waist/hands height in front of hips so hands naturally cradle the item (never floating at neck/chest!)
+                    Transform hips = _rig.Joints[CharacterRig.JHips];
+                    if (hips != null)
+                    {
+                        var mesh = GetCargoMesh92(want);
+                        if (mesh != null)
+                            _cargoProp92 = mesh.Spawn("CargoProp92_" + want, hips, new Vector3(0f, 0.16f, 0.27f), Quaternion.identity, Vector3.one * 0.85f);
+                    }
+                }
+            }
+            if (want > 0)
+            {
+                // Hide any held tool while carrying a 2-handed crate/sack/barrel/bucket so tools NEVER clip through cargo!
+                SetTool(-1);
+                Arm(_pose, 0, -42f, 16f, -58f, 0f, 0f);
+                Arm(_pose, 1, -42f, -16f, -58f, 0f, 0f);
+            }
+        }
+
+        static AssetMesh GetCargoMesh92(int kind)
+        {
+            if (kind <= 0 || kind >= _cargoMeshes92.Length) return null;
+            if (_cargoMeshes92[kind] != null && _cargoMeshes92[kind].Mesh != null) return _cargoMeshes92[kind];
+            var b = new MeshBuilder();
+            if (kind == 1) // Grain / Flour Sack
+            {
+                int burlap = b.Col(new Color(0.76f, 0.65f, 0.44f), 0.06f);
+                int tie = b.Col(new Color(0.48f, 0.34f, 0.18f), 0.08f);
+                b.Ellipsoid(new Vector3(0f, 0f, 0f), new Vector3(0.16f, 0.21f, 0.13f), 6, 8, burlap);
+                b.Cylinder(new Vector3(0f, 0.18f, 0f), 0.07f, 0.04f, 0.06f, 7, tie);
+            }
+            else if (kind == 2) // Woven Bread / Food Basket
+            {
+                int wicker = b.Col(new Color(0.66f, 0.48f, 0.24f), 0.08f);
+                int bread = b.Col(new Color(0.84f, 0.62f, 0.28f), 0.12f);
+                b.Cylinder(new Vector3(0f, -0.04f, 0f), 0.16f, 0.19f, 0.18f, 9, wicker);
+                b.Ellipsoid(new Vector3(-0.05f, 0.09f, 0f), new Vector3(0.08f, 0.06f, 0.09f), 5, 6, bread);
+                b.Ellipsoid(new Vector3(0.06f, 0.08f, 0.03f), new Vector3(0.07f, 0.05f, 0.08f), 5, 6, bread);
+            }
+            else if (kind == 3) // Timber Logs Bundle
+            {
+                int bark = b.Col(new Color(0.46f, 0.30f, 0.16f), 0.08f);
+                int cut = b.Col(new Color(0.80f, 0.66f, 0.44f), 0.10f);
+                b.SetTRS(new Vector3(0f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+                b.Cylinder(new Vector3(-0.05f, 0f, -0.04f), 0.055f, 0.055f, 0.46f, 7, bark, cut, cut);
+                b.Cylinder(new Vector3(0.05f, 0f, -0.04f), 0.055f, 0.055f, 0.46f, 7, bark, cut, cut);
+                b.Cylinder(new Vector3(0f, 0f, 0.05f), 0.055f, 0.055f, 0.46f, 7, bark, cut, cut);
+                b.ResetTransform();
+            }
+            else if (kind == 4) // Ore / Brick / Tools Wooden Crate
+            {
+                int crate = b.Col(new Color(0.56f, 0.40f, 0.22f), 0.10f);
+                int ore = b.Col(new Color(0.44f, 0.48f, 0.54f), 0.45f);
+                b.Box(Vector3.zero, new Vector3(0.32f, 0.22f, 0.24f), crate);
+                b.Box(new Vector3(0f, 0.12f, 0f), new Vector3(0.24f, 0.06f, 0.18f), ore);
+            }
+            else if (kind == 5) // Hooped Wooden Wine / Ale Barrel
+            {
+                int oak = b.Col(new Color(0.52f, 0.32f, 0.16f), 0.14f);
+                int hoop = b.Col(new Color(0.24f, 0.25f, 0.28f), 0.55f);
+                b.Cylinder(Vector3.zero, 0.15f, 0.15f, 0.34f, 10, oak);
+                b.Cylinder(new Vector3(0f, 0.10f, 0f), 0.16f, 0.16f, 0.03f, 10, hoop);
+                b.Cylinder(new Vector3(0f, -0.10f, 0f), 0.16f, 0.16f, 0.03f, 10, hoop);
+            }
+            else if (kind == 6) // Metallic Fuel / Battery Canister
+            {
+                int metal = b.Col(new Color(0.84f, 0.87f, 0.91f), 0.65f);
+                int cyan = b.Col(new Color(0.20f, 0.86f, 1.0f), 0.4f, 1.8f);
+                b.Cylinder(Vector3.zero, 0.13f, 0.13f, 0.34f, 10, metal);
+                b.Cylinder(new Vector3(0f, 0.04f, 0f), 0.136f, 0.136f, 0.07f, 10, cyan);
+            }
+            else if (kind == 7) // Wooden Firefighting Water Bucket with Blue Water!
+            {
+                int oak = b.Col(new Color(0.54f, 0.35f, 0.18f), 0.10f);
+                int hoop = b.Col(new Color(0.26f, 0.28f, 0.32f), 0.55f);
+                int water = b.Col(new Color(0.22f, 0.66f, 0.96f), 0.85f);
+                b.Cylinder(Vector3.zero, 0.12f, 0.16f, 0.26f, 10, oak);
+                b.Cylinder(new Vector3(0f, 0.06f, 0f), 0.158f, 0.158f, 0.028f, 10, hoop);
+                b.Cylinder(new Vector3(0f, 0.11f, 0f), 0.145f, 0.145f, 0.02f, 10, water);
+            }
+            _cargoMeshes92[kind] = b.Build("CargoMesh92_" + kind);
+            return _cargoMeshes92[kind];
         }
 
         void SetHandSnowball81(bool show)

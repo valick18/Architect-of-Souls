@@ -32,6 +32,23 @@ namespace VillageLife.Core
 
         public static Material Get(Color c, float smoothness = 0.1f) => GetLit(c, smoothness, 0f);
 
+        static readonly Dictionary<long, Material> TerrainCache91 = new Dictionary<long, Material>();
+
+        /// <summary>Stage 91: Rich painterly procedural 3D terrain material (seamless grass/moss/soil micro-detail, zero flat triangles!).</summary>
+        public static Material GetTerrain91(Color c, float smoothness = 0.08f)
+        {
+            var sh = FindCustom("VillageLife/PlanetTerrain", "VL_PlanetTerrain");
+            if (sh == null) return Get(c, smoothness);
+            Color32 c32 = c;
+            long key = ((long)c32.r << 40) | ((long)c32.g << 32) | ((long)c32.b << 24) | ((long)c32.a << 16) | ((long)(Mathf.Clamp01(smoothness) * 255f) << 8);
+            if (TerrainCache91.TryGetValue(key, out var m) && m != null) return m;
+            m = new Material(sh) { name = "VL_Terrain_" + ColorUtility.ToHtmlStringRGB(c), enableInstancing = true };
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Smoothness", smoothness);
+            TerrainCache91[key] = m;
+            return m;
+        }
+
         /// <summary>Opaque lit material. emission &gt; 0 makes it glow (picked up by bloom).</summary>
         public static Material GetLit(Color c, float smoothness, float emission)
         {

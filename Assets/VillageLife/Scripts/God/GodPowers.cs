@@ -58,7 +58,7 @@ namespace VillageLife.God
         NuclearStrike,
         // Stage 80: Build Bridge over water, Guardian Angel (Aid), Tempter Demon (Wrath)
         BuildBridge, GuardianAngel, TempterDemon,
-        // Stage 81: Sea Monster (Kraken / Leviathan) + Move Building + Clear Nature Brush
+        // Stage 81: (SeaMonster reserved/removed) + Move Building + Clear Nature Brush
         SeaMonster, MoveBuilding, ClearNature
     }
 
@@ -89,7 +89,7 @@ namespace VillageLife.God
             GodPower.BuildClayPit, GodPower.BuildBrickworks, GodPower.BuildSandQuarry, GodPower.BuildGlassworks, GodPower.BuildSteelMill, GodPower.BuildConcretePlant,   // Stage 46
             GodPower.BrickGift, GodPower.GlassGift, GodPower.SteelGift, GodPower.ConcreteGift, GodPower.BuildWoodYard, GodPower.BuildMaterialYard, GodPower.BuildShipyard,   // Stage 48
             GodPower.BuildGreenhouse, GodPower.Hurricane,   // Stage 68
-            GodPower.BuildCopperMine, GodPower.BuildIronMine, GodPower.BuildGoldSilverMine,   // Stage 69
+            GodPower.BuildCopperMine, GodPower.BuildIronMine, GodPower.BuildGoldSilverMine, GodPower.BuildMint,   // Stage 69 + 90
             GodPower.BuildHospital, GodPower.BuildLibrary,   // Stage 70
             GodPower.ShrinkLand, GodPower.ToxicAtmosphere, GodPower.AcidRain, GodPower.NuclearStrike,   // Stage 71 + 79
             GodPower.BuildBridge, GodPower.GuardianAngel, GodPower.TempterDemon, GodPower.MoveBuilding, GodPower.ClearNature   // Stage 80 + 81
@@ -107,9 +107,9 @@ namespace VillageLife.God
             new[]
             {
                 GodPower.BuildHut, GodPower.BuildStore, GodPower.BuildWoodYard, GodPower.BuildMaterialYard, GodPower.BuildFarm, GodPower.BuildWell,
-                GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.BuildBridge, GodPower.MoveBuilding, GodPower.Demolish,
+                GodPower.BuildPen, GodPower.BuildTower, GodPower.BuildWorkshop, GodPower.BuildGranary, GodPower.BuildBridge, GodPower.MoveBuilding,
                 GodPower.BuildMill, GodPower.BuildWatermill, GodPower.BuildBakery, GodPower.BuildDairy, GodPower.BuildSmokehouse, GodPower.BuildPantry,
-                GodPower.BuildApiary, GodPower.BuildWinery, GodPower.BuildGarden, GodPower.BuildGreenhouse
+                GodPower.BuildApiary, GodPower.BuildWinery, GodPower.BuildGarden, GodPower.BuildGreenhouse, GodPower.Demolish
             },
             new[]
             {
@@ -124,7 +124,7 @@ namespace VillageLife.God
             },
             // Stage 13 + 41 + 46 + 48 + 69 + 70: village buildings, civic buildings, metal mines, industrial plants & shipyard
             new[] { GodPower.BuildShrine, GodPower.BuildSmithy, GodPower.BuildTavern, GodPower.BuildBarn, GodPower.BuildCoop, GodPower.BuildSchool, GodPower.BuildHospital, GodPower.BuildLibrary, GodPower.BuildCastle, GodPower.BuildShipyard,
-                    GodPower.BuildCopperMine, GodPower.BuildIronMine, GodPower.BuildGoldSilverMine,
+                    GodPower.BuildCopperMine, GodPower.BuildIronMine, GodPower.BuildGoldSilverMine, GodPower.BuildMint,
                     GodPower.BuildClayPit, GodPower.BuildBrickworks, GodPower.BuildSandQuarry, GodPower.BuildGlassworks, GodPower.BuildSteelMill, GodPower.BuildConcretePlant }
         };
 
@@ -658,7 +658,7 @@ namespace VillageLife.God
 
         void OnTick(float minutes)
         {
-            float perHour = 3f + _settlements.TotalPopulation * 0.6f;
+            float perHour = 1.5f + _settlements.TotalPopulation * 0.28f;
             Faith = Mathf.Min(Mathf.Max(MaxFaith, Faith), Faith + perHour * minutes / 60f);   // Stage 30: never cuts faith
             _hourMinutes += minutes;
             if (_hourMinutes >= 60f)
@@ -706,6 +706,11 @@ namespace VillageLife.God
         public bool ApplyToVillager(VillagerPower p, VillagerData v, out string message)
         {
             message = null;
+            if (VillageLife.Rocketry.MultiPlanetManager90.Instance != null && VillageLife.Rocketry.MultiPlanetManager90.Instance.AreGodPowersLocked90(out var lockMsg))
+            {
+                message = lockMsg;
+                return false;
+            }
             float cost = VillagerCost(p);
             if (Faith < cost) { message = "Недостатньо віри (потрібно " + cost.ToString("0") + ")"; return false; }
             bool ok = false;
@@ -727,6 +732,7 @@ namespace VillageLife.God
                 case VillagerPower.Grow:
                     if (v.AgeYears >= 16f) { message = v.FirstName + " вже доросл" + (v.Gender == Gender.Female ? "а" : "ий"); break; }
                     v.AgeYears = Mathf.Min(16f, v.AgeYears + 3f);
+                    if (v.CarrierId >= 0) v.CarrierId = -1;
                     ok = true;
                     message = v.FirstName + " подорослішав" + (v.Gender == Gender.Female ? "ла" : "") + " на 3 роки";
                     break;
@@ -738,6 +744,11 @@ namespace VillageLife.God
             VillagerPowerApplied?.Invoke(p, v);
             return true;
         }
+
+        /// <summary>Stage 83: When true, CreateMan/CreateWoman alternates Male -> Female -> Male -> Female so villagers spawn in pairs.</summary>
+        public static bool AutoSpawnPairs83;
+        static bool _autoNextFemale83;
+        public static void ResetAutoPairOrder83() => _autoNextFemale83 = false;
 
         /// <summary>Applies a power at a surface direction. Returns true if it took effect (faith is spent).</summary>
         public bool Apply(GodPower p, Vector3 dir, SpeciesDefinition species, out string message)
@@ -752,6 +763,11 @@ namespace VillageLife.God
         {
             dir.Normalize();
             message = null;
+            if (VillageLife.Rocketry.MultiPlanetManager90.Instance != null && VillageLife.Rocketry.MultiPlanetManager90.Instance.AreGodPowersLocked90(out var lockMsg))
+            {
+                message = lockMsg;
+                return false;
+            }
             if (!CanAfford(p))
             {
                 message = "Недостатньо віри (потрібно " + GodPowerInfo.Cost(p).ToString("0") + "). Віра зростає з часом і з кількістю людей.";
@@ -765,8 +781,14 @@ namespace VillageLife.God
             {
                 case GodPower.CreateMan:
                 case GodPower.CreateWoman:
-                    ok = _settlements.CreateHuman(dir, p == GodPower.CreateMan ? Gender.Male : Gender.Female, species, out message) != null;
+                {
+                    Gender spawnGender = AutoSpawnPairs83
+                        ? (_autoNextFemale83 ? Gender.Female : Gender.Male)
+                        : (p == GodPower.CreateMan ? Gender.Male : Gender.Female);
+                    ok = _settlements.CreateHuman(dir, spawnGender, species, out message) != null;
+                    if (ok && AutoSpawnPairs83) _autoNextFemale83 = !_autoNextFemale83;
                     break;
+                }
                 case GodPower.FoodGift: ok = _settlements.GiftFood(dir, out message); break;
                 case GodPower.WoodGift: ok = _settlements.GiftWood(dir, out message); break;
                 case GodPower.StoneGift: ok = _settlements.GiftStone30(dir, out message); break;   // Stage 30
@@ -929,7 +951,15 @@ namespace VillageLife.God
                 if (GodPowerInfo.IsHeightPower(p)) AudioManager.PlayAt(AudioManager.Sfx.Thunder, ground, 0.35f);
                 else AudioManager.PlayAt(AudioManager.Sfx.Chime, ground, 0.35f);
             }
-            else { DivineEffect.Beam(ground, dir, GodPowerInfo.Tint(p), r > 0f ? Mathf.Min(r * 0.25f, 4f) : 1.6f); AudioManager.PlayAt(AudioManager.Sfx.Chime, ground); }
+            else
+            {
+                Color tint = GodPowerInfo.Tint(p);
+                float beamR = r > 0f ? Mathf.Clamp(r * 0.32f, 2.0f, 5.2f) : 2.0f;
+                DivineEffect.Beam(ground, dir, tint, beamR, 34f, 1.85f);
+                // Stage 89: wide ground halo pulse so every gift & miracle has unmistakable visual feedback
+                DivineEffect.Beam(ground, dir, Color.Lerp(tint, Color.white, 0.35f), Mathf.Clamp(r > 0f ? r * 0.65f : 3.8f, 3.2f, 9.5f), 2.2f, 1.25f);
+                AudioManager.PlayAt(AudioManager.Sfx.Chime, ground);
+            }
             return true;
         }
 

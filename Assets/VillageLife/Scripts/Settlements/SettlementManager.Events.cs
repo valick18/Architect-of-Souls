@@ -24,6 +24,10 @@ namespace VillageLife.Settlements
         {
             var s = rt.Data;
             float bonus = TechTree.ResearchBonus(s);
+            if (VillageLife.God.CommandmentsSystem90.Instance != null)
+                bonus *= VillageLife.God.CommandmentsSystem90.Instance.ResearchMultiplier(s.SpeciesId);
+            if (VillageLife.Rocketry.MultiPlanetManager90.Instance != null && VillageLife.Rocketry.MultiPlanetManager90.Instance.UpgradeCryo90)
+                bonus *= 1.45f;
             foreach (var v in rt.Residents)
                 if (v.AgeYears >= 16f) s.ResearchPoints += 0.015f * (0.5f + v.Traits.Intelligence) * bonus;   // Stage 61: slower, more rewarding tech pace
             var current = s.Researching >= 0 ? TechTree.Get((TechId)s.Researching) : null;
@@ -311,7 +315,17 @@ namespace VillageLife.Settlements
                 Vector3 peak = start + _up * UnityEngine.Random.Range(14f, 22f) + (_t1 * UnityEngine.Random.Range(-1.8f, 1.8f) + _t2 * UnityEngine.Random.Range(-1.8f, 1.8f));
                 Color col = Palette[UnityEngine.Random.Range(0, Palette.Length)];
                 var mat = MaterialFactory.NewGlow(new Color(1f, 0.92f, 0.55f), 4.0f, true, false, 0) ?? MaterialFactory.Get(col);
-                var go = PrimitiveFactory.Create("FwRocket", PrimitiveType.Sphere, transform, start, new Vector3(0.14f, 0.34f, 0.14f), mat);
+                // Stage 90 (report_20261210_114534): round glowing shell + tapering TrailRenderer streak (no square block!)
+                var go = PrimitiveFactory.Create("FwRocket", PrimitiveType.Sphere, transform, start, Vector3.one * 0.13f, mat);
+                go.transform.rotation = Quaternion.FromToRotation(Vector3.up, _up);
+                var tr = go.AddComponent<TrailRenderer>();
+                tr.time = 0.32f;
+                tr.startWidth = 0.11f;
+                tr.endWidth = 0.0f;
+                tr.sharedMaterial = mat;
+                tr.startColor = new Color(1f, 0.94f, 0.62f, 1f);
+                tr.endColor = new Color(1f, 0.50f, 0.12f, 0f);
+                tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _rockets.Add(new Rocket { Go = go, Start = start, Peak = peak, T = 0f, Dur = UnityEngine.Random.Range(0.65f, 0.95f), Col = col });
             }
 

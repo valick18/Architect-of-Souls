@@ -453,6 +453,30 @@ namespace VillageLife.Core
             R("» повністю стерте з лиця землі!", "\" was completely wiped off the face of the planet!");
             R("»: осінній урожай дозрів — ", "\": autumn harvest is ready — ");
             R("»: школу покращено до рівня ", "\": school upgraded to level ");
+
+            // ── Stage 83–85 Full Audit Additions ──
+            A("Нова гра! Натисніть «Людина → Авто (пари)» внизу й клікніть двічі по зеленій землі, щоб створити першу пару.",
+              "New World! Click \"Person -> Auto (pairs)\" below and click twice on lush green land to create your first couple.");
+            R("Переміщення: «", "Moving: \"");
+            R("»  ·  Q/E/R: крутити (", "\"  ·  Q/E/R: rotate (");
+            R(")  ·  ЛКМ: поставити (5 віри)  ·  ПКМ/Esc: скасувати", ")  ·  LMB: place (5 faith)  ·  RMB/Esc: cancel");
+            R("Астронавтів: ", "Astronauts: ");
+            R("  ·  Їжа: ", "  ·  Food: ");
+            R("  ·  Кисень: ", "  ·  Oxygen: ");
+            R("%  ·  Супутників: ", "%  ·  Satellites: ");
+            R(")  ·  Титан: ", ")  ·  Titanium: ");
+            R(")  ·  Тераформування: ", ")  ·  Terraforming: ");
+            R("%  ·  Зміна: ", "%  ·  Shift: ");
+            R("%  ·  Героїв: ", "%  ·  Heroes: ");
+            A("Житель", "Villager");
+            A("Дерево", "Tree");
+            A("Поки ніхто не наближається ні до союзу, ні до війни: сусіди живуть спокійно.", "No one is approaching an alliance or war right now: neighbors are living peacefully.");
+            A("Цілі та Молитви ▼", "Goals & Prayers ▼");
+            A("Цілі та Молитви ▶", "Goals & Prayers ▶");
+            A("Цілі", "Goals");
+            R("Молиться ", "Praying ");
+            R("Повстання: ", "Uprising: ");
+            R("Населення: ", "Population: ");
         }
     }
 }

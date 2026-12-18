@@ -339,15 +339,15 @@ namespace VillageLife.Afterlife
             }
             else
             {
-                _camera.Cam.backgroundColor = new Color(0.17f, 0.06f, 0.05f, 1f);
+                _camera.Cam.backgroundColor = new Color(0.11f, 0.028f, 0.020f, 1f);
                 RenderSettings.ambientSkyColor = new Color(0.33f, 0.15f, 0.13f);
                 RenderSettings.ambientEquatorColor = new Color(0.40f, 0.19f, 0.12f);
                 RenderSettings.ambientGroundColor = new Color(0.48f, 0.17f, 0.06f);
                 RenderSettings.ambientLight = RenderSettings.ambientSkyColor;
-                RenderSettings.fog = EnvironmentFx.Instance == null || EnvironmentFx.Instance.Fog;
+                RenderSettings.fog = true; // Stage 90 (report_20261210_112435): always dissolve Hell lava horizon smoothly into volcanic fog
                 RenderSettings.fogMode = FogMode.ExponentialSquared;
-                RenderSettings.fogColor = new Color(0.22f, 0.08f, 0.06f);
-                RenderSettings.fogDensity = 0.0018f;
+                RenderSettings.fogColor = new Color(0.11f, 0.028f, 0.020f);
+                RenderSettings.fogDensity = 0.0024f;
                 if (sun != null)
                 {
                     sun.transform.rotation = Quaternion.Euler(32f, 146f, 0f);
@@ -644,6 +644,10 @@ namespace VillageLife.Afterlife
                     if (v.PastLives60[k] != null) pastList.Add(v.PastLives60[k]);
             }
 
+            var goodLogList = v.GoodLog67 != null && v.GoodLog67.Count > 0 ? new List<string>(v.GoodLog67) : new List<string>();
+            int finalKarma = Mathf.RoundToInt(VillageLife.God.CommandmentsSystem90.Instance != null
+                ? VillageLife.God.CommandmentsSystem90.Instance.AdjustAfterlifeKarma90(v, good - bad * 2, goodLogList, sinLog)
+                : (good - bad * 2));
             var soul = new AfterlifeSoul55
             {
                 SoulId = _nextSoulId++,
@@ -660,7 +664,7 @@ namespace VillageLife.Afterlife
                 DiedDay = _clock != null ? _clock.State.Day : 1,
                 GoodDeeds = good,
                 BadDeeds = bad,
-                KarmaScore = good - bad * 2,
+                KarmaScore = finalKarma,
                 Realm = (int)AfterlifeRealm55.Queue,
                 LivesLived = pastList.Count + 1,
                 QueueTimer = 0f,
@@ -674,7 +678,7 @@ namespace VillageLife.Afterlife
                 Murders68 = v.Murders68,
                 SelfDefenseKills68 = v.SelfDefenseKills68,
                 SinLog67 = sinLog,
-                GoodLog67 = v.GoodLog67 != null && v.GoodLog67.Count > 0 ? new List<string>(v.GoodLog67) : new List<string>(),
+                GoodLog67 = goodLogList,
                 LifeHistory = v.History != null && v.History.Count > 0 ? new List<string>(v.History.GetRange(Mathf.Max(0, v.History.Count - 12), Mathf.Min(12, v.History.Count))) : new List<string>()
             };
             EnsureAppearance(soul);
@@ -980,6 +984,11 @@ namespace VillageLife.Afterlife
             var history = BuildTransferredPastLives(soul);
             child.PastLives60 = history;
             int lifeNum = history.Count + 1;
+            // Stage 90: Past-life echo — reincarnated souls inherit heightened learning aptitude & skill XP!
+            if (child.Traits != null)
+                child.Traits.LearningAptitude = Mathf.Clamp01(child.Traits.LearningAptitude + 0.14f);
+            var echoSkill = (VillageLife.Jobs.SkillType)(Mathf.Abs(child.Id) % System.Enum.GetValues(typeof(VillageLife.Jobs.SkillType)).Length);
+            child.AddXp(echoSkill, 22f);
             string fromName = soul.Realm == (int)AfterlifeRealm55.Heaven ? "Раю" : "Пекла";
             child.History.Add("День " + currentDay + ": переродження (життя #" + lifeNum + ") — душа " + soul.FullName + " із " + fromName + " народилася у " + mother.FirstName);
 

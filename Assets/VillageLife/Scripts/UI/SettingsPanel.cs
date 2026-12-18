@@ -41,9 +41,10 @@ namespace VillageLife.UI
 
         // ---- UI Toolkit elements
         VisualElement _overlay, _win;
+        ScrollView _bodyScroll84;
         VisualElement _audioBox, _fxBox, _qualityRow;
-        Label _noAudio, _noFx, _volumePct, _nightPct, _statusLabel;
-        Slider _volume, _night;
+        Label _noAudio, _noFx, _volumePct, _musicVolPct, _sfxVolPct, _ambVolPct, _nightPct, _uiScalePct, _statusLabel;
+        Slider _volume, _musicVol, _sfxVol, _ambVol, _night, _uiScale;
         VisualElement _music, _post, _clouds, _shadows, _atmosphere, _fog, _compact, _skipWarn;
         Button[] _qualityButtons;
         Button[] _hintButtons;
@@ -51,7 +52,7 @@ namespace VillageLife.UI
         int[] _keyState;
         bool _shown;
         float _shownHeight = -1f;
-        int _shownQuality = -2, _shownHint = -2, _shownVolPct = -1, _shownNightPct = -1, _statusMode = -1;
+        int _shownQuality = -2, _shownHint = -2, _shownVolPct = -1, _shownMusicVolPct = -1, _shownSfxVolPct = -1, _shownAmbVolPct = -1, _shownNightPct = -1, _shownUiScalePct = -1, _statusMode = -1;
 
         public bool Visible
         {
@@ -190,6 +191,15 @@ namespace VillageLife.UI
             var closeX = _win.Q<Button>();     // the header × (keyboard submit must never press it)
             if (closeX != null) closeX.focusable = false;
 
+            // Stage 84: One unified ScrollView for ALL settings (Language, Audio, Graphics, Hints, Controls)
+            _bodyScroll84 = UiToolkitRoot.Scroll(4000f);
+            _bodyScroll84.style.width = Inner + 4f;
+            _bodyScroll84.style.flexGrow = 1;
+            _bodyScroll84.style.flexShrink = 1;
+            _bodyScroll84.style.flexBasis = 0;
+            _bodyScroll84.style.marginTop = 4;
+            _win.Add(_bodyScroll84);
+
             // ---- Stage 68: Language / Мова ----
             var langRow = FixedRow(Inner, 32f);
             langRow.style.marginBottom = 6;
@@ -209,12 +219,27 @@ namespace VillageLife.UI
             RefreshLangBtns();
             AddFixed(langRow);
 
+            var scaleRow = FixedRow(Inner, 30f);
+            scaleRow.style.marginBottom = 8;
+            scaleRow.Add(Text("Масштаб інтерфейсу", 160f, 15, LabelColor));
+            _uiScale = MakeSlider(Inner - 170f - 70f, t =>
+            {
+                float s = 0.8f + t * 0.55f;
+                if (Mathf.Abs(s - UiScale.UserScale) > 0.005f) UiScale.UserScale = s;
+            });
+            _uiScale.style.marginLeft = 10;
+            scaleRow.Add(_uiScale);
+            _uiScalePct = Text("", 56f, 15, LabelColor);
+            _uiScalePct.style.marginLeft = 14;
+            scaleRow.Add(_uiScalePct);
+            AddFixed(scaleRow);
+
             // ---- Sound ----
             AddFixed(Header("Звук"));
             _audioBox = Column();
             var vol = FixedRow(Inner, 30f);
-            vol.Add(Text("Гучність", 130f, 15, LabelColor));
-            _volume = MakeSlider(Inner - 140f - 70f, v =>
+            vol.Add(Text("Загальна гучність", 160f, 15, LabelColor));
+            _volume = MakeSlider(Inner - 170f - 70f, v =>
             {
                 var a = AudioManager.Instance;
                 if (a != null && !Mathf.Approximately(v, a.MasterVolume)) a.MasterVolume = v;
@@ -225,7 +250,50 @@ namespace VillageLife.UI
             _volumePct.style.marginLeft = 14;
             vol.Add(_volumePct);
             _audioBox.Add(vol);
-            _music = Check(" Музика", Inner, () =>
+
+            var mvol = FixedRow(Inner, 28f);
+            mvol.Add(Text("Музика", 160f, 15, LabelColor));
+            _musicVol = MakeSlider(Inner - 170f - 70f, v =>
+            {
+                var a = AudioManager.Instance;
+                if (a != null && !Mathf.Approximately(v, a.MusicVolume)) a.MusicVolume = v;
+            });
+            _musicVol.style.marginLeft = 10;
+            mvol.Add(_musicVol);
+            _musicVolPct = Text("", 56f, 15, LabelColor);
+            _musicVolPct.style.marginLeft = 14;
+            mvol.Add(_musicVolPct);
+            _audioBox.Add(mvol);
+
+            var svol = FixedRow(Inner, 28f);
+            svol.Add(Text("Ефекти та UI", 160f, 15, LabelColor));
+            _sfxVol = MakeSlider(Inner - 170f - 70f, v =>
+            {
+                var a = AudioManager.Instance;
+                if (a != null && !Mathf.Approximately(v, a.SfxVolume)) a.SfxVolume = v;
+            });
+            _sfxVol.style.marginLeft = 10;
+            svol.Add(_sfxVol);
+            _sfxVolPct = Text("", 56f, 15, LabelColor);
+            _sfxVolPct.style.marginLeft = 14;
+            svol.Add(_sfxVolPct);
+            _audioBox.Add(svol);
+
+            var avol = FixedRow(Inner, 28f);
+            avol.Add(Text("Оточення", 160f, 15, LabelColor));
+            _ambVol = MakeSlider(Inner - 170f - 70f, v =>
+            {
+                var a = AudioManager.Instance;
+                if (a != null && !Mathf.Approximately(v, a.AmbienceVolume)) a.AmbienceVolume = v;
+            });
+            _ambVol.style.marginLeft = 10;
+            avol.Add(_ambVol);
+            _ambVolPct = Text("", 56f, 15, LabelColor);
+            _ambVolPct.style.marginLeft = 14;
+            avol.Add(_ambVolPct);
+            _audioBox.Add(avol);
+
+            _music = Check(" Фонова музика увімкнена", Inner, () =>
             {
                 var a = AudioManager.Instance;
                 if (a != null) a.MusicOn = !a.MusicOn;
@@ -286,7 +354,7 @@ namespace VillageLife.UI
                 for (int i = 0; i < names.Length; i++)
                 {
                     int level = i;
-                    var b = Btn(names[i], bw, 30f, () =>
+                    var b = Btn(QualityLabel(names[i], i, names.Length), bw, 30f, () =>
                     {
                         if (level != QualitySettings.GetQualityLevel()) QualitySettings.SetQualityLevel(level, true);
                     });
@@ -326,22 +394,15 @@ namespace VillageLife.UI
             _skipWarn.style.marginTop = 2;
             AddFixed(_skipWarn);
 
-            // ---- Controls ----
-            var ctl = FixedRow(Inner, 26f);
+            // ---- Controls (inside the same unified Settings scroll!) ----
+            var ctl = FixedRow(Inner - 18f, 26f);
             ctl.style.marginTop = 10;
             var ctlHeader = Text("Керування", 140f, 15, HeaderColor, true);
             ctl.Add(ctlHeader);
-            _statusLabel = Text("", Inner - 140f, 13, SmallColor);
+            _statusLabel = Text("", Inner - 158f, 13, SmallColor);
             ctl.Add(_statusLabel);
             AddFixed(ctl);
 
-            var list = UiToolkitRoot.Scroll(4000f);
-            list.style.width = Inner;
-            list.style.flexGrow = 1;
-            list.style.flexShrink = 1;
-            list.style.flexBasis = 0;
-            list.style.minHeight = 80;
-            list.style.marginTop = 4;
             _keyButtons = new Button[AllActions.Length];
             _keyState = new int[AllActions.Length];
             float rowW = Inner - 18f;
@@ -352,7 +413,7 @@ namespace VillageLife.UI
                 row.style.height = KeyRowHeight;
                 row.style.justifyContent = Justify.SpaceBetween;
                 row.style.flexWrap = Wrap.NoWrap;
-                if (i % 2 == 0) row.style.backgroundColor = new Color(1f, 1f, 1f, 0.03f);
+                if (i % 2 == 0) row.style.backgroundColor = new Color(1f, 1f, 1f, 0.035f);
                 var actionLabel = Text(InputService.DisplayName(a), rowW - 220f, 15, LabelColor);
                 actionLabel.style.marginLeft = 4;
                 row.Add(actionLabel);
@@ -361,9 +422,8 @@ namespace VillageLife.UI
                 row.Add(b);
                 _keyButtons[i] = b;
                 _keyState[i] = -1;
-                list.Add(row);
+                AddFixed(row);
             }
-            _win.Add(list);
 
             var footer = FixedRow(Inner, 36f);
             footer.style.marginTop = 8;
@@ -372,8 +432,9 @@ namespace VillageLife.UI
             footer.Add(Btn("Скинути клавіші", 200f, 36f, ResetKeys));
             var close = Btn("Закрити", 160f, 36f, () => Visible = false);
             UiToolkitRoot.SetOn(close, true);
+            footer.style.flexShrink = 0;
             footer.Add(close);
-            AddFixed(footer);
+            _win.Add(footer);
 
             _overlay.Add(_win);
             ui.Add(_overlay);
@@ -383,7 +444,7 @@ namespace VillageLife.UI
         void AddFixed(VisualElement e)
         {
             e.style.flexShrink = 0;
-            _win.Add(e);
+            (_bodyScroll84 ?? _win).Add(e);
         }
 
 
@@ -420,6 +481,16 @@ namespace VillageLife.UI
 
         void RefreshValues()
         {
+            // ---- UI Scale
+            if (_uiScale != null)
+            {
+                float us = UiScale.UserScale;
+                float norm = Mathf.Clamp01((us - 0.8f) / 0.55f);
+                if (Mathf.Abs(_uiScale.value - norm) > 0.001f) _uiScale.SetValueWithoutNotify(norm);
+                int pct = Mathf.RoundToInt(us * 100f);
+                if (pct != _shownUiScalePct) { _shownUiScalePct = pct; _uiScalePct.text = pct + "%"; }
+            }
+
             // ---- Sound
             var audio = AudioManager.Instance;
             bool hasAudio = audio != null;
@@ -431,6 +502,22 @@ namespace VillageLife.UI
                 if (Mathf.Abs(_volume.value - mv) > 0.0001f) _volume.SetValueWithoutNotify(mv);
                 int pct = Mathf.RoundToInt(mv * 100f);
                 if (pct != _shownVolPct) { _shownVolPct = pct; _volumePct.text = pct + "%"; }
+
+                float muv = audio.MusicVolume;
+                if (_musicVol != null && Mathf.Abs(_musicVol.value - muv) > 0.0001f) _musicVol.SetValueWithoutNotify(muv);
+                int mpct = Mathf.RoundToInt(muv * 100f);
+                if (mpct != _shownMusicVolPct) { _shownMusicVolPct = mpct; if (_musicVolPct != null) _musicVolPct.text = mpct + "%"; }
+
+                float sv = audio.SfxVolume;
+                if (_sfxVol != null && Mathf.Abs(_sfxVol.value - sv) > 0.0001f) _sfxVol.SetValueWithoutNotify(sv);
+                int spct = Mathf.RoundToInt(sv * 100f);
+                if (spct != _shownSfxVolPct) { _shownSfxVolPct = spct; if (_sfxVolPct != null) _sfxVolPct.text = spct + "%"; }
+
+                float av = audio.AmbienceVolume;
+                if (_ambVol != null && Mathf.Abs(_ambVol.value - av) > 0.0001f) _ambVol.SetValueWithoutNotify(av);
+                int apct = Mathf.RoundToInt(av * 100f);
+                if (apct != _shownAmbVolPct) { _shownAmbVolPct = apct; if (_ambVolPct != null) _ambVolPct.text = apct + "%"; }
+
                 SetCheck(_music, audio.MusicOn);
             }
 
@@ -501,6 +588,17 @@ namespace VillageLife.UI
 
 
         // ------------------------------------------------------------------ small helpers (UiToolkitRoot stays untouched)
+
+        static string QualityLabel(string raw, int index, int total)
+        {
+            string s = (raw ?? "").Trim().ToLowerInvariant();
+            if (s.Contains("mobile") || s.Contains("low") || s.Contains("performant")) return "Низька";
+            if (s.Contains("balanced") || s.Contains("medium")) return "Середня";
+            if (s.Contains("pc") || s.Contains("high") || s.Contains("ultra")) return "Висока";
+            if (total == 2) return index == 0 ? "Низька" : "Висока";
+            if (total == 3) return index == 0 ? "Низька" : index == 1 ? "Середня" : "Висока";
+            return raw;
+        }
 
         /// <summary>True while a UI Toolkit text field has the keyboard focus (hotkeys must stay silent).</summary>
         static bool ToolkitTextFocused()

@@ -158,8 +158,30 @@ namespace VillageLife.God
             G("50 торгових угод", "Каравани здійснили 50 обмінів", "50 Trade Deals", "Caravans complete 50 trades", 65f),
             G("15 відкритих місць", "Дослідники відкрили 15 локацій", "15 Landmarks", "Explorers discover 15 places", 35f),
             G("50 відкритих місць", "Дослідники відкрили 50 локацій", "50 Landmarks", "Explorers discover 50 places", 55f),
-            G("Суддя душ", "10 душ потрапили до Раю або Пекла", "Judge of Souls", "10 souls judged in Heaven or Hell", 40f)
+            G("Суддя душ", "10 душ потрапили до Раю або Пекла", "Judge of Souls", "10 souls judged in Heaven or Hell", 40f),
+
+            // ---- Stage 90: 18 Active Interactive God Missions (114..131 — shown FIRST in GoalsPanel!) ----
+            G("Архітектор землі", "Змініть рельєф силою з вкладки «Планета» (3 рази)", "World Shaper", "Reshape terrain with Planet powers (3 times)", 40f),
+            G("Садівник світу", "Посадіть новий ліс силою «Ліс» (2 рази)", "Forest Planter", "Plant forests with the Forest power (2 times)", 35f),
+            G("Небесна злива", "Пошліть дощ силою «Дощ» (2 рази)", "Bringer of Rain", "Call down rain with the Rain power (2 times)", 35f),
+            G("Покровитель кохання", "Зведіть пару або благословіть шлюб (2 рази)", "Patron of Love", "Use Matchmake or Bless Marriage (2 times)", 40f),
+            G("Великий бенкет", "Влаштуйте свято силою «Свято» (2 рази)", "Grand Feast", "Celebrate with the Festival power (2 times)", 40f),
+            G("Щедра рука", "Пошліть «Дари» або «Врожай» поселенню (3 рази)", "Generous Hand", "Send Gifts or Harvest to a settlement (3 times)", 40f),
+            G("Цілитель душ", "Зціліть людей силою «Зцілення» (2 рази)", "Divine Healer", "Heal villagers with the Heal power (2 times)", 40f),
+            G("Іскра генія", "Надихніть або просвітіть народ (3 рази)", "Spark of Genius", "Use Inspire or Enlighten on people (3 times)", 45f),
+            G("Відповідь на молитви", "Виконайте 3 молитви поселень", "Answer Prayers", "Answer 3 settlement prayers", 55f),
+            G("Слухач благань", "Виконайте 10 молитов поселень", "Keeper of Prayers", "Answer 10 settlement prayers", 90f),
+            G("Законодавець", "Встановіть заповіді для раси (клавіша O)", "Lawgiver", "Set Divine Commandments for a race (key O)", 50f),
+            G("Милосердя Творця", "Воскресіть померлого силою «Воскресіння»", "Gift of Life", "Resurrect a soul with Resurrection", 60f),
+            G("Гнів небес", "Випробуйте світ силою з вкладки «Гнів»", "Wrath of Heaven", "Test the world with any Wrath power", 45f),
+            G("Володар клімату", "Змініть клімат (Потепління / Похолодання / Зволожити, 2 рази)", "Climate Master", "Use Warm, Cool or Fertile (2 times)", 40f),
+            G("Божественний захисник", "Пошліть Ангела-охоронця або проженіть хижаків", "Divine Protector", "Send a Guardian Angel or Cull wild beasts", 50f),
+            G("Будівничий імперії", "Закладіть 3 споруди божою волею", "Imperial Architect", "Order 3 buildings with God powers", 50f),
+            G("Вершитель доль", "Винесіть вирок 5 душам у Раю та Пеклі", "Arbiter of Fate", "Judge 5 souls in Heaven & Hell", 60f),
+            G("Першопроходець зірок", "Відвідайте супутник або колонізуйте іншу планету", "Star Pioneer", "Visit a moon or colonize another planet", 100f)
         };
+
+        public const int FirstActiveDivineMission90 = 114;
 
         public static int Count => Defs.Length;
 
@@ -184,18 +206,66 @@ namespace VillageLife.God
         float _timer;
         readonly float[] _current = new float[GoalCatalog.Defs.Length];
         readonly float[] _target = new float[GoalCatalog.Defs.Length];
+        int _terrainEdits90, _forests90, _rains90, _marriages90, _festivals90, _gifts90, _heals90, _inspires90;
+        int _resurrects90, _wraths90, _climates90, _defends90, _godBuilds90;
 
         public void Init(SettlementManager settlements, GodPowers god)
         {
             Instance = this;
             _settlements = settlements;
             _god = god;
+            if (_god != null)
+            {
+                _god.PowerApplied += OnGodPowerApplied90;
+                _god.VillagerPowerApplied += OnVillagerPowerApplied90;
+            }
             for (int i = 0; i < GoalCatalog.Count; i++) _target[i] = 1f;
         }
 
         void OnDestroy()
         {
+            if (_god != null)
+            {
+                _god.PowerApplied -= OnGodPowerApplied90;
+                _god.VillagerPowerApplied -= OnVillagerPowerApplied90;
+            }
             if (Instance == this) Instance = null;
+        }
+
+        void OnVillagerPowerApplied90(VillagerPower p, VillageLife.Villagers.VillagerData v)
+        {
+            if (p == VillagerPower.Heal) _heals90++;
+            else if (p == VillagerPower.Inspire) _inspires90++;
+            else if (p == VillagerPower.Matchmake) _marriages90++;
+        }
+
+        void OnGodPowerApplied90(GodPower p, Vector3 dir, bool ok)
+        {
+            if (!ok) return;
+            switch (p)
+            {
+                case GodPower.RaiseLand: case GodPower.LowerLand: case GodPower.Flatten: case GodPower.Plateau:
+                case GodPower.CreateLake: case GodPower.River: case GodPower.Mountain: case GodPower.ShrinkLand:
+                    _terrainEdits90++; break;
+                case GodPower.Forest: _forests90++; break;
+                case GodPower.Rain: _rains90++; break;
+                case GodPower.Matchmaker: case GodPower.BlessMarriage: _marriages90++; break;
+                case GodPower.Festival: _festivals90++; break;
+                case GodPower.FoodGift: case GodPower.WoodGift: case GodPower.StoneGift: case GodPower.Gift30: case GodPower.Harvest:
+                    _gifts90++; break;
+                case GodPower.Heal: _heals90++; break;
+                case GodPower.Inspire: case GodPower.Enlighten: _inspires90++; break;
+                case GodPower.Resurrect: _resurrects90++; break;
+                case GodPower.Lightning: case GodPower.StrikePerson: case GodPower.MeteorStrike: case GodPower.Fire:
+                case GodPower.Plague: case GodPower.Drought: case GodPower.Earthquake: case GodPower.Hurricane:
+                case GodPower.SendWolves: case GodPower.SendBear: case GodPower.Curse: case GodPower.Trial:
+                    _wraths90++; break;
+                case GodPower.Warm: case GodPower.Cool: case GodPower.Fertile: _climates90++; break;
+                case GodPower.GuardianAngel: case GodPower.Cull34: _defends90++; break;
+                default:
+                    if (p.ToString().StartsWith("Build")) _godBuilds90++;
+                    break;
+            }
         }
 
         SettlementData Anchor => _settlements != null && _settlements.Settlements.Count > 0 ? _settlements.Settlements[0] : null;
@@ -238,8 +308,24 @@ namespace VillageLife.God
                 if (a.GoalsDone.Contains(id) || _current[id] < _target[id]) continue;
                 a.GoalsDone.Add(id);
                 float reward = GoalCatalog.Reward(id);
-                if (_god != null) _god.AddFaith(reward);
-                Notifications.Post("Досягнення: " + GoalCatalog.Name(id) + "! +" + reward.ToString("0") + " віри");
+                if (_god != null)
+                {
+                    _god.AddFaith(reward);
+                    if (id >= GoalCatalog.FirstActiveDivineMission90)
+                        _god.SetFaithCap(_god.FaithCapacity + 15f);
+                }
+                if (id >= GoalCatalog.FirstActiveDivineMission90)
+                {
+                    foreach (var v in _settlements.Villagers)
+                        if (v != null && v.Alive) v.Happiness = Mathf.Min(100f, v.Happiness + 8f);
+                    Notifications.Post(Loc.T(
+                        $"Божественне діяння: {GoalCatalog.Name(id)}! +{reward:0} віри, +15 макс. віри, +8 щастя!",
+                        $"Divine Deed: {GoalCatalog.Name(id)}! +{reward:0} faith, +15 max faith, +8 happiness!"));
+                }
+                else
+                {
+                    Notifications.Post("Досягнення: " + GoalCatalog.Name(id) + "! +" + reward.ToString("0") + " віри");
+                }
             }
         }
 
@@ -440,6 +526,33 @@ namespace VillageLife.God
             Set(111, explored, 15);
             Set(112, explored, 50);
             Set(113, judged, 10);
+
+            // Stage 90: 18 Active Interactive God Missions (114..131)
+            int prayersAnswered = 0;
+            foreach (var s in _settlements.Settlements)
+                if (s != null && !s.Erased) prayersAnswered += s.PrayersAnswered;
+            int activeLaws = CommandmentsSystem90.Instance != null ? CommandmentsSystem90.Instance.ActiveRuleCount("human") : 0;
+            var mp90 = VillageLife.Rocketry.MultiPlanetManager90.Instance;
+            int spaceDone = (mp90 != null && (mp90.FirstMoonVisited90 || mp90.ColonizedSiblingCount > 0 || !mp90.IsOnHomePlanet)) ? 1 : 0;
+
+            Set(114, _terrainEdits90, 3);
+            Set(115, _forests90, 2);
+            Set(116, _rains90, 2);
+            Set(117, _marriages90, 2);
+            Set(118, _festivals90, 2);
+            Set(119, _gifts90, 3);
+            Set(120, _heals90, 2);
+            Set(121, _inspires90, 3);
+            Set(122, prayersAnswered, 3);
+            Set(123, prayersAnswered, 10);
+            Set(124, activeLaws, 1);
+            Set(125, _resurrects90, 1);
+            Set(126, _wraths90, 1);
+            Set(127, _climates90, 2);
+            Set(128, _defends90, 1);
+            Set(129, _godBuilds90, 3);
+            Set(130, judged, 5);
+            Set(131, spaceDone, 1);
         }
 
         void Set(int id, float current, float target)

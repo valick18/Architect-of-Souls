@@ -369,15 +369,56 @@ namespace VillageLife.Graphics
                             b.Box(new Vector3(bx, wy - 0.56f, 1.98f), new Vector3(0.60f, 0.16f, 0.08f), slate);
                         }
                     }
-                    // Tier 2 recessed bays & pilasters — Stage 70: pilasters placed BETWEEN/OUTSIDE windows (zero overlap!)
+                    // Tier 2 recessed bays & pilasters — Stage 88: full 4-sided glazing, golden chevron crown & lit lobby canopy
                     float[] t2Pil = { -1.58f, -0.54f, 0.54f, 1.58f };
                     for (int pi = 0; pi < t2Pil.Length; pi++)
+                    {
                         b.Box(new Vector3(t2Pil[pi], 7.95f, 1.56f), new Vector3(0.16f, 2.75f, 0.10f), gold);
+                        b.Box(new Vector3(t2Pil[pi], 7.95f, -1.56f), new Vector3(0.16f, 2.75f, 0.10f), gold);
+                    }
                     AddFramedWindowRow(b, 7.45f, 1.55f, 2.15f, 3, 0.44f, 0.72f, glassTeal, darkTrim);
                     AddFramedWindowRow(b, 8.55f, 1.55f, 2.15f, 3, 0.44f, 0.72f, glow, darkTrim);
-                    // Grand gilded Art Deco lobby entrance
-                    b.Box(new Vector3(0f, 0.98f, 2.04f), new Vector3(1.55f, 1.62f, 0.12f), gold);
-                    b.Box(new Vector3(0f, 0.94f, 2.09f), new Vector3(1.22f, 1.44f, 0.08f), glassDark);
+                    AddFramedWindowRow(b, 7.45f, -1.55f, 2.15f, 3, 0.44f, 0.72f, glassTeal, darkTrim);
+                    AddFramedWindowRow(b, 8.55f, -1.55f, 2.15f, 3, 0.44f, 0.72f, glow, darkTrim);
+                    // Side facade glazing & fluted pilasters (so 90° and 270° views look equally rich!)
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float sx = side * 2.33f;
+                        for (int sz = -1; sz <= 1; sz++)
+                        {
+                            float bz = sz * 1.05f;
+                            b.Box(new Vector3(sx, 4.10f, bz), new Vector3(0.08f, 4.45f, 0.58f), glassTeal);
+                            for (int fl = 0; fl < 3; fl++)
+                            {
+                                float wy = 2.65f + fl * 1.48f;
+                                if ((sz + fl + 2) % 2 == 0)
+                                    b.Box(new Vector3(sx + side * 0.02f, wy, bz), new Vector3(0.05f, 0.62f, 0.46f), glow);
+                                b.Box(new Vector3(sx + side * 0.03f, wy - 0.56f, bz), new Vector3(0.08f, 0.16f, 0.62f), slate);
+                            }
+                        }
+                        for (int pz = -1; pz <= 1; pz += 2)
+                        {
+                            b.Box(new Vector3(sx + side * 0.02f, 4.10f, pz * 1.62f), new Vector3(0.14f, 4.95f, 0.24f), marble);
+                            b.Box(new Vector3(sx + side * 0.06f, 4.10f, pz * 1.62f), new Vector3(0.06f, 4.95f, 0.08f), gold);
+                        }
+                        // Tier 2 side windows
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            b.Box(new Vector3(side * 1.80f, 7.95f, sz * 0.68f), new Vector3(0.08f, 1.95f, 0.52f), glassTeal);
+                            b.Box(new Vector3(side * 1.82f, 8.45f, sz * 0.68f), new Vector3(0.05f, 0.62f, 0.40f), glow);
+                        }
+                    }
+                    // Tier 3 crown illuminated Art Deco lancet windows on all 4 sides
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        b.Box(new Vector3(0f, 10.18f, s * 1.07f), new Vector3(0.95f, 0.85f, 0.08f), glow);
+                        b.Box(new Vector3(s * 1.19f, 10.18f, 0f), new Vector3(0.08f, 0.85f, 0.88f), glow);
+                    }
+                    // Grand gilded Art Deco lobby entrance + overhanging marquee canopy
+                    b.Box(new Vector3(0f, 0.98f, 2.04f), new Vector3(1.85f, 1.68f, 0.14f), gold);
+                    b.Box(new Vector3(0f, 0.94f, 2.09f), new Vector3(1.45f, 1.48f, 0.08f), glow);
+                    b.Box(new Vector3(0f, 1.84f, 2.34f), new Vector3(2.25f, 0.16f, 0.66f), slate);
+                    b.Box(new Vector3(0f, 1.86f, 2.66f), new Vector3(2.28f, 0.08f, 0.06f), gold);
                     break;
                 }
                 case 17: // Модерністський дім — Stage 46: finished crisp concrete architecture, dark ribbon windows, lobby & rooftop pergola

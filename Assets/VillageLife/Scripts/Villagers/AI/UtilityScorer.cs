@@ -175,11 +175,16 @@ namespace VillageLife.Villagers.AI
                 case ActionType.Heal: return 1.2f;
                 case ActionType.Celebrate: return c.IsFestival ? 1.4f : 0f;
                 case ActionType.Wander: return 0.15f;
-                case ActionType.Hunt: return v.Delivering ? 2f : WorkBase(v) * 1.15f;
+                case ActionType.Hunt:
+                    if (VillageLife.God.CommandmentsSystem90.Instance != null && VillageLife.God.CommandmentsSystem90.Instance.IsHuntingForbidden(v)) return 0f;
+                    return v.Delivering ? 2f : WorkBase(v) * 1.15f;
                 case ActionType.Tame: return WorkBase(v) * 1.1f;
                 case ActionType.Herd: return WorkBase(v) * 1.05f;
                 case ActionType.Fight: return 2.3f;
-                case ActionType.Pray: return c.UnderAttack || c.HasOpenPrayer ? 0.45f : 0f;
+                case ActionType.Pray:
+                    if (VillageLife.God.CommandmentsSystem90.Instance != null && VillageLife.God.CommandmentsSystem90.Instance.IsDevotionActive(v)) return 0.72f;
+                    return c.UnderAttack || c.HasOpenPrayer ? 0.45f : 0f;
+                case ActionType.PlayMusic: return 0.78f;   // Stage 90: keep playing music instead of being cancelled by Idle/Wander
                 default: return 0f;
             }
         }
@@ -524,6 +529,8 @@ namespace VillageLife.Villagers.AI
             float stoneNeed = Mathf.Clamp01((stoneDemand - c.Stock.Stone) / stoneDemand);
             foreach (var res in HarvestTypes)
             {
+                // Stage 90: Sacred Forest commandment forbids chopping living trees (unless secret heretic)
+                if (res == ResourceType.Wood && VillageLife.God.CommandmentsSystem90.Instance != null && VillageLife.God.CommandmentsSystem90.Instance.IsLoggingForbidden(v)) continue;
                 bool wood = res == ResourceType.Wood || res == ResourceType.Stone;
                 float need = res == ResourceType.Wood ? woodNeed : res == ResourceType.Stone ? Mathf.Max(stoneNeed * 1.15f, c.Stock.Stone < 35f ? 0.85f : stoneNeed) : Mathf.Max(foodNeed, 0.35f);
                 var cat = wood ? WorkCategory.Wood : WorkCategory.Food;
@@ -613,8 +620,10 @@ namespace VillageLife.Villagers.AI
             {
                 site = c.FindBuildSite(v);
                 if (site == null) return none;
+                // Stage 90 (report 124039): never start rebuilding charred ruins while fire is still actively burning in the settlement!
+                if (site.Burned && VillageLife.God.WrathState.FireUntil.Count > 0) return none;
                 mult = PriorityInfo.Multiplier(c.PriorityFor(WorkCategory.Build)) *
-                       (v.Profession == Profession.Builder ? 1.8f : v.Profession == Profession.None ? 1f : 0.55f);
+                       (v.Profession == Profession.Builder ? 2.15f : v.Profession == Profession.None ? 1.25f : 0.85f);
                 if (site.OrderedByGod) mult *= 3f;   // Stage 15: what the god ordered is built first
                 if (Settlements.SettlementRuntime.FamilyHome != null && Settlements.SettlementRuntime.FamilyHome(v, site)) mult *= 2.5f;   // Stage 23: parents help their children
             }
@@ -623,7 +632,7 @@ namespace VillageLife.Villagers.AI
             var ch = none;
             ch.BuildingId = site.Id;
             ch.Target = needWood ? AroundPoint(c.StockPoint(v.Position), 1.6f, v.Id) : BuildSpot(site, v.Id);
-            ch.Score = s0 * 0.95f * mult * SkillInfo.SpeedFactor(v.SkillLevel(SkillType.Building));
+            ch.Score = s0 * 1.28f * mult * SkillInfo.SpeedFactor(v.SkillLevel(SkillType.Building));
             return ch;
         }
 
@@ -747,6 +756,7 @@ namespace VillageLife.Villagers.AI
         ActionChoice Hunt(VillagerData v, IVillageContext c, SpeciesDefinition sp)
         {
             var ch = ActionChoice.None(ActionType.Hunt, v.Position);
+            if (VillageLife.God.CommandmentsSystem90.Instance != null && VillageLife.God.CommandmentsSystem90.Instance.IsHuntingForbidden(v)) return ch;
             var stage = sp.StageOf(v.AgeYears);
             if (IsRoyalty47(v) || stage == LifeStage.Child || stage == LifeStage.Elder || v.Sick || v.Health < 40f) return ch;
             bool hunter = v.Profession == Profession.Hunter;
@@ -852,12 +862,13 @@ namespace VillageLife.Villagers.AI
         ActionChoice Pray(VillagerData v, IVillageContext c, SpeciesDefinition sp)
         {
             var ch = ActionChoice.None(ActionType.Pray, v.Position);
-            bool prayer = c.HasOpenPrayer, raid = c.UnderAttack;
+            bool devotion = VillageLife.God.CommandmentsSystem90.Instance != null && VillageLife.God.CommandmentsSystem90.Instance.IsDevotionActive(v);
+            bool prayer = c.HasOpenPrayer || devotion, raid = c.UnderAttack;
             if (!prayer && !raid) return ch;
             var stage = sp.StageOf(v.AgeYears);
             if (stage == LifeStage.Child && !raid) return ch;
             if (c.IsNightAt(v.Position) && v.Need(NeedType.Sleep) < 60f) return ch;
-            float s = prayer ? 0.2f + 0.15f * (1f - v.Traits.Diligence) + (stage == LifeStage.Elder ? 0.1f : 0f) : 0f;
+            float s = prayer ? (devotion ? 0.58f : 0.2f) + 0.15f * (1f - v.Traits.Diligence) + (stage == LifeStage.Elder ? 0.1f : 0f) : 0f;
             if (raid) s = Mathf.Max(s, stage == LifeStage.Elder ? 0.9f : 0.35f * (1f - v.Traits.Bravery));
             float spread = Mathf.Clamp(c.Population * 0.035f, 0f, 7f);
             ch.Target = (v.HomeBuildingId >= 0 && (v.Id & 1) == 0)

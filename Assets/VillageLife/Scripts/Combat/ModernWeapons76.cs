@@ -145,7 +145,7 @@ namespace VillageLife.Combat
                 _tracerMesh = b.Build("BulletTracer76");
             }
             Vector3 diff = endWorld - startWorld;
-            if (diff.sqrMagnitude < 1.0f) return;
+            if (diff.sqrMagnitude < 0.09f) return;
             var go = _tracerMesh.Spawn("Tracer", transform, startWorld, Quaternion.LookRotation(diff.normalized), Vector3.one, false);
             Destroy(go, 0.26f); // Hard failsafe so a tracer can NEVER freeze on screen
             _tracers.Add(new TracerFx { Go = go, Start = startWorld, End = endWorld, Duration = 0.16f });
@@ -283,6 +283,13 @@ namespace VillageLife.Combat
 
         void EnsureNuclearSilos(Planet planet, SettlementManager sm)
         {
+            // Stage 90 (reports 112604 & 111436): disabled blind auto-spawn of unclickable nuclear silo mesh
+            // that overlapped village wells and buildings! Launch coordinates still use settlement center.
+            return;
+        }
+
+        void UnusedOldEnsureNuclearSilos76(Planet planet, SettlementManager sm)
+        {
             var list = sm.Settlements;
             for (int i = 0; i < list.Count; i++)
             {
@@ -308,7 +315,7 @@ namespace VillageLife.Combat
         {
             _battleFxTimer -= simDt;
             if (_battleFxTimer > 0f) return;
-            _battleFxTimer = 0.85f;
+            _battleFxTimer = 0.36f;
 
             var settlements = sm.Settlements;
             for (int i = 0; i < settlements.Count; i++)
@@ -328,42 +335,80 @@ namespace VillageLife.Combat
                 }
             }
 
-            // Visible & REAL damaging gunfire tracers & grenades during active fights/warbands (Stage 79: report 225228)
+            // Stage 79 + 91 (report 131007): REAL lethal gunfire tracers & muzzle flashes against BOTH enemy warriors AND attacking predators!
             var villagers = sm.Villagers;
+            var animals = VillageLife.Animals.AnimalManager.Instance != null ? VillageLife.Animals.AnimalManager.Instance.Animals : null;
             float R = planet.Data.Radius;
             int shots = 0;
-            for (int i = 0; i < villagers.Count && shots < 6; i++)
+            for (int i = 0; i < villagers.Count && shots < 14; i++)
             {
                 var v = villagers[i];
-                if (v == null || !v.Alive || (v.Action != ActionType.Fight && v.CampaignId == 0)) continue;
+                if (v == null || !v.Alive) continue;
+                bool inCombat = v.Action == ActionType.Fight || v.CampaignId != 0 || v.Brawling;
+                if (!inCombat) continue;
                 var home = sm.GetSettlement(v.SettlementId);
                 var gun = BestFirearm(home);
                 if (gun == FirearmKind.None) continue;
 
-                // Find nearest living enemy within 14 units
+                // 1. Shoot nearest living enemy soldier within 22 units
                 VillagerData targetEnemy = null;
-                float bestDist = 14f;
+                float bestDist = 22f;
                 for (int j = 0; j < villagers.Count; j++)
                 {
                     var o = villagers[j];
-                    if (o == null || !o.Alive || o.SettlementId == v.SettlementId) continue;
+                    if (o == null || !o.Alive || o.Id == v.Id || o.SettlementId == v.SettlementId) continue;
                     var oHome = sm.GetSettlement(o.SettlementId);
-                    if (oHome == null || !sm.AtWar(home, oHome)) continue;
+                    bool hostile = (oHome != null && sm.AtWar(home, oHome)) || (v.CampaignId != 0 && o.CampaignId == -v.CampaignId);
+                    if (!hostile) continue;
                     float d = SphericalMath.ArcDistance(v.Position, o.Position, R);
                     if (d < bestDist) { bestDist = d; targetEnemy = o; }
                 }
-                if (targetEnemy == null) continue;
 
-                Vector3 from = planet.ApproxSurfacePoint(v.Position) + v.Position.normalized * 1.1f;
-                Vector3 to = planet.ApproxSurfacePoint(targetEnemy.Position) + targetEnemy.Position.normalized * 1.0f;
-                SpawnTracer(from, to);
-                float dmg = gun == FirearmKind.AssaultRifle ? 28f : gun == FirearmKind.Pistol ? 20f : 16f;
-                targetEnemy.Health -= dmg;
-                if (targetEnemy.Health <= 0f) { targetEnemy.Health = 0f; targetEnemy.Alive = false; }
-                shots++;
+                if (targetEnemy != null)
+                {
+                    Vector3 from = planet.ApproxSurfacePoint(v.Position) + v.Position.normalized * 1.1f;
+                    Vector3 to = planet.ApproxSurfacePoint(targetEnemy.Position) + targetEnemy.Position.normalized * 1.0f;
+                    SpawnTracer(from, to);
+                    float dmg = gun == FirearmKind.AssaultRifle ? 38f : gun == FirearmKind.Pistol ? 28f : 22f;
+                    targetEnemy.Health -= dmg;
+                    GestureFx.Sparkles(to, targetEnemy.Position.normalized, new Color(0.95f, 0.18f, 0.14f), 5, 0.4f, 0f);
+                    if (targetEnemy.Health <= 0f) { targetEnemy.Health = 0f; targetEnemy.Alive = false; }
+                    shots++;
 
-                if (HasGrenades(home) && UnityEngine.Random.value < 0.16f)
-                    ThrowGrenade(v.Position, targetEnemy.Position, v.SettlementId);
+                    if (HasGrenades(home) && UnityEngine.Random.value < 0.18f)
+                        ThrowGrenade(v.Position, targetEnemy.Position, v.SettlementId);
+                    continue;
+                }
+
+                // 2. Shoot nearest attacking wild predator within 18 units (wolves, bears, boars!)
+                if (animals != null)
+                {
+                    VillageLife.Animals.AnimalData targetPred = null;
+                    float bestPredDist = 18f;
+                    for (int a = 0; a < animals.Count; a++)
+                    {
+                        var an = animals[a];
+                        if (an == null || !an.Alive || an.Info.Diet != VillageLife.Animals.AnimalDiet.Predator) continue;
+                        float d = SphericalMath.ArcDistance(v.Position, an.Position, R);
+                        if (d < bestPredDist) { bestPredDist = d; targetPred = an; }
+                    }
+                    if (targetPred != null)
+                    {
+                        Vector3 from = planet.ApproxSurfacePoint(v.Position) + v.Position.normalized * 1.1f;
+                        Vector3 to = planet.ApproxSurfacePoint(targetPred.Position) + targetPred.Position.normalized * 0.7f;
+                        SpawnTracer(from, to);
+                        float dmg = gun == FirearmKind.AssaultRifle ? 42f : gun == FirearmKind.Pistol ? 32f : 26f;
+                        targetPred.Health -= dmg;
+                        GestureFx.Sparkles(to, targetPred.Position.normalized, new Color(0.95f, 0.22f, 0.14f), 5, 0.4f, 0f);
+                        if (targetPred.Health <= 0f) { targetPred.Health = 0f; targetPred.Alive = false; }
+                        shots++;
+                    }
+                    else if (v.Action == ActionType.Fight && v.CampaignId == 0 && !v.Brawling)
+                    {
+                        // No enemy and no predator nearby: release villager from stuck Fight crouch!
+                        v.Action = ActionType.Idle;
+                    }
+                }
             }
         }
 

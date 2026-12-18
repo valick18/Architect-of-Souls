@@ -175,7 +175,7 @@ namespace VillageLife.Settlements
         {
             n.Felled = true;
             n.Amount = 0f;
-            n.Growth = 0.16f;   // a visible sapling at once (ResourceNodeView shows saplings from 0.15)
+            n.Growth = 0.04f;   // Stage 90: planted as a tiny seed/sprout; emerges gradually after the planter walks away!
             if (v == null) return;
             Karma.Good(v, 1, "посадив(ла) дерево біля хати");
             AddHistory(v, _clock.State.Day, "посадил" + (v.Gender == Gender.Female ? "а" : "") + " дерево біля хати");

@@ -25,14 +25,14 @@ namespace VillageLife.UI.Toolkit
     {
         public static UiToolkitRoot Instance { get; private set; }
 
-        public static readonly Color PanelBg = new Color(0.09f, 0.1f, 0.13f, 0.94f);
-        public static readonly Color PanelBorder = new Color(0.95f, 0.72f, 0.35f, 0.55f);
-        public static readonly Color Text = new Color(0.93f, 0.92f, 0.88f);
-        public static readonly Color TextDim = new Color(0.72f, 0.72f, 0.7f);
-        public static readonly Color Accent = new Color(0.95f, 0.65f, 0.25f);
-        public static readonly Color Warn = new Color(1f, 0.55f, 0.4f);
-        public static readonly Color ButtonBg = new Color(0.2f, 0.22f, 0.27f, 1f);
-        public static readonly Color ButtonOn = new Color(0.62f, 0.4f, 0.14f, 1f);
+        public static readonly Color PanelBg = new Color(0.05f, 0.08f, 0.15f, 0.96f);
+        public static readonly Color PanelBorder = new Color(0.88f, 0.72f, 0.36f, 0.65f);
+        public static readonly Color Text = new Color(0.97f, 0.98f, 1.00f, 1f);
+        public static readonly Color TextDim = new Color(0.85f, 0.89f, 0.95f, 1f);
+        public static readonly Color Accent = new Color(0.98f, 0.74f, 0.28f);
+        public static readonly Color Warn = new Color(1f, 0.54f, 0.42f);
+        public static readonly Color ButtonBg = new Color(0.11f, 0.16f, 0.26f, 0.96f);
+        public static readonly Color ButtonOn = new Color(0.76f, 0.48f, 0.13f, 1f);
 
         UIDocument _doc;
         PanelSettings _settings;
@@ -76,7 +76,6 @@ namespace VillageLife.UI.Toolkit
         {
             UiBlocker.Register(this);
             Loc.Changed += OnLanguageChanged68;
-            Application.onBeforeRender += OnBeforeRender68;
         }
 
         // Fix pack (UI): with a fixed 1080 p reference the toolkit windows used a smaller scale than the IMGUI bars below
@@ -84,6 +83,7 @@ namespace VillageLife.UI.Toolkit
         // longer lined up with the IMGUI top bar and lists. The reference now follows the screen, so with match = 1
         // (height) the toolkit scale is exactly UiScale.Factor (unchanged at 1080 p and above).
         int _scaledW = -1, _scaledH = -1;
+        float _scaledF = -1f;
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextElement, string> _origUk68 =
             new System.Runtime.CompilerServices.ConditionalWeakTable<TextElement, string>();
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextElement, string> _lastEn68 =
@@ -200,11 +200,12 @@ namespace VillageLife.UI.Toolkit
             SyncScale();
             TextInputFocus.Tick(Root);   // Stage 30: keyboard navigation never focuses a text field; a click elsewhere leaves it
             RaiseNewlyShown31();          // Stage 31: a window that has just been opened is drawn above the others
-            if (Loc.IsEn && Root != null) ApplyLocalization68(Root, false);
         }
 
         void LateUpdate()
         {
+            // Stage 90 (report_20261210_105827): run once in LateUpdate AFTER all UI Update() scripts write text,
+            // so visible UI Toolkit labels translate in the exact same frame with ZERO UA <-> EN flicker!
             if (Loc.IsEn && Root != null) ApplyLocalization68(Root, false);
         }
 
@@ -244,10 +245,11 @@ namespace VillageLife.UI.Toolkit
         {
             if (_settings == null) return;
             int sw = Screen.width, sh = Screen.height;
-            if (sw == _scaledW && sh == _scaledH) return;
+            float f = UiScale.Factor;
+            if (sw == _scaledW && sh == _scaledH && Mathf.Approximately(f, _scaledF)) return;
             _scaledW = sw;
             _scaledH = sh;
-            float f = UiScale.Factor;
+            _scaledF = f;
             _settings.referenceResolution = new Vector2Int(Mathf.Max(1, Mathf.RoundToInt(sw / f)), Mathf.Max(1, Mathf.RoundToInt(sh / f)));
         }
         void OnDisable()
@@ -308,7 +310,12 @@ namespace VillageLife.UI.Toolkit
             if (onClose != null)
             {
                 var x = Button("×", null, onClose);
-                x.style.width = 30;
+                x.style.width = 24;
+                x.style.height = 24;
+                x.style.fontSize = 14;
+                x.style.unityFontStyleAndWeight = FontStyle.Bold;
+                x.style.color = new Color(1f, 0.86f, 0.82f);
+                x.style.paddingLeft = x.style.paddingRight = 0;
                 head.Add(x);
             }
             w.Add(head);
@@ -449,8 +456,8 @@ namespace VillageLife.UI.Toolkit
             s.style.flexShrink = 1;
             s.style.overflow = Overflow.Hidden;
             s.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            // Stage 67: hide browser-style side scrollbars globally (mouse wheel scrolling stays smooth!)
-            s.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            // Stage 90: auto-show slim scrollbar when content actually overflows
+            s.verticalScrollerVisibility = ScrollerVisibility.Auto;
             var box = s.Q(className: "unity-scroll-view__content-and-vertical-scroll-container");
             if (box != null)
             {

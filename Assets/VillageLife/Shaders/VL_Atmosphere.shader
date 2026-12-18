@@ -54,13 +54,18 @@ Shader "VillageLife/Atmosphere"
             {
                 float3 n = normalize(i.normalWS);
                 float3 V = normalize(GetWorldSpaceViewDir(i.positionWS));
-                float rim = pow(1.0 - saturate(dot(n, V)), _Power);
+                float ndv = saturate(dot(n, V));
+                // Realistic Rayleigh orbital halo: peaks along the horizon limb and feathers smoothly to 0 at outer mesh edge
+                float innerRim = pow(1.0 - ndv, _Power);
+                float outerFeather = smoothstep(0.0, 0.36, ndv);
+                float rim = innerRim * outerFeather * 1.35;
+
                 Light light = GetMainLight();
                 float sd = dot(n, light.direction);
-                float day = saturate(sd + 0.3);
-                float terminator = pow(saturate(1.0 - abs(sd) * 3.0), 2.0);
-                // Stage 30: a faint blue halo also on the night side (the atmosphere vanished there)
-                half3 c = (_Color.rgb * day + _SunsetColor.rgb * terminator * 0.6 + _NightColor.rgb * _Night * (1.0 - day)) * rim * _Intensity;
+                float day = saturate(sd + 0.28);
+                float terminator = pow(saturate(1.0 - abs(sd) * 3.2), 2.2);
+                // Delicate warm-gold sunset glow (no harsh neon magenta) + subtle night sky-blue limb
+                half3 c = (_Color.rgb * day + _SunsetColor.rgb * terminator * 0.22 + _NightColor.rgb * _Night * (1.0 - day) * 0.72) * rim * (_Intensity * 0.78);
                 return half4(c, 1);
             }
             ENDHLSL

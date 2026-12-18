@@ -544,6 +544,35 @@ namespace VillageLife.Core
             R("Гнатюк", "Hnatiuk");
             R("Дорошенко", "Doroshenko");
             R("Ничипорук", "Nychyporuk");
+            // Stage 89: Settings audio/graphics/UI scale labels
+            R("Масштаб інтерфейсу", "UI Scale");
+            R("Загальна гучність", "Master Volume");
+            R("Музика", "Music");
+            R("Ефекти та UI", "SFX & UI");
+            R("Оточення", "Ambience");
+            R(" Фонова музика увімкнена", " Background music enabled");
+            R("Низька", "Low");
+            R("Середня", "Medium");
+            R("Висока", "High");
+            R("Титан", "Titanium");
+            R("Гелій-3", "Helium-3");
+            R("Кріо-кристали", "Cryo-Crystals");
+            R("Іридій", "Iridium");
+            R("Космічний апгрейд", "Cosmic Upgrade");
+            R("Генератор кисню", "Oxygen Generator");
+            R("Генератор атмосфери", "Atmosphere Generator");
+            R("Генератор води", "Water Generator");
+            R("Магнітний щит планети", "Planetary Magnetosphere Shield");
+            R("Кліматичний стабілізатор", "Climate Stabilizer");
+            R("Біоінженерія ґрунтів", "Soil Bioengineering");
+            R("Глибинне буріння", "Deep Core Drilling");
+            R("Меню (Esc)", "Menu (Esc)");
+            R("Династичний шлюб", "Royal Marriage");
+            R("Інтегрувати васала (120 м.)", "Integrate Vassal (120 c.)");
+            R("Велика Піраміда", "Great Pyramid");
+            R("Колізей", "Colosseum");
+            R("Готичний Собор", "Gothic Cathedral");
+            R("Орбітальний Ліфт", "Orbital Elevator");
         }
 
         static void RegisterCommonWords(Dictionary<string, string> w, Action<string, string> R)

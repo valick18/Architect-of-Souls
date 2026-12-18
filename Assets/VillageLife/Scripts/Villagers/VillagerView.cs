@@ -58,6 +58,7 @@ namespace VillageLife.Villagers
         // Stage 41-42: era fashion rebuild, royal crown sync & warrior battle armor state
         int _shownEra41 = -1;
         int _shownRoyalTitle42 = -1;
+        Profession _shownProf92 = Profession.None;
         bool _armorShown41;
 
         // animation state
@@ -122,7 +123,10 @@ namespace VillageLife.Villagers
             _visual.SetParent(transform, false);
             ApplyStageScale();
 
-            _rig = CharacterBuilder.Build(_visual, Data, _stage, _species, _combatUniformBuilt82);
+            bool needPlanetSuit90 = VillageLife.Rocketry.MultiPlanetManager90.Instance != null && VillageLife.Rocketry.MultiPlanetManager90.Instance.NeedsSpacesuitOnCurrentPlanet90;
+            bool insideDome90 = needPlanetSuit90 && VillageLife.Rocketry.ColonyStructures90.Instance != null && VillageLife.Rocketry.ColonyStructures90.Instance.IsInsideAnyDome90(Data.Position);
+            _spaceSuitBuilt90 = needPlanetSuit90 && !insideDome90;
+            _rig = CharacterBuilder.Build(_visual, Data, _stage, _species, _combatUniformBuilt82, _spaceSuitBuilt90);
             for (int j = 0; j < JC; j++) { _pose[j] = Vector3.zero; _gait[j] = Vector3.zero; _ang[j] = Vector3.zero; }
             _twistL = _twistR = 0f;
             _lie = _sit = _hop = _spin = _mouthOpen = _sway = 0f;
@@ -551,13 +555,22 @@ namespace VillageLife.Villagers
                 UpdateInjuriesVisual62();
                 var stage = _species.StageOf(Data.AgeYears);
                 int era41 = CurrentEra41();
-                if (stage != _stage || (era41 != _shownEra41 && _shownEra41 >= 0) || Data.RoyalTitle42 != _shownRoyalTitle42) BuildModel();   // proportions, clothes, era fashion, crown & hair
+                if (stage != _stage || (era41 != _shownEra41 && _shownEra41 >= 0) || Data.RoyalTitle42 != _shownRoyalTitle42 || Data.Profession != _shownProf92)
+                {
+                    _shownProf92 = Data.Profession;
+                    BuildModel();   // proportions, clothes, profession uniform, status attire, crown & hair
+                }
                 else if (_stage == LifeStage.Child || _stage == LifeStage.Teen) ApplyStageScale();
                 if (_rig.Belly != null && _rig.Belly.activeSelf != Data.Pregnant) _rig.Belly.SetActive(Data.Pregnant);
                 UpdateArmor41();
             }
 
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            if (Data.InAirVehicle91)
+            {
+                SetRenderers(false);
+                return;
+            }
             if (Data.Carried)
             {
                 if (_horseShown67) UpdateHorseMount67(false, false, dt);
@@ -627,6 +640,8 @@ namespace VillageLife.Villagers
 
             bool performing = Data.Phase == ActionPhase.Performing;
             UpdateCarry(performing);
+            UpdateMusicProp88(performing && Data.Action == ActionType.PlayMusic && visible, Time.time + Data.Id * 0.37f);
+            UpdateLivingAnims89(performing, visible, Time.time + Data.Id * 0.41f);
             UpdateHorseMount67(visible && Data.Mounted67 && !InDeepWater(dir, p), moving, dt);
             if (camDist < AnimationDistance) Animate(moving, planar.magnitude, dt);
             UpdateNightLight68(dir, camDist, visible && !InDeepWater(dir, p));
@@ -1279,6 +1294,9 @@ namespace VillageLife.Villagers
                 case ActionType.Celebrate:
                     CelebratePose(a, t);
                     break;
+                case ActionType.PlayMusic:
+                    PlayMusicPose88(a, t);
+                    break;
                 default:
                     ActionPose2(action, work, t, dt);
                     break;
@@ -1332,7 +1350,46 @@ namespace VillageLife.Villagers
             float conv = Time.time * 0.55f + (CharacterBuilder.Hash(lo, 85) % 100) * 0.13f;
             bool first = partner < 0 || d.Id == lo;
             bool speaking = (Mathf.Sin(conv) + 0.3f * Mathf.Sin(conv * 2.3f) > 0f) == first;
-            bool laugh = Mathf.Repeat(conv * 0.37f, 1f) < 0.08f;
+            bool laugh = Mathf.Repeat(conv * 0.37f, 1f) < 0.09f;
+            // Stage 88: Richer, immediately readable social interactions (Clap for nearby musician, Warm Hug for spouses/lovers, Animated Debate when stressed!)
+            if (IsMusicianNearby88())
+            {
+                float cl = 0.5f + 0.5f * Mathf.Sin(t * 9.5f);
+                float bob = Mathf.Abs(Mathf.Sin(t * 4.75f));
+                _tHop = bob * 0.05f;
+                for (int side = 0; side < 2; side++)
+                {
+                    LegFlat(a, side, -6f - 8f * (1f - bob), 5f, 10f + 16f * (1f - bob));
+                    Arm(a, side, -74f, Mathf.Lerp(26f, -14f, cl), -44f, Mathf.Lerp(8f, -42f, cl), 0f);
+                }
+                Torso(a, 2f, 0f, 0f, -4f + Mathf.Sin(t * 2.4f) * 5f, 0f, Mathf.Sin(t * 2.4f) * 6f);
+                _tMouth = 0.42f;
+                _key += 12;
+                return;
+            }
+            bool closeBond = partner >= 0 && (partner == d.SpouseId || partner == d.LoverId);
+            if (closeBond && Mathf.Repeat(conv * 0.28f, 1f) < 0.18f)
+            {
+                // Warm embrace / hug lean
+                float hug = Mathf.Sin(Mathf.Repeat(conv * 0.28f, 1f) / 0.18f * Mathf.PI);
+                Torso(a, 14f * hug, 6f * hug, 0f, 4f * hug, 0f, 6f * hug);
+                for (int side = 0; side < 2; side++)
+                    Arm(a, side, Mathf.Lerp(-20f, -78f, hug), Mathf.Lerp(12f, 36f, hug), Mathf.Lerp(-20f, -68f, hug), Mathf.Lerp(0f, -38f, hug), 0f);
+                _tMouth = 0.32f;
+                _key += 11;
+                return;
+            }
+            if (d.Happiness < 38f || d.ConflictTension64 > 40f)
+            {
+                // Animated debate / argument: emphatic double-hand gestures & head shakes
+                float jab = Mathf.Sin(t * 5.8f);
+                Torso(a, 10f, 4f, 0f, -4f, Mathf.Sin(t * 7.2f) * 16f, jab * 5f);
+                Arm(a, 1, -72f + jab * 28f, 20f, -36f + jab * 22f, -10f, 0f);
+                Arm(a, 0, -64f - jab * 24f, 22f, -42f - jab * 18f, -10f, 0f);
+                _tMouth = 0.55f * Mathf.Abs(jab);
+                _key += 10;
+                return;
+            }
             int style = CharacterBuilder.Hash(d.Id, 31) % 3;
             if (laugh)
             {

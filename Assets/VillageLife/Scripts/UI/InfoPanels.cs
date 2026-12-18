@@ -35,8 +35,9 @@ namespace VillageLife.UI
         {
             public TechDef Def;
             public Button Button;
+            public VisualElement Medallion, HeaderBar, BodyBar;
             public Image Icon, Lock;
-            public Label State;
+            public Label NameLbl, State, EffectLbl;
         }
 
         SettlementManager _settlements;
@@ -44,6 +45,8 @@ namespace VillageLife.UI
         public bool Visible;
 
         VisualElement _win, _body, _barRow, _barFill;
+        VisualElement _hoverTip83;
+        Label _hoverTitle83, _hoverStatus83, _hoverDesc83;
         Label _title, _empty, _points, _known, _bonuses;
         readonly List<TechRow> _rows = new List<TechRow>();
         SettlementData _current;
@@ -64,6 +67,7 @@ namespace VillageLife.UI
         void Update()
         {
             if (!MainMenuPanel.IsBlocking && !InfoPanelsToolkitUi.TypingInTextField() && InputService.Pressed(GameAction.TechTree)) Visible = !Visible;
+            if (Visible && !InfoPanelsToolkitUi.TypingInTextField() && InputService.Pressed(GameAction.Cancel)) { Visible = false; return; }
             if (_win == null) Build();
             if (_win == null) return;
             bool show = Visible && _settlements != null && !MainMenuPanel.IsBlocking;   // Stage 13: nothing but the main menu
@@ -80,8 +84,8 @@ namespace VillageLife.UI
             var ui = UiToolkitRoot.Ensure(gameObject);
             if (ui == null || ui.Root == null) return;
             _win = UiToolkitRoot.Window("Технології", () => Visible = false, WinWidth);
-            // Stage 69 (report 111245): keep clear of the left Settlements HUD (0..230px) so title/text never clip!
-            _win.style.left = 236;
+            // Stage 69 + 90: keep clear of the left Settlements HUD (0..314px) so title/text never overlap!
+            _win.style.left = 322;
             _win.style.top = 56;
             _win.style.height = WinHeight;
             _title = _win.Q<Label>();
@@ -116,11 +120,11 @@ namespace VillageLife.UI
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             scroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             scroll.style.flexGrow = 1;
-            scroll.style.minHeight = 320;
-            scroll.style.backgroundColor = new Color(0.11f, 0.12f, 0.14f, 0.94f);
+            scroll.style.minHeight = 360;
+            scroll.style.backgroundColor = new Color(0.06f, 0.08f, 0.12f, 0.97f);
             scroll.style.borderTopWidth = scroll.style.borderBottomWidth = scroll.style.borderLeftWidth = scroll.style.borderRightWidth = 1;
-            scroll.style.borderTopColor = scroll.style.borderBottomColor = scroll.style.borderLeftColor = scroll.style.borderRightColor = new Color(0.26f, 0.30f, 0.36f, 0.7f);
-            scroll.style.borderTopLeftRadius = scroll.style.borderTopRightRadius = scroll.style.borderBottomLeftRadius = scroll.style.borderBottomRightRadius = 6;
+            scroll.style.borderTopColor = scroll.style.borderBottomColor = scroll.style.borderLeftColor = scroll.style.borderRightColor = new Color(0.76f, 0.62f, 0.34f, 0.45f);
+            scroll.style.borderTopLeftRadius = scroll.style.borderTopRightRadius = scroll.style.borderBottomLeftRadius = scroll.style.borderBottomRightRadius = 8;
             // Stage 67: clean panning — never sticks when clicking a tech card, requires real drag > 10px & live mouse button!
             bool panActive = false;
             Vector2 panStart = Vector2.zero, panScrollStart = Vector2.zero;
@@ -160,6 +164,40 @@ namespace VillageLife.UI
             scroll.Add(_treeCanvas52);
             _body.Add(scroll);
             RebuildTreeCanvas52();
+
+            // Stage 83: Floating Civ-style hover tooltip card
+            _hoverTip83 = new VisualElement();
+            _hoverTip83.pickingMode = PickingMode.Ignore;
+            _hoverTip83.style.position = Position.Absolute;
+            _hoverTip83.style.width = 330;
+            _hoverTip83.style.paddingLeft = _hoverTip83.style.paddingRight = 14;
+            _hoverTip83.style.paddingTop = _hoverTip83.style.paddingBottom = 11;
+            _hoverTip83.style.backgroundColor = new Color(0.07f, 0.09f, 0.15f, 0.97f);
+            _hoverTip83.style.borderTopWidth = _hoverTip83.style.borderBottomWidth = _hoverTip83.style.borderLeftWidth = _hoverTip83.style.borderRightWidth = 1;
+            _hoverTip83.style.borderTopColor = _hoverTip83.style.borderBottomColor = _hoverTip83.style.borderLeftColor = _hoverTip83.style.borderRightColor = new Color(0.76f, 0.78f, 0.84f, 0.65f);
+            _hoverTip83.style.borderTopLeftRadius = _hoverTip83.style.borderTopRightRadius = _hoverTip83.style.borderBottomLeftRadius = _hoverTip83.style.borderBottomRightRadius = 4;
+            _hoverTip83.style.display = DisplayStyle.None;
+            _hoverTitle83 = UiToolkitRoot.Label("", 14, new Color(0.98f, 0.92f, 0.74f), true);
+            _hoverTitle83.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _hoverTitle83.pickingMode = PickingMode.Ignore;
+            _hoverStatus83 = UiToolkitRoot.Label("", 11, new Color(0.76f, 0.84f, 0.96f));
+            _hoverStatus83.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _hoverStatus83.style.marginTop = 2;
+            _hoverStatus83.style.marginBottom = 8;
+            _hoverStatus83.pickingMode = PickingMode.Ignore;
+            var tipDiv = new VisualElement();
+            tipDiv.pickingMode = PickingMode.Ignore;
+            tipDiv.style.height = 1;
+            tipDiv.style.marginBottom = 8;
+            tipDiv.style.backgroundColor = new Color(0.78f, 0.66f, 0.36f, 0.35f);
+            _hoverDesc83 = UiToolkitRoot.Label("", 12, new Color(0.90f, 0.93f, 0.97f));
+            _hoverDesc83.style.whiteSpace = WhiteSpace.Normal;
+            _hoverDesc83.pickingMode = PickingMode.Ignore;
+            _hoverTip83.Add(_hoverTitle83);
+            _hoverTip83.Add(_hoverStatus83);
+            _hoverTip83.Add(tipDiv);
+            _hoverTip83.Add(_hoverDesc83);
+            _win.Add(_hoverTip83);
 
             // Stage 48: Selected technology details card (clicking any node shows full info + "Досліджувати" button)
             var detailBox = new VisualElement();
@@ -219,25 +257,37 @@ namespace VillageLife.UI
             _rows.Clear();
             _edges51.Clear();
 
-            const float nodeW = 192f, nodeH = 48f, colGap = 36f, rowGap = 10f, topPad = 14f, leftPad = 14f;
+            // Stage 83: Civilization-style spacious horizontal banner cards + orthogonal stepped connector pipes
+            const float nodeW = 228f, nodeH = 56f, colGap = 54f, rowGap = 14f, topPad = 38f, leftPad = 24f;
             var filtered = new List<TechDef>();
             foreach (var d in TechTree.Defs)
                 if (_catTab52 == 0 || TechCategory52(d.Id) == _catTab52) filtered.Add(d);
 
-            // Compact columns (only tiers present in this category!) and sort rows by parent Y so branches stay clean!
             var tierList = new List<int>();
             foreach (var d in filtered) if (!tierList.Contains(d.Tier)) tierList.Add(d.Tier);
             tierList.Sort();
 
             var nodePos = new Dictionary<TechId, Vector2>();
-            float maxY = 260f;
+            float maxY = 300f;
             for (int ci = 0; ci < tierList.Count; ci++)
             {
                 int tier = tierList[ci];
                 float colX = leftPad + ci * (nodeW + colGap);
+
+                // Subtle Era/Tier header label at top of each column
+                var tierHdr = UiToolkitRoot.Label(Loc.T("ЕПОХА ", "ERA ") + ToRoman83(tier + 1), 11, new Color(0.84f, 0.72f, 0.44f, 0.78f), true);
+                tierHdr.pickingMode = PickingMode.Ignore;
+                tierHdr.style.position = Position.Absolute;
+                tierHdr.style.left = colX + 8f;
+                tierHdr.style.top = 10f;
+                tierHdr.style.width = nodeW - 16f;
+                tierHdr.style.borderBottomWidth = 1;
+                tierHdr.style.borderBottomColor = new Color(0.84f, 0.72f, 0.44f, 0.22f);
+                tierHdr.style.paddingBottom = 3;
+                _treeCanvas52.Add(tierHdr);
+
                 var colDefs = new List<TechDef>();
                 foreach (var d in filtered) if (d.Tier == tier) colDefs.Add(d);
-                // Sort by average Y of already-placed prerequisites (RimWorld parent-aligned rows!)
                 colDefs.Sort((a, b) =>
                 {
                     float ya = AvgParentY52(a, nodePos), yb = AvgParentY52(b, nodePos);
@@ -255,7 +305,7 @@ namespace VillageLife.UI
                     el.style.width = nodeW;
                     el.style.height = nodeH;
                     _treeCanvas52.Add(el);
-                    if (y + nodeH + 20f > maxY) maxY = y + nodeH + 20f;
+                    if (y + nodeH + 28f > maxY) maxY = y + nodeH + 28f;
                 }
             }
             float totalW = leftPad * 2f + Mathf.Max(1, tierList.Count) * (nodeW + colGap);
@@ -264,8 +314,8 @@ namespace VillageLife.UI
             _treeLines52.style.width = totalW;
             _treeLines52.style.height = maxY;
 
-            // Straight RimWorld-style angled/horizontal connector lines from parent right-center to child left-center
-            Color lineCol = new Color(0.50f, 0.56f, 0.62f, 0.45f);
+            // Stage 83: Orthogonal Civ-style stepped connector pipes (horizontal -> 90-deg vertical -> horizontal)
+            Color lineCol = new Color(0.56f, 0.60f, 0.66f, 0.55f);
             foreach (var d in filtered)
             {
                 if (d.Requires == null || !nodePos.TryGetValue(d.Id, out var to)) continue;
@@ -276,10 +326,20 @@ namespace VillageLife.UI
                     if (!nodePos.TryGetValue(d.Requires[ri], out var from)) continue;
                     float x1 = from.x + nodeW;
                     float y1 = from.y + nodeH * 0.5f;
-                    var seg = AddStraightLine52(_treeLines52, x1, y1, x2, y2, lineCol);
-                    _edges51.Add(new TechEdge51 { From = d.Requires[ri], To = d.Id, A = seg });
+                    // Stagger vertical pipe slightly per child index to keep parallel branches readable
+                    float midX = x1 + Mathf.Clamp((x2 - x1) * 0.5f, 16f, colGap * 0.55f);
+                    var segA = AddTreeLine49(_treeLines52, x1, y1, midX, y1, lineCol);
+                    var segB = Mathf.Abs(y2 - y1) > 1f ? AddTreeLine49(_treeLines52, midX, y1, midX, y2, lineCol) : null;
+                    var segC = AddTreeLine49(_treeLines52, midX, y2, x2, y2, lineCol);
+                    _edges51.Add(new TechEdge51 { From = d.Requires[ri], To = d.Id, A = segA, B = segB, C = segC });
                 }
             }
+        }
+
+        static string ToRoman83(int n)
+        {
+            string[] r = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV" };
+            return n >= 1 && n <= r.Length ? r[n - 1] : n.ToString();
         }
 
         static float AvgParentY52(TechDef d, Dictionary<TechId, Vector2> pos)
@@ -332,42 +392,164 @@ namespace VillageLife.UI
             var r = new TechRow { Def = d };
             var id = d.Id;
             r.Button = UiToolkitRoot.Button("", null, () => OnTechClicked(id));
-            r.Button.style.width = 192;
-            r.Button.style.height = 48;
-            r.Button.style.marginBottom = 5;
+            r.Button.style.width = 228;
+            r.Button.style.height = 56;
+            r.Button.style.flexDirection = FlexDirection.Row;
+            r.Button.style.alignItems = Align.Center;
             r.Button.style.justifyContent = Justify.FlexStart;
             r.Button.style.paddingLeft = 6;
             r.Button.style.paddingRight = 6;
+            r.Button.style.paddingTop = 0;
+            r.Button.style.paddingBottom = 0;
+            r.Button.style.borderTopLeftRadius = 26;
+            r.Button.style.borderBottomLeftRadius = 26;
+            r.Button.style.borderTopRightRadius = 6;
+            r.Button.style.borderBottomRightRadius = 6;
             r.Button.style.overflow = Overflow.Hidden;
-            r.Icon = UiToolkitRoot.Icon(PowerLocks.IconOf(d.Id), 20);
-            r.Icon.style.marginRight = 6;
-            r.Icon.style.flexShrink = 0;
-            r.Button.Add(r.Icon);
-            var textCol = new VisualElement();
-            textCol.pickingMode = PickingMode.Ignore;
-            textCol.style.flexDirection = FlexDirection.Column;
-            textCol.style.flexGrow = 1;
-            textCol.style.flexShrink = 1;
-            textCol.style.overflow = Overflow.Hidden;
-            var name = UiToolkitRoot.Label(d.Name, 11);
-            name.pickingMode = PickingMode.Ignore;
-            name.style.whiteSpace = WhiteSpace.Normal;
-            name.style.unityTextAlign = TextAnchor.MiddleLeft;
-            name.style.overflow = Overflow.Hidden;
-            r.State = UiToolkitRoot.Label("", 10, InfoPanelsToolkitUi.SmallColor);
+
+            // Left circular medallion (Civ-style metallic ring around the tech icon)
+            r.Medallion = new VisualElement();
+            r.Medallion.pickingMode = PickingMode.Ignore;
+            r.Medallion.style.width = 44;
+            r.Medallion.style.height = 44;
+            r.Medallion.style.flexShrink = 0;
+            r.Medallion.style.marginRight = 8;
+            r.Medallion.style.alignItems = Align.Center;
+            r.Medallion.style.justifyContent = Justify.Center;
+            r.Medallion.style.borderTopLeftRadius = r.Medallion.style.borderTopRightRadius = r.Medallion.style.borderBottomLeftRadius = r.Medallion.style.borderBottomRightRadius = 22;
+            r.Medallion.style.borderTopWidth = r.Medallion.style.borderBottomWidth = r.Medallion.style.borderLeftWidth = r.Medallion.style.borderRightWidth = 2;
+            r.Medallion.style.backgroundColor = new Color(0.08f, 0.10f, 0.15f, 0.96f);
+
+            r.Icon = UiToolkitRoot.Icon(PowerLocks.IconOf(d.Id), 24);
+            r.Icon.pickingMode = PickingMode.Ignore;
+            r.Medallion.Add(r.Icon);
+            r.Button.Add(r.Medallion);
+
+            // Right stacked content: top title/status strip + bottom effect preview strip
+            var rightCol = new VisualElement();
+            rightCol.pickingMode = PickingMode.Ignore;
+            rightCol.style.flexDirection = FlexDirection.Column;
+            rightCol.style.flexGrow = 1;
+            rightCol.style.flexShrink = 1;
+            rightCol.style.height = 50;
+            rightCol.style.justifyContent = Justify.Center;
+            rightCol.style.overflow = Overflow.Hidden;
+
+            r.HeaderBar = new VisualElement();
+            r.HeaderBar.pickingMode = PickingMode.Ignore;
+            r.HeaderBar.style.flexDirection = FlexDirection.Row;
+            r.HeaderBar.style.alignItems = Align.Center;
+            r.HeaderBar.style.justifyContent = Justify.SpaceBetween;
+            r.HeaderBar.style.paddingBottom = 3;
+            r.HeaderBar.style.marginBottom = 3;
+            r.HeaderBar.style.borderBottomWidth = 1;
+            r.HeaderBar.style.borderBottomColor = new Color(0.85f, 0.72f, 0.42f, 0.28f);
+
+            r.NameLbl = UiToolkitRoot.Label(d.Name, 12, new Color(0.98f, 0.95f, 0.86f), true);
+            r.NameLbl.pickingMode = PickingMode.Ignore;
+            r.NameLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            r.NameLbl.style.flexShrink = 1;
+            r.NameLbl.style.overflow = Overflow.Hidden;
+            r.NameLbl.style.textOverflow = TextOverflow.Ellipsis;
+
+            r.State = UiToolkitRoot.Label("", 10, new Color(0.96f, 0.84f, 0.48f), true);
             r.State.pickingMode = PickingMode.Ignore;
             r.State.style.whiteSpace = WhiteSpace.NoWrap;
-            r.State.style.unityTextAlign = TextAnchor.MiddleLeft;
-            textCol.Add(name);
-            textCol.Add(r.State);
-            r.Button.Add(textCol);
+            r.State.style.flexShrink = 0;
+            r.State.style.marginLeft = 4;
+
+            r.HeaderBar.Add(r.NameLbl);
+            r.HeaderBar.Add(r.State);
+
+            r.BodyBar = new VisualElement();
+            r.BodyBar.pickingMode = PickingMode.Ignore;
+            r.BodyBar.style.flexDirection = FlexDirection.Row;
+            r.BodyBar.style.alignItems = Align.Center;
+            r.BodyBar.style.overflow = Overflow.Hidden;
+
+            r.EffectLbl = UiToolkitRoot.Label(d.Effect, 10, new Color(0.82f, 0.86f, 0.92f));
+            r.EffectLbl.pickingMode = PickingMode.Ignore;
+            r.EffectLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            r.EffectLbl.style.flexShrink = 1;
+            r.EffectLbl.style.overflow = Overflow.Hidden;
+            r.EffectLbl.style.textOverflow = TextOverflow.Ellipsis;
+            r.BodyBar.Add(r.EffectLbl);
+
+            rightCol.Add(r.HeaderBar);
+            rightCol.Add(r.BodyBar);
+            r.Button.Add(rightCol);
+
             r.Lock = UiToolkitRoot.Icon("lock", 12);
+            r.Lock.pickingMode = PickingMode.Ignore;
             r.Lock.style.position = Position.Absolute;
-            r.Lock.style.right = 2;
-            r.Lock.style.top = 2;
+            r.Lock.style.left = 34;
+            r.Lock.style.bottom = 5;
             r.Button.Add(r.Lock);
+
+            // Stage 83: Hover shows Civ-style floating detail card right over the tree
+            r.Button.RegisterCallback<MouseEnterEvent>(evt => ShowHoverTip83(d, evt.mousePosition));
+            r.Button.RegisterCallback<MouseMoveEvent>(evt => PositionHoverTip83(evt.mousePosition));
+            r.Button.RegisterCallback<MouseLeaveEvent>(_ => { if (_hoverTip83 != null) _hoverTip83.style.display = DisplayStyle.None; });
+
             _rows.Add(r);
             return r.Button;
+        }
+
+        void ShowHoverTip83(TechDef d, Vector2 mousePos)
+        {
+            if (_hoverTip83 == null || d == null || _current == null) return;
+            bool has = TechTree.Has(_current, d.Id);
+            bool avail = TechTree.Available(_current, d.Id);
+            bool active = _current.Researching == (int)d.Id;
+            _hoverTitle83.text = Loc.Tr(d.Name).ToUpperInvariant();
+            if (has)
+            {
+                _hoverStatus83.text = Loc.T("[Досліджено]", "[Researched]");
+                _hoverStatus83.style.color = new Color(0.96f, 0.82f, 0.42f);
+            }
+            else if (active)
+            {
+                int pct = Mathf.Clamp(Mathf.RoundToInt((_current.ResearchPoints / Mathf.Max(1f, d.Cost)) * 100f), 0, 100);
+                _hoverStatus83.text = Loc.T("[Вивчається: " + pct + "%]", "[Research In Progress: " + pct + "%]");
+                _hoverStatus83.style.color = new Color(1.0f, 0.86f, 0.36f);
+            }
+            else if (avail)
+            {
+                _hoverStatus83.text = Loc.T("[Доступно · " + d.Cost.ToString("0") + " знань]", "[Available · " + d.Cost.ToString("0") + " knowledge]");
+                _hoverStatus83.style.color = new Color(0.55f, 0.84f, 1.0f);
+            }
+            else
+            {
+                _hoverStatus83.text = Loc.T("[Заблоковано · " + d.Cost.ToString("0") + " знань]", "[Locked · " + d.Cost.ToString("0") + " knowledge]");
+                _hoverStatus83.style.color = new Color(0.68f, 0.72f, 0.78f);
+            }
+            string req = "";
+            if (d.Requires != null)
+            {
+                for (int i = 0; i < d.Requires.Length; i++)
+                {
+                    var rd = TechTree.Get(d.Requires[i]);
+                    if (rd != null) req += (req.Length > 0 ? ", " : "") + Loc.Tr(rd.Name) + (TechTree.Has(_current, rd.Id) ? " ✓" : "");
+                }
+            }
+            _hoverDesc83.text = Loc.Tr(d.Description) + "\n\n" + Loc.T("Ефект: ", "Effect: ") + Loc.Tr(d.Effect)
+                + (req.Length > 0 ? "\n" + Loc.T("Потрібно: ", "Requires: ") + req : "");
+            _hoverTip83.style.display = DisplayStyle.Flex;
+            PositionHoverTip83(mousePos);
+        }
+
+        void PositionHoverTip83(Vector2 mousePos)
+        {
+            if (_hoverTip83 == null || _win == null) return;
+            Vector2 local = _win.WorldToLocal(mousePos);
+            float tx = local.x + 18f;
+            float ty = local.y + 16f;
+            float maxW = _win.resolvedStyle.width > 100f ? _win.resolvedStyle.width : WinWidth;
+            float maxH = _win.resolvedStyle.height > 100f ? _win.resolvedStyle.height : WinHeight;
+            if (tx + 340f > maxW) tx = Mathf.Max(12f, local.x - 348f);
+            if (ty + 170f > maxH) ty = Mathf.Max(42f, local.y - 165f);
+            _hoverTip83.style.left = tx;
+            _hoverTip83.style.top = ty;
         }
 
         void OnTechClicked(TechId id)
@@ -471,40 +653,60 @@ namespace VillageLife.UI
                     var rd = TechTree.Get(q);
                     if (rd != null) req += (req.Length > 0 ? ", " : "") + rd.Name;
                 }
-                string state = has ? "відкрито √" : active ? "вивчається..." : avail ? d.Cost.ToString("0") + " знань" : "потрібна гілка";
+                int pct83 = active ? Mathf.Clamp(Mathf.RoundToInt((s.ResearchPoints / Mathf.Max(1f, d.Cost)) * 100f), 0, 100) : 0;
+                string state = has ? "✓" : active ? pct83 + "%" : avail ? d.Cost.ToString("0") : "";
                 r.State.text = state;
-                r.State.style.color = has ? new Color(0.55f, 0.90f, 0.55f) : active ? new Color(1f, 0.85f, 0.35f) : InfoPanelsToolkitUi.SmallColor;
+                r.State.style.color = has ? new Color(1.0f, 0.88f, 0.48f) : active ? new Color(1.0f, 0.92f, 0.55f) : new Color(0.75f, 0.86f, 0.98f);
                 bool locked = !has && !avail;
                 bool sel = _selectedTech48.HasValue && _selectedTech48.Value == d.Id;
-                // Stage 52: RimWorld-style card colours (dark forest green = researched, dark navy = available, dark slate = locked)
-                Color bg = has ? new Color(0.08f, 0.24f, 0.11f, 0.96f)
-                         : active ? new Color(0.28f, 0.22f, 0.08f, 0.96f)
-                         : avail ? new Color(0.10f, 0.16f, 0.28f, 0.96f)
-                         : new Color(0.15f, 0.16f, 0.19f, 0.92f);
-                Color border = sel ? new Color(1.0f, 0.85f, 0.30f, 1f)
-                             : has ? new Color(0.22f, 0.52f, 0.26f, 0.85f)
-                             : avail ? new Color(0.32f, 0.48f, 0.72f, 0.8f)
-                             : new Color(0.28f, 0.30f, 0.34f, 0.6f);
+
+                // Stage 83: Civilization-style metallic bronze-gold (researched), radiant amber (active), royal slate (available), charcoal (locked)
+                Color bg = has ? new Color(0.36f, 0.26f, 0.11f, 0.96f)
+                         : active ? new Color(0.46f, 0.30f, 0.08f, 0.98f)
+                         : avail ? new Color(0.13f, 0.19f, 0.30f, 0.96f)
+                         : new Color(0.12f, 0.13f, 0.16f, 0.92f);
+                Color border = sel ? new Color(1.0f, 0.90f, 0.45f, 1f)
+                             : has ? new Color(0.84f, 0.66f, 0.30f, 0.92f)
+                             : active ? new Color(1.0f, 0.82f, 0.34f, 0.98f)
+                             : avail ? new Color(0.56f, 0.68f, 0.84f, 0.78f)
+                             : new Color(0.30f, 0.33f, 0.38f, 0.65f);
+                Color ringCol = has ? new Color(0.92f, 0.76f, 0.38f, 0.98f)
+                              : active ? new Color(1.0f, 0.86f, 0.44f, 1f)
+                              : avail ? new Color(0.68f, 0.78f, 0.90f, 0.88f)
+                              : new Color(0.36f, 0.39f, 0.44f, 0.72f);
+
                 r.Button.style.backgroundColor = bg;
-                r.Button.style.borderTopWidth = r.Button.style.borderBottomWidth = r.Button.style.borderLeftWidth = r.Button.style.borderRightWidth = sel ? 2 : 1;
+                r.Button.style.borderTopWidth = r.Button.style.borderBottomWidth = r.Button.style.borderLeftWidth = r.Button.style.borderRightWidth = (sel || active) ? 2 : 1;
                 r.Button.style.borderTopColor = r.Button.style.borderBottomColor = r.Button.style.borderLeftColor = r.Button.style.borderRightColor = border;
-                r.Button.style.opacity = locked ? 0.70f : 1f;
-                r.Icon.tintColor = locked ? new Color(0.55f, 0.55f, 0.6f, 0.55f) : Color.white;
+                r.Button.style.opacity = locked ? 0.76f : 1f;
+                if (r.Medallion != null)
+                {
+                    r.Medallion.style.borderTopColor = r.Medallion.style.borderBottomColor = r.Medallion.style.borderLeftColor = r.Medallion.style.borderRightColor = ringCol;
+                    r.Medallion.style.backgroundColor = has || active ? new Color(0.16f, 0.11f, 0.05f, 0.98f) : new Color(0.08f, 0.10f, 0.15f, 0.96f);
+                }
+                if (r.NameLbl != null)
+                    r.NameLbl.style.color = locked ? new Color(0.68f, 0.72f, 0.78f) : new Color(0.99f, 0.96f, 0.88f);
+                r.Icon.tintColor = locked ? new Color(0.55f, 0.58f, 0.64f, 0.58f) : Color.white;
                 InfoPanelsToolkitUi.Show(r.Lock, locked);
             }
             FillDetail48();
-            // Stage 51: highlight incoming prerequisite lines (cyan) and outgoing unlocked lines (gold) for selected tech
-            Color dimCol = _selectedTech48.HasValue ? new Color(0.45f, 0.55f, 0.68f, 0.14f) : new Color(0.58f, 0.74f, 0.90f, 0.36f);
-            Color inCol = new Color(0.32f, 0.88f, 1.0f, 0.95f);
-            Color outCol = new Color(1.0f, 0.82f, 0.25f, 0.95f);
+            // Stage 83: Civ-style golden unlocked paths + silver locked paths (cyan/gold highlight on selection)
+            Color unlockedLine = new Color(0.84f, 0.68f, 0.34f, 0.78f);
+            Color lockedLine = new Color(0.46f, 0.50f, 0.58f, 0.38f);
+            Color dimCol = new Color(0.42f, 0.46f, 0.54f, 0.16f);
+            Color inCol = new Color(0.32f, 0.88f, 1.0f, 0.98f);
+            Color outCol = new Color(1.0f, 0.84f, 0.30f, 0.98f);
             for (int ei = 0; ei < _edges51.Count; ei++)
             {
                 var e = _edges51[ei];
-                Color col = dimCol;
+                Color col;
                 if (_selectedTech48.HasValue)
                 {
-                    if (e.To == _selectedTech48.Value) col = inCol;
-                    else if (e.From == _selectedTech48.Value) col = outCol;
+                    col = e.To == _selectedTech48.Value ? inCol : e.From == _selectedTech48.Value ? outCol : dimCol;
+                }
+                else
+                {
+                    col = TechTree.Has(s, e.From) ? unlockedLine : lockedLine;
                 }
                 if (e.A != null) e.A.style.backgroundColor = col;
                 if (e.B != null) e.B.style.backgroundColor = col;
@@ -561,6 +763,7 @@ namespace VillageLife.UI
         void Update()
         {
             if (!MainMenuPanel.IsBlocking && !InfoPanelsToolkitUi.TypingInTextField() && InputService.Pressed(GameAction.Journal)) Visible = !Visible;
+            if (Visible && !InfoPanelsToolkitUi.TypingInTextField() && InputService.Pressed(GameAction.Cancel)) { Visible = false; return; }
             if (_win == null) Build();
             if (_win == null) return;
             bool show = Visible && !MainMenuPanel.IsBlocking;   // Stage 13: nothing but the main menu
@@ -684,8 +887,9 @@ namespace VillageLife.UI
         float _next, _nextPeople;
 
         VisualElement _win, _buildBar, _buildFill, _woodBar, _woodFill, _peopleBox;
-        Label _title, _describe, _stoneHint, _peopleHead, _peopleEmpty, _helpHeader;
-        Button _speed, _priority, _upgrade, _peek;
+        Label _title, _describe, _stoneHint, _peopleHead, _peopleEmpty, _helpHeader, _cosmicInfo89, _workplaceInfo92;
+        Button _speed, _priority, _upgrade, _peek, _cosmicBtn89, _spaceportBtn90, _workplacePauseBtn92;
+        readonly List<VillagerData> _wpWorkers92 = new List<VillagerData>(4);
         ScrollView _peopleScroll;
 
         readonly Dictionary<int, PersonRow> _rows = new Dictionary<int, PersonRow>();
@@ -790,6 +994,41 @@ namespace VillageLife.UI
             _stoneHint = InfoPanelsToolkitUi.Text("Кам'яний будинок відкриє технологія «Кам'яна кладка».", 13, InfoPanelsToolkitUi.SmallColor, ContentWidth);
             _win.Add(_stoneHint);
 
+            // Stage 89: Cosmic building upgrade using planetary exotic resources
+            _cosmicInfo89 = InfoPanelsToolkitUi.Text("", 13, new Color(0.58f, 0.90f, 1f), ContentWidth);
+            _cosmicInfo89.style.marginTop = 6;
+            _win.Add(_cosmicInfo89);
+            _cosmicBtn89 = UiToolkitRoot.Button("Космічний апгрейд", null, CosmicUpgrade89);
+            _cosmicBtn89.style.marginTop = 3;
+            _cosmicBtn89.style.marginBottom = 3;
+            _cosmicBtn89.style.whiteSpace = WhiteSpace.Normal;
+            _cosmicBtn89.style.height = StyleKeyword.Auto;
+            _cosmicBtn89.style.minHeight = 28;
+            _win.Add(_cosmicBtn89);
+
+            // Stage 92: Living Workplace status & God pause/resume control
+            _workplaceInfo92 = InfoPanelsToolkitUi.Text("", 13, new Color(0.95f, 0.88f, 0.64f), ContentWidth);
+            _workplaceInfo92.style.marginTop = 6;
+            _win.Add(_workplaceInfo92);
+            _workplacePauseBtn92 = UiToolkitRoot.Button("", null, () =>
+            {
+                var curB = Current();
+                if (curB != null) { curB.WorkPaused92 = !curB.WorkPaused92; _next = 0f; }
+            });
+            _workplacePauseBtn92.style.marginTop = 3;
+            _workplacePauseBtn92.style.marginBottom = 4;
+            _win.Add(_workplacePauseBtn92);
+
+            // Stage 90: Spaceport Mission Control button
+            _spaceportBtn90 = UiToolkitRoot.Button("✦ Керування польотами (Космодром)", null, () =>
+            {
+                var curB = Current();
+                if (curB != null) SpaceportMissionPanel90.Instance?.OpenForSettlement90(curB.SettlementId);
+            });
+            _spaceportBtn90.style.marginTop = 4;
+            _spaceportBtn90.style.marginBottom = 4;
+            _win.Add(_spaceportBtn90);
+
             _win.Add(InfoPanelsToolkitUi.Spacer());
             var close = UiToolkitRoot.Button("Закрити", null, Close);
             close.style.marginTop = 6;
@@ -857,6 +1096,11 @@ namespace VillageLife.UI
                 case BuildingType.WoodYard: return "Склад дров: зберігає заготовлену деревину для будівництва.";
                 case BuildingType.MaterialYard: return "Склад матеріалів: зберігає цеглу, скло, сталь і бетон.";
                 case BuildingType.Shipyard: return "Верф: будує кораблі для морської торгівлі й колонізації.";
+                case BuildingType.AtmosphereGenerator: return "Генератор атмосфери: насичує планету газами, формує атмосферу й хмари для тераформингу.";
+                case BuildingType.OxygenGenerator: return "Генератор кисню: виробляє кисень для купола колонії та прискорює тераформинг.";
+                case BuildingType.WaterGenerator: return "Генератор води: конденсує вологу й формує водойми та океани на колонізованій планеті.";
+                case BuildingType.SolarStation: return "Сонячна станція: забезпечує колонію чистою енергією для купола й генераторів.";
+                case BuildingType.ExoticMine: return "Шахта екзо-ресурсів: добуває рідкісні мінерали планети (Титан, Гелій-3, Кріо-кристали, Іридій).";
                 case BuildingType.CopperMine: return "Мідна шахта: шахтарі видобувають мідну руду для будівництва й ремесел.";
                 case BuildingType.IronMine: return "Залізна шахта: шахтарі видобувають залізну руду для кузні, цвяхів і сталі.";
                 case BuildingType.GoldSilverMine: return "Золото-срібна шахта: видобуток дорогоцінних металів для торгівлі й багатства поселення.";
@@ -907,6 +1151,26 @@ namespace VillageLife.UI
                 string req = BuildingCatalog.EraMaterialSummary46(b.Type, nextLv);
                 Notifications.Post(b.Name + ": за божою волею почалася перебудова" + (string.IsNullOrEmpty(req) ? "" : " (витрачено: " + req + ")"));
             }
+            _next = 0f;
+        }
+
+        void CosmicUpgrade89()
+        {
+            var b = Current();
+            if (b == null || !b.Usable || b.UnderConstruction || b.Burned || b.CosmicLevel89 >= 3 || _settlements == null) return;
+            var s = _settlements.GetSettlement(b.SettlementId);
+            if (s == null || s.Stock == null) return;
+            int nextLv = b.CosmicLevel89 + 1;
+            if (!BuildingData.TrySpendCosmic89(s.Stock, nextLv))
+            {
+                Notifications.Post(Loc.T("Бракує позаземних ресурсів на складі (видобувайте їх у колоніях на інших планетах)!",
+                                         "Not enough planetary resources in stockpile (mine them on colonized planets)!"));
+                return;
+            }
+            b.CosmicLevel89 = nextLv;
+            VillageLife.Audio.AudioManager.Play2D(VillageLife.Audio.AudioManager.Sfx.Chime);
+            Notifications.Post(Loc.T($"{b.Name}: космічне покращення до рівня +{nextLv} (+{Mathf.RoundToInt((b.CosmicEfficiency89 - 1f) * 100f)}%)!",
+                                     $"{b.Name}: cosmic upgrade to Lv +{nextLv} (+{Mathf.RoundToInt((b.CosmicEfficiency89 - 1f) * 100f)}%)!"));
             _next = 0f;
         }
 
@@ -965,6 +1229,67 @@ namespace VillageLife.UI
             {
                 _stoneHint.text = "Кам'яний будинок відкриє технологія «Кам'яна кладка».";
                 InfoPanelsToolkitUi.Show(_stoneHint, !uc && b.Type == BuildingType.Hut && b.Level == 2);
+            }
+
+            // Stage 89: Cosmic upgrade UI (shown once building is usable and colonies/exotic resources are unlocked or present)
+            var sett = _settlements != null ? _settlements.GetSettlement(b.SettlementId) : null;
+            var st = sett != null ? sett.Stock : null;
+            bool hasExotic = st != null && (st.Titanium > 0.5f || st.CryoCrystals > 0.5f || st.Helium3 > 0.5f || st.Iridium > 0.5f);
+            bool showCosmic = !uc && b.Usable && !b.Burned && (b.CosmicLevel89 > 0 || hasExotic || (VillageLife.Rocketry.PlanetaryColonization88.Instance != null && VillageLife.Rocketry.PlanetaryColonization88.Instance.IsUnlocked()));
+            InfoPanelsToolkitUi.Show(_cosmicInfo89, showCosmic);
+            InfoPanelsToolkitUi.Show(_cosmicBtn89, showCosmic && b.CosmicLevel89 < 3);
+            if (_spaceportBtn90 != null)
+            {
+                bool showPort = !uc && b.Usable && !b.Burned && b.Type == BuildingType.Spaceport;
+                InfoPanelsToolkitUi.Show(_spaceportBtn90, showPort);
+                if (showPort) _spaceportBtn90.text = Loc.T("✦ Керування польотами (Космодром)", "✦ Spaceport Mission Control");
+            }
+            // Stage 92: Living Workplace info (slots, worker names, live production status & pause button)
+            if (_workplaceInfo92 != null && _workplacePauseBtn92 != null)
+            {
+                VillageLife.Settlements.WorkplaceSpec92 wpSpec = default;
+                bool isWp = !uc && b.Usable && !b.Burned && VillageLife.Settlements.WorkplaceSystem92.TryGetSpec(b.Type, out wpSpec);
+                InfoPanelsToolkitUi.Show(_workplaceInfo92, isWp);
+                InfoPanelsToolkitUi.Show(_workplacePauseBtn92, isWp);
+                if (isWp)
+                {
+                    var rtWp = _settlements != null ? _settlements.GetRuntime(b.SettlementId) : null;
+                    _wpWorkers92.Clear();
+                    VillageLife.Settlements.WorkplaceSystem92.GetAssignedWorkers92(rtWp, b, _wpWorkers92);
+                    string names = "";
+                    for (int wi = 0; wi < _wpWorkers92.Count; wi++)
+                        names += (wi > 0 ? ", " : "") + _wpWorkers92[wi].FirstName + (_wpWorkers92[wi].PinnedByGod92 ? " ★" : "");
+                    if (string.IsNullOrEmpty(names)) names = Loc.T("ніхто", "none");
+                    string stTxt = !string.IsNullOrEmpty(b.WorkStatus92) ? b.WorkStatus92 : (b.WorkPaused92 ? Loc.T("На паузі", "Paused") : Loc.T("Очікує зміну", "Waiting for shift"));
+                    _workplaceInfo92.text = Loc.T(
+                        $"Робочі місця: {_wpWorkers92.Count}/{wpSpec.MaxWorkers} ({names})\nСтатус: {stTxt}",
+                        $"Workplaces: {_wpWorkers92.Count}/{wpSpec.MaxWorkers} ({names})\nStatus: {stTxt}");
+                    _workplacePauseBtn92.text = b.WorkPaused92
+                        ? Loc.T("▶ Відновити виробництво", "▶ Resume Production")
+                        : Loc.T("⏸ Призупинити виробництво", "⏸ Pause Production");
+                }
+            }
+            if (showCosmic)
+            {
+                int bonusPct = Mathf.RoundToInt((b.CosmicEfficiency89 - 1f) * 100f);
+                string stockStr = st != null
+                    ? Loc.T($"Склад: Титан {st.Titanium:0} · Кріо {st.CryoCrystals:0} · Гелій-3 {st.Helium3:0} · Іридій {st.Iridium:0}",
+                            $"Stock: Ti {st.Titanium:0} · Cryo {st.CryoCrystals:0} · He-3 {st.Helium3:0} · Ir {st.Iridium:0}")
+                    : "";
+                _cosmicInfo89.text = b.CosmicLevel89 >= 3
+                    ? Loc.T($"Космічний рівень: МАКС (+3, +{bonusPct}% ефект.)\n{stockStr}",
+                            $"Cosmic Tier: MAX (+3, +{bonusPct}% eff.)\n{stockStr}")
+                    : Loc.T($"Космічний рівень: {b.CosmicLevel89}/3 (+{bonusPct}% ефект.)\n{stockStr}",
+                            $"Cosmic Tier: {b.CosmicLevel89}/3 (+{bonusPct}% eff.)\n{stockStr}");
+                if (b.CosmicLevel89 < 3)
+                {
+                    int nextLv = b.CosmicLevel89 + 1;
+                    BuildingData.CosmicUpgradeCost89(nextLv, out float ti, out float cr, out float he, out float ir);
+                    string req = $"Титан {ti:0}, Кріо {cr:0}" + (he > 0f ? $", Гелій-3 {he:0}" : "") + (ir > 0f ? $", Іридій {ir:0}" : "");
+                    bool canAfford = BuildingData.CanAffordCosmic89(st, nextLv);
+                    _cosmicBtn89.text = Loc.T($"Космічний апгрейд +{nextLv} ({req})", $"Cosmic Upgrade +{nextLv} ({req})");
+                    InfoPanelsToolkitUi.SetEnabledLook(_cosmicBtn89, canAfford);
+                }
             }
         }
 

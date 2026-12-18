@@ -401,28 +401,9 @@ namespace VillageLife.Afterlife
             BuildHeavenBatchedForest().Spawn("HeavenForest59", root);
             BuildHeavenMeadowScenery().Spawn("HeavenMeadowFlora59", root, Vector3.zero, Quaternion.identity, Vector3.one, false);
 
-            // 10. Majestic Cloud Sea hugging the floating rim BELOW deck level + wide drifting sky clouds (never crossing the bridge!)
-            for (int i = 0; i < 36; i++)
-            {
-                float a = i * Mathf.PI * 2f / 36f;
-                float rr = HeavenCoastRadius(a) + 14f + (i % 3) * 10f;
-                Vector3 cp = new Vector3(Mathf.Cos(a) * rr, -28f - (i % 4) * 6f, IslandCZ + Mathf.Sin(a) * rr);
-                // Keep the southern bridge corridor completely clear of clouds!
-                if (Mathf.Abs(cp.x) < 34f && cp.z < GateZ + 18f) continue;
-                AssetLibrary.Cloud(i % AssetLibrary.Variants).Spawn("RimCloud" + i, root, cp, Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f), Vector3.one * (4.2f + (i % 3) * 1.2f), false);
-            }
-            for (int i = 0; i < 24; i++)
-            {
-                float a = i * Mathf.PI * 2f / 24f;
-                // Half drift in a serene lower cloud sea well below the bridge (y = -46..-72); half drift high above the distant horizon (rr = 395..480, y = 46..84)!
-                bool lowerSea = (i & 1) == 0;
-                float rr = lowerSea ? (240f + (i % 4) * 45f) : (395f + (i % 4) * 32f);
-                float cy = lowerSea ? (-46f - (i % 4) * 8f) : (48f + (i % 4) * 12f);
-                var cGo = AssetLibrary.Cloud(i % AssetLibrary.Variants).Spawn("DriftCloud" + i, root,
-                    new Vector3(Mathf.Cos(a) * rr, cy, IslandCZ + Mathf.Sin(a) * rr),
-                    Quaternion.Euler(0f, i * 29f, 0f), Vector3.one * (lowerSea ? 5.2f : 6.4f), false);
-                _driftingClouds.Add(cGo.transform);
-            }
+            // 10. Stage 90 (report_20261210_112327): ONE colossal, continuous, smooth-shaded pure-white cloud bed
+            // cradling the entire Heaven island seamlessly (replaces scattered grey-faceted cloud chunks!).
+            SpawnHeavenGiantCloud90(root);
 
             // 11. Subtle golden sunlight motes drifting through the garden
             SpawnAmbientParticles("HeavenMotes", root, new Vector3(0f, 6f, 60f), new Vector3(180f, 14f, 180f),
@@ -431,6 +412,74 @@ namespace VillageLife.Afterlife
             // 12. Stage 60 enchanting Heaven details + Stage 63 Radiant Divine Spirit above the Sanctuary!
             BuildHeavenDecor60(root);
             BuildDivineSpirit63(root);
+        }
+
+        /// <summary>Stage 90 (report_20261210_112327): ONE massive smooth-shaded continuous pure-white cloud base cradling the entire Heaven island.</summary>
+        void SpawnHeavenGiantCloud90(Transform root)
+        {
+            var verts = new List<Vector3>();
+            var norms = new List<Vector3>();
+            var tris = new List<int>();
+
+            void AddSmoothDome(Vector3 center, float rx, float ry, float rz)
+            {
+                const int latSegs = 10, lonSegs = 18;
+                int baseV = verts.Count;
+                for (int iy = 0; iy <= latSegs; iy++)
+                {
+                    float phi = (iy / (float)latSegs - 0.5f) * Mathf.PI;
+                    float sp = Mathf.Sin(phi), cp = Mathf.Cos(phi);
+                    float yShape = sp < 0f ? sp * 0.72f : sp;
+                    for (int ix = 0; ix <= lonSegs; ix++)
+                    {
+                        float th = (ix / (float)lonSegs) * Mathf.PI * 2f;
+                        float ct = Mathf.Cos(th), st = Mathf.Sin(th);
+                        verts.Add(center + new Vector3(cp * ct * rx, yShape * ry, cp * st * rz));
+                        norms.Add(new Vector3(cp * ct / rx, sp / ry, cp * st / rz).normalized);
+                    }
+                }
+                int stride = lonSegs + 1;
+                for (int iy = 0; iy < latSegs; iy++)
+                    for (int ix = 0; ix < lonSegs; ix++)
+                    {
+                        int a = baseV + iy * stride + ix, b = a + 1, c = a + stride, d = c + 1;
+                        tris.Add(a); tris.Add(c); tris.Add(b);
+                        tris.Add(b); tris.Add(c); tris.Add(d);
+                    }
+            }
+
+            // 1. Massive smooth continuous cloud bed cradling the Heaven island (organic gently undulating skirt, zero flower-petal discs!)
+            AddSmoothDome(new Vector3(0f, -54f, IslandCZ), 240f, 40f, 240f);
+            AddSmoothDome(new Vector3(0f, -68f, IslandCZ), 205f, 34f, 205f);
+
+            // 2. Soft organically varied overlapping cloud billows hugging strictly under the rim
+            var cRng = new System.Random(7773);
+            for (int i = 0; i < 36; i++)
+            {
+                float a = i * Mathf.PI * 2f / 36f + ((float)cRng.NextDouble() - 0.5f) * 0.08f;
+                float r = HeavenCoastRadius(a) + 4f + (float)cRng.NextDouble() * 24f;
+                float x = Mathf.Cos(a) * r;
+                float z = IslandCZ + Mathf.Sin(a) * r;
+                float puffR = 28f + (float)cRng.NextDouble() * 26f;
+                float ry = puffR * (0.28f + (float)cRng.NextDouble() * 0.14f);
+                float y = (Mathf.Abs(x) < 42f && z < GateZ + 28f) ? (-34f - ry) : (-12f - ry - (float)cRng.NextDouble() * 8f);
+                AddSmoothDome(new Vector3(x, y, z), puffR, ry, puffR * (0.85f + (float)cRng.NextDouble() * 0.25f));
+            }
+
+            var mesh = new Mesh { name = "HeavenGiantCloud90" };
+            if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+
+            var go = new GameObject("HeavenGiantCloud90");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = MaterialFactory.GetLit(new Color(0.98f, 0.99f, 1.00f), 0.02f, 0.24f);
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
         }
 
         static AssetMesh BuildHeavenBatchedForest()
@@ -753,8 +802,9 @@ namespace VillageLife.Afterlife
             RegisterTerrainCollider63(hellTerrGo, false);
             BuildObstacles63(false);
 
-            // 2. Stage 74: Smooth Organic Swirling Volcanic Magma Sea (512x512 procedural fBM texture — ZERO blocky Minecraft squares!)
+            // 2. Stage 74 + 90: Organic Swirling Volcanic Magma Sea encircled by a colossal 360-degree Obsidian Caldera Mountain Wall!
             SpawnOrganicMagmaSea74(root, new Vector3(0f, -4.4f, IslandCZ));
+            SpawnHellCalderaWall90(root);
 
             // 3. Epic Northern Volcanic Mountain Range (3 towering sculpted low-poly volcanoes!)
             BuildVolcanoMountain(1.0f, 733).Spawn("HellMainVolcano", root, new Vector3(0f, -5f, 435f), Quaternion.identity, Vector3.one);
@@ -917,6 +967,61 @@ namespace VillageLife.Afterlife
             return Mathf.Lerp(a, b, ty);
         }
 
+        /// <summary>Stage 90 (report_20261210_114253): Colossal 360-degree obsidian volcanic caldera mountain wall encircling Hell so map edges are completely hidden!</summary>
+        void SpawnHellCalderaWall90(Transform root)
+        {
+            const int Segs = 72;
+            const float InnerR = 540f, OuterR = 720f;
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            var rng = new System.Random(6661);
+            float[] heights = new float[Segs];
+            for (int i = 0; i < Segs; i++)
+            {
+                float a = i * Mathf.PI * 2f / Segs;
+                float n = Mathf.PerlinNoise(Mathf.Cos(a) * 2.2f + 4.1f, Mathf.Sin(a) * 2.2f + 2.7f);
+                float spike = (i % 5 == 0) ? 55f : 0f;
+                heights[i] = 125f + n * 115f + spike + (float)rng.NextDouble() * 25f;
+            }
+
+            // Build jagged volcanic cliff curtain (inner foot -> jagged ridge peak -> outer foot)
+            for (int i = 0; i < Segs; i++)
+            {
+                float a = i * Mathf.PI * 2f / Segs;
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                float midR = (InnerR + OuterR) * 0.5f + ((i % 2 == 0) ? -18f : 18f);
+                verts.Add(new Vector3(ca * InnerR, -18f, IslandCZ + sa * InnerR));
+                verts.Add(new Vector3(ca * midR, heights[i], IslandCZ + sa * midR));
+                verts.Add(new Vector3(ca * OuterR, -24f, IslandCZ + sa * OuterR));
+            }
+            for (int i = 0; i < Segs; i++)
+            {
+                int i1 = (i + 1) % Segs;
+                int a0 = i * 3, b0 = a0 + 1, c0 = a0 + 2;
+                int a1 = i1 * 3, b1 = a1 + 1, c1 = a1 + 2;
+                // Inner cliff face (facing inward toward Hell island!)
+                tris.Add(a0); tris.Add(a1); tris.Add(b0);
+                tris.Add(b0); tris.Add(a1); tris.Add(b1);
+                // Outer slope
+                tris.Add(b0); tris.Add(b1); tris.Add(c0);
+                tris.Add(c0); tris.Add(b1); tris.Add(c1);
+            }
+
+            var mesh = new Mesh { name = "HellCalderaWall90" };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+
+            var go = new GameObject("HellCalderaWall90");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            // Stage 90 (report_20261210_115209): blend caldera wall smoothly into volcanic obsidian + subtle warm magma underglow so it never looks like a flat cutout!
+            mr.sharedMaterial = MaterialFactory.GetLit(new Color(0.14f, 0.055f, 0.042f), 0.12f, 0.04f);
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
         void SpawnOrganicMagmaSea74(Transform root, Vector3 pos)
         {
             var go = new GameObject("MagmaCalderaSea");
@@ -925,8 +1030,9 @@ namespace VillageLife.Afterlife
 
             // Smooth subdivided plane with clean tiling UVs
             var mesh = new Mesh { name = "OrganicMagmaSea74" };
-            const int S = 16;
-            const float Size = 1100f;
+            // Stage 90 (report_20261210_114253): compact magma caldera sea encircled by a colossal 360-degree obsidian volcanic mountain wall!
+            const int S = 18;
+            const float Size = 1500f;
             var verts = new Vector3[(S + 1) * (S + 1)];
             var uvs = new Vector2[verts.Length];
             var tris = new int[S * S * 6];
@@ -936,7 +1042,7 @@ namespace VillageLife.Afterlife
                     int idx = iz * (S + 1) + ix;
                     float u = ix / (float)S, v = iz / (float)S;
                     verts[idx] = new Vector3((u - 0.5f) * Size, 0f, (v - 0.5f) * Size);
-                    uvs[idx] = new Vector2(u * 10f, v * 10f);
+                    uvs[idx] = new Vector2(u * 14f, v * 14f);
                 }
             int t = 0;
             for (int iz = 0; iz < S; iz++)

@@ -26,8 +26,11 @@ namespace VillageLife.Settlements
             GrowTerritory6B(rt);   // Fix pack 6B: the territory widens with the population
             PlanStage32(rt);       // Stage 32: fishing docks from wood, level ground that follows the territory
             if (TryPlanUrgentWell(rt)) return;   // Fix pack 6B: thirst first: a well even while another project is open
-            foreach (var b in s.Buildings) if (b.UnderConstruction && !b.OrderedByGod && b.OwnerFamilyId < 0) return; // one own project at a time
             int pop = rt.Population;
+            int maxConcurrent = pop >= 16 ? 3 : pop >= 6 ? 2 : 1;
+            int activeCivic = 0;
+            foreach (var b in s.Buildings) if (b.UnderConstruction && !b.OrderedByGod && b.OwnerFamilyId < 0) activeCivic++;
+            if (activeCivic >= maxConcurrent) return;
             bool hasStore = false;
             BuildingData upgradable = null;
             foreach (var b in s.Buildings)
@@ -36,7 +39,8 @@ namespace VillageLife.Settlements
                 if (b.Type == BuildingType.Hut && b.Usable && b.Level < BuildingCatalog.MaxLevel(b.Type, s) &&
                     (upgradable == null || b.Level < upgradable.Level)) upgradable = b;
             }
-            if (TryPlanTechBuilding(rt, pop)) { }   // Stage 23: homes are planned per family (PlanFamilyHomes)
+            if (TryPlanColonyBuilding90(rt, pop)) { }
+            else if (TryPlanTechBuilding(rt, pop)) { }   // Stage 23: homes are planned per family (PlanFamilyHomes)
             else if (!hasStore && pop >= 5 && Technologies.TechTree.Has(s, Technologies.TechId.Storage))
             {
                 var spot = FindBuildingSpot(rt, BuildingType.Storehouse);
@@ -285,19 +289,15 @@ namespace VillageLife.Settlements
             {
                 var ps = _pendingSites71[i];
                 var rt = GetRuntime(ps.SettlementId);
-                if (rt == null || rt.Data.Erased || now > ps.ExpiresAt)
+                if (rt == null || rt.Data.Erased)
                 {
                     _pendingSites71.RemoveAt(i);
                     continue;
                 }
                 var v = rt.GetVillager(ps.SurveyorId);
-                if (v == null || !v.Alive || v.Possessed || v.Carried)
-                {
-                    _pendingSites71.RemoveAt(i);
-                    continue;
-                }
+                bool timedOutOrBusy = now > ps.ExpiresAt - 110.0 || v == null || !v.Alive || v.Possessed || v.Carried;
                 float arriveDist = _planet.Data.IsWaterRaw(ps.Position) ? 14f : 5.2f;
-                if (SphericalMath.ArcDistance(v.Position, ps.Position, R) <= arriveDist)
+                if (timedOutOrBusy || SphericalMath.ArcDistance(v.Position, ps.Position, R) <= arriveDist)
                 {
                     _pendingSites71.RemoveAt(i);
                     float foot = BuildingCatalog.Footprint(ps.Type);
@@ -306,8 +306,8 @@ namespace VillageLife.Settlements
                     {
                         var b = PlaceBuildingImmediate71(rt, ps.Type, ps.Position, false);
                         if (b != null && ps.OwnerFamilyId >= 0) b.OwnerFamilyId = ps.OwnerFamilyId;
-                        var view = GetView(v.Id);
-                        if (view != null)
+                        var view = v != null ? GetView(v.Id) : null;
+                        if (view != null && b != null)
                             UI.FloatingText.Spawn(view.transform.position + view.transform.up * 2f, view.transform.up,
                                 "Розмічено: " + b.Name, new Color(0.95f, 0.85f, 0.45f), 13, 0f, 1.4f);
                     }
@@ -346,7 +346,13 @@ namespace VillageLife.Settlements
                 CostFactor = Technologies.TechTree.BuildCostFactor(rt.Data),
                 DoorPosition = SphericalMath.MoveTowards(dir, doorTarget, (foot + 0.9f) / _planet.Data.Radius)
             };
-            if (type == BuildingType.Hut) b.TargetLevel = HomeLevel30(rt);   // Stage 30: no hut first and a rebuild later
+            if (type == BuildingType.Hut)
+            {
+                b.TargetLevel = HomeLevel30(rt);   // Stage 30: no hut first and a rebuild later
+                // Stage 90 (report 122731): space colonists on other planets build Modern Houses (Lv 5), NEVER primitive straw huts!
+                if (VillageLife.Rocketry.MultiPlanetManager90.Instance != null && !VillageLife.Rocketry.MultiPlanetManager90.Instance.IsOnHomePlanet)
+                    b.TargetLevel = Mathf.Max(b.TargetLevel, 5);
+            }
             rt.AddBuilding(b);
             if (_planet.Data.IsWaterRaw(dir)) BuildWalkways(rt.Data);   // Stage 24 + 71: deck & footbridge first, then the stilt house on it
             var go = new GameObject("Building_" + b.Id);
@@ -357,6 +363,105 @@ namespace VillageLife.Settlements
             Notifications.Post("«" + rt.Data.Name + "»: " + (byGod ? "за божою волею " : "") + "закладено будівництво: " + b.Name +
                                " (потрібно " + b.WoodRequired.ToString("0") + " деревини)");
             return b;
+        }
+
+        /// <summary>Stage 90: Colonists on moons/other planets automatically plan &amp; build real clickable
+        /// Solar Stations, Oxygen/Atmosphere/Water Generators, Greenhouses, Exotic Mines, and Spaceports!</summary>
+        bool TryPlanColonyBuilding90(SettlementRuntime rt, int pop)
+        {
+            var mp = VillageLife.Rocketry.MultiPlanetManager90.Instance;
+            if (mp == null || mp.IsOnHomePlanet || rt == null || rt.Data == null) return false;
+            var s = rt.Data;
+            BuildingType[] order =
+            {
+                BuildingType.SolarStation,
+                BuildingType.OxygenGenerator,
+                BuildingType.AtmosphereGenerator,
+                BuildingType.Greenhouse,
+                BuildingType.WaterGenerator,
+                BuildingType.ExoticMine,
+                BuildingType.Spaceport
+            };
+            for (int i = 0; i < order.Length; i++)
+            {
+                var bt = order[i];
+                if (bt == BuildingType.Spaceport && pop < 6) continue;
+                bool exists = false;
+                for (int b = 0; b < s.Buildings.Count; b++)
+                    if (s.Buildings[b] != null && s.Buildings[b].Type == bt && !s.Buildings[b].Burned) { exists = true; break; }
+                if (exists) continue;
+                if (!BuildingCatalog.Unlocked(bt, s)) continue;
+                if (s.Stock.Wood < BuildingCatalog.WoodCost(bt, 1) * 0.6f) continue;
+                var spot = FindBuildingSpot(rt, bt);
+                if (spot.HasValue)
+                {
+                    PlaceBuilding(rt, bt, spot.Value, false);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Stage 90 (reports 122343, 122731): removes underwater rocks/trees after terraforming raises sea level,
+        /// and ensures off-world colonies inherit space-age tech &amp; Modern Houses (never primitive straw huts).</summary>
+        public void SyncColonyEnvironmentAndTech90(List<int> carriedTechs)
+        {
+            if (_planet == null || _planet.Data == null) return;
+            for (int i = 0; i < _settlements.Count; i++)
+            {
+                var s = _settlements[i];
+                if (s == null || s.Erased) continue;
+                var rt = GetRuntime(s.Id);
+                if (rt == null) continue;
+
+                // 1. Remove any non-Fish resource nodes (rocks, logs, bushes) stranded underwater
+                var toRemove = new List<ResourceNode>();
+                var removedIds = new HashSet<int>();
+                foreach (var n in rt.Nodes)
+                    if (n != null && n.Type != ResourceType.Fish && _planet.Data.IsWater(n.Position))
+                    {
+                        toRemove.Add(n);
+                        removedIds.Add(n.Id);
+                    }
+                for (int k = 0; k < toRemove.Count; k++) rt.RemoveNode(toRemove[k]);
+                if (removedIds.Count > 0)
+                {
+                    var rootTr = RootOf30(s.Id);
+                    if (rootTr != null)
+                    {
+                        for (int ci = rootTr.childCount - 1; ci >= 0; ci--)
+                        {
+                            var rnv = rootTr.GetChild(ci).GetComponent<VillageLife.Economy.ResourceNodeView>();
+                            if (rnv != null && rnv.Node != null && removedIds.Contains(rnv.Node.Id))
+                                Destroy(rnv.gameObject);
+                        }
+                    }
+                }
+
+                // 2. Ensure colony has modern/space techs (for legacy saves too) & upgrade any Level 1 straw huts to Modern House (Lv 5)!
+                if (carriedTechs != null)
+                {
+                    for (int t = 0; t < carriedTechs.Count; t++)
+                        if (!s.Techs.Contains(carriedTechs[t])) s.Techs.Add(carriedTechs[t]);
+                }
+                if (s.Techs.Count < 4)
+                {
+                    Technologies.TechId[] baseline =
+                    {
+                        Technologies.TechId.Masonry, Technologies.TechId.Electricity, Technologies.TechId.Rocketry,
+                        Technologies.TechId.OxygenGenerator, Technologies.TechId.AtmosphericEngineering, Technologies.TechId.WaterGenerator
+                    };
+                    for (int t = 0; t < baseline.Length; t++)
+                        if (!s.Techs.Contains((int)baseline[t])) s.Techs.Add((int)baseline[t]);
+                }
+                for (int bi = 0; bi < s.Buildings.Count; bi++)
+                {
+                    var b = s.Buildings[bi];
+                    if (b == null || b.Type != BuildingType.Hut) continue;
+                    if (b.Level < 5 && !b.UnderConstruction) b.Level = 5;
+                    if (b.TargetLevel < 5) b.TargetLevel = 5;
+                }
+            }
         }
 
         /// <summary>God's order: build at the clicked point (must be near the village and on free land).</summary>

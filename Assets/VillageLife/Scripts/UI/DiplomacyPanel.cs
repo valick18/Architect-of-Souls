@@ -25,7 +25,7 @@ namespace VillageLife.UI
     public sealed class DiplomacyPanel : MonoBehaviour
     {
         public const float PeaceCost = 40f, AllianceCost = 35f, InciteCost = 20f, WarCost = 30f;
-        const float WinWidth = 800f, WinHeight = 700f, ContentWidth = 752f, RefreshSeconds = 1f;   // Fix pack (UI): was 760 / 680 / 712
+        const float WinWidth = 810f, WinHeight = 560f, ContentWidth = 762f, RefreshSeconds = 1f;   // Stage 84: sleek compact height (no giant empty void)
         const float WinTop = 60f, CaptionWidth = 132f;   // Fix pack (UI)
 
         public static DiplomacyPanel Instance { get; private set; }
@@ -77,6 +77,7 @@ namespace VillageLife.UI
         void Update()
         {
             if (!MainMenuPanel.IsBlocking && HotkeysAllowed() && InputService.Pressed(GameAction.Diplomacy)) { Visible = !Visible; _dirty = true; }
+            if (Visible && HotkeysAllowed() && InputService.Pressed(GameAction.Cancel)) { Visible = false; return; }
             if (_pending != null)
             {
                 var p = _pending;
@@ -114,13 +115,13 @@ namespace VillageLife.UI
             return !(root.panel.focusController.focusedElement is TextField);
         }
 
-        enum GodAct { Peace, Alliance, Incite, War }
+        enum GodAct { Peace, Alliance, Incite, War, RoyalMarriage, IntegrateVassal }
 
         void Queue(GodAct act, float cost, SettlementData a, SettlementData b) { _pending = () => Execute(act, cost, a, b); _dirty = true; }
 
         void Execute(GodAct act, float cost, SettlementData a, SettlementData b)
         {
-            if (!_god.TrySpend(cost)) { Notifications.Post("Бракує віри: потрібно " + cost.ToString("0")); return; }
+            if (cost > 0f && !_god.TrySpend(cost)) { Notifications.Post("Бракує віри: потрібно " + cost.ToString("0")); return; }
             string msg;
             bool ok;
             switch (act)
@@ -128,9 +129,11 @@ namespace VillageLife.UI
                 case GodAct.Peace: ok = _settlements.GodPeace(a, b, out msg); break;
                 case GodAct.Alliance: ok = _settlements.GodAlliance(a, b, out msg); break;
                 case GodAct.Incite: ok = _settlements.GodIncite(a, b, out msg); break;
+                case GodAct.RoyalMarriage: ok = _settlements.ArrangeRoyalMarriage90(a, b, out msg); break;
+                case GodAct.IntegrateVassal: ok = _settlements.IntegrateVassal90(a, b, out msg); break;
                 default: ok = _settlements.GodDeclareWar(a, b, out msg); break;
             }
-            if (!ok) _god.AddFaith(cost); // nothing happened: the faith is returned
+            if (!ok && cost > 0f) _god.AddFaith(cost); // nothing happened: the faith is returned
             if (!string.IsNullOrEmpty(msg)) Notifications.Post(msg);
         }
 
@@ -231,21 +234,90 @@ namespace VillageLife.UI
         void DrawSettlement(SettlementData s)
         {
             var c = _content;
-            Header(c, "Рада поселення");
+
+            // Stage 84: Hero Council Banner Card with Chief Portrait + Era & Policy Tags
+            var hero = Card(c);
+            hero.style.flexDirection = FlexDirection.Row;
+            hero.style.alignItems = Align.Center;
+            hero.style.paddingLeft = hero.style.paddingRight = 12;
+            hero.style.paddingTop = hero.style.paddingBottom = 10;
+
             var chief = _settlements.LeaderOf(s);
-            Line(c, "Вождь: " + (chief != null ? chief.FullName + " (" + Mathf.FloorToInt(chief.AgeYears) + " р.)" +
-                    Traits(chief) : "ще не обрано"));
-            Line(c, "Курс ради: " + CivInfo.Policy((CivPolicy)s.Policy) + "   ·   Епоха: " + CivInfo.Era((CivEra)s.Era));
-            SmallLine(c, "Шлях розвитку: " + CivInfo.Path((CivPath)s.Path) +
-                         (s.Path != 0 ? ". " + CivInfo.PathEffect((CivPath)s.Path) : " (обирається з доби ремесел)"));
-            SmallLine(c, "Військова сила: " + _settlements.MilitaryStrength(s).ToString("0.0") + "   ·   Перемог: " + s.BattlesWon +
-                         ", поразок: " + s.BattlesLost + ", воєн: " + s.WarsFought + ", союзів: " + s.AlliancesMade);
-            // Stage 67: clear Settlement Economy & Treasury summary
+            var portFrame = new VisualElement();
+            portFrame.style.width = 66;
+            portFrame.style.height = 66;
+            portFrame.style.flexShrink = 0;
+            portFrame.style.marginRight = 14;
+            portFrame.style.backgroundColor = new Color(0.08f, 0.12f, 0.20f, 1f);
+            portFrame.style.borderTopColor = portFrame.style.borderBottomColor = portFrame.style.borderLeftColor = portFrame.style.borderRightColor = new Color(0.88f, 0.70f, 0.30f, 0.88f);
+            portFrame.style.borderTopWidth = portFrame.style.borderBottomWidth = portFrame.style.borderLeftWidth = portFrame.style.borderRightWidth = 2;
+            portFrame.style.borderTopLeftRadius = portFrame.style.borderTopRightRadius = portFrame.style.borderBottomLeftRadius = portFrame.style.borderBottomRightRadius = 6;
+            portFrame.style.alignItems = Align.Center;
+            portFrame.style.justifyContent = Justify.Center;
+            var pTex = chief != null ? PortraitStudio.Get(chief) : null;
+            if (pTex != null)
+            {
+                var img = new Image { image = pTex, scaleMode = ScaleMode.ScaleToFit };
+                img.style.width = 60;
+                img.style.height = 60;
+                portFrame.Add(img);
+            }
+            else
+            {
+                portFrame.Add(UiToolkitRoot.Icon("castle", 40f));
+            }
+            hero.Add(portFrame);
+
+            var heroInfo = new VisualElement();
+            heroInfo.style.flexGrow = 1;
+            heroInfo.style.flexDirection = FlexDirection.Column;
+
+            var titleRow = UiToolkitRoot.Row();
+            titleRow.style.alignItems = Align.Center;
+            titleRow.style.flexWrap = Wrap.Wrap;
+            var chiefLbl = UiToolkitRoot.Label(
+                Loc.T("Вождь: ", "Chief: ") + (chief != null ? chief.FullName + " (" + Mathf.FloorToInt(chief.AgeYears) + Loc.T(" р.)", " y.)") : Loc.T("ще не обрано", "not chosen")),
+                16, UiToolkitRoot.Accent, true);
+            chiefLbl.style.marginRight = 8;
+            titleRow.Add(chiefLbl);
+            titleRow.Add(UiToolkitRoot.Tag(Loc.Tr(CivInfo.Era((CivEra)s.Era)), new Color(0.24f, 0.44f, 0.72f, 0.95f)));
+            var polTag = UiToolkitRoot.Tag(Loc.Tr(CivInfo.Policy((CivPolicy)s.Policy)), new Color(0.58f, 0.42f, 0.16f, 0.95f));
+            polTag.style.marginLeft = 6;
+            titleRow.Add(polTag);
+            heroInfo.Add(titleRow);
+
+            string pathDesc = Loc.T("Шлях розвитку: ", "Development path: ") + Loc.Tr(CivInfo.Path((CivPath)s.Path)) +
+                              (s.Path != 0 ? " — " + Loc.Tr(CivInfo.PathEffect((CivPath)s.Path)) : Loc.T(" (з доби ремесел)", " (from Crafts Era)"));
+            var pathLbl = UiToolkitRoot.Label(pathDesc, 13, UiToolkitRoot.TextDim);
+            pathLbl.style.marginTop = 4;
+            heroInfo.Add(pathLbl);
+            hero.Add(heroInfo);
+
+            // Stage 84: 4 Visual KPI Cards Row (Military, Treasury, Morale, War Exhaustion)
+            var kpiRow = UiToolkitRoot.Row();
+            kpiRow.style.width = ContentWidth;
+            kpiRow.style.marginTop = 8;
+            kpiRow.style.marginBottom = 8;
+
             float coinsNow = s.Stock != null ? s.Stock.Money : 0f;
             float dailyCoins = _settlements.DailyEconomyIncome67(s);
-            SmallLine(c, "Скарбниця: " + coinsNow.ToString("0") + " монет   ·   Дохід: +" + dailyCoins.ToString("0.0") + " мон./день   ·   Угод торгівлі: " + s.TradesDone);
-            BarRow(c, "Бойовий дух", s.Morale / 100f, new Color(0.45f, 0.8f, 0.45f));
-            BarRow(c, "Втома від війни", s.WarWeariness / 100f, new Color(0.9f, 0.45f, 0.3f));
+            kpiRow.Add(KpiTile84("fight", Loc.T("Військова сила", "Military"),
+                _settlements.MilitaryStrength(s).ToString("0.0"),
+                Loc.T("Перемог: ", "W: ") + s.BattlesWon + " · " + Loc.T("Воєн: ", "Wars: ") + s.WarsFought + " · " + Loc.T("Союзів: ", "Allies: ") + s.AlliancesMade,
+                new Color(0.95f, 0.65f, 0.42f), -1f, false));
+            kpiRow.Add(KpiTile84("money", Loc.T("Скарбниця", "Treasury"),
+                coinsNow.ToString("0") + Loc.T(" мон.", " coins"),
+                "+" + dailyCoins.ToString("0.0") + Loc.T("/день · Угод: ", "/day · Trades: ") + s.TradesDone,
+                new Color(0.98f, 0.82f, 0.36f), -1f, false));
+            kpiRow.Add(KpiTile84("inspire", Loc.T("Бойовий дух", "Morale"),
+                Mathf.RoundToInt(s.Morale) + " / 100", "",
+                new Color(0.42f, 0.86f, 0.48f), s.Morale / 100f, false));
+            kpiRow.Add(KpiTile84("fire", Loc.T("Втома від війни", "War Exhaustion"),
+                Mathf.RoundToInt(s.WarWeariness) + " / 100", "",
+                new Color(0.92f, 0.42f, 0.32f), s.WarWeariness / 100f, true));
+            c.Add(kpiRow);
+
+            // Tribute / Vassal banners only when active
             if (s.TributeTo >= 0)
             {
                 var lord = _settlements.GetSettlement(s.TributeTo);
@@ -255,7 +327,55 @@ namespace VillageLife.UI
             foreach (var o in _settlements.Settlements)
                 if (o.TributeTo == s.Id && o.Population > 0) vassals += (vassals.Length > 0 ? ", " : "") + "«" + o.Name + "»";
             if (vassals.Length > 0) SmallLine(c, "Отримує данину від: " + vassals);
-            Gap(c);
+        }
+
+        static VisualElement KpiTile84(string iconKey, string label, string value, string sub, Color accent, float bar01, bool isLast)
+        {
+            var tile = new VisualElement();
+            tile.style.flexGrow = 1;
+            tile.style.flexBasis = 0;
+            tile.style.marginRight = isLast ? 0 : 8;
+            tile.style.paddingLeft = tile.style.paddingRight = 10;
+            tile.style.paddingTop = tile.style.paddingBottom = 8;
+            tile.style.backgroundColor = new Color(0.08f, 0.12f, 0.21f, 0.96f);
+            tile.style.borderTopColor = tile.style.borderBottomColor = tile.style.borderLeftColor = tile.style.borderRightColor = new Color(0.78f, 0.64f, 0.34f, 0.32f);
+            tile.style.borderTopWidth = tile.style.borderBottomWidth = tile.style.borderLeftWidth = tile.style.borderRightWidth = 1;
+            tile.style.borderTopLeftRadius = tile.style.borderTopRightRadius = tile.style.borderBottomLeftRadius = tile.style.borderBottomRightRadius = 7;
+
+            var top = UiToolkitRoot.Row();
+            top.style.alignItems = Align.Center;
+            var ic = UiToolkitRoot.Icon(iconKey, 22f);
+            ic.style.marginRight = 6;
+            top.Add(ic);
+            top.Add(UiToolkitRoot.Label(label, 12, UiToolkitRoot.TextDim));
+            tile.Add(top);
+
+            var val = UiToolkitRoot.Label(value, 16, accent, true);
+            val.style.marginTop = 4;
+            tile.Add(val);
+
+            if (bar01 >= 0f)
+            {
+                var bg = new VisualElement();
+                bg.style.height = 8;
+                bg.style.marginTop = 6;
+                bg.style.backgroundColor = new Color(0.03f, 0.05f, 0.09f, 0.90f);
+                bg.style.borderTopLeftRadius = bg.style.borderTopRightRadius = bg.style.borderBottomLeftRadius = bg.style.borderBottomRightRadius = 4;
+                bg.style.overflow = Overflow.Hidden;
+                var fill = new VisualElement();
+                fill.style.height = new Length(100, LengthUnit.Percent);
+                fill.style.width = new Length(Mathf.Clamp01(bar01) * 100f, LengthUnit.Percent);
+                fill.style.backgroundColor = accent;
+                bg.Add(fill);
+                tile.Add(bg);
+            }
+            else if (!string.IsNullOrEmpty(sub))
+            {
+                var sl = UiToolkitRoot.Label(sub, 11, UiToolkitRoot.TextDim);
+                sl.style.marginTop = 3;
+                tile.Add(sl);
+            }
+            return tile;
         }
 
         static string Traits(VillagerData v)
@@ -267,9 +387,32 @@ namespace VillageLife.UI
         void DrawSociety(SettlementData s)
         {
             var c = _content;
-            Header(c, "Життя людей");
-            SmallLine(c, "Пакостей: " + s.Pranks + " · бійок: " + s.Brawls + " · таємних романів: " + s.Affairs + " · зрад: " + s.Betrayals +
-                         " · розлучень: " + s.Divorces + " · нових родів: " + s.NewClans + " · усиновлень: " + s.Adoptions);
+            var card = Card(c);
+            card.style.paddingLeft = card.style.paddingRight = 12;
+            card.style.paddingTop = card.style.paddingBottom = 9;
+
+            var hRow = UiToolkitRoot.Row();
+            hRow.style.alignItems = Align.Center;
+            hRow.style.marginBottom = 6;
+            var ic = UiToolkitRoot.Icon("socialize", 20f);
+            ic.style.marginRight = 6;
+            hRow.Add(ic);
+            hRow.Add(UiToolkitRoot.Label(Loc.T("Суспільство та події", "Society & Events"), 14, UiToolkitRoot.Accent, true));
+            card.Add(hRow);
+
+            // Compact visual stat pills instead of a dry text line
+            var pills = UiToolkitRoot.Row();
+            pills.style.flexWrap = Wrap.Wrap;
+            pills.style.marginBottom = 4;
+            AddSocPill84(pills, Loc.T("Бійки", "Brawls"), s.Brawls, true);
+            AddSocPill84(pills, Loc.T("Пакості", "Mischief"), s.Pranks, true);
+            AddSocPill84(pills, Loc.T("Романи", "Affairs"), s.Affairs, false);
+            AddSocPill84(pills, Loc.T("Зради", "Betrayals"), s.Betrayals, true);
+            AddSocPill84(pills, Loc.T("Розлучення", "Divorces"), s.Divorces, true);
+            AddSocPill84(pills, Loc.T("Нові роди", "New Clans"), s.NewClans, false);
+            AddSocPill84(pills, Loc.T("Усиновлення", "Adoptions"), s.Adoptions, false);
+            card.Add(pills);
+
             var rt = _settlements.GetRuntime(s.Id);
             if (rt == null) return;
             string romances = "", rascals = "", defectors = "";
@@ -279,16 +422,38 @@ namespace VillageLife.UI
                 if (v.LoverId >= 0 && v.Id < v.LoverId)
                 {
                     var l = rt.GetVillager(v.LoverId);
-                    if (l != null) romances += (romances.Length > 0 ? "; " : "") + v.FirstName + " і " + l.FirstName + (v.IsMarried || l.IsMarried ? " (зрада)" : "");
+                    if (l != null) romances += (romances.Length > 0 ? "; " : "") + v.FirstName + " + " + l.FirstName + (v.IsMarried || l.IsMarried ? Loc.T(" (зрада)", " (affair)") : "");
                 }
                 if (v.Misdeeds >= 2) rascals += (rascals.Length > 0 ? ", " : "") + v.FirstName + " (" + v.Misdeeds + ")";
                 if (v.Defector) defectors += (defectors.Length > 0 ? ", " : "") + v.FirstName;
             }
-            SmallLine(c, "Таємні романи (бачить лише бог): " + (romances.Length > 0 ? romances : "немає"));
-            if (rascals.Length > 0) SmallLine(c, "Бешкетники й винуватці (провини): " + rascals);
-            if (defectors.Length > 0) SmallLine(c, "Перебіжчики з інших поселень: " + defectors);
-            SmallLine(c, "Порада: вселіться в людину (G) і натисніть X біля людини з іншого поселення: напад може спричинити війну.");
-            Gap(c);
+            if (romances.Length > 0) SmallLine(card, Loc.T("Таємні романи: ", "Secret affairs: ") + romances);
+            if (rascals.Length > 0) SmallLine(card, Loc.T("Бешкетники (провини): ", "Troublemakers (crimes): ") + rascals);
+            if (defectors.Length > 0) SmallLine(card, Loc.T("Перебіжчики: ", "Defectors: ") + defectors);
+        }
+
+        static void AddSocPill84(VisualElement parent, string name, int count, bool isNegative)
+        {
+            var pill = new VisualElement();
+            pill.style.flexDirection = FlexDirection.Row;
+            pill.style.alignItems = Align.Center;
+            pill.style.paddingLeft = pill.style.paddingRight = 8;
+            pill.style.paddingTop = pill.style.paddingBottom = 3;
+            pill.style.marginRight = 6;
+            pill.style.marginBottom = 5;
+            pill.style.backgroundColor = count > 0
+                ? (isNegative ? new Color(0.26f, 0.11f, 0.13f, 0.95f) : new Color(0.14f, 0.24f, 0.18f, 0.95f))
+                : new Color(0.06f, 0.09f, 0.16f, 0.90f);
+            pill.style.borderTopColor = pill.style.borderBottomColor = pill.style.borderLeftColor = pill.style.borderRightColor = count > 0
+                ? (isNegative ? new Color(0.92f, 0.42f, 0.36f, 0.55f) : new Color(0.42f, 0.85f, 0.52f, 0.55f))
+                : new Color(0.55f, 0.65f, 0.82f, 0.22f);
+            pill.style.borderTopWidth = pill.style.borderBottomWidth = pill.style.borderLeftWidth = pill.style.borderRightWidth = 1;
+            pill.style.borderTopLeftRadius = pill.style.borderTopRightRadius = pill.style.borderBottomLeftRadius = pill.style.borderBottomRightRadius = 10;
+
+            pill.Add(UiToolkitRoot.Label(name + ": ", 12, UiToolkitRoot.TextDim));
+            Color numCol = count > 0 ? (isNegative ? new Color(1f, 0.62f, 0.52f) : new Color(0.62f, 0.95f, 0.68f)) : UiToolkitRoot.Text;
+            pill.Add(UiToolkitRoot.Label(count.ToString(), 12, numCol, true));
+            parent.Add(pill);
         }
 
         void DrawNeighbours(SettlementData s)
@@ -339,6 +504,8 @@ namespace VillageLife.UI
                     else
                     {
                         if (!_settlements.IsAllied(s, o)) row.Add(PowerButton("Благословити союз", AllianceCost, "matchmake", () => Queue(GodAct.Alliance, AllianceCost, s, o)));
+                        if (!_settlements.IsAllied(s, o)) row.Add(PowerButton("Династичний шлюб", 25f, "blessmarriage", () => Queue(GodAct.RoyalMarriage, 25f, s, o)));
+                        if (o.TributeTo == s.Id) row.Add(PowerButton("Інтегрувати васала (120 м.)", 0f, "castle", () => Queue(GodAct.IntegrateVassal, 0f, s, o)));
                         row.Add(PowerButton("Посіяти ворожнечу", InciteCost, "curse", () => Queue(GodAct.Incite, InciteCost, s, o)));
                         row.Add(PowerButton("Наказати війну", WarCost, "fight", () => Queue(GodAct.War, WarCost, s, o)));
                         // Stage 67: Buy & Merge neighbor settlement for treasury coins!
@@ -379,9 +546,12 @@ namespace VillageLife.UI
             var rt = _settlements.GetRuntime(s.Id);
             if (rt == null || rt.Population == 0) return;
             var c = _content;
-            Header(c, "Воля бога над поселенням");
+
+            // Card 1: Laws & Community Work
+            var c1 = Card(c);
+            AddCardHeader84(c1, "trial", Loc.T("Закони та праця громади", "Law & Community Work"));
             string[] laws = { "М'який закон", "Звичайний", "Суворий закон" };
-            var lawRow = LabeledRow(c, "Закон:");   // Fix pack (UI): a caption column, the buttons wrap beside it
+            var lawRow = LabeledRow(c1, "Закон:");
             for (int i = 0; i < 3; i++)
             {
                 int li = i;
@@ -391,13 +561,13 @@ namespace VillageLife.UI
                     s.GodLaw = li;
                     _settlements.LogSettlementDeed(s, "закон: " + laws[li].ToLowerInvariant(), li == 0 ? "нікого не страчують, виганяють лише закоренілих" : li == 2 ? "за провини швидко виганяють і страчують" : "громада судить за звичаєм");
                     _dirty = true;
-                }, 24f);
+                }, 26f);
                 UiToolkitRoot.SetOn(b, s.GodLaw == i);
                 lawRow.Add(b);
             }
             string[] focus = { "Усе рівно", "Їжа понад усе", "Деревина", "Будівництво" };
             int cur = FocusOf(s);
-            var focusRow = LabeledRow(c, "Праця громади:");
+            var focusRow = LabeledRow(c1, "Праця громади:");
             for (int i = 0; i < 4; i++)
             {
                 int fi = i;
@@ -409,12 +579,15 @@ namespace VillageLife.UI
                     s.BuildPriority = fi == 3 ? Jobs.TaskPriority.High : Jobs.TaskPriority.Normal;
                     _settlements.LogSettlementDeed(s, "громада працює: " + focus[fi].ToLowerInvariant(), null);
                     _dirty = true;
-                }, 24f);
+                }, 26f);
                 UiToolkitRoot.SetOn(b, cur == i);
                 focusRow.Add(b);
             }
-            // war draft: who goes to war (warbands, defenders, raids)
-            var draftRow = LabeledRow(c, "На війну йдуть:");   // Fix pack (UI): wrapped buttons no longer start under the caption
+
+            // Card 2: Military Draft
+            var c2 = Card(c);
+            AddCardHeader84(c2, "fight", Loc.T("Військовий обов'язок", "Military Draft"));
+            var draftRow = LabeledRow(c2, "На війну йдуть:");
             int draft = SettlementManager.EffectiveDraft(s);
             for (int i = SettlementManager.DraftMen; i <= SettlementManager.DraftEveryone; i++)
             {
@@ -424,21 +597,25 @@ namespace VillageLife.UI
                     if (s.WarDraft == di && !s.WarDraftByCouncil) return;
                     _settlements.GodSetDraft(s, di);
                     _dirty = true;
-                }, 24f);
+                }, 26f);
                 UiToolkitRoot.SetOn(b, draft == i);
                 draftRow.Add(b);
             }
-            if (s.WarDraftByCouncil) SmallLine(c, "Призов обрала рада поселення: ворог сильніший. Бог може змінити.");
-            else if (SettlementManager.DraftRule(s) == SettlementManager.DraftCustom) SmallLine(c, "Звичай громади: на війну йдуть дорослі чоловіки й жінки.");
-            var actRow = LabeledRow(c, "Громада:");
-            actRow.Add(Btn(s.GodNoExiles ? "Вигнанців не приймають" : "Вигнанців приймають", "exile", () =>
+            if (s.WarDraftByCouncil) SmallLine(c2, "Призов обрала рада поселення: ворог сильніший. Бог може змінити.");
+            else if (SettlementManager.DraftRule(s) == SettlementManager.DraftCustom) SmallLine(c2, "Звичай громади: на війну йдуть дорослі чоловіки й жінки.");
+
+            // Card 3: Divine Decrees & Appoint New Chief (with candidate portraits!)
+            var c3 = Card(c);
+            AddCardHeader84(c3, "castle", Loc.T("Божественні укази та зміна вождя", "Divine Decrees & Appoint Chief"));
+            var actRow = LabeledRow(c3, "Громада:");
+            actRow.Add(Btn(s.GodNoExiles ? "Вигнанців не приймають" : "Вигнанців приймають", "reconcile", () =>
             {
                 s.GodNoExiles = !s.GodNoExiles;
                 _settlements.LogSettlementDeed(s, s.GodNoExiles ? "не приймати вигнанців" : "приймати вигнанців", null);
                 _dirty = true;
-            }, 26f));
+            }, 28f));
             int wars = WarsOf(s);
-            var peace = Btn("Мир з усіма (" + (PeaceCost * wars).ToString("0") + ")", "reconcile", () => { _pending = () => PeaceWithAll(s); _dirty = true; }, 26f);
+            var peace = Btn("Мир з усіма (" + (PeaceCost * wars).ToString("0") + ")", "reconcile", () => { _pending = () => PeaceWithAll(s); _dirty = true; }, 28f);
             Enable(peace, wars > 0 && _god.Faith >= PeaceCost * wars);
             actRow.Add(peace);
             actRow.Add(Btn("Свято (" + GodPowerInfo.Cost(GodPower.Festival).ToString("0") + ")", "festival", () =>
@@ -449,27 +626,60 @@ namespace VillageLife.UI
                     if (m != null) Notifications.Post(m);
                 };
                 _dirty = true;
-            }, 26f));
-            // Stage 73 (report 183537): Remove Campfire button removed — campfire transitions automatically as the settlement develops.
-            // a new leader: the three most respected grown-ups
+            }, 28f));
+
             var cands = new List<VillagerData>();
             foreach (var v in rt.Residents)
                 if (v.Alive && !v.IsCaptive && v.Id != s.LeaderId && v.AgeYears >= 18f) cands.Add(v);
             cands.Sort((a, b) => (b.Victories * 2 - b.Misdeeds * 3 + SocialUtil.CountFriends(b)).CompareTo(a.Victories * 2 - a.Misdeeds * 3 + SocialUtil.CountFriends(a)));
             if (cands.Count > 0)
             {
-                var leaderRow = LabeledRow(c, "Новий вождь:");
+                var leaderRow = LabeledRow(c3, "Новий вождь:");
                 for (int i = 0; i < cands.Count && i < 3; i++)
                 {
                     var cand = cands[i];
-                    leaderRow.Add(Btn(cand.FirstName, "leader", () =>
+                    var cBtn = new Button(() =>
                     {
                         _pending = () => _settlements.GodMakeLeader(cand, out _);
                         _dirty = true;
-                    }, 24f));
+                    });
+                    cBtn.style.flexDirection = FlexDirection.Row;
+                    cBtn.style.alignItems = Align.Center;
+                    cBtn.style.height = 38;
+                    cBtn.style.paddingLeft = 5;
+                    cBtn.style.paddingRight = 10;
+                    cBtn.style.marginRight = 8;
+                    cBtn.style.marginBottom = 4;
+                    cBtn.style.backgroundColor = new Color(0.11f, 0.16f, 0.27f, 0.96f);
+                    cBtn.style.borderTopColor = cBtn.style.borderBottomColor = cBtn.style.borderLeftColor = cBtn.style.borderRightColor = new Color(0.86f, 0.68f, 0.30f, 0.55f);
+                    cBtn.style.borderTopWidth = cBtn.style.borderBottomWidth = cBtn.style.borderLeftWidth = cBtn.style.borderRightWidth = 1;
+                    cBtn.style.borderTopLeftRadius = cBtn.style.borderTopRightRadius = cBtn.style.borderBottomLeftRadius = cBtn.style.borderBottomRightRadius = 6;
+
+                    var pTex = PortraitStudio.Get(cand);
+                    if (pTex != null)
+                    {
+                        var img = new Image { image = pTex, scaleMode = ScaleMode.ScaleToFit };
+                        img.style.width = 28;
+                        img.style.height = 28;
+                        img.style.marginRight = 6;
+                        cBtn.Add(img);
+                    }
+                    cBtn.Add(UiToolkitRoot.Label(cand.FirstName + " (" + Mathf.FloorToInt(cand.AgeYears) + ")", 13, UiToolkitRoot.Text, true));
+                    leaderRow.Add(cBtn);
                 }
             }
-            Gap(c);
+        }
+
+        static void AddCardHeader84(VisualElement card, string iconKey, string title)
+        {
+            var row = UiToolkitRoot.Row();
+            row.style.alignItems = Align.Center;
+            row.style.marginBottom = 6;
+            var ic = UiToolkitRoot.Icon(iconKey, 20f);
+            ic.style.marginRight = 7;
+            row.Add(ic);
+            row.Add(UiToolkitRoot.Label(title, 14, UiToolkitRoot.Accent, true));
+            card.Add(row);
         }
 
         readonly List<VillagerData> _held = new List<VillagerData>();
@@ -668,20 +878,20 @@ namespace VillageLife.UI
             parent.Add(row);
         }
 
-        /// <summary>A bordered card for one neighbour.</summary>
+        /// <summary>Stage 84: Solid dark-slate card with subtle antique gold rim for all Diplomacy tabs.</summary>
         static VisualElement Card(VisualElement parent)
         {
             var card = new VisualElement();
             card.style.width = ContentWidth - 4f;
             card.style.flexShrink = 0;
-            card.style.marginBottom = 6;
-            card.style.paddingLeft = card.style.paddingRight = 8;
-            card.style.paddingTop = card.style.paddingBottom = 6;
-            card.style.backgroundColor = new Color(1f, 1f, 1f, 0.04f);
+            card.style.marginBottom = 8;
+            card.style.paddingLeft = card.style.paddingRight = 12;
+            card.style.paddingTop = card.style.paddingBottom = 9;
+            card.style.backgroundColor = new Color(0.08f, 0.12f, 0.21f, 0.96f);
             card.style.borderTopColor = card.style.borderBottomColor = card.style.borderLeftColor = card.style.borderRightColor =
-                new Color(UiToolkitRoot.PanelBorder.r, UiToolkitRoot.PanelBorder.g, UiToolkitRoot.PanelBorder.b, 0.25f);
+                new Color(UiToolkitRoot.PanelBorder.r, UiToolkitRoot.PanelBorder.g, UiToolkitRoot.PanelBorder.b, 0.38f);
             card.style.borderTopWidth = card.style.borderBottomWidth = card.style.borderLeftWidth = card.style.borderRightWidth = 1;
-            card.style.borderTopLeftRadius = card.style.borderTopRightRadius = card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 6;
+            card.style.borderTopLeftRadius = card.style.borderTopRightRadius = card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 8;
             parent.Add(card);
             return card;
         }
@@ -717,16 +927,13 @@ namespace VillageLife.UI
         void DrawForecast(SettlementData here)
         {
             var c = _content;
-            Header(c, "Хто з ким йде до союзу, війни чи миру");
-            SmallLine(c, "Прогноз рахується за тими самими правилами й порогами, за якими ради поселень щодня вирішують про союзи, данину й війни, а війни — коли скінчитися. " +
-                         "«Може статися будь-якого дня»: усі умови вже виконано, далі вирішує жереб (шанс на день вказано). Інакше показано, чого бракує, і приблизно скільки днів до порогу, якщо стосунки й далі змінюватимуться як сьогодні.");
             if (here != null)
             {
                 var filter = LabeledRow(c, "Показати:");
-                var all = Btn("Уся планета", null, () => { _forecastHereOnly = false; _resetScroll = true; _dirty = true; }, 24f);
+                var all = Btn("Уся планета", null, () => { _forecastHereOnly = false; _resetScroll = true; _dirty = true; }, 26f);
                 UiToolkitRoot.SetOn(all, !_forecastHereOnly);
                 filter.Add(all);
-                var mine = Btn("Лише «" + here.Name + "»", null, () => { _forecastHereOnly = true; _resetScroll = true; _dirty = true; }, 24f);
+                var mine = Btn("Лише «" + here.Name + "»", null, () => { _forecastHereOnly = true; _resetScroll = true; _dirty = true; }, 26f);
                 UiToolkitRoot.SetOn(mine, _forecastHereOnly);
                 filter.Add(mine);
             }
@@ -736,18 +943,22 @@ namespace VillageLife.UI
             _shownForecast.Sort(CompareForecast);
             int shown = 0;
             shown += ForecastGroup(c, "Війни: як можуть скінчитися", DiplomacyIntent.Peace, DiplomacyIntent.Conquest);
-            shown += ForecastGroup(c, "Об'єднання поселень", DiplomacyIntent.Union, DiplomacyIntent.Union);   // Fix pack 6B
+            shown += ForecastGroup(c, "Об'єднання поселень", DiplomacyIntent.Union, DiplomacyIntent.Union);
             shown += ForecastGroup(c, "Загроза війни й данини", DiplomacyIntent.War, DiplomacyIntent.Tribute);
             shown += ForecastGroup(c, "Можливі союзи", DiplomacyIntent.Alliance, DiplomacyIntent.Alliance);
             shown += ForecastGroup(c, "Союзи під загрозою", DiplomacyIntent.BreakAlliance, DiplomacyIntent.BreakAlliance);
             shown += ForecastGroup(c, "Посли миру", DiplomacyIntent.Envoys, DiplomacyIntent.Envoys);
             if (shown == 0)
-                SmallLine(c, here != null && _forecastHereOnly
+            {
+                var empty = Card(c);
+                SmallLine(empty, here != null && _forecastHereOnly
                     ? "«" + here.Name + "» поки не наближається ні до союзу, ні до війни."
-                    : "Поки ніхто не наближається ні до союзу, ні до війни: сусіди живуть спокійно або ще не знайомі одне з одним.");
-            Gap(c);
-            SmallLine(c, "Не передбачити: війну через напад людини на чужинця (бійка, вбивство), волю бога й несподівані події. Рада ухвалює лише одне велике рішення на день, тож подія може відкластися. Торгівля караванами додає стосункам по +1 за угоду понад показану зміну.");
-            SmallLine(c, "Пороги стосунків (-100…100): союз від 60 (від 40 проти спільного ворога), розрив союзу нижче 15, суперечка за кордони нижче -50, війна нижче -60.");
+                    : "Поки ніхто не наближається ні до союзу, ні до війни: сусіди живуть спокійно.");
+            }
+            var legend = Card(c);
+            SmallLine(legend, Loc.T(
+                "Пороги стосунків (-100…100): союз ≥ +60 · розрив < +15 · суперечка < -50 · війна < -60.",
+                "Relation thresholds (-100…100): Alliance ≥ +60 · Break < +15 · Dispute < -50 · War < -60."));
         }
 
         static int CompareForecast(DiplomacyForecast a, DiplomacyForecast b)

@@ -168,9 +168,9 @@ namespace VillageLife.Settlements
             if (defender.TributeTo == attacker.Id) defender.TributeTo = -1;
             int day = _clock.State.Day;
             double now = _clock.State.TotalMinutes;
-            double first = now + 120.0 + _rng.NextDouble() * 240.0;
+            double first = now + 18.0 + _rng.NextDouble() * 25.0;
             attacker.Wars.Add(new WarRecord { EnemyId = defender.Id, StartDay = day, Cause = cause, Aggressor = true, NextRaidMinutes = first, HelpingId = helpingId });
-            defender.Wars.Add(new WarRecord { EnemyId = attacker.Id, StartDay = day, Cause = cause, Aggressor = false, NextRaidMinutes = first + 240.0 });
+            defender.Wars.Add(new WarRecord { EnemyId = attacker.Id, StartDay = day, Cause = cause, Aggressor = false, NextRaidMinutes = first + 60.0 });
             SetRelation(attacker, defender, Mathf.Min(Relation(attacker, defender), WarRelation));
             SetQuarrel(attacker, defender, true);
             attacker.WarsFought++;
@@ -365,8 +365,8 @@ namespace VillageLife.Settlements
                     var enemy = GetSettlement(w.EnemyId);
                     if (enemy == null || enemy.Population == 0) continue; // cleaned up by DailyWars
                     float dist = SphericalMath.ArcDistance(s.Center, enemy.Center, _planet.Data.Radius);
-                    // Stage 79: faster raid cadence during active wars for livelier battles
-            w.NextRaidMinutes = now + 320.0 + _rng.NextDouble() * 480.0 + dist / CaravanSpeed;
+                    // Stage 90 (report 133650): lively active-war raid cadence so armies visibly march & fight!
+                    w.NextRaidMinutes = now + 120.0 + _rng.NextDouble() * 140.0 + dist / CaravanSpeed;
                     // a defensive side or a weary one raids less often
                     double eager = (w.Aggressor ? 0.85 : 0.45) + (LeaderTrait(s, TraitAggression) - 0.5f) * 0.5 - s.WarWeariness / 200.0;
                     if (s.Policy == (int)CivPolicy.War) eager += 0.2;
@@ -383,16 +383,19 @@ namespace VillageLife.Settlements
         {
             if (att == null || def == null) return;
             float a = MilitaryStrength(att) * (0.75f + (float)_rng.NextDouble() * 0.5f);
-            float d = MilitaryStrength(def) * TechTree.FortifyFactor(def.Data) * (0.75f + (float)_rng.NextDouble() * 0.5f);
+            float wallMul = CityFortifications89.Instance != null ? CityFortifications89.Instance.DefenseMultiplier(def.Data.Id) : 1f;
+            float d = MilitaryStrength(def) * TechTree.FortifyFactor(def.Data) * wallMul * (0.75f + (float)_rng.NextDouble() * 0.5f);
             if (a < 0.5f) return; // nobody able to fight
             bool attackerWins = a > d;
+            if (CityFortifications89.Instance != null && CityFortifications89.Instance.GetWallTier(def.Data.Id) > 0)
+                CityFortifications89.Instance.DamageWall(def.Data.Id, attackerWins ? 0.30f : 0.14f, def.Data.Name);
             float ratio = attackerWins ? a / Mathf.Max(0.5f, d) : d / Mathf.Max(0.5f, a);
             var winner = attackerWins ? att : def;
             var loser = attackerWins ? def : att;
             int loserDead = Mathf.Clamp(Mathf.RoundToInt((float)_rng.NextDouble() * (0.4f + ratio * 0.8f)), 0, 4);
             int winnerDead = _rng.NextDouble() < 0.35 / ratio ? 1 : 0;
             if (TechTree.Has(loser.Data, TechId.Warfare) && loserDead > 0 && _rng.NextDouble() < 0.3) loserDead--;
-            if (TechTree.Has(winner.Data, TechId.Warfare)) winnerDead = 0;
+            if (TechTree.Has(winner.Data, TechId.Warfare) && winnerDead > 0 && _rng.NextDouble() < 0.5) winnerDead--;
 
             string enemyOfLoser = "«" + winner.Data.Name + "»", enemyOfWinner = "«" + loser.Data.Name + "»";
             int ld = Casualties(loser, loserDead, "ран у битві з " + enemyOfLoser);
@@ -660,9 +663,18 @@ namespace VillageLife.Settlements
             }
             var ws = wrt.Stock;
             var ls = lrt.Stock;
-            ws.Berries += ls.Berries; ws.Fish += ls.Fish; ws.Wood += ls.Wood;
+            ws.Berries += ls.Berries; ws.Fish += ls.Fish; ws.Wood += ls.Wood; ws.Stone += ls.Stone;
             ws.Meat += ls.Meat; ws.Milk += ls.Milk; ws.Eggs += ls.Eggs; ws.Wool += ls.Wool;
-            ls.Berries = ls.Fish = ls.Wood = ls.Meat = ls.Milk = ls.Eggs = ls.Wool = 0f;
+            ws.Clay += ls.Clay; ws.Brick += ls.Brick; ws.Sand += ls.Sand; ws.Glass += ls.Glass;
+            ws.Steel += ls.Steel; ws.Concrete += ls.Concrete;
+            ws.Copper += ls.Copper; ws.Iron += ls.Iron; ws.Silver += ls.Silver; ws.Gold += ls.Gold; ws.Nails += ls.Nails;
+            ws.Oil += ls.Oil; ws.Fuel += ls.Fuel; ws.Batteries += ls.Batteries;
+            ws.Titanium += ls.Titanium; ws.Helium3 += ls.Helium3; ws.CryoCrystals += ls.CryoCrystals; ws.Iridium += ls.Iridium;
+            ws.Money += ls.Money;
+            ls.Berries = ls.Fish = ls.Wood = ls.Stone = ls.Meat = ls.Milk = ls.Eggs = ls.Wool = 0f;
+            ls.Clay = ls.Brick = ls.Sand = ls.Glass = ls.Steel = ls.Concrete = 0f;
+            ls.Copper = ls.Iron = ls.Silver = ls.Gold = ls.Nails = ls.Oil = ls.Fuel = ls.Batteries = 0f;
+            ls.Titanium = ls.Helium3 = ls.CryoCrystals = ls.Iridium = ls.Money = 0f;
             loser.AbsorbedBy = winner.Id;
             loser.ExtinctReported = true;
             loser.LeaderId = -1;
@@ -692,6 +704,12 @@ namespace VillageLife.Settlements
                 MoveFood(from.Stock, goods, amount);
                 AddGoods(to.Stock, goods);
             }
+            float coinTribute = Mathf.Floor(from.Stock.Money * 0.12f);
+            if (coinTribute >= 1f)
+            {
+                from.Stock.Money -= coinTribute;
+                to.Stock.Money += coinTribute;
+            }
             if (AreInContact(s, lord)) ChangeRelation(s, lord, -0.5f);
         }
 
@@ -703,6 +721,41 @@ namespace VillageLife.Settlements
             MakePeace(a, b, "з волі бога, що явився у знаменнях");
             if (AreInContact(a, b)) ChangeRelation(a, b, 15f);
             message = "Ви примирили «" + a.Name + "» і «" + b.Name + "»";
+            return true;
+        }
+
+        /// <summary>Stage 90: Dynastic Royal Marriage between two settlements — instant peace, alliance &amp; +80 relation!</summary>
+        public bool ArrangeRoyalMarriage90(SettlementData a, SettlementData b, out string message)
+        {
+            message = null;
+            if (a == null || b == null || a == b || a.Erased || b.Erased) { message = "Неможливо укласти династичний шлюб"; return false; }
+            if (AtWar(a, b)) MakePeace(a, b, "через династичний шлюб правлячих родів");
+            if (AreInContact(a, b)) ChangeRelation(a, b, 80f);
+            if (a.Allies != null && !a.Allies.Contains(b.Id)) a.Allies.Add(b.Id);
+            if (b.Allies != null && !b.Allies.Contains(a.Id)) b.Allies.Add(a.Id);
+            var rta = GetRuntime(a.Id);
+            var rtb = GetRuntime(b.Id);
+            if (rta != null) foreach (var v in rta.Residents) if (v != null && v.Alive) v.Happiness = Mathf.Min(100f, v.Happiness + 12f);
+            if (rtb != null) foreach (var v in rtb.Residents) if (v != null && v.Alive) v.Happiness = Mathf.Min(100f, v.Happiness + 12f);
+            message = Loc.T($"Династичний шлюб об'єднав «{a.Name}» та «{b.Name}» у міцний союз!",
+                            $"A Royal Marriage united «{a.Name}» and «{b.Name}» in a lasting alliance!");
+            Notifications.Post(message);
+            return true;
+        }
+
+        /// <summary>Stage 90: Peaceful Vassal Buyout / Integration (120 coins) — absorbs vassal population, stockpile &amp; techs peacefully.</summary>
+        public bool IntegrateVassal90(SettlementData lord, SettlementData vassal, out string message)
+        {
+            message = null;
+            if (lord == null || vassal == null || lord == vassal || lord.Erased || vassal.Erased) { message = "Неможливо інтегрувати васала"; return false; }
+            if (vassal.TributeTo != lord.Id) { message = Loc.T("Це поселення не є васалом (не платить данину).", "This settlement is not a tribute-paying vassal."); return false; }
+            if (lord.Stock == null || lord.Stock.Money < 120f) { message = Loc.T("Потрібно 120 монет для мирної інтеграції васала.", "Need 120 coins to peacefully integrate the vassal."); return false; }
+            lord.Stock.Money -= 120f;
+            vassal.TributeTo = -1;
+            Annex(lord, vassal);
+            message = Loc.T($"«{lord.Name}» мирно інтегрувало васала «{vassal.Name}» за 120 монет!",
+                            $"«{lord.Name}» peacefully integrated vassal «{vassal.Name}» for 120 coins!");
+            Notifications.Post(message);
             return true;
         }
 

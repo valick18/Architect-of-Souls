@@ -247,7 +247,8 @@ namespace VillageLife.Settlements
                     m.Phase = ActionPhase.Performing;
                     m.LookAt = threat.Position;
                     m.HasLookAt = true;
-                    float dmg = (6f + (m.Traits != null ? m.Traits.Bravery * 4f : 2f)) * TechTree.MilitaryFactor(wb.HomeRt.Data) * minutes;
+                    float cmdMult = VillageLife.God.CommandmentsSystem90.Instance != null ? VillageLife.God.CommandmentsSystem90.Instance.CombatMultiplier(m.SpeciesId) : 1f;
+            float dmg = (6f + (m.Traits != null ? m.Traits.Bravery * 4f : 2f)) * TechTree.MilitaryFactor(wb.HomeRt.Data) * cmdMult * minutes;
                     am.Damage(threat, dmg, m);
                     if (_rng.NextDouble() < 0.25 * minutes)
                         VillagerView.Play(m.Id, k % 2 == 0 ? Gesture.Slash : Gesture.Thrust, 0f);
@@ -394,9 +395,13 @@ namespace VillageLife.Settlements
                     }
                     Vector3 goal = foe != null ? foe.Position : wb.Position;
                     float dist = SphericalMath.ArcDistance(v.Position, goal, R);
-                    if (dist > 1.35f)
+                    var myRt = attacker ? wb.HomeRt : wb.TargetRt;
+                    var foeRt = attacker ? wb.TargetRt : wb.HomeRt;
+                    bool hasGun = myRt != null && (TechTree.Has(myRt.Data, TechId.Revolvers) || TechTree.Has(myRt.Data, TechId.Pistols) || TechTree.Has(myRt.Data, TechId.AssaultRifles) || TechTree.Has(myRt.Data, TechId.Gunpowder));
+                    float engageDist = hasGun ? 7.5f : 1.35f;
+                    if (dist > engageDist)
                     {
-                        float step = Mathf.Min(dist - 1.15f, WarbandSpeed * (v.Mounted67 ? 2.1f : 1.65f) * minutes);
+                        float step = Mathf.Min(dist - (engageDist - 0.3f), WarbandSpeed * (v.Mounted67 ? 2.1f : 1.65f) * minutes);
                         v.Position = SphericalMath.MoveTowards(v.Position, goal, step / R);
                         v.Action = ActionType.Wander;
                         v.Phase = ActionPhase.Moving;
@@ -408,18 +413,30 @@ namespace VillageLife.Settlements
                         v.Phase = ActionPhase.Performing;
                         v.LookAt = goal;
                         v.HasLookAt = true;
-                        if (_rng.NextDouble() < 0.14 * minutes)
+                        float fireChance = hasGun ? 0.24f : 0.16f;
+                        if (_rng.NextDouble() < fireChance * minutes)
                         {
                             int roll = _rng.Next(4);
-                            Gesture g = roll == 0 ? Gesture.Slash : roll == 1 ? Gesture.Thrust : roll == 2 ? Gesture.Smash : Gesture.Block;
+                            Gesture g = hasGun ? Gesture.Thrust : (roll == 0 ? Gesture.Slash : roll == 1 ? Gesture.Thrust : roll == 2 ? Gesture.Smash : Gesture.Block);
                             VillagerView.Play(v.Id, g, 0f, 0f, foe != null ? foe.Id : -1);
-                            if (foe != null && roll < 3 && _planet.TryGetGround(foe.Position, out var fg, out _))
+                            if (hasGun && _planet.TryGetGround(v.Position, out var vg, out _))
+                                GestureFx.Sparkles(vg + v.Position.normalized * 1.15f, v.Position.normalized, new Color(1f, 0.85f, 0.30f), 4, 0.6f, 0f);
+                            if (foe != null && foe.Alive && (hasGun || roll < 3))
                             {
-                                GestureFx.Hit(fg + foe.Position.normalized * 1.1f, foe.Position.normalized, roll == 2, 0.2f);
-                                VillagerView.Play(foe.Id, roll == 2 ? Gesture.HitReact : Gesture.BlockImpact, 0f, 0.2f, v.Id);
+                                if (_planet.TryGetGround(foe.Position, out var fg, out _))
+                                    GestureFx.Hit(fg + foe.Position.normalized * 1.1f, foe.Position.normalized, hasGun || roll == 2, 0.1f);
+                                VillagerView.Play(foe.Id, hasGun || roll == 2 ? Gesture.HitReact : Gesture.BlockImpact, 0f, 0.1f, v.Id);
+                                // Stage 90 (report 133650): live visible shooting & melee damage with real kills on screen!
+                                float cmdMult90 = VillageLife.God.CommandmentsSystem90.Instance != null ? VillageLife.God.CommandmentsSystem90.Instance.CombatMultiplier(v.SpeciesId) : 1f;
+                                float dmg = (hasGun ? 22f : 14f) * (myRt != null ? TechTree.MilitaryFactor(myRt.Data) : 1f) * cmdMult90;
+                                foe.Health -= dmg;
+                                if (foe.Health <= 0f && foeRt != null)
+                                {
+                                    string enemyName = myRt != null ? "«" + myRt.Data.Name + "»" : "ворога";
+                                    _brain.Kill(foe, foeRt, "ран у битві з " + enemyName);
+                                }
                             }
                         }
-                        if (_rng.NextDouble() < 0.022 * minutes) v.Health = Mathf.Max(28f, v.Health - 4.5f);
                     }
                     v.Destination = v.Position;
                 }

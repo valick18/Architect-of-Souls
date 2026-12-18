@@ -143,6 +143,52 @@ public static class VillageLifeEditorTools
             throw new System.Exception("WebGL build failed: " + s.result + " (errors=" + s.totalErrors + ")");
     }
 
+    [MenuItem("Architect of Souls/2c. Build WebGL (CrazyGames Brotli)")]
+    public static void BuildWebGLCrazyGames()
+    {
+        Prepare();
+        var prevComp = PlayerSettings.WebGL.compressionFormat;
+        bool prevFallback = PlayerSettings.WebGL.decompressionFallback;
+        bool prevHash = PlayerSettings.WebGL.nameFilesAsHashes;
+        string prevDefines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.WebGL);
+        try
+        {
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
+            PlayerSettings.WebGL.decompressionFallback = false;
+            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+            PlayerSettings.WebGL.nameFilesAsHashes = false;
+            PlayerSettings.defaultWebScreenWidth = 1280;
+            PlayerSettings.defaultWebScreenHeight = 720;
+            PlayerSettings.runInBackground = true;
+            string cgDefines = string.IsNullOrEmpty(prevDefines)
+                ? "CRAZYGAMES_BUILD"
+                : (prevDefines.Contains("CRAZYGAMES_BUILD") ? prevDefines : prevDefines + ";CRAZYGAMES_BUILD");
+            PlayerSettings.SetScriptingDefineSymbols(NamedBuildTarget.WebGL, cgDefines);
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = "Builds/WebGL_CrazyGames",
+                target = BuildTarget.WebGL,
+                options = BuildOptions.None
+            };
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            var s = report.summary;
+            Debug.Log("[ArchitectOfSouls] CrazyGames WebGL Build " + s.result + ": errors=" + s.totalErrors + ", warnings=" + s.totalWarnings +
+                      ", size=" + (s.totalSize / (1024 * 1024)) + " MB, output=" + s.outputPath);
+            if (s.result != BuildResult.Succeeded)
+                throw new System.Exception("CrazyGames WebGL build failed: " + s.result + " (errors=" + s.totalErrors + ")");
+        }
+        finally
+        {
+            PlayerSettings.WebGL.compressionFormat = prevComp;
+            PlayerSettings.WebGL.decompressionFallback = prevFallback;
+            PlayerSettings.WebGL.nameFilesAsHashes = prevHash;
+            PlayerSettings.SetScriptingDefineSymbols(NamedBuildTarget.WebGL, prevDefines);
+        }
+    }
+
     [MenuItem("Architect of Souls/3. Run Self-Checks")]
     public static void RunSelfChecks()
     {

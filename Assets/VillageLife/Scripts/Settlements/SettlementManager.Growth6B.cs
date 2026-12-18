@@ -175,17 +175,19 @@ namespace VillageLife.Settlements
         {
             int pop = rt.Population;
             bool needSpace = pop > rt.Data.Beds;
-            float want = Mathf.Clamp(16f + pop * 0.65f + (needSpace ? 10f : 0f), 16f, 115f);
+            // Stage 90 (report 133423): keep settlement radius proportional to real population & buildings (max 64, never swallowing neighbors!)
+            int bCnt = rt.Data.Buildings != null ? rt.Data.Buildings.Count : 0;
+            float want = Mathf.Clamp(15f + pop * 0.55f + bCnt * 0.35f + (needSpace ? 6f : 0f), 15f, 64f);
             float R = _planet.Data.Radius;
             foreach (var o in _settlements)
             {
                 if (o == null || o.Id == rt.Data.Id || o.Erased || (o.Population == 0 && o.Buildings.Count == 0)) continue;
                 float d = SphericalMath.ArcDistance(rt.Data.Center, o.Center, R);
-                want = Mathf.Min(want, Mathf.Max(16f, d * 0.48f));
+                want = Mathf.Min(want, Mathf.Max(14f, d * 0.46f));
             }
             float step = needSpace ? 1.2f : 0.5f;
             if (rt.Data.Radius < want) rt.Data.Radius = Mathf.Min(want, rt.Data.Radius + step);
-            else if (rt.Data.Radius > want + 4f) rt.Data.Radius = Mathf.Max(want, rt.Data.Radius - 0.5f);
+            else if (rt.Data.Radius > want + 2f) rt.Data.Radius = Mathf.Max(want, rt.Data.Radius - Mathf.Max(2.5f, (rt.Data.Radius - want) * 0.30f));
         }
 
         /// <summary>Rings of FindBuildingSpot (9 + 4.5 per ring): 5 (27 units) for a small village, out to the territory

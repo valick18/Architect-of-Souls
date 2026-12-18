@@ -28,7 +28,9 @@ namespace VillageLife.Buildings
         // Stage 70: Hospital (4 upgrade tiers + Doctor) and Library (2 tiers: classic & modern)
         Hospital, Library,
         // Stage 74 (report 223323, 004544, 142301, 145848): Spaceport, OilRig, Refinery, BatteryFactory, Helipad (LandingPad) & Flying Car Pad (CarPad)
-        Spaceport, OilRig, Refinery, BatteryFactory, LandingPad, CarPad }
+        Spaceport, OilRig, Refinery, BatteryFactory, LandingPad, CarPad,
+        // Stage 90: Real clickable colonial terraforming & exotic mining buildings built by colonists!
+        AtmosphereGenerator, OxygenGenerator, WaterGenerator, SolarStation, ExoticMine }
 
     /// <summary>Static building rules (cost, work, beds, upgrades). Hut -> wooden house -> stone house (masonry).</summary>
     public static class BuildingCatalog
@@ -65,6 +67,11 @@ namespace VillageLife.Buildings
                 case BuildingType.Library:
                     return level >= 2 ? "Сучасна бібліотека" : "Бібліотека";
                 case BuildingType.Spaceport: return "Космодром";
+                case BuildingType.AtmosphereGenerator: return "Генератор атмосфери";
+                case BuildingType.OxygenGenerator: return "Генератор кисню";
+                case BuildingType.WaterGenerator: return "Генератор води";
+                case BuildingType.SolarStation: return "Сонячна станція";
+                case BuildingType.ExoticMine: return "Шахта екзо-ресурсів";
                 case BuildingType.OilRig: return "Нафтова вишка";
                 case BuildingType.Refinery: return "Нафтопереробний завод";
                 case BuildingType.BatteryFactory: return "Завод акумуляторів";
@@ -168,6 +175,11 @@ namespace VillageLife.Buildings
                 case BuildingType.LandingPad: return 16f;
                 case BuildingType.CarPad: return 16f;
                 case BuildingType.Spaceport: return 45f;
+                case BuildingType.AtmosphereGenerator: return 22f;
+                case BuildingType.OxygenGenerator: return 18f;
+                case BuildingType.WaterGenerator: return 20f;
+                case BuildingType.SolarStation: return 14f;
+                case BuildingType.ExoticMine: return 24f;
             }
             if (level >= 5) return 36f + (level - 4) * 5f;
             return level >= 4 ? 36f : level >= 3 ? 28f : level >= 2 ? 22f : 10f;
@@ -222,6 +234,11 @@ namespace VillageLife.Buildings
                 case BuildingType.LandingPad: return 180f;
                 case BuildingType.CarPad: return 180f;
                 case BuildingType.Spaceport: return 420f;
+                case BuildingType.AtmosphereGenerator: return 220f;
+                case BuildingType.OxygenGenerator: return 180f;
+                case BuildingType.WaterGenerator: return 200f;
+                case BuildingType.SolarStation: return 150f;
+                case BuildingType.ExoticMine: return 240f;
             }
             if (level >= 5) return 480f + (level - 4) * 45f;
             return level >= 4 ? 480f : level >= 3 ? 380f : level >= 2 ? 300f : 160f;
@@ -326,10 +343,15 @@ namespace VillageLife.Buildings
                 case BuildingType.CopperMine: return Technologies.TechTree.Has(s, Technologies.TechId.CopperMining);
                 case BuildingType.IronMine: return Technologies.TechTree.Has(s, Technologies.TechId.IronMining);
                 case BuildingType.GoldSilverMine: return Technologies.TechTree.Has(s, Technologies.TechId.PreciousMining);
-                case BuildingType.Mint: return false;
+                case BuildingType.Mint: return Technologies.TechTree.Has(s, Technologies.TechId.Currency);
                 case BuildingType.Hospital: return Technologies.TechTree.Has(s, Technologies.TechId.Medicine);
                 case BuildingType.Library: return Technologies.TechTree.Has(s, Technologies.TechId.Writing) && (Technologies.TechTree.Has(s, Technologies.TechId.Philosophy) || Technologies.TechTree.Has(s, Technologies.TechId.Mathematics));
                 case BuildingType.Spaceport: return Technologies.TechTree.Has(s, Technologies.TechId.Rocketry);
+                case BuildingType.AtmosphereGenerator: return Technologies.TechTree.Has(s, Technologies.TechId.AtmosphericEngineering) || Technologies.TechTree.Has(s, Technologies.TechId.Rocketry);
+                case BuildingType.OxygenGenerator: return Technologies.TechTree.Has(s, Technologies.TechId.OxygenGenerator) || Technologies.TechTree.Has(s, Technologies.TechId.Rocketry);
+                case BuildingType.WaterGenerator: return Technologies.TechTree.Has(s, Technologies.TechId.WaterGenerator) || Technologies.TechTree.Has(s, Technologies.TechId.Rocketry);
+                case BuildingType.SolarStation: return Technologies.TechTree.Has(s, Technologies.TechId.Electricity) || Technologies.TechTree.Has(s, Technologies.TechId.Rocketry);
+                case BuildingType.ExoticMine: return Technologies.TechTree.Has(s, Technologies.TechId.Rocketry);
                 case BuildingType.OilRig: return Technologies.TechTree.Has(s, Technologies.TechId.Industrialization);
                 case BuildingType.Refinery: return Technologies.TechTree.Has(s, Technologies.TechId.Chemistry) && Technologies.TechTree.Has(s, Technologies.TechId.Industrialization);
                 case BuildingType.BatteryFactory: return Technologies.TechTree.Has(s, Technologies.TechId.Batteries);
@@ -379,6 +401,11 @@ namespace VillageLife.Buildings
                 case BuildingType.Hospital: return "«Цілительство»";
                 case BuildingType.Library: return "«Писемність» і «Математика» або «Філософія»";
                 case BuildingType.Spaceport: return "«Ракетобудівництво» (Космічна епоха)";
+                case BuildingType.AtmosphereGenerator: return "«Атмосферна інженерія»";
+                case BuildingType.OxygenGenerator: return "«Генератор кисню»";
+                case BuildingType.WaterGenerator: return "«Генератор води»";
+                case BuildingType.SolarStation: return "«Електрика» або «Ракетобудівництво»";
+                case BuildingType.ExoticMine: return "«Ракетобудівництво»";
                 case BuildingType.OilRig: return "«Індустріалізація»";
                 case BuildingType.Refinery: return "«Хімія» та «Індустріалізація»";
                 case BuildingType.BatteryFactory: return "«Акумулятори»";
@@ -423,6 +450,11 @@ namespace VillageLife.Buildings
                 case BuildingType.SteelMill: return 3.5f;
                 case BuildingType.ConcretePlant: return 3.6f;
                 case BuildingType.Spaceport: return 5.2f;
+                case BuildingType.AtmosphereGenerator: return 3.2f;
+                case BuildingType.OxygenGenerator: return 3.0f;
+                case BuildingType.WaterGenerator: return 3.0f;
+                case BuildingType.SolarStation: return 3.0f;
+                case BuildingType.ExoticMine: return 3.4f;
                 case BuildingType.OilRig: return 3.2f;
                 case BuildingType.Refinery: return 3.8f;
                 case BuildingType.BatteryFactory: return 3.5f;
@@ -505,6 +537,8 @@ namespace VillageLife.Buildings
         public List<int> Residents = new List<int>();
         /// <summary>Stage 23: head of the family this home belongs to (built for it or given to it); -1 = nobody yet.</summary>
         public int OwnerFamilyId = -1;
+        /// <summary>Stage 89: cosmic upgrade tier (0..3) using planetary resources (Titanium, Helium-3, Cryo-Crystals, Iridium).</summary>
+        public int CosmicLevel89;
         public bool Burned;             // Stage 12: a charred frame left by a fire, cleared and rebuilt by the villagers
         [NonSerialized] public int Builders;
         /// <summary>Stage 24: trees or bushes still standing on the site (the work waits until they are cleared).</summary>
@@ -516,6 +550,14 @@ namespace VillageLife.Buildings
         /// <summary>Stage 18: a worker of a mill, bakery or other workshop, and whether it worked this hour.</summary>
         [NonSerialized] public int WorkerId = -1;
         [NonSerialized] public bool Producing;
+        /// <summary>Stage 92: Living workplace state — God pause toggle, live active worker count, production progress &amp; status text.</summary>
+        public bool WorkPaused92;
+        [NonSerialized] public int ActiveWorkers92;
+        [NonSerialized] public int AssignedWorkersCount92;
+        [NonSerialized] public float WorkProgress92;
+        [NonSerialized] public float LastWorkedTime92;
+        [NonSerialized] public string WorkStatus92;
+        public bool IsActivelyWorked92 => !WorkPaused92 && (ActiveWorkers92 > 0 || Producing || (LastWorkedTime92 > 0f && Time.time - LastWorkedTime92 < 10f));
 
         public bool UnderConstruction => TargetLevel > Level;
         public bool Usable => Level >= 1;
@@ -523,7 +565,36 @@ namespace VillageLife.Buildings
         public float WoodRequired => Mathf.Max(1f, BuildingCatalog.WoodCost(Type, TargetLevel) * (CostFactor > 0f ? CostFactor : 1f));
         public float WoodNeeded => UnderConstruction ? Mathf.Max(0f, WoodRequired - WoodDelivered) : 0f;
         public float WorkRequired => BuildingCatalog.WorkMinutes(Type, TargetLevel);
-        public int Beds => Usable ? BuildingCatalog.Beds(Type, Level) : 0;
+        public int Beds => Usable ? BuildingCatalog.Beds(Type, Level) + (Type == BuildingType.Hut || Type == BuildingType.Castle ? CosmicLevel89 * 2 : 0) : 0;
+
+        /// <summary>Stage 89: production/efficiency multiplier from CosmicLevel89 (1.0 / 1.35 / 1.75 / 2.25).</summary>
+        public float CosmicEfficiency89 => CosmicLevel89 >= 3 ? 2.25f : CosmicLevel89 == 2 ? 1.75f : CosmicLevel89 == 1 ? 1.35f : 1f;
+
+        /// <summary>Stage 89: resource costs for upgrading CosmicLevel89 to targetLevel (1..3).</summary>
+        public static void CosmicUpgradeCost89(int targetLevel, out float titanium, out float cryo, out float helium3, out float iridium)
+        {
+            if (targetLevel <= 1) { titanium = 8f; cryo = 4f; helium3 = 0f; iridium = 0f; }
+            else if (targetLevel == 2) { titanium = 14f; cryo = 8f; helium3 = 6f; iridium = 0f; }
+            else { titanium = 20f; cryo = 12f; helium3 = 10f; iridium = 6f; }
+        }
+
+        public static bool CanAffordCosmic89(VillageLife.Economy.Stockpile st, int targetLevel)
+        {
+            if (st == null || targetLevel < 1 || targetLevel > 3) return false;
+            CosmicUpgradeCost89(targetLevel, out float ti, out float cr, out float he, out float ir);
+            return st.Titanium >= ti && st.CryoCrystals >= cr && st.Helium3 >= he && st.Iridium >= ir;
+        }
+
+        public static bool TrySpendCosmic89(VillageLife.Economy.Stockpile st, int targetLevel)
+        {
+            if (!CanAffordCosmic89(st, targetLevel)) return false;
+            CosmicUpgradeCost89(targetLevel, out float ti, out float cr, out float he, out float ir);
+            st.Titanium -= ti;
+            st.CryoCrystals -= cr;
+            st.Helium3 -= he;
+            st.Iridium -= ir;
+            return true;
+        }
 
         /// <summary>Construction progress 0..1 (materials count for 30%, labour for 70%).</summary>
         public float Progress01 => !UnderConstruction ? 1f :

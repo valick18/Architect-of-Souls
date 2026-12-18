@@ -601,8 +601,28 @@ namespace VillageLife.Animals
         // ---------- wild fauna ----------
 
         /// <summary>Spawns wild fauna around every settlement and across the whole planet's wild continents (Stage 49).</summary>
+        /// <summary>Stage 90 (report 132710): removes any animals stranded in water after terraforming raises sea level.</summary>
+        public void CullUnderwaterAnimals90()
+        {
+            if (_planet == null || _planet.Data == null) return;
+            for (int i = _all.Count - 1; i >= 0; i--)
+            {
+                var a = _all[i];
+                if (a == null) continue;
+                if (_planet.Data.IsWater(a.Position))
+                {
+                    a.Alive = false;
+                    if (_views.TryGetValue(a.Id, out var vw) && vw != null) Destroy(vw.gameObject);
+                    _views.Remove(a.Id);
+                    _all.RemoveAt(i);
+                }
+            }
+        }
+
         public void SpawnAroundAll()
         {
+            if (VillageLife.Rocketry.MultiPlanetManager90.Instance != null && !VillageLife.Rocketry.MultiPlanetManager90.Instance.CanSpawnWildAnimals90())
+                return;
             if (_settlements != null)
             {
                 foreach (var s in _settlements.Settlements)
@@ -657,6 +677,8 @@ namespace VillageLife.Animals
 
         int SpawnAround(SettlementData s, int target)
         {
+            if (VillageLife.Rocketry.MultiPlanetManager90.Instance != null && !VillageLife.Rocketry.MultiPlanetManager90.Instance.CanSpawnWildAnimals90())
+                return 0;
             EnsureArea(s.Id);
             // Stage 68 (report 223949): measure actual dry land around the village so tiny islands NEVER get 25 animals dumped on the campfire!
             float minR = s.Radius * 2.2f, maxR = s.Radius * 5.2f;
